@@ -69,8 +69,7 @@ export function validateSocialCardDesignScheme({ designScheme, storyboardPages =
   if (expectedParadigmId && scheme.paradigmId !== expectedParadigmId) issues.push({ code: 'DESIGN_PARADIGM_MISMATCH', field: 'paradigmId', message: `必须使用用户已选择的范式 ${expectedParadigmId}` });
 
   const palette = scheme.palette || {};
-  if (HEX.test(palette.text || '') && HEX.test(palette.background || '') && colorContrast(palette.text, palette.background) < 4.5) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.text', message: '正文颜色与背景对比度至少为 4.5:1' });
-  if (HEX.test(palette.text || '') && HEX.test(palette.surface || '') && colorContrast(palette.text, palette.surface) < 4.5) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.text', message: '正文颜色与内容表面对比度至少为 4.5:1' });
+  if (HEX.test(palette.text || '') && HEX.test(palette.surface || '') && colorContrast(palette.text, palette.surface) < 4.5) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.text', message: '卡片正文颜色与内容表面对比度至少为 4.5:1' });
   if (HEX.test(palette.accent || '') && HEX.test(palette.background || '') && colorContrast(palette.accent, palette.background) < 3) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.accent', message: '强调色与背景对比度至少为 3:1' });
   if (HEX.test(palette.muted || '') && HEX.test(palette.surface || '') && colorContrast(palette.muted, palette.surface) < 3) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.muted', message: '辅助文字与内容表面对比度至少为 3:1' });
 
