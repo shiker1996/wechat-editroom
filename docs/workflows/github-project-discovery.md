@@ -13,13 +13,13 @@
 | --- | --- | --- |
 | 采集批次 | `server/features/collection/application/collection-job-manager.mjs` | 生成/读取兴趣主题，调用统一采集器，执行筛选和历史覆盖过滤后入批次 |
 | GitHub 采集插件 | `plugins/github-discovery/adapter.mjs`、`plugins/github-discovery/collector.mjs` | 调用 GitHub Search、三类查询展开、仓库去重和命中元数据归并 |
-| 兴趣查询规划 | `server/features/collection/llm/repo-discovery.mjs`、`prompts/collection/repo-discovery-queries.md` | 只规划主题、关键词、场景、项目类型、用途和可选语言；按 1 天默认缓存，生成时参考缓存中的最近 7 天查询历史避重 |
+| 兴趣查询规划 | `server/features/collection/llm/repo-discovery.mjs`、`prompts/collection/repo-discovery-queries.md` | 只规划主题、关键词、场景、项目类型、用途和可选语言；关键词默认用英文，可在确有补充召回价值时另加中文查询，不按查询语言限制仓库代码语言；按 1 天默认缓存，生成时参考缓存中的最近 7 天查询历史避重 |
 
 ## 阶段与数据流
 
 | 阶段 | 输入 | 输出/状态变化 | 实现位置 |
 | --- | --- | --- | --- |
-| 规划主题 | 账号上下文、查询组缓存 | 生成或复用主题查询组；缓存结构版本变化时重新生成 | `server/features/collection/llm/repo-discovery.mjs` |
+| 规划主题 | 账号上下文、查询组缓存 | 生成或复用主题查询组；英文关键词为主，必要时添加独立中文查询；缓存结构版本变化时重新生成 | `server/features/collection/llm/repo-discovery.mjs` |
 | 分类搜索 | 每个主题关键词、GitHub 分类配置 | 新项目用 `created` 窗口；活跃和成熟项目用 `pushed` 窗口，并分别使用 Star 门槛；可选语言与 `fork:false archived:false` 由系统追加 | `plugins/github-discovery/collector.mjs`、`plugins/github-discovery/manifest.json` |
 | 合并去重 | Trending、常规 Search、AI 兴趣分类命中及热点提及 | 每仓库保留一条记录；`discoveryContexts` 保存主题、类别、实际查询和分类门槛，`discoveryModes` 汇总类别；下游研判最多保留 18 个主题/类别上下文，项目价值输入按主题聚合类别 | `plugins/github-discovery/collector.mjs`、`server/features/research/llm/tasks.mjs`、`server/features/research/domain/hotspot-clustering.mjs`、`server/features/research/domain/event-resolution-shadow.mjs`、`server/features/research/domain/project-reader-value.mjs` |
 | 批次筛选 | 去重候选仓库 | AI 兴趣相关度评分、过滤和排序（启用且模型可用时），再过滤已发布过的同仓库项目 | `server/features/collection/application/collection-job-manager.mjs` |
