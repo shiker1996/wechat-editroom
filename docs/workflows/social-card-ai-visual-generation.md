@@ -10,7 +10,7 @@
 
 | 入口 | 实现位置 | 说明 |
 | --- | --- | --- |
-| 标题与配文生成 | `server/features/social-cards/application/social-card-copy.mjs`、`prompts/social-cards/copy.md` | 内部生成和 AI 美化共用同一调用；标题主旨透明、含 1–2 个搜索词、最多 20 字且无标题党词，程序校验长度 |
+| 标题与配文生成 | `server/features/social-cards/application/social-card-copy.mjs`、`prompts/social-cards/copy.md` | 内部生成和 AI 美化共用同一调用；标题主旨透明、含 1–2 个搜索词、最多 20 字且无标题党词，程序校验长度；外部 MCP Skill 对齐相同规则，工具贴图优先任务/场景与可见结果 |
 | 社交卡图文编排 | `server/features/social-cards/application/social-card-beautify.mjs` | 准备输入、写入与审计工具、运行生成 Agent、记录阶段并启动交付 |
 | 外部 Agent MCP | `scripts/agent-integration/tools.mjs`、`server/platform/http/routes/social-card-routes.mjs` | 外部 Agent 必须把结构化视觉方案和整份 HTML 一起审计；可选发布标题须不超过 20 字；审计报告复用装饰空间几何诊断，Agent 在自己的草稿中按实测区域重排内容，再重审并提交 |
 | 单 Agent 文档协议 | `server/platform/agent/ai-visual-document-agent.mjs` | 读取资料、管理写入/审计时序及 finish 条件；社交卡和文章封面共用 Agent 编排 |
@@ -34,6 +34,7 @@
 - 社交卡内部 Agent 与 MCP 外部 Agent 共用视觉范式目录、按故事板推荐的选项、持久化选择与 SHA-256 指纹校验，以及版本化 designScheme v5、字段/版式校验、故事板页数/归一职责校验、逐页 DOM 标记与系列锚点兑现校验、逐页装饰清单与真实可见装饰兑现校验、色彩/字号和视觉多样性规则。结构 schema 位于 `server/shared/domain/schemas/social-card-design-scheme.mjs`，业务校验位于 `social-card-design-scheme-contract.mjs`，MCP 工具 schema 从同一结构 schema 导出。
 - 页面数量与锁定故事板严格一致；需要拆分或合并时先回到故事板阶段。内外部 Agent 共用垂直居中测量与 18px 页级门禁；`CONTENT_NOT_CENTERED` 可与 `CONTENT_OVERFLOW` 一样通过单页替换修复。内部恢复遇到旧版本方案或范式 ID 不匹配会重新生成 v5；历史产物不迁移。外部 Agent 提交使用 v5 MCP schema，并且必须匹配服务端保存的当前范式选择。
 - MCP 外部路径的 `jianzi_card_visual_audit` 和 `jianzi_card_visual_submit` 均要求携带同一份方案；外部 Agent 在自己的草稿中返修并重审，提交时服务端重新执行完整门禁。整组审计返回联系表供外部 Agent 视觉复核，标记不能替代对真实视觉效果的确认。
+- 内部和外部 Agent 共用标题与配文要求：一个不超过 20 个可见字符的标题，包含 1–2 个自然搜索词且不新增事实；人物/IP、有效数字、事实情绪和反差按证据择用。工具贴图标题先表达读者任务/场景与可见结果，项目名默认后置；配文聚焦一个任务、最多两个亮点，并说明必要边界和项目主页入口。外部保存接口只检查提交结构，不替代语义规则审阅。
 - 内部 Agent 的整组结构审计使用 `auditSocialCardHtmlGroup`；逐页阶段才调用 `auditSocialCardHtmlFit` 和视觉方案兑现检查，并通过工具 schema 暴露 `replace-page`。服务端参数解析器要求最近一次审计带有 `page` 且明确指出该页失败；每页修复成功次数封顶 3 次，仍失败时保留逐次报告并跳过该页。外部路径仍调用 `auditSocialCardHtmlFit` 对整份自有草稿做完整布局与方案审计、获得相同装饰空间几何诊断；外部 Agent 在自有草稿中返修，不共享内部 Agent 写入会话，也不调用 `replace-page`。因此目前内外部 Agent 的审计粒度和修复预算仍有意不同。
 - 内部与外部的修复/交付入口仍不同：内部 Agent 使用文档写入会话和页级修复；外部 Agent 在自有草稿里改 HTML。画布和截图交付仍为 375×667。
 - 文章封面复用共享 Agent 和写入插件，但其工具 schema 不暴露页级操作，也不使用本契约中的社交卡审计门禁。
