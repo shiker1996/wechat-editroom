@@ -78,10 +78,47 @@ export function parseSocialCardCopyOutput(value = '', { channelMode = 'wechat' }
   return { publishTitle, copy };
 }
 
+const titleGraphemeSegmenter = typeof Intl?.Segmenter === 'function'
+  ? new Intl.Segmenter('zh', { granularity: 'grapheme' })
+  : null;
+
+function titleGraphemes(value) {
+  return titleGraphemeSegmenter
+    ? [...titleGraphemeSegmenter.segment(value)].map((item) => item.segment)
+    : Array.from(value);
+}
+
+function graphemeChineseWidth(grapheme) {
+  return /^[\x00-\x7F]+$/.test(grapheme) ? grapheme.length * 0.5 : 1;
+}
+
+export function countSocialCardTitleChineseUnits(title = '') {
+  return titleGraphemes(String(title || '').trim()).reduce((total, grapheme) => total + graphemeChineseWidth(grapheme), 0);
+}
+
+function shortenSocialCardTitle(title = '', maxUnits = 20) {
+  const kept = [];
+  let units = 0;
+  for (const grapheme of titleGraphemes(String(title || '').trim())) {
+    const width = graphemeChineseWidth(grapheme);
+    if (units + width > maxUnits) break;
+    kept.push(grapheme);
+    units += width;
+  }
+  return kept.join('').replace(/[\s，。！？、：；,.!?;:]+$/u, '');
+}
+
 export function validateSocialCardPublishTitle(title = '') {
   const value=String(title||'').trim();
-  const length=Array.from(value).length;
-  return { valid:!!value&&length<=20, length, issues:!value?['图文发布标题为空']:length>20?[`图文发布标题超过 20 字（当前 ${length} 字）`]:[] };
+  const length=countSocialCardTitleChineseUnits(value);
+  const formattedLength=Number(length.toFixed(1));
+  return { valid:!!value&&length<=20, length:formattedLength, issues:!value?['图文发布标题为空']:length>20?[`图文发布标题超过 20 个汉字单位（当前 ${formattedLength}）`]:[] };
+}
+
+function parseRepairedTitle(value = '') {
+  const text = String(value || '').trim().replace(/^```(?:text)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  const firstLine = text.split(/\r?\n/, 1)[0].trim();
+  return firstLine.replace(/^(?:公众号发布标题|小红书笔记标题|发布标题|标题)\s*[:：]\s*/, '').replace(/^[「『“"]|[」』”"]$/g, '').trim();
 }
 
 export function formatSocialCardCopyArtifact({ publishTitle = '', copy = '', channelMode = 'wechat' } = {}) {
@@ -132,7 +169,37 @@ export async function generateSocialCardCopy({
     ],
   });
   const parsed = parseSocialCardCopyOutput(result?.content || '', { channelMode });
-  const titleCheck=validateSocialCardPublishTitle(parsed.publishTitle);
+  let publishTitle = parsed.publishTitle;
+  let titleCheck=validateSocialCardPublishTitle(publishTitle);
+  if (publishTitle && !titleCheck.valid && titleCheck.length > 20) {
+    let repairedTitle = '';
+    try {
+      const repair = await gateway.complete({
+        provider,
+        purpose: 'social-card-copy-title-repair',
+        batchId,
+        candidateId,
+        maxOutputTokens: 128,
+        messages: [
+          { role: 'system', protected: true, content: '你是标题压缩编辑。将用户提供的标题改写为严格不超过 20 个汉字单位的中文发布标题；汉字和全角字符各计 1，半角英文、数字和符号各计 0.5。保留真实主体/任务和核心结果，删减修饰语，不新增事实、数字、承诺或标题党表达。仅输出标题本身，不加标签、引号或解释。输出前按此口径自行计数。' },
+          { role: 'user', protected: true, content: JSON.stringify({ title: publishTitle, topic, contentType, channelMode }) },
+        ],
+      });
+      repairedTitle = parseRepairedTitle(repair?.content || '');
+    } catch {}
+    const repairedCheck = validateSocialCardPublishTitle(repairedTitle);
+    if (repairedCheck.valid) {
+      publishTitle = repairedTitle;
+      titleCheck = repairedCheck;
+    } else {
+      const shortened = shortenSocialCardTitle(repairedTitle || publishTitle, 20);
+      const shortenedCheck = validateSocialCardPublishTitle(shortened);
+      if (shortenedCheck.valid) {
+        publishTitle = shortened;
+        titleCheck = shortenedCheck;
+      }
+    }
+  }
   if(!titleCheck.valid) throw new Error(`图文标题校验失败：${titleCheck.issues.join('；')}`);
-  return { publishTitle: parsed.publishTitle, copy: parsed.copy, result, input };
+  return { publishTitle, copy: parsed.copy, result, input };
 }

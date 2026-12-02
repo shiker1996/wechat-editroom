@@ -23,6 +23,7 @@ let currentFactIndex=null;
 let currentVisualParadigmSelection=null;
 let deliveryViewMode='beautified';
 const socialBeautifyJobs=new Map();
+const socialCopyJobs=new Map();
 // 故事板 <details> 编辑器存在未保存修改时置位；任何 renderCardPlan 重建都会丢失这些修改，
 // 触发重建的操作（整组/逐页版式、构图模式、渠道）需先 confirmAction 警告
 let storyboardDirty=false;
@@ -235,22 +236,27 @@ function syncBeautifyButton(){
   const button=document.getElementById('ai-beautify-social-card');
   if(!button)return;
   const job=selectedId?socialBeautifyJobs.get(Number(selectedId)):null;
-  const active=job&&(job.status==='running'||job.status==='queued');
+  const copyJob=selectedId?socialCopyJobs.get(Number(selectedId)):null;
+  const active=(job&&(job.status==='running'||job.status==='queued'))||(copyJob&&(copyJob.status==='running'||copyJob.status==='queued'));
   const generate=document.getElementById('generate-social-card');
   const storyboardReady=generate?.dataset.ready==='true'&&storyboardStructureState?.status!=='needs-storyboard';
   const paradigmReady=Boolean(currentVisualParadigmSelection?.id&&!currentVisualParadigmSelection?.stale);
+  const failedGeneration=delivery?.beautifyStages?.stages?.findLast?.((stage)=>stage.stage==='generation'&&stage.status==='failed');
+  const resumeFrom=String(failedGeneration?.metadata?.agentRunId||'');
   button.hidden=false;
   button.disabled=Boolean(active)||!storyboardReady||!paradigmReady;
   button.setAttribute('aria-busy',active?'true':'false');
-  button.textContent=active?(job.status==='queued'?'排队等待执行…':socialBeautifyProgressLabel(job.progress)):delivery?.beautifiedHtmlUrl?'重新生成 AI 图文':'生成 AI 图文';
-  button.title=active?'正在根据本篇设计方案生成页面并截图…':!storyboardReady?'请先生成并确认故事板':!paradigmReady?'请先选择当前故事板的视觉范式':'根据已选范式、当前故事板和本篇设计方案生成 AI 图文';
+  button.textContent=active?(copyJob&&(copyJob.status==='running'||copyJob.status==='queued')?(copyJob.status==='queued'?'文案排队中…':'正在生成文案…'):job.status==='queued'?'排队等待执行…':socialBeautifyProgressLabel(job.progress)):resumeFrom?'继续上次 AI 图文':delivery?.beautifiedHtmlUrl?'重新生成 AI 图文':'生成 AI 图文';
+  button.title=active?'正在根据本篇设计方案生成页面并截图…':resumeFrom?'从上次失败的 Agent checkpoint 继续，并复用已生成的配套文案':!storyboardReady?'请先生成并确认故事板':!paradigmReady?'请先选择当前故事板的视觉范式':'根据已选范式、当前故事板和本篇设计方案生成 AI 图文';
   const status=document.getElementById('social-beautify-status');
   const meta=document.getElementById('social-delivery-meta');
   const showAiStatus=Boolean(active||delivery?.beautifyReport||delivery?.beautifiedHtmlUrl);
   if(meta)meta.hidden=showAiStatus;
   if(status)status.hidden=!showAiStatus;
-  if(status&&active){status.hidden=false;status.classList.add('is-running');status.textContent=`AI 视觉生成进行中 · ${socialBeautifyProgressLabel(job.progress)} · 执行完成后将自动切换到 AI 视觉版`;}
+  if(status&&active){status.hidden=false;status.classList.add('is-running');status.textContent=copyJob&&(copyJob.status==='running'||copyJob.status==='queued')?'配套文案正在单独生成…':`AI 视觉生成进行中 · ${socialBeautifyProgressLabel(job.progress)} · 执行完成后将自动切换到 AI 视觉版`;}
   if(status&&!active)status.classList.remove('is-running');
+  const copyButton=document.getElementById('ai-generate-social-copy');
+  if(copyButton){const copyActive=copyJob&&(copyJob.status==='running'||copyJob.status==='queued');copyButton.disabled=Boolean(active)||!storyboardReady||!paradigmReady;copyButton.textContent=copyActive?(copyJob.status==='queued'?'文案排队中…':'正在生成文案…'):delivery?.copy?'重新生成文案':'单独生成文案';copyButton.title=copyActive?'正在单独生成标题与配套文案':delivery?.copy?'只重新生成标题和配套文案，不重做图片':'只生成标题和配套文案';}
 }
 
 function factCandidateLabel(factId){
@@ -564,6 +570,20 @@ async function watchSocialBeautifyJob(jobId, candidateId) {
     return;
   }
 }
+async function watchSocialCopyJob(jobId, candidateId) {
+  while (true) {
+    await new Promise((resolve)=>setTimeout(resolve,2000));
+    const job=await request(`/api/jobs/${jobId}`);
+    socialCopyJobs.set(Number(candidateId),{status:job.status,progress:job.progress||'',error:job.error||''});
+    syncBeautifyButton();
+    if(job.status==='running'||job.status==='queued')continue;
+    if(Number(candidateId)===Number(selectedId)){
+      if(job.status==='completed'){toast('标题与配套文案已单独生成');proofTab='copy';await loadDelivery(candidateId);}
+      else {toast(`文案生成失败${job.error?`：${job.error}`:''}`,'error');await loadDelivery(candidateId);}
+    }
+    return;
+  }
+}
 
 async function loadSocialEditor(view) {
   // 无参调用（如创建成功后刷新）保持当前模式，避免自定义/事件页被切回工具图文
@@ -789,6 +809,16 @@ inspectButton?.addEventListener("click",inspectRepository);
 const analyzeButton=freshButton("analyze-card-editorial");
 analyzeButton?.addEventListener("click",()=>runStoryboard());
 const beautifyButton=document.getElementById('ai-beautify-social-card');
+document.getElementById('ai-generate-social-copy')?.addEventListener('click',async()=>{
+  if(!selectedId)return;
+  const candidateId=Number(selectedId);
+  try{
+    socialCopyJobs.set(candidateId,{status:'running',progress:'正在启动…'});syncBeautifyButton();
+    const job=await request(`/api/candidates/${candidateId}/ai/social-card-copy`,{method:'POST',body:JSON.stringify({})});
+    socialCopyJobs.set(candidateId,{status:'running',progress:'正在单独生成文案…'});syncBeautifyButton();toast('配套文案任务已启动，图片不会重新生成');
+    watchSocialCopyJob(job.id,candidateId).catch((error)=>{socialCopyJobs.set(candidateId,{status:'failed',error:error.message});syncBeautifyButton();toast(error.message,'error');loadDelivery(candidateId).catch(()=>{});});
+  }catch(error){socialCopyJobs.delete(candidateId);syncBeautifyButton();toast(error.message,'error');}
+});
 document.getElementById('social-paradigm-options')?.addEventListener('click',async(event)=>{
   const button=event.target.closest('[data-visual-paradigm]');if(!button||!selectedId)return;
   const candidateId=Number(selectedId);const paradigmId=button.dataset.visualParadigm;
@@ -800,11 +830,13 @@ document.getElementById('social-paradigm-options')?.addEventListener('click',asy
 beautifyButton?.addEventListener('click',async()=>{
   if(!selectedId)return;
   const candidateId=Number(selectedId);
-  if(delivery?.beautifiedHtmlUrl&&!await confirmAction('重新生成将覆盖当前 AI 图文 HTML 与 PNG，是否继续？',{confirmText:'重新生成'}))return;
+  const failedGeneration=delivery?.beautifyStages?.stages?.findLast?.((stage)=>stage.stage==='generation'&&stage.status==='failed');
+  const resumeFrom=String(failedGeneration?.metadata?.agentRunId||'');
+  if(!resumeFrom&&delivery?.beautifiedHtmlUrl&&!await confirmAction('重新生成将覆盖当前 AI 图文 HTML 与 PNG，是否继续？',{confirmText:'重新生成'}))return;
   try{
     socialBeautifyJobs.set(candidateId,{status:'running',progress:'正在启动…'});syncBeautifyButton();
-    const job=await request(`/api/candidates/${candidateId}/ai/social-card-beautify`,{method:'POST',body:JSON.stringify({})});
-    socialBeautifyJobs.set(candidateId,{status:'running',progress:'正在生成 AI 视觉页面…'});syncBeautifyButton();toast('AI 图文生成任务已启动，完成后会自动打开新产物');
+    const job=await request(`/api/candidates/${candidateId}/ai/social-card-beautify`,{method:'POST',body:JSON.stringify(resumeFrom?{resumeFrom}:{})});
+    socialBeautifyJobs.set(candidateId,{status:'running',progress:resumeFrom?'正在从上次进度继续…':'正在生成 AI 视觉页面…'});syncBeautifyButton();toast(resumeFrom?'AI 图文恢复任务已启动':'AI 图文生成任务已启动，完成后会自动打开新产物');
     watchSocialBeautifyJob(job.id,candidateId).catch((error)=>{socialBeautifyJobs.set(candidateId,{status:'failed',error:error.message});syncBeautifyButton();toast(error.message,'error');loadDelivery(candidateId).catch(()=>{});});
   }catch(error){socialBeautifyJobs.delete(candidateId);syncBeautifyButton();toast(error.message,'error');}
 });
