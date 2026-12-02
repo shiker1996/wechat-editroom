@@ -180,11 +180,11 @@ test('迁移后的故事板提示词保持六种入口和渠道组合的语义�
     custom:'custom-card-storyboard',
   };
   const snapshots={
-    'repository/wechat':'1ca4635b5b34d90a9a77523c22cf9911e8118a05b25bd20405fc6f6ff19facb0',
+    'repository/wechat':'fa921223b5b05b06e4dddab1d7cd6a9f187c7a5396c07e2d95b885b49a0c5f0d',
     'repository/xiaohongshu':'01f7005928f81255add4fb69219e96f01ce13e98fda2a4bbfcb59f22dffe9c6b',
-    'event/wechat':'e9542fefb4b7601ad458536e6d28f0f3aae098e9f98a5ca413a6c10734544381',
+    'event/wechat':'5f939bcd844fbe44595835a2774ef2116841f7b3ae804e171b7e9b7f768efc67',
     'event/xiaohongshu':'f0c405ad0f21744e3fcbd379e96fdf2ac1e404dea94bd9bc634aa12c403b112a',
-    'custom/wechat':'52925ac5964b8f28f4fdc605ef25c9e2ebe6f134820dcc5f5e1ae0738c10ec24',
+    'custom/wechat':'2ef138a390c3b76164218943d12665454ac8976ab3ad7c41726ad850d4100f49',
     'custom/xiaohongshu':'94e0ec2291c0f57e4129e02206f56d1dd4d3a32a0fe0715d6515787e7b447dfe',
   };
   for(const [key,expected] of Object.entries(snapshots)){

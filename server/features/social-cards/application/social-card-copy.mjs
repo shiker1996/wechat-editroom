@@ -120,7 +120,6 @@ function parseRepairedTitle(value = '') {
   const firstLine = text.split(/\r?\n/, 1)[0].trim();
   return firstLine.replace(/^(?:公众号发布标题|小红书笔记标题|发布标题|标题)\s*[:：]\s*/, '').replace(/^[「『“"]|[」』”"]$/g, '').trim();
 }
-
 export function formatSocialCardCopyArtifact({ publishTitle = '', copy = '', channelMode = 'wechat' } = {}) {
   const title = String(publishTitle || '').trim();
   const body = String(copy || '').trim();

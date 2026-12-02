@@ -22,7 +22,7 @@ export const SOCIAL_CARD_DESIGN_SCHEME_SCHEMA = objectSchema({
   palette: objectSchema({
     background: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: '画布背景色。' },
     surface: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: '内容表面颜色。' },
-    text: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: '正文颜色。' },
+    text: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: '卡片/内容表面上的正文颜色；不代表画布背景上的标题颜色。' },
     muted: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: '辅助文字颜色。' },
     accent: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: '主强调色。' },
     accentSecondary: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: '次强调色。' },

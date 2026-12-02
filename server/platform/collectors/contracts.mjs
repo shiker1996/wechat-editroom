@@ -22,6 +22,30 @@ export function collectorFailure(code,message,{retryable=false,action=''}={}){
   return {status:'error',error:{code:COLLECTOR_ERROR_CODES.includes(code)?code:'OUTPUT_INVALID',message:String(message||'采集失败'),retryable:Boolean(retryable),...(action?{action}:{})}};
 }
 
+const MAX_RAW_LENGTH=100000;
+function truncateRaw(raw){
+  let serialized=JSON.stringify(raw);
+  if(serialized.length<=MAX_RAW_LENGTH)return raw;
+  const strings=[];
+  const visit=(value,parent,key)=>{
+    if(typeof value==='string'){strings.push({parent,key,length:value.length});return;}
+    if(Array.isArray(value)){for(let index=0;index<value.length;index+=1)visit(value[index],value,index);return;}
+    if(value&&typeof value==='object')for(const [childKey,child] of Object.entries(value))visit(child,value,childKey);
+  };
+  visit(raw,null,null);
+  strings.sort((a,b)=>b.length-a.length);
+  for(const entry of strings){
+    if(serialized.length<=MAX_RAW_LENGTH)break;
+    const overflow=serialized.length-MAX_RAW_LENGTH;
+    const current=entry.parent[entry.key];
+    const keep=Math.max(0,current.length-overflow-32);
+    entry.parent[entry.key]=`${current.slice(0,keep)}…[截断]`;
+    serialized=JSON.stringify(raw);
+  }
+  if(serialized.length<=MAX_RAW_LENGTH)return raw;
+  return {truncated:true,preview:serialized.slice(0,40000)};
+}
+
 export function normalizeCollectorResult(result,{maxItems=100}={}){
   if(!result||result.status!=='ok'||!Array.isArray(result.items))return collectorFailure('OUTPUT_INVALID','采集器未返回标准成功结果');
   const items=[];
@@ -29,8 +53,7 @@ export function normalizeCollectorResult(result,{maxItems=100}={}){
     const input=result.items[index]||{};const title=String(input.title||'').trim();let url;
     try{url=new URL(String(input.url||''));if(!['http:','https:'].includes(url.protocol))throw new Error();}catch{return collectorFailure('OUTPUT_INVALID',`第 ${index+1} 条缺少有效标题或 URL`);}
     if(!title)return collectorFailure('OUTPUT_INVALID',`第 ${index+1} 条缺少有效标题或 URL`);
-    const raw=input.raw&&typeof input.raw==='object'?input.raw:{};
-    if(JSON.stringify(raw).length>100000)return collectorFailure('OUTPUT_INVALID',`第 ${index+1} 条 raw 超过大小限制`);
+    const raw=truncateRaw(input.raw&&typeof input.raw==='object'?input.raw:{});
     items.push({externalId:String(input.externalId||''),title:title.slice(0,500),url:url.href,
       discussionUrl:input.discussionUrl?String(input.discussionUrl):null,summary:String(input.summary||'').slice(0,20000),
       author:String(input.author||'').slice(0,200),publishedAt:input.publishedAt||null,
