@@ -68,6 +68,7 @@ export async function handleSocialCardRoutes(context) {
   const cardPageAiMatch = pathname.match(/^\/api\/candidates\/(\d+)\/card-pages\/(\d+)\/ai$/);
   const cardPageMatch = pathname.match(/^\/api\/candidates\/(\d+)\/card-pages\/(\d+)$/);
   const socialBeautifyMatch = pathname.match(/^\/api\/candidates\/(\d+)\/ai\/social-card-beautify$/);
+  const socialCopyMatch = pathname.match(/^\/api\/candidates\/(\d+)\/ai\/social-card-copy$/);
   const socialCardsMatch = pathname.match(/^\/api\/candidates\/(\d+)\/social-cards$/);
   if(pathname==='/api/social/template-metrics'&&request.method==='GET'){
     const templatePackId=searchParams.get('templatePackId')||searchParams.get('template')||null;
@@ -222,8 +223,16 @@ export async function handleSocialCardRoutes(context) {
     const workspace=socialCardFiles(store.getBatch(candidate.batch_id),candidate);
     const input=await body(request);
     try {
-      return json(response,202,aiJobs.start({batchId:candidate.batch_id,candidateId:candidate.id,provider:input.provider||null,type:'social-card-beautify',styleBrief:String(input.styleBrief||'')}));
+      return json(response,202,aiJobs.start({batchId:candidate.batch_id,candidateId:candidate.id,provider:input.provider||null,type:'social-card-beautify',styleBrief:String(input.styleBrief||''),resumeFrom:String(input.resumeFrom||'')}));
     } catch(error) { return json(response,400,{error:`AI 美化任务启动失败：${error.message}`}); }
+  }
+  if (socialCopyMatch && request.method === 'POST') {
+    const candidate=store.getCandidate(Number(socialCopyMatch[1]));
+    if(!candidate)return json(response,404,{error:'候选不存在'});
+    try {
+      const input=await body(request);
+      return json(response,202,aiJobs.start({batchId:candidate.batch_id,candidateId:candidate.id,provider:input.provider||null,type:'social-card-copy'}));
+    } catch(error) { return json(response,400,{error:`图文文案任务启动失败：${error.message}`}); }
   }
   if (cardEditorialMatch && request.method === 'GET') {
     const candidate=store.getCandidate(Number(cardEditorialMatch[1]));

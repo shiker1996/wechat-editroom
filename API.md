@@ -619,6 +619,9 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 ### POST /api/candidates/:id/ai/social-card-beautify
 按当前故事板和主题契约独立启动 AI 图文生成，先由程序生成仅包含主题变量、字体、画布尺寸、页面数量和页面插槽的最小页面壳，再由 AI 为每页输出完整页面内部布局并产出独立的 `ai-beautified.html`、逐页 PNG 和布局审计报告；不会读取或覆盖原始图文。
 
+### POST /api/candidates/:id/ai/social-card-copy
+单独生成或更新图文发布标题与配套文案，不生成图片；后续图片生成会复用已通过校验的文案。
+
 ## 外部 Agent 结果提交
 
 外部 Agent 通过 MCP/CLI 完成模型生成后，可将结果提交到以下接口。工作台会校验输入并负责保存、确定性门禁、浏览器审计、截图和产物登记。所有写请求仍遵循本文件开头的本地会话与 CSRF 约定。

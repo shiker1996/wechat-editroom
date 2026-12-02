@@ -13,7 +13,7 @@ import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import { GITHUB_PROJECT_TYPES, GITHUB_SCENARIO_LANES } from '../../../shared/domain/github-repository.mjs';
 
 const QUERIES_FILE = 'repo-discovery-queries.json';
-const QUERY_SCHEMA_VERSION = 6;
+const QUERY_SCHEMA_VERSION = 7;
 const BROAD_QUERY_TERMS = new Set(['ai', 'agent', 'agents', 'llm', 'prompt', 'framework', 'cli', 'rust', 'kubernetes']);
 const AI_LANES = new Set(['ai-utility', 'agent']);
 

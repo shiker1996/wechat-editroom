@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { candidateSocialCardDir } from '../../../platform/core/workspace-paths.mjs';
 import { loadSkillBundle, resolveSkillFile } from '../../../platform/llm/skill-runtime.mjs';
-import { bindGenerationSnapshot, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
+import { bindGenerationSnapshot, bindPipelineHarnessGateway, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
 import { buildConversationToolCatalog } from '../../../platform/agent/tool-catalog.mjs';
 import { getToolRegistry } from '../../../platform/tools/index.mjs';
 import { applyCatalogSchemas, registerProjectResource, resolveResourceArguments, sanitizeCapabilityResult } from '../../../platform/agent/resource-adaptation.mjs';
@@ -377,6 +377,11 @@ function writeFile(filePath, content) {
   return fs.statSync(filePath);
 }
 
+function socialCardCopyFingerprint({ editorial, factPath, context, skillHash = '' }) {
+  const factHash = fs.existsSync(factPath) ? createHash('sha256').update(fs.readFileSync(factPath)).digest('hex') : '';
+  return createHash('sha256').update(JSON.stringify({ storyboard: editorial?.card_plan_json || '', contentType: context?.contentType || '', channelMode: context?.channelMode || '', factHash, skillHash })).digest('hex');
+}
+
 async function renderBeautifiedImages({ workspaceRoot, htmlPath, outputDir }) {
   const script = resolveSkillFile({ workspaceRoot, skillName: 'html-pages-to-images', relativePath: 'index.js' });
   await execFileAsync(process.execPath, [script, '--htmlFile', htmlPath, '--outputDir', outputDir, '--selector', '.page', '--pageWidth', '375', '--pageHeight', '667', '--deviceScaleFactor', '3'], {
@@ -701,6 +706,52 @@ function aiVisualDocumentAuditCatalogItem() {
   };
 }
 
+export async function runSocialCardCopyOnly({ gateway, store, batchId, candidateId, provider, workspaceRoot, rootRunId = null, workflowRunId = null, onProgress = () => {} }) {
+  const batch = store.getBatch(batchId);
+  const candidate = store.getCandidate(candidateId);
+  if (!batch || !candidate) throw new Error('图文候选不存在');
+  const workdir = candidateSocialCardDir(workspaceRoot, batch, candidate);
+  const context = buildBeautifyContext({ workdir, original: '', candidate, editorial: store.getCardEditorial?.(candidateId) || {}, store });
+  if (!context.storyboardPageCount) throw new Error('请先生成故事板，再单独生成配套文案');
+  const editorial = store.getCardEditorial?.(candidateId) || {};
+  let editorialPages = [];
+  try { editorialPages = JSON.parse(editorial.card_plan_json || '[]'); } catch {}
+  if (!Array.isArray(editorialPages) || !editorialPages.length) throw new Error('图文故事板为空');
+  const factFile = factFileForContentType(context.contentType);
+  const factDocument = readJsonFile(path.join(workdir, factFile), null);
+  if (!factDocument) throw new Error(`图文配套文案缺少事实文件：${factFile}`);
+  const factData = context.contentType === 'event' ? (factDocument.analysis || factDocument) : (factDocument.data || factDocument);
+  const generator = loadSkillBundle({ workspaceRoot, skillName: 'xiaohongshu-article-generator' });
+  if (generator.fallback || !generator.prompt.trim()) throw new Error('图文配套文案技能缺失或被禁用');
+  const skillRuntime = await prepareSkillRun({ gateway, store, batchId, candidateId, purpose: 'social-card-copy', bundles: [generator], provider });
+  gateway = bindGenerationSnapshot(gateway, skillRuntime.snapshotId);
+  gateway = bindPipelineHarnessGateway(gateway, { store, batchId, candidateId, provider: skillRuntime.provider, generationSnapshotId: skillRuntime.snapshotId, rootRunId: rootRunId || `batch:${batchId}`, workflowRunId: workflowRunId || `social-card-copy:${batchId}:${candidateId}`, entryPoint: 'social-card-copy' });
+  onProgress('正在单独生成图文标题与配套文案…');
+  const facts = store.getRepositoryFactSheet(candidateId);
+  const eventAnalysis = context.contentType === 'event' ? resolveEventAnalysis({ store, workspaceRoot, candidate }) : null;
+  const result = await generateSocialCardCopy({
+    gateway, provider: skillRuntime.provider, providerConfig: skillRuntime.providerConfig, batchId, candidateId,
+    skillPrompt: generator.prompt, channelMode: context.channelMode,
+    topic: candidate.hotspot_title, contentType: context.contentType,
+    storyboardClass: socialStoryboardClassForMaterialType(context.contentType), factData,
+    sourceUrl: factDocument.sourceUrl || factDocument.source_url || facts?.source_url || '',
+    eventAnalysis: context.contentType === 'event' ? (eventAnalysis?.analysis || factData) : null,
+    editorial, cardPlan: editorialPages,
+    disclosure: context.contentType === 'event' ? '据公开素材整理；未核实主张必须保留边界表达' : context.contentType === 'custom' ? '体验性表述来自作者确认；建议性内容未实测' : '基于项目文档整理，未实际运行',
+  });
+  const copyCheck = validateSocialCardCopy(result.copy);
+  if (!copyCheck.valid) throw new Error(`图文文案校验失败：${copyCheck.issues.join('；')}`);
+  const copyPath = path.join(workdir, 'copy.txt');
+  const publishTitlePath = path.join(workdir, 'publish-title.txt');
+  const copyFingerprint = socialCardCopyFingerprint({ editorial, factPath: path.join(workdir, factFile), context, skillHash: generator.hash });
+  writeFile(copyPath, formatSocialCardCopyArtifact({ publishTitle: result.publishTitle, copy: result.copy, channelMode: context.channelMode }));
+  writeFile(publishTitlePath, result.publishTitle);
+  writeFile(path.join(workdir, 'social-card-copy-state.json'), JSON.stringify({ schemaVersion: 1, fingerprint: copyFingerprint, updatedAt: new Date().toISOString() }, null, 2));
+  store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: '图文配套文案', name: 'copy.txt', path: copyPath, size: fs.statSync(copyPath).size, modifiedAt: fs.statSync(copyPath).mtime.toISOString() });
+  store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: context.channelMode === 'xiaohongshu' ? '小红书笔记标题' : '公众号发布标题', name: 'publish-title.txt', path: publishTitlePath, size: fs.statSync(publishTitlePath).size, modifiedAt: fs.statSync(publishTitlePath).mtime.toISOString() });
+  return { publishTitle: result.publishTitle, copy: copyPath, tagCount: copyCheck.tagCount };
+}
+
 export async function runSocialCardBeautify({ gateway, store, batchId, candidateId, provider, workspaceRoot, rootRunId = null, workflowRunId = null, onProgress = () => {}, onEvent = () => {}, styleBrief = '', resumeFrom = '', enableAiVisualScreenshots = ENABLE_AI_VISUAL_SCREENSHOTS, enableAiVisualDeliveryGate = ENABLE_AI_VISUAL_DELIVERY_GATE }) {
   const aiVisualScreenshotsEnabled = enableAiVisualScreenshots === true;
   const aiVisualDeliveryGateEnabled = enableAiVisualDeliveryGate === true;
@@ -841,7 +892,17 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
     outputArtifact: 'copy.txt',
   });
   const copyPath = path.join(workdir, 'copy.txt');
+  const publishTitlePath = path.join(workdir, 'publish-title.txt');
+  const copyStatePath = path.join(workdir, 'social-card-copy-state.json');
+  const copyFingerprint = socialCardCopyFingerprint({ editorial, factPath: path.join(workdir, factFile), context, skillHash: copySkillBundle.hash });
   try {
+    if (fs.existsSync(copyPath) && fs.existsSync(publishTitlePath)
+      && fs.readFileSync(publishTitlePath, 'utf8').trim() && validateSocialCardCopy(fs.readFileSync(copyPath, 'utf8')).valid
+      && readJsonFile(copyStatePath, {})?.fingerprint === copyFingerprint) {
+      copyStage.finish({ outputArtifact: 'copy.txt', detail: '复用已验证的标题与配套文案', metadata: { reused: true } });
+      store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: '图文配套文案', name: 'copy.txt', path: copyPath, size: fs.statSync(copyPath).size, modifiedAt: fs.statSync(copyPath).mtime.toISOString() });
+      store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: '公众号发布标题', name: 'publish-title.txt', path: publishTitlePath, size: fs.statSync(publishTitlePath).size, modifiedAt: fs.statSync(publishTitlePath).mtime.toISOString() });
+    } else {
     const factDocument = readJsonFile(path.join(workdir, factFile), {});
     const factData = context.contentType === 'event' ? (factDocument.analysis || factDocument) : (factDocument.data || factDocument);
     const copyResult = await generateSocialCardCopy({
@@ -866,8 +927,8 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
     const copyCheck = validateSocialCardCopy(copyResult.copy);
     if (!copyCheck.valid) throw new Error(`配套文案门禁未通过：${copyCheck.issues.join('；')}`);
     writeFile(copyPath, formatSocialCardCopyArtifact({ publishTitle:copyResult.publishTitle, copy:copyResult.copy, channelMode:context.channelMode }));
-    const publishTitlePath = path.join(workdir, 'publish-title.txt');
     writeFile(publishTitlePath, copyResult.publishTitle);
+    writeFile(copyStatePath, JSON.stringify({ schemaVersion: 1, fingerprint: copyFingerprint, updatedAt: new Date().toISOString() }, null, 2));
     copyStage.finish({
       outputArtifact: 'copy.txt',
       detail: `已生成公众号发布标题和配套文案（${copyCheck.tagCount} 个话题标签）`,
@@ -875,6 +936,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
     });
     store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: '图文配套文案', name: 'copy.txt', path: copyPath, size: fs.statSync(copyPath).size, modifiedAt: fs.statSync(copyPath).mtime.toISOString() });
     store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: '公众号发布标题', name: 'publish-title.txt', path: publishTitlePath, size: fs.statSync(publishTitlePath).size, modifiedAt: fs.statSync(publishTitlePath).mtime.toISOString() });
+    }
   } catch (error) {
     copyStage.fail(error);
     throw error;
