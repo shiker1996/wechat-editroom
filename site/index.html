@@ -24,6 +24,7 @@
         <a href="#desktop">桌面版</a>
         <a href="#agents">Agent 接入</a>
         <a href="#tutorial">快速上手</a>
+        <a href="#feedback">问题反馈</a>
       </nav>
       <a class="top-cta" href="https://github.com/shiker1996/wechat-editroom" target="_blank" rel="noreferrer">查看源码 <span>↗</span></a>
     </header>
@@ -146,6 +147,22 @@
         </div>
       </section>
 
+      <section class="feedback section-wrap" id="feedback" aria-labelledby="feedback-title">
+        <div class="feedback-intro"><p class="eyebrow">06 / FEEDBACK</p><h2 id="feedback-title">遇到问题？<br><span>告诉我们。</span></h2><p>选择 GitHub 提交并跟进问题，或直接填写反馈问卷。</p><a class="text-link" href="https://github.com/shiker1996/wechat-editroom/issues" target="_blank" rel="noopener noreferrer">查看已有问题 ↗</a></div>
+        <div class="feedback-panel">
+        <div class="feedback-tabs" role="tablist" aria-label="选择反馈方式"><button type="button" role="tab" id="feedback-tab-github" aria-selected="true" aria-controls="feedback-github">有 GitHub 账号</button><button type="button" role="tab" id="feedback-tab-survey" aria-selected="false" aria-controls="feedback-survey" tabindex="-1">无 GitHub 账号</button></div>
+        <div id="feedback-github" role="tabpanel" aria-labelledby="feedback-tab-github">
+        <form class="feedback-form" id="feedback-form" action="https://github.com/shiker1996/wechat-editroom/issues/new" method="get" target="_blank">
+          <label for="feedback-type">反馈类型</label><select id="feedback-type"><option>问题反馈</option><option>功能建议</option><option>使用体验</option></select>
+          <label for="feedback-title-input">标题</label><input id="feedback-title-input" name="title" type="text" maxlength="120" required placeholder="一句话说明问题">
+          <label for="feedback-description">详细描述</label><textarea id="feedback-description" name="body" rows="6" maxlength="1200" required placeholder="发生了什么？可以描述操作步骤、预期和实际结果。"></textarea>
+          <p>请勿填写密钥、个人信息或其他敏感内容。下一步将在 GitHub 打开草稿，登录并确认后才会提交。</p>
+          <button class="button button-dark" type="submit">前往 GitHub 确认提交 <span>↗</span></button>
+        </form>
+        </div>
+        <div id="feedback-survey" class="feedback-survey" role="tabpanel" aria-labelledby="feedback-tab-survey" hidden><p>问卷由问卷星提供。若下方无法显示，请<a href="https://www.wjx.cn/vm/rXDGsgh.aspx" target="_blank" rel="noopener noreferrer">在新窗口打开问卷 ↗</a>。</p><iframe title="见字反馈问卷" data-src="https://www.wjx.cn/vm/rXDGsgh.aspx" loading="lazy"></iframe></div>
+        </div>
+      </section>
       <section class="closing section-wrap reveal"><div class="closing-mark">见</div><div><p class="eyebrow">BUILT FOR PEOPLE WHO WRITE</p><h2>把判断留下，<br><em>把文章交出去。</em></h2></div><a class="button button-dark" href="https://github.com/shiker1996/wechat-editroom" target="_blank" rel="noreferrer">查看源码并开始使用 <span>↗</span></a></section>
     </main>
 
