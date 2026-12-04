@@ -130,3 +130,48 @@ function initCopyCommands() {
 
 initCarousel();
 initCopyCommands();
+
+const feedbackTabs = [...document.querySelectorAll('.feedback-tabs [role="tab"]')];
+function selectFeedbackTab(tab) {
+  for (const item of feedbackTabs) {
+    const selected = item === tab;
+    item.setAttribute('aria-selected', String(selected));
+    item.tabIndex = selected ? 0 : -1;
+    const panel = document.getElementById(item.getAttribute('aria-controls'));
+    panel.hidden = !selected;
+    const frame = panel.querySelector('iframe[data-src]');
+    if (selected && frame) { frame.src = frame.dataset.src; frame.removeAttribute('data-src'); }
+  }
+}
+for (const [index, tab] of feedbackTabs.entries()) {
+  tab.addEventListener('click', () => selectFeedbackTab(tab));
+  tab.addEventListener('keydown', (event) => {
+    let next = index;
+    if (event.key === 'ArrowRight') next = (index + 1) % feedbackTabs.length;
+    else if (event.key === 'ArrowLeft') next = (index + feedbackTabs.length - 1) % feedbackTabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = feedbackTabs.length - 1;
+    else return;
+    event.preventDefault();
+    selectFeedbackTab(feedbackTabs[next]);
+    feedbackTabs[next].focus();
+  });
+}
+
+document.querySelector('#feedback-form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const type = document.querySelector('#feedback-type').value;
+  const title = document.querySelector('#feedback-title-input').value.trim();
+  const description = document.querySelector('#feedback-description').value.trim();
+  if (!title || !description) {
+    const field = !title ? document.querySelector('#feedback-title-input') : document.querySelector('#feedback-description');
+    field.setCustomValidity('请填写内容');
+    field.reportValidity();
+    field.addEventListener('input', () => field.setCustomValidity(''), { once: true });
+    return;
+  }
+  const url = new URL('https://github.com/shiker1996/wechat-editroom/issues/new');
+  url.searchParams.set('title', title);
+  url.searchParams.set('body', `反馈类型：${type}\n\n${description}`);
+  window.open(url.toString(), '_blank', 'noopener,noreferrer');
+});
