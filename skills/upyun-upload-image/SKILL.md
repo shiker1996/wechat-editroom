@@ -1,6 +1,6 @@
 ---
 name: upyun-upload-image
-description: 在用户明确授权外部上传后，将本地 PNG、JPEG、GIF 或 WebP 图片上传到已配置的又拍云 S3 兼容存储，并以 JSON 返回 HTTPS URL 和对象键。适用于公众号预览所需的本地图片公网化或单独上传图片；不负责扫描文章、改写 Markdown、排版或发布，不得回显凭据。
+description: 在用户明确授权外部上传后，将本地 PNG、JPEG、GIF 或 WebP 图片通过又拍云 REST API 上传到已配置的存储，并以 JSON 返回 HTTPS URL 和对象键。适用于公众号预览所需的本地图片公网化或单独上传图片；不负责扫描文章、改写 Markdown、排版或发布，不得回显凭据。
 ---
 
 # 又拍云图片上传

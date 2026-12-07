@@ -1,6 +1,5 @@
 import fs from 'fs/promises'
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
-import path from 'path'
+import crypto from 'crypto'
 import {
   parseCliArgs,
   resolveUpyunConfig,
@@ -37,26 +36,34 @@ async function main() {
 
   const body = await fs.readFile(inputFile)
   const key = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
-
-  const client = new S3Client({
-    region: 'auto',
-    endpoint: 'https://s3.api.upyun.com',
-    credentials: { accessKeyId: operator, secretAccessKey: password },
-    forcePathStyle: true,
+  const uri = `/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}`
+  const date = new Date().toUTCString()
+  const contentMd5 = crypto.createHash('md5').update(body).digest('hex')
+  const passwordMd5 = crypto.createHash('md5').update(password).digest('hex')
+  const signature = crypto
+    .createHmac('sha1', passwordMd5)
+    .update(`PUT&${uri}&${date}&${contentMd5}`)
+    .digest('base64')
+  const response = await fetch(`https://v0.api.upyun.com${uri}`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `UPYUN ${operator}:${signature}`,
+      Date: date,
+      'Content-MD5': contentMd5,
+      'Content-Type': finalContentType,
+    },
+    body,
+    signal: AbortSignal.timeout(120000),
   })
-
-  await client.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: body,
-      ContentType: finalContentType,
-      ACL: 'public-read',
-    }),
-  )
+  const responseText = await response.text()
+  if (!response.ok) {
+    const safeText = responseText.replaceAll(operator, '[redacted]').replaceAll(password, '[redacted]').trim().slice(0, 600)
+    throw new Error(`又拍云 REST 上传失败（HTTP ${response.status}）：${safeText || response.statusText}`)
+  }
 
   const cleanDomain = normalizeDomain(domain)
-  const url = `https://${cleanDomain}/${key}`
+  const encodedKey = key.split('/').map(encodeURIComponent).join('/')
+  const url = `https://${cleanDomain}/${encodedKey}`
 
   console.log(JSON.stringify({ success: true, data: { url, key } }))
 }
