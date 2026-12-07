@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "upyun-upload-image",
   "name": "图片 CDN 上传",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "kind": "stage",
   "entryPoints": [
     "wechat-typeset"

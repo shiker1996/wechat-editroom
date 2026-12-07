@@ -39,6 +39,8 @@ async function main() {
   const uri = `/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}`
   const date = new Date().toUTCString()
   const contentMd5 = crypto.createHash('md5').update(body).digest('hex')
+  // UpYun's REST signature protocol requires MD5(password) as the HMAC-SHA1 key;
+  // this digest is only an in-memory signing intermediate, never a stored password hash.
   const passwordMd5 = crypto.createHash('md5').update(password).digest('hex')
   const signature = crypto
     .createHmac('sha1', passwordMd5)
