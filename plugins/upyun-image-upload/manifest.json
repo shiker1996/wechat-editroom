@@ -1,7 +1,7 @@
 {
   "id": "upyun-image-upload",
   "name": "又拍云图片上传",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "capabilities": [
     "cap_image_cdn_upload"
   ],
@@ -41,6 +41,7 @@
       "password": {
         "type": "string",
         "title": "密码",
+        "description": "又拍云 REST 签名要求对密码做 MD5 预处理；请为此上传操作员使用专用的高强度随机密码。",
         "secret": true,
         "format": "password"
       },

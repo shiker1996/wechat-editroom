@@ -1,6 +1,6 @@
 ---
 name: upyun-upload-image
-description: 在用户明确授权外部上传后，将本地 PNG、JPEG、GIF 或 WebP 图片上传到已配置的又拍云 S3 兼容存储，并以 JSON 返回 HTTPS URL 和对象键。适用于公众号预览所需的本地图片公网化或单独上传图片；不负责扫描文章、改写 Markdown、排版或发布，不得回显凭据。
+description: 在用户明确授权外部上传后，将本地 PNG、JPEG、GIF 或 WebP 图片通过又拍云 REST API 上传到已配置的存储，并以 JSON 返回 HTTPS URL 和对象键。适用于公众号预览所需的本地图片公网化或单独上传图片；不负责扫描文章、改写 Markdown、排版或发布，不得回显凭据。
 ---
 
 # 又拍云图片上传
@@ -9,7 +9,7 @@ description: 在用户明确授权外部上传后，将本地 PNG、JPEG、GIF �
 
 ## 前置
 
-图片上传配置统一由工作台“系统与配置中心”的 `upyun-image-upload` 工具资源维护，并在调用 `cap_image_cdn_upload` 时由工具运行时注入。技能不得读取项目或技能目录中的 `.env`，也不得直接读取 `UPYUN_*` 环境变量；日志、文章和最终回复不得显示凭据。
+图片上传配置统一由工作台“系统与配置中心”的 `upyun-image-upload` 工具资源维护，并在调用 `cap_image_cdn_upload` 时由工具运行时注入。又拍云 REST 签名协议要求以 `MD5(password)` 作为 HMAC-SHA1 密钥；请使用专用于上传操作员的高强度随机密码。技能不得读取项目或技能目录中的 `.env`，也不得直接读取 `UPYUN_*` 环境变量；日志、文章和最终回复不得显示凭据。
 
 ## 执行
 
