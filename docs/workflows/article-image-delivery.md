@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | 工作台 UI | `public/index.html`、`public/src/views/preview.js`、`public/src/views/batch-drawer.js` | 主按钮提交候选级配图流水线任务并显示任务进度；已有图片可在卡片上单独重做 |
 | 工作台 HTTP / Job | `server/platform/http/routes/media-routes.mjs`、`server/features/batches/application/ai-job-handlers.mjs` | 候选配图流水线入口、异步任务调度及已有工作区/单项接口 |
-| MCP 工具 | `scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs` | 两份 `jianzi_article_images_run` 工具映射到同一候选配图流水线 API |
+| MCP 工具 | `scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs` | 两份工具注册与 dispatcher 保持一致；提供规划、流水线、结构化创建、外部生图结果保存和 CDN 上传 |
 | 配图业务逻辑 | `server/features/articles/application/article-image-pipeline.mjs`、`article-image-agent` Skill、`image-workflow.mjs` | 占位规划、采集来源与联网搜索、来源核验、截图/数据卡/示意图生成与检查点恢复 |
 | 外部 Agent 指引 | `agent-integrations/skills/jianzi-typeset-cover/SKILL.md`、`agent-integrations/skills/article-manga-illustrations/SKILL.md` | 指导规划、生成；按当前会话的图像生成工具能力可选增强；CDN 上传仍需明确要求 |
 
@@ -27,12 +27,13 @@
 | 工作台规划 | 终稿 Markdown、`replan`、`restartFromStart` | 工作台模型按需规划；显式重跑时归档旧图片与检查点 | `article-image-pipeline.mjs` |
 | 来源发现与匹配 | 待配图占位、候选已采集来源、已启用的 web-search 槽位 | 工作台为占位检索公开页面；Agent 只能选输入中的 sourceId。搜索结果仅作候选，不算已核验事实 | `article-image-pipeline.mjs`、`article-image-agent/SKILL.md`、`capability-slots.mjs` |
 | 来源核验与呈现选择 | 已选公开来源、终稿、搜索摘要 | capture 选择直接相关页面；datacard 仅可使用终稿数字并要求数字同时出现在重新抓取的来源正文；diagram 可组合 1–3 个来源，并要求每条原文摘录绑定对应来源、逐字出现在重新抓取的正文；不满足时转人工确认。长文来源会优先向规划 Agent 提供与占位相关的段落 | `article-image-pipeline.mjs`、`article-image-create.mjs` |
-| 逐项生成 | 已核验的截图/数据卡/示意图方案 | 生成来源页面截图、数据卡或由受限节点与连线规格绘制的机制图，并附来源 URL、核验日期；单项失败不阻塞其他图片；逐项更新资产清单和流水线检查点 | `article-image-pipeline.mjs`、`article-image-create.mjs`、`article-image-generator.mjs` |
-| 外部 Agent 漫画增强（可选） | 已保存的本地图片/源 SVG 或 HTML、当前 Agent 会话可用的图像生成/编辑工具 | 只处理可分离的原创插画层；保留文字、数据和来源，完整画布导出并逐张核验。工具不可用或增强失败时原图保留、流程继续。来源截图和证据图片不处理 | `article-manga-illustrations` Skill；发生在 MCP 配图流水线之外 |
+| 逐项生成 | 已核验的截图/数据卡/示意图方案，或正文已支持的 ER 结构 | 生成来源页面截图、普通数据卡、机制图或受限 ER 图；排版阶段自动重绘普通时间线/数据卡和 ER 图，保留外部生成的漫画与漫改背景；附来源 URL/核验日期（适用时）；单项失败不阻塞其他图片 | `article-image-pipeline.mjs`、`article-image-create.mjs`、`article-image-generator.mjs`、`typeset-pipeline.mjs` |
+| 图像工具后处理（可选） | `visualMode`、结构化 `generate`、当前 Agent 会话可用的图像工具 | `comic` 在工作台检查点标为待外部工具，允许分格漫画使用对白/旁白，外部 Agent 用 `jianzi_article_image_save` 保存生成结果；`manga_datacard` 生成无字背景，再调用 `mode: manga-datacard`，由工作台按原规格叠回可编辑数据层；`er_diagram` 不请求生图，按实体、属性、关系和基数确定性渲染。模式和数据规格不匹配时拒绝提交 | `image-workflow.mjs`、`article-image-pipeline.mjs`、`article-image-create.mjs`、MCP 工具、`article-image-placeholders` 与 `article-manga-illustrations` Skills |
 | 等待与恢复 | Job ID、工作区检查点 | 同一流水线再次运行会跳过已有本地/CDN 图片，只重试仍缺失的项；完成后由 UI 刷新配图工作区 | `ai-job-manager.mjs`、`batch-drawer.js`、`article-image-pipeline.json` |
 | 生成（可选） | `candidateId`、工作区返回的 `imageId` | 仅对标记为可生成的占位生成图片并登记清单 | `POST /api/candidates/:id/images/:imageId/generate` |
 | 单项重做（可选） | `candidateId`、`imageId` | 直接创建单张来源配图时按候选采集来源的确定性相关度排序并截图；流水线批量配图使用来源规划 Agent | `POST /api/candidates/:id/images/:imageId/create`，`mode: auto` |
-| 其他创建（可选） | `candidateId`、`imageId`、显式来源 URL 或结构化图表/示意图规格 | 使用隔离浏览器或受控图表渲染生成 PNG 并登记到现有占位；识别到人工验证时尝试配图专用可见 Chrome | 同上 |
+| 其他创建（可选） | `candidateId`、`imageId`、显式来源 URL 或结构化图表/ER 图规格；漫改数据卡另含 illustration | 使用隔离浏览器或受控图表渲染生成 PNG 并登记到现有占位；只接受约束内的数据、关系与无字背景 | `POST /api/candidates/:id/images/:imageId/create` |
+| 外部图片保存 | `candidateId`、`imageId`、MIME 类型和 base64 图片内容 | 校验格式与 8MB 上限后保存到候选工作区、更新清单并清空旧 CDN 地址；不上传 CDN | `POST /api/candidates/:id/images/:imageId`；MCP `jianzi_article_image_save` |
 | 上传（用户明确要求时） | `candidateId`、`imageId` | 上传已保存的本地图片至配置的 CDN，更新公开 URL 和资产清单 | `POST /api/candidates/:id/images/:imageId/cdn` |
 
 HTTP 层验证候选、终稿和可生成占位；底层保存流程限制 PNG/JPEG/GIF/WebP 且单张不超过 8MB。MCP 不提供任意文件路径或任意 HTTP 调用。
@@ -40,16 +41,16 @@ HTTP 层验证候选、终稿和可生成占位；底层保存流程限制 PNG/J
 ## 入口间差异
 
 - MCP 与工作台候选图片接口共用同一业务逻辑和上传门控。早报图片没有暴露为 MCP 工具。
-- 两份外部 Agent 工具注册表都把自动配图入口映射到同一流水线 API，单项重做仍映射到配图创建接口；流水线搜索复用工作台已启用的 `web-search` 能力，来源抓取复用 `web-page` 能力。流水线将受校验的来源 ID 交给图片服务，截图使用独立 `article-image-capture` Profile，不复用 Reddit Profile。
+- 两份外部 Agent 工具注册表均映射到相同候选配图 API，包括图像结果保存工具；流水线搜索复用工作台已启用的 `web-search` 能力，来源抓取复用 `web-page` 能力。流水线将受校验的来源 ID 交给图片服务，截图使用独立 `article-image-capture` Profile，不复用 Reddit Profile。
 - 工作台按钮和外部 Agent 调用同一候选级流水线；外部 Agent 提交占位后运行时禁止内部重规划，工作台按钮保留内部规划。两者均记录检查点并重试缺失项。外部 Agent 调用 `jianzi_article_images_run` 后通过 `jianzi_job_wait` 等待；逐占位生成/创建接口保留为人工单项重做入口。
-- 漫画增强只属于外部 Agent 当前会话的可选后处理：有图像生成/编辑工具时才加载漫画增强 Skill；工具缺失或调用失败时继续使用流水线原图。工作台 UI 和内部模型配图逻辑不执行该分支。
+- 三种视觉模式跨越规划、检查点、渲染和外部工具：漫画分格允许对白/旁白并经 `jianzi_article_image_save` 保存；漫改数据卡要求无字背景并由工作台叠回数据；ER 图用受限结构规格确定性绘制。工作台 UI 仍只管理占位状态与异步流水线，不直接调用外部图像工具；外部 Agent 处理待审漫画和漫改背景。
 - 手动调用单项 `create` 的 `mode:auto` 仍使用确定性相关度排序；批量流水线规划 Agent 可选输入中已采集或联网搜索得到的 sourceId，不得自造 URL。联网搜索能力不可用时仍尝试已采集来源；没有足够证据的占位标记待人工确认。示意图由固定 HTML 模板按白名单规格绘制，不接受模型生成 HTML/SVG。
 - CDN 上传会产生外部写入；MCP 描述和 Skill 要求只有用户明确要求时才调用。
 
 ## 产物与验证
 
 - 图片与清单位于候选工作目录；清单为 `image-assets.json`，恢复检查点为 `article-image-pipeline.json`。CDN 上传成功后工具返回图片条目和公开地址。
-- 工具定义/映射：`scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs`；HTTP 实现：`server/platform/http/routes/media-routes.mjs`。
+- 工具定义/映射：`scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs`；HTTP 实现：`server/platform/http/routes/media-routes.mjs`；视觉模式规划提示：`prompts/articles/image-plan.md`。
 
 ## 变更触点
 
