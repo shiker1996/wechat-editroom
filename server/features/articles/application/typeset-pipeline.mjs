@@ -182,11 +182,12 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
     addArtifact(store, batchId, `${label} 转图文章`, path.basename(chartPath), chartPath, { rootRunId, workflowRunId, stageId: 'images' });
     chartNotes.push(`${label} ${chartReport.converted} 张${effectiveImageDeliveryMode === 'local' ? '（仅本地占位）' : pendingUploads.length ? '（已重新上传 CDN）' : '（内容未变，复用 CDN）'}`);
   }
-  // 统计卡/时间线与 Mermaid/ECharts 走同一条排版期生成链：每次排版都按当前设计 tokens
-  // 重新截图，随后自动上传 CDN，工作台不再要求逐张点击“生成图片”。
-  const structuredImages = parseImagePlaceholders(fs.readFileSync(chartReadyPath, 'utf8')).filter((item) => item.generate);
+  // 普通统计卡/时间线、ER 图与 Mermaid/ECharts 走排版期确定性生成链。
+  // 漫画和漫改数据卡需要外部图像工具产物，不能在这里降级成无插画的普通数据卡。
+  const structuredImages = parseImagePlaceholders(fs.readFileSync(chartReadyPath, 'utf8')).filter((item) =>
+    ['timeline','erdiagram'].includes(item.generate?.kind) || (item.generate?.kind === 'datacard' && item.generate?.style !== 'manga'));
   for (const item of structuredImages) {
-    const label = item.generate.kind === 'timeline' ? '时间线' : '统计卡';
+    const label = item.generate.kind === 'timeline' ? '时间线' : item.generate.kind === 'erdiagram' ? 'ER 图' : '统计卡';
     try {
       onProgress(`排版 3/6：${label}「${item.content}」按文章设计方案生成`);
       const generated = await generateArticleImageFn({

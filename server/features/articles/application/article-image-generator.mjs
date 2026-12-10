@@ -143,6 +143,48 @@ function datacardHtml({ title, items }, { width, height }, tokens) {
   return pageHtml({ width, height, title, subtitle: '数据速览', body }, articleStructuredCardCss({ dense, featureCount: items.length }), tokens);
 }
 
+export function normalizeErDiagram(spec) {
+  if (!Array.isArray(spec?.entities) || spec.entities.length < 2 || spec.entities.length > 6
+    || spec.entities.some((entity) => (Array.isArray(entity?.attributes) ? entity.attributes.length : 0) > 4)
+    || !Array.isArray(spec?.relationships) || spec.relationships.length < 1 || spec.relationships.length > 8) {
+    throw new Error('ER 图须含 2–6 个实体（每个最多 4 个属性）和 1–8 条关系');
+  }
+  const cardinalities = new Set(['one','zero_or_one','many','zero_or_many','one_or_many']);
+  const entities = (Array.isArray(spec?.entities) ? spec.entities : []).slice(0, 6).map((entity) => ({
+    id:String(entity?.id || '').trim().slice(0,24), name:String(entity?.name || '').trim().slice(0,40),
+    attributes:(Array.isArray(entity?.attributes)?entity.attributes:[]).slice(0,4).map((attribute)=>({
+      name:String(attribute?.name||'').trim().slice(0,28), type:String(attribute?.type||'').trim().slice(0,16), key:['PK','FK','UK'].includes(attribute?.key)?attribute.key:'',
+    })).filter((attribute)=>attribute.name),
+  }));
+  const relationships=(Array.isArray(spec?.relationships)?spec.relationships:[]).slice(0,8).map((edge)=>({
+    from:String(edge?.from||''),to:String(edge?.to||''),label:String(edge?.label||'').trim().slice(0,28),
+    fromCardinality:String(edge?.fromCardinality||'one'),toCardinality:String(edge?.toCardinality||'many'),
+  }));
+  const ids=new Set(entities.map((item)=>item.id));
+  if(entities.length<2||entities.some((item)=>! /^[a-z0-9_-]{1,24}$/i.test(item.id)||!item.name)||ids.size!==entities.length
+    ||relationships.length<1||relationships.some((edge)=>!ids.has(edge.from)||!ids.has(edge.to)||edge.from===edge.to||!edge.label||!cardinalities.has(edge.fromCardinality)||!cardinalities.has(edge.toCardinality)))
+    throw new Error('ER 图需要 2–6 个唯一实体和 1–8 条有效关系；基数须使用 one、zero_or_one、many、zero_or_many 或 one_or_many');
+  return {kind:'erdiagram',title:String(spec.title||'实体关系图').trim().slice(0,60),entities,relationships,sourceNote:String(spec.sourceNote||'').trim().slice(0,280)};
+}
+
+function erDiagramHtml(spec,{width,height},tokens){
+  const data=normalizeErDiagram(spec),w=width-60,h=height-160,cardW=168,cardH=70;
+  const positions=new Map(data.entities.map((entity,index)=>[entity.id,{x:index%2===0?cardW/2+12:w-cardW/2-12,y:Math.floor(index/2)*86+cardH/2+8}]));
+  const paths=data.relationships.map((edge,index)=>{
+    const a=positions.get(edge.from),b=positions.get(edge.to),mx=(a.x+b.x)/2,my=(a.y+b.y)/2+(index%2?10:-10);
+    return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/><text x="${mx}" y="${my}">${escapeHtml(edge.label)} · ${cardinalityLabel(edge.fromCardinality)}:${cardinalityLabel(edge.toCardinality)}</text>`;
+  }).join('');
+  const boxes=data.entities.map((entity,index)=>{
+    const p=positions.get(entity.id),attrs=entity.attributes.map((item)=>`<div class="attr"><span>${escapeHtml(item.key?`${item.key} · `:'')}${escapeHtml(item.name)}</span><small>${escapeHtml(item.type)}</small></div>`).join('');
+    return `<section class="entity" style="left:${p.x-cardW/2}px;top:${p.y-cardH/2}px"><header>${escapeHtml(entity.name)}</header><div class="attrs">${attrs||'<div class="attr"><span>属性</span></div>'}</div></section>`;
+  }).join('');
+  const body=`<div class="er-canvas"><svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${paths}</svg>${boxes}</div>`;
+  const css=`.er-canvas{position:relative;width:100%;height:${h}px;background-image:radial-gradient(rgba(196,71,58,.12) .7px,transparent .7px);background-size:7px 7px}.er-canvas svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.er-canvas line{stroke:var(--accent);stroke-width:2;stroke-dasharray:5 3}.er-canvas text{font:11px ${fontFamily('sans')};fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}.entity{position:absolute;width:${cardW}px;min-height:${cardH}px;background:rgba(255,250,238,.96);border:2px solid #392e29;border-radius:8px 5px 9px 6px;box-shadow:2px 3px 0 rgba(50,35,25,.2);overflow:hidden}.entity header{padding:5px 8px;background:rgba(180,48,38,.95);color:#fff;font-weight:700;font-size:13px}.attrs{padding:4px 7px}.attr{display:flex;justify-content:space-between;gap:6px;font-size:10px;line-height:1.25}.attr small{color:var(--muted)}.diagram-source{margin-top:4px;color:var(--muted);font-size:9px}`;
+  return pageHtml({width,height,title:data.title,subtitle:'实体关系图 · 基数与键标记',body:`${body}${data.sourceNote?`<div class="diagram-source">${escapeHtml(data.sourceNote)}</div>`:''}`},css,tokens);
+}
+
+function cardinalityLabel(value){return ({one:'1',zero_or_one:'0..1',many:'N',zero_or_many:'0..N',one_or_many:'1..N'})[value]||value;}
+
 function diagramHtml({ title, nodes, edges, sourceNote = '' }, { width, height }, tokens) {
   const canvasWidth = width - 60;
   const canvasHeight = 250;
@@ -195,19 +237,28 @@ function pageHtml({ width, height, title, subtitle, body }, extraCss, tokens) {
 </div></body></html>`;
 }
 
-export function buildGenerateImageHtml(generate, ratio = '16:9', inputTokens = {}) {
+export function buildGenerateImageHtml(generate, ratio = '16:9', inputTokens = {}, illustration = null) {
   const size = RATIO_SIZE[ratio] || { width: 750, height: Math.round(750 * 0.62) };
   const tokens = normalizeTokens(inputTokens);
   if (generate?.kind === 'timeline') return { html: timelineHtml(generate, size, tokens), ...size };
-  if (generate?.kind === 'datacard') return { html: datacardHtml(generate, size, tokens), ...size };
+  if (generate?.kind === 'datacard') {
+    let html=datacardHtml(generate,size,tokens);
+    if(illustration?.base64){
+      const mime=String(illustration.mimeType||'image/png');
+      const css=`<style>.page{position:relative;background-image:linear-gradient(rgba(255,249,235,.68),rgba(255,249,235,.68)),url(data:${mime};base64,${illustration.base64});background-position:center;background-repeat:no-repeat;background-size:contain}</style>`;
+      html=html.replace('</head>',`${css}</head>`);
+    }
+    return { html, ...size };
+  }
   if (generate?.kind === 'diagram') return { html: diagramHtml(generate, size, tokens), ...size };
+  if (generate?.kind === 'erdiagram') return { html: erDiagramHtml(generate,size,tokens), ...size };
   throw new Error(`未知的可生成图片类型：${generate?.kind || '未声明'}`);
 }
 
-export async function generateArticleImage({ workspaceRoot, workdir, slotId, generate, ratio, tokens = null, renderHtmlPages = null }) {
-  if (generate?.kind !== 'diagram' && !generate?.items?.length) throw new Error('该占位没有可生成的结构化数据');
+export async function generateArticleImage({ workspaceRoot, workdir, slotId, generate, ratio, tokens = null, illustration = null, renderHtmlPages = null }) {
+  if (!['diagram','erdiagram'].includes(generate?.kind) && !generate?.items?.length) throw new Error('该占位没有可生成的结构化数据');
   const visualTokens = tokens || resolveArticleImageTokens(workdir);
-  const { html, width, height } = buildGenerateImageHtml(generate, ratio, visualTokens);
+  const { html, width, height } = buildGenerateImageHtml(generate, ratio, visualTokens, illustration);
   const safeName = String(slotId || 'image').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-');
   const imageDir = path.join(workdir, 'images');
   fs.mkdirSync(imageDir, { recursive: true });

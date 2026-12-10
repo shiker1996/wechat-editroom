@@ -34,6 +34,16 @@ description: 为后续配图流水线规划有阅读或证据价值的来源图�
 - 数据必须逐字来自正文，不得推算或编造。仅在正文已有完整结构化数据时附 `generate`；需联网核验的数据留给后续流水线生成。
 - 机制、流程和关系图不附 `generate`，由配图流水线搜索并核验来源后绘制；来源原文不足时会暂停该图，不影响其他配图。
 
+## 图像生成工具可用时的视觉模式
+
+仅当当前会话确有图像生成/编辑工具时，才规划并执行以下增强；这三种类型不可混为一谈：
+
+- **漫画配图**：设置 `visualMode:"comic"`，`generate.kind:"comic"`，提供 2–4 格 `panels`。每格写清 `scene`，并提供 `narration` 或 `dialogue:[{speaker,text}]`。漫画可以有对白、旁白、拟声词；中文文字应以可编辑层叠加并逐格校对。生成后用 `jianzi_article_image_save` 保存到该占位。
+- **漫改风数据卡**：设置 `visualMode:"manga_datacard"`，`generate.kind:"datacard"`、`style:"manga"`。数据项仍须逐字来自正文。图像工具只生成无字、无数字、无标签的场景背景；然后调用 `jianzi_article_image_create` 的 `mode:"manga-datacard"`，把 `illustration.base64` 与 `illustration.mimeType` 传给工作台，由原矢量层叠回标题和数据。
+- **ER 图**：设置 `visualMode:"er_diagram"`，`generate.kind:"erdiagram"`。按正文描述 2–6 个实体、每个最多 4 个属性、1–8 条关系及明确基数。工作台用受限结构确定性绘图，不让图像模型生成关系或文字。
+
+三种模式的 `visualMode` 与 `generate.kind` 必须成对。不要把 ER 图当作普通机制连线图；不要让漫改数据背景出现文字；也不要因为数据插画要求无字而删掉漫画对白。
+
 ## 占位与清单
 
 默认只插入结构化 HTML 注释，不生成看似可访问的假 URL：

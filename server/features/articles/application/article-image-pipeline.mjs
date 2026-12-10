@@ -222,6 +222,12 @@ export async function runArticleImagePipeline({gateway,store,batchId,candidateId
     state.status='running';state.action=item.generate?'generate':item.generated?'existing-generated':assignment?.action||'capture';state.startedAt=new Date().toISOString();state.error='';state.reason='';state.sourceId=assignment?.sourceId||null;persist();
     try{
       if(item.generate){
+        if(item.generate.kind==='comic'||(item.generate.kind==='datacard'&&item.generate.style==='manga')){
+          state.status='needs_review';state.reason=item.generate.kind==='comic'
+            ?'漫画需要当前 Agent 的图像生成工具；完成漫画画面（可带对白/旁白）后用 jianzi_article_image_save 保存到此占位'
+            :'漫画风数据卡需要先用图像工具生成无字背景，再通过 manga-datacard 创建并叠回确定性数据层';
+          state.updatedAt=new Date().toISOString();onProgress(`${item.id} 等待外部图像工具：${state.reason}`);persist();continue;
+        }
         const generated=await generateArticleImage({workspaceRoot,workdir,slotId:item.id,generate:item.generate,ratio:item.ratio});
         registerGeneratedSlotImage(workdir,item.id,generated.localPath,{generation:{mode:'structured-data',pipelineSlotHash:state.slotHash}});
       }else if(item.generated&&!item.generation?.sourceUrl){

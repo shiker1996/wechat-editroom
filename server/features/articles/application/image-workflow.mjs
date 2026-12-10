@@ -19,6 +19,8 @@ const PLACEHOLDER_RE = /<!--\s*IMG:([^:|\s]+):(\d+)\s*\|\s*内容:([^|]+)\|\s*�
 const SUPPLY_LIST_RE = /\n*<!--\s*IMAGE-SUPPLY-LIST[\s\S]*?-->\s*$/i;
 const PLAN_NONE_RE = /\n*<!--\s*IMAGE-PLAN:none\s*-->\s*$/i;
 const IMG_DATA_RE = /<!--\s*IMG-DATA:([^:\s]+:\d+)\s*(\{[\s\S]*?\})\s*-->/g;
+const IMG_VISUAL_RE = /<!--\s*IMG-VISUAL:([^:\s]+:\d+)\s*(\{[^\n]*\})\s*-->/g;
+const VISUAL_MODES = new Set(['comic', 'manga_datacard', 'er_diagram']);
 
 export const IMAGE_PLAN_SYSTEM=resolvePrompt('articles.image-plan').text;
 
@@ -48,7 +50,11 @@ export function parseImageGenerateData(markdown) {
       if (['timeline', 'datacard'].includes(parsed?.kind) && Array.isArray(parsed.items)) {
         data[match[1]] = { kind:parsed.kind, title:String(parsed.title || '').slice(0, 60),
           items:parsed.items.slice(0, 8).map((item) => ({ label:String(item?.label || '').slice(0, 40), value:String(item?.value || '').slice(0, 80) }))
-            .filter((item) => item.label && item.value) };
+            .filter((item) => item.label && item.value), ...(parsed.style === 'manga' ? { style:'manga' } : {}) };
+      } else if (parsed?.kind === 'erdiagram' && Array.isArray(parsed.entities) && Array.isArray(parsed.relationships)) {
+        data[match[1]] = sanitizeErDiagram(parsed);
+      } else if (parsed?.kind === 'comic' && Array.isArray(parsed.panels)) {
+        data[match[1]] = sanitizeComic(parsed);
       }
     } catch { /* 数据注释损坏时按手动供图处理 */ }
   }
@@ -57,16 +63,22 @@ export function parseImageGenerateData(markdown) {
 
 export function parseImagePlaceholders(markdown) {
   const generateData = parseImageGenerateData(markdown);
+  const visualModes = {};
+  for (const match of String(markdown).matchAll(IMG_VISUAL_RE)) {
+    try { const parsed=JSON.parse(match[2]); if(VISUAL_MODES.has(parsed?.mode))visualModes[match[1]]=parsed.mode; } catch {}
+  }
   return [...String(markdown).matchAll(PLACEHOLDER_RE)].map((match) => ({
     id:`${match[1]}:${match[2]}`, type:match[1], number:match[2], content:match[3].trim(),
     position:match[4].trim(), ratio:match[5].trim(), suggestedSource:match[6].trim(),
     copyrightAction:match[7].trim(), placeholder:match[0],
-    generate:generateData[`${match[1]}:${match[2]}`] || null,
+    generate:generateData[`${match[1]}:${match[2]}`] || null, visualMode:visualModes[`${match[1]}:${match[2]}`] || null,
   }));
 }
 
 function sanitizeGenerate(input) {
   if (!input || typeof input !== 'object') return null;
+  if (input.kind === 'erdiagram') return sanitizeErDiagram(input);
+  if (input.kind === 'comic') return sanitizeComic(input);
   if (!['timeline', 'datacard'].includes(input.kind)) return null;
   const items = (Array.isArray(input.items) ? input.items : [])
     .map((item) => ({ label:String(item?.label || '').trim().slice(0, 40), value:String(item?.value || '').trim().slice(0, 80) }))
@@ -74,7 +86,41 @@ function sanitizeGenerate(input) {
     .slice(0, 8);
   if (items.length < 2) return null;
   const title = String(input.title || '').trim().slice(0, 60);
-  return { kind:input.kind, title:title || (input.kind === 'timeline' ? '事件时间线' : '数据速览'), items };
+  return { kind:input.kind, title:title || (input.kind === 'timeline' ? '事件时间线' : '数据速览'), items,
+    ...(input.style === 'manga' ? { style:'manga' } : {}) };
+}
+
+function sanitizeErDiagram(input) {
+  const entities = (Array.isArray(input.entities) ? input.entities : []).slice(0, 6).map((entity) => ({
+    id:String(entity?.id || '').trim().slice(0, 24), name:String(entity?.name || '').trim().slice(0, 40),
+    attributes:(Array.isArray(entity?.attributes) ? entity.attributes : []).slice(0, 4).map((attribute) => ({
+      name:String(attribute?.name || '').trim().slice(0, 28), type:String(attribute?.type || '').trim().slice(0, 16),
+      key:['PK','FK','UK'].includes(attribute?.key) ? attribute.key : '',
+    })).filter((attribute) => attribute.name),
+  }));
+  const relationships = (Array.isArray(input.relationships) ? input.relationships : []).slice(0, 8).map((edge) => ({
+    from:String(edge?.from || '').trim(), to:String(edge?.to || '').trim(), label:String(edge?.label || '').trim().slice(0, 32),
+    fromCardinality:String(edge?.fromCardinality || 'one'), toCardinality:String(edge?.toCardinality || 'many'),
+  }));
+  const ids = new Set(entities.map((entity) => entity.id));
+  const cardinalities = new Set(['one','zero_or_one','many','zero_or_many','one_or_many']);
+  if (entities.length < 2 || entities.some((entity) => !/^[a-z0-9_-]{1,24}$/i.test(entity.id) || !entity.name)
+    || ids.size !== entities.length || relationships.length < 1
+    || relationships.some((edge) => !ids.has(edge.from) || !ids.has(edge.to) || edge.from === edge.to || !edge.label
+      || !cardinalities.has(edge.fromCardinality) || !cardinalities.has(edge.toCardinality))) return null;
+  return { kind:'erdiagram', title:String(input.title || '实体关系图').trim().slice(0, 60), entities, relationships,
+    sourceNote:String(input.sourceNote || '').trim().slice(0, 280) };
+}
+
+function sanitizeComic(input) {
+  const panels = (Array.isArray(input.panels) ? input.panels : []).slice(0, 4).map((panel) => ({
+    scene:String(panel?.scene || '').trim().slice(0, 240), narration:String(panel?.narration || '').trim().slice(0, 100),
+    dialogue:(Array.isArray(panel?.dialogue) ? panel.dialogue : []).slice(0, 2).map((line) => ({
+      speaker:String(line?.speaker || '').trim().slice(0, 24), text:String(line?.text || '').trim().slice(0, 80),
+    })).filter((line) => line.speaker && line.text),
+  }));
+  if (panels.length < 2 || panels.some((panel) => !panel.scene || (!panel.narration && !panel.dialogue.length))) return null;
+  return { kind:'comic', title:String(input.title || '漫画配图').trim().slice(0, 60), panels };
 }
 
 export function applyImagePlan(markdown, placements = []) {
@@ -99,8 +145,19 @@ export function applyImagePlan(markdown, placements = []) {
     };
     const marker = `<!-- IMG:${item.id} | 内容:${item.content} | 建议位置:${item.position} | 比例:${item.ratio} | 出处:${item.suggestedSource} | 版权:${item.copyrightAction} -->`;
     const generate = sanitizeGenerate(raw.generate);
-    item.marker = generate ? `${marker}\n<!-- IMG-DATA:${item.id} ${JSON.stringify(generate)} -->` : marker;
+    const visualMode = VISUAL_MODES.has(raw.visualMode) ? raw.visualMode : null;
+    if ((visualMode === 'comic' && generate?.kind !== 'comic')
+      || (visualMode === 'manga_datacard' && !(generate?.kind === 'datacard' && generate?.style === 'manga'))
+      || (visualMode === 'er_diagram' && generate?.kind !== 'erdiagram')
+      || (generate?.kind === 'comic' && visualMode !== 'comic')
+      || (generate?.kind === 'erdiagram' && visualMode !== 'er_diagram')
+      || (generate?.kind === 'datacard' && generate.style === 'manga' && visualMode !== 'manga_datacard')) {
+      throw new Error(`配图 ${item.id} 的 visualMode 与 generate 规格不匹配`);
+    }
+    const annotations = [visualMode ? `<!-- IMG-VISUAL:${item.id} ${JSON.stringify({ mode:visualMode })} -->` : '', generate ? `<!-- IMG-DATA:${item.id} ${JSON.stringify(generate)} -->` : ''].filter(Boolean);
+    item.marker = annotations.length ? `${marker}\n${annotations.join('\n')}` : marker;
     if (generate) item.generate = generate;
+    if (visualMode) item.visualMode = visualMode;
     const anchor = output.indexOf(exact) + exact.length;
     const paragraphEnd = output.indexOf('\n\n', anchor);
     const insertAt = paragraphEnd < 0 ? output.length : paragraphEnd;
@@ -116,6 +173,7 @@ export function clearImagePlan(markdown) {
   return String(markdown||'')
     .replace(PLACEHOLDER_RE,'')
     .replace(IMG_DATA_RE,'')
+    .replace(IMG_VISUAL_RE,'')
     .replace(SUPPLY_LIST_RE,'')
     .replace(PLAN_NONE_RE,'')
     .replace(/\n{3,}/g,'\n\n')
@@ -134,12 +192,29 @@ export function validateExternalImagePlan(markdown, placements) {
     if (markdown.indexOf(item.afterExact) !== markdown.lastIndexOf(item.afterExact)) fail('afterExact 必须唯一定位正文位置');
     const prefix = markdown.slice(0, markdown.indexOf(item.afterExact));
     if ((prefix.match(/^\s*```/gm) || []).length % 2) fail('不能将配图锚定在代码块中');
+    if (item.visualMode != null && !VISUAL_MODES.has(item.visualMode)) fail('visualMode 仅支持 comic、manga_datacard、er_diagram');
+    if (item.visualMode === 'comic' && item.generate?.kind !== 'comic') fail('comic 模式必须提供漫画分格结构 generate.kind=comic');
+    if (item.visualMode === 'manga_datacard' && !(item.generate?.kind === 'datacard' && item.generate?.style === 'manga')) fail('manga_datacard 模式必须提供漫改数据卡 generate.kind=datacard 且 style=manga');
+    if (item.visualMode === 'er_diagram' && item.generate?.kind !== 'erdiagram') fail('er_diagram 模式必须提供 generate.kind=erdiagram');
+    if (item.generate?.kind === 'comic' && item.visualMode !== 'comic') fail('漫画配图必须标记 visualMode=comic');
+    if (item.generate?.kind === 'erdiagram' && item.visualMode !== 'er_diagram') fail('ER 图必须标记 visualMode=er_diagram');
+    if (item.generate?.kind === 'datacard' && item.generate?.style === 'manga' && item.visualMode !== 'manga_datacard') fail('漫改风数据卡必须标记 visualMode=manga_datacard');
     if (item.generate != null) {
       const g = item.generate;
-      if (!g || !['timeline', 'datacard'].includes(g.kind) || typeof g.title !== 'string' || g.title.length > 60 || !Array.isArray(g.items) || g.items.length < 2 || g.items.length > 8) fail('generate 规格无效');
-      for (const row of g.items) {
-        if (!row || typeof row.label !== 'string' || typeof row.value !== 'string' || !row.label.trim() || !row.value.trim() || row.label.length > 40 || row.value.length > 80 || !markdown.includes(row.label) || !markdown.includes(row.value) || /--!?>/.test(row.label + row.value)) fail('数据图的每项标签和值须逐字出现在终稿中且符合长度限制');
+      if (!g || typeof g.title !== 'string' || g.title.length > 60) fail('generate 标题无效');
+      if (g.style === 'manga' && g.kind !== 'datacard') fail('style=manga 仅适用于漫改风数据卡');
+      if (['timeline','datacard'].includes(g.kind)) {
+        if (!Array.isArray(g.items) || g.items.length < 2 || g.items.length > 8) fail('数据图必须包含 2–8 项');
+        for (const row of g.items) if (!row || typeof row.label !== 'string' || typeof row.value !== 'string' || !row.label.trim() || !row.value.trim() || row.label.length > 40 || row.value.length > 80 || !markdown.includes(row.label) || !markdown.includes(row.value) || /--!?>/.test(row.label + row.value)) fail('数据图的每项标签和值须逐字出现在终稿中且符合长度限制');
+      } else if (g.kind === 'erdiagram') {
+        if (!Array.isArray(g.entities) || g.entities.length < 2 || g.entities.length > 6 || g.entities.some((entity) => (entity?.attributes || []).length > 4)
+          || !Array.isArray(g.relationships) || g.relationships.length < 1 || g.relationships.length > 8 || !sanitizeErDiagram(g)) fail('ER 图须含 2–6 个实体（每个最多 4 个属性）和 1–8 条有效关系');
+        if (g.entities.some((entity) => !markdown.includes(String(entity?.name || ''))
+          || (entity?.attributes || []).some((attribute) => !markdown.includes(String(attribute?.name || ''))))
+          || g.relationships.some((edge) => !markdown.includes(String(edge?.label || '')))) fail('ER 图实体、属性和关系名称须能在终稿中找到依据');
       }
+      else if (g.kind === 'comic') { if (!Array.isArray(g.panels) || g.panels.length < 2 || g.panels.length > 4 || !sanitizeComic(g)) fail('漫画必须包含 2–4 格，每格提供场景和对白或旁白'); }
+      else fail('generate kind 仅支持 timeline、datacard、erdiagram、comic');
     }
   }
   return placements;
@@ -253,6 +328,11 @@ export function saveLocalImage(workdir, id, input) {
   const bytes = Buffer.from(String(input.base64 || '').replace(/^data:[^;]+;base64,/, ''), 'base64');
   if (!bytes.length) throw new Error('图片文件为空');
   if (bytes.length > 8 * 1024 * 1024) throw new Error('单张图片不能超过 8MB');
+  const valid = mimeType === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+    : mimeType === 'image/jpeg' ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : mimeType === 'image/gif' ? /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6))
+        : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+  if (!valid) throw new Error('图片内容与 MIME 类型不一致');
   const imageDir = path.join(workdir, 'images'); fs.mkdirSync(imageDir, { recursive:true });
   const localPath = path.join(imageDir, `${id.replace(':', '-')}.${ext}`);
   const temp = `${localPath}.tmp`; fs.writeFileSync(temp, bytes); fs.renameSync(temp, localPath);
