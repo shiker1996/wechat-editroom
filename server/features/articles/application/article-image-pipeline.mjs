@@ -67,6 +67,27 @@ function sourceAgentInput(slots,sources,articleText='') {
     articleText:String(articleText).slice(0,24000)};
 }
 
+function normalizePublicUrl(value) {
+  try {
+    const url=new URL(String(value||'').trim());
+    if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return '';
+    url.hash='';
+    return url.href.replace(/\/$/,'');
+  } catch { return ''; }
+}
+
+function explicitSourceUrl(slot) {
+  const text=`${slot?.content||''} ${slot?.suggestedSource||''}`;
+  const match=text.match(/https?:\/\/[^\s<>"'）)]+/i);
+  return match?normalizePublicUrl(match[0].replace(/[.,;，。；]+$/,'')):'';
+}
+
+async function fetchPublicPage(workspaceRoot,source,context) {
+  return executeInformationCapabilitySlot('web-page',
+    {targetUrl:source.url,title:source.title,root:workspaceRoot},
+    {...context,allowedRoots:[workspaceRoot]});
+}
+
 async function discoverImageSources({workspaceRoot,slots,signal}) {
   const slotList=await listInformationCapabilitySlots(workspaceRoot);
   if(!slotList.find((item)=>item.id==='web-search')?.available)return {sources:[],warning:'网络搜索槽位未配置或不可用'};
@@ -87,7 +108,7 @@ async function discoverImageSources({workspaceRoot,slots,signal}) {
   for(const source of sources.slice(0,8)) {
     if(signal?.aborted)throw Object.assign(new Error('配图流水线已取消'),{code:'JOB_CANCELLED'});
     try {
-      const fetched=await executeInformationCapabilitySlot('web-page',{targetUrl:source.url,title:source.title,root:workspaceRoot},{workspaceRoot,allowedCapabilities:['cap_content_url_fetch'],skillId:'article-image-agent',consumerId:'article-image-pipeline:source-verify'});
+      const fetched=await fetchPublicPage(workspaceRoot,source,{workspaceRoot,allowedCapabilities:['cap_content_url_fetch'],skillId:'article-image-agent',consumerId:'article-image-pipeline:source-verify'});
       if(fetched?.status==='ok') { source.content=String(fetched.data?.content||fetched.data?.text||'').slice(0,50000); source.verifiedAt=fetched.provenance?.fetchedAt||new Date().toISOString(); }
       else warnings.push(`${source.url}：${fetched?.error?.message||'网页正文抓取失败'}`);
     } catch(error) { warnings.push(`${source.url}：${String(error.message||error)}`); }
@@ -100,16 +121,24 @@ function numericTokens(value) { return new Set((String(value||'').match(/\d+(?:\
 async function planSourceAssignments({gateway,store,batchId,candidateId,provider,workspaceRoot,rootRunId,workflowRunId,slots,sources,articleText,searchWarning='',signal}) {
   if(!slots.length)return new Map();
   if(!sources.length)return new Map(slots.map((item)=>[item.id,{action:'needs_review',reason:`没有可用来源。${searchWarning||'请检查网络搜索槽位配置'}`.slice(0,300)}]));
+  const assignments=new Map();
+  const unresolved=[];
+  for(const slot of slots){
+    const exactUrl=explicitSourceUrl(slot);
+    const exactSource=exactUrl?sources.find((source)=>normalizePublicUrl(source.url||source.final_url)===exactUrl):null;
+    if(slot.type==='来源'&&exactSource)assignments.set(slot.id,{action:'capture',sourceId:exactSource.sourceId,reason:'占位显式指定了已采集来源 URL，直接使用该来源截图'});
+    else unresolved.push(slot);
+  }
+  if(!unresolved.length)return assignments;
   const skill=loadSkillBundle({workspaceRoot,skillName:'article-image-agent'});
   if(skill.fallback)throw new Error('配图来源规划 Agent 技能不可用');
   const availableIds=new Set(sources.map((source)=>source.sourceId));
-  const input=sourceAgentInput(slots,sources,articleText);
+  const input=sourceAgentInput(unresolved,sources,articleText);
   const result=await runPipelineStage({gateway,store,batchId,candidateId,provider,purpose:'article-image-agent-plan',skillId:'article-image-agent',entryPoint:'article-image-pipeline',stageId:'source-plan',input,messages:[
     {role:'system',content:skill.prompt,protected:true},
     {role:'user',content:JSON.stringify(input),protected:true},
   ],maxOutputTokens:2500,jsonMode:true,rootRunId,workflowRunId,signal});
   const parsed=parseModelJson(result,{store,label:'配图来源规划'});
-  const assignments=new Map();
   for(const assignment of Array.isArray(parsed?.assignments)?parsed.assignments:[]){
     const imageId=String(assignment?.imageId||'');
     if(!slots.some((slot)=>slot.id===imageId)||assignments.has(imageId))continue;
@@ -120,7 +149,7 @@ async function planSourceAssignments({gateway,store,batchId,candidateId,provider
       let evidenceText=source?.content||source?.description||'';
       if(source?.kind==='web-search'&&!source?.content) {
         try {
-          const fetched=await executeInformationCapabilitySlot('web-page',{targetUrl:source.url,title:source.title,root:workspaceRoot},{workspaceRoot,allowedCapabilities:['cap_content_url_fetch'],skillId:'article-image-agent',consumerId:'article-image-pipeline:source-verify'});
+          const fetched=await fetchPublicPage(workspaceRoot,source,{workspaceRoot,allowedCapabilities:['cap_content_url_fetch'],skillId:'article-image-agent',consumerId:'article-image-pipeline:source-verify'});
           if(fetched?.status==='ok')evidenceText=String(fetched.data?.content||fetched.data?.text||evidenceText);
         } catch {}
       }
@@ -140,7 +169,7 @@ async function planSourceAssignments({gateway,store,batchId,candidateId,provider
           let evidenceText=String(source.content||'');
           if(!quotes.every((quote)=>evidenceText.includes(quote))&&source.url){
             try {
-              const fetched=await executeInformationCapabilitySlot('web-page',{targetUrl:source.url,title:source.title,root:workspaceRoot},{workspaceRoot,allowedCapabilities:['cap_content_url_fetch'],skillId:'article-image-agent',consumerId:'article-image-pipeline:source-verify'});
+              const fetched=await fetchPublicPage(workspaceRoot,source,{workspaceRoot,allowedCapabilities:['cap_content_url_fetch'],skillId:'article-image-agent',consumerId:'article-image-pipeline:source-verify'});
               if(fetched?.status==='ok'){
                 evidenceText=String(fetched.data?.content||fetched.data?.text||'');
                 source.content=evidenceText.slice(0,50000);
