@@ -412,6 +412,7 @@ export function prepareArticlePipelineContext({ store, batchId, candidateId, wor
     angle:candidate.angle,thesis:candidate.thesis||materialBrief.thesis,researchBasis:editorial.research_basis,adoptedResearchPoints:normalizeResearchPoints(editorial.adopted_research_points),confirmedFacts:editorial.confirmed_facts,authorOpinions:editorial.author_opinions,
     confirmedExperiences:editorial.confirmed_experiences,rejectedAngles:normalizeRejectedAngles(editorial.rejected_angles),forbiddenClaims:editorial.forbidden_claims,
     experienceRequired:Boolean(editorial.experience_required),distributionLane,readerStake,composite:Boolean(candidate.composite),materialBrief,
+    targetReader:materialBrief.target_reader,readerJob:materialBrief.reader_job,
     articleType,writingStance,stanceSource:stanceDecision.source,citationPolicy,visualPolicy:visualDecision.policy,
     action:materialBrief.action,affectedGroup:materialBrief.affected_group,readerConsequence:materialBrief.reader_consequence,
     conflict:materialBrief.conflict,baselineChange:materialBrief.baseline_change,counterEvidence:materialBrief.counter_evidence,
@@ -499,6 +500,12 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   brief.factBase=factBase;
   const publicationClaimRegister=buildPublicationClaimRegister(factBase,{citationPolicy});
   brief.publicationClaimRegister=publicationClaimRegister;
+  const readerContextWarnings = [
+    !brief.targetReader && '本篇目标读者缺失',
+    !brief.readerJob && '本篇读者任务缺失',
+  ].filter(Boolean);
+  if (readerContextWarnings.length) onProgress(`读者画像提醒：${readerContextWarnings.join('；')}；继续使用账号级读者背景成稿`);
+  brief.readerContextWarnings=readerContextWarnings;
   const writingBrief=authorizedWritingBrief(brief);
   const writingBriefPath=path.join(workdir,'00-writing-brief.json');
   writeFile(writingBriefPath,JSON.stringify(buildArticleBriefView(writingBrief),null,2));
@@ -689,6 +696,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
     payload: { topic: brief.topic, reader_context: readerContext, article: final,
       facts: articleFactAuthorityView(factBase),
       packaging: { distributionLane: brief.distributionLane, readerStake: brief.readerStake },
+      target_reader: brief.targetReader || '', reader_job: brief.readerJob || '',
       keywords: parseMaterialBrief(editorial.material_brief).core_keywords || [], title_length: stageSkills['title-generator'].config?.gates?.length || null } });
   final = replaceArticleTitle(final, titlePlan.selectedTitle);
   writeFile(paths['03-titles.md'], '# 发布标题\n\n' + titlePlan.titleCandidates.map((item) => '- ' + item.title + '：' + item.reason).join('\n') + '\n\n推荐：' + titlePlan.selectedTitle);
@@ -806,13 +814,24 @@ export async function runArticleReview({ gateway, store, batchId, candidateId = 
   const factBase = readJsonIfPresent(path.join(workdir, '02-fact-base.json'),
     readJsonIfPresent(path.join(workdir, documentKind.startsWith('daily-') ? '01-news-items.json' : '01-tutorial-fact-base.json'), {}));
   const editorial = candidate?.editorial || {};
-  const brief = readJsonIfPresent(path.join(workdir, '00-writing-brief.json'), {
+  const materialBrief = normalizeMaterialBrief(editorial.material_brief);
+  const storedBrief = readJsonIfPresent(path.join(workdir, '00-writing-brief.json'), null);
+  const brief = {
     topic: candidate?.hotspot_title || document.title, angle: candidate?.angle, thesis: candidate?.thesis,
     researchBasis: editorial.research_basis, adoptedResearchPoints: normalizeResearchPoints(editorial.adopted_research_points),
     rejectedAngles: normalizeRejectedAngles(editorial.rejected_angles), authorOpinions: editorial.author_opinions,
     confirmedExperiences: editorial.confirmed_experiences, forbiddenClaims: editorial.forbidden_claims,
-    materialBrief: normalizeMaterialBrief(editorial.material_brief),
-  });
+    materialBrief, targetReader: materialBrief.target_reader, readerJob: materialBrief.reader_job,
+    ...(storedBrief || {}),
+  };
+  brief.targetReader ||= brief.target_reader || brief.materialBrief?.target_reader || '';
+  brief.readerJob ||= brief.reader_job || brief.materialBrief?.reader_job || '';
+  const fallbackReaderContextWarnings = [
+    !brief.targetReader && !brief.target_reader && '本篇目标读者缺失',
+    !brief.readerJob && !brief.reader_job && '本篇读者任务缺失',
+  ].filter(Boolean);
+  if (fallbackReaderContextWarnings.length) onProgress(`读者画像提醒：${fallbackReaderContextWarnings.join('；')}；使用账号级读者背景审稿`);
+  brief.readerContextWarnings ||= fallbackReaderContextWarnings;
   const reviewerSkill = loadSkillBundle({ workspaceRoot, skillName: 'article-reviewer' });
   const runtime = await prepareSkillRun({ gateway, store, batchId, candidateId, purpose: 'article-review', bundles: [reviewerSkill], provider });
   gateway = bindPipelineHarnessGateway(bindGenerationSnapshot(gateway, runtime.snapshotId), {

@@ -62,7 +62,7 @@ export function authorizedWritingBrief(brief) { const safe={...brief};delete saf
 
 function articleMaterialView(materialBrief = {}) {
   const material = materialBrief && typeof materialBrief === 'object' ? materialBrief : {};
-  return Object.fromEntries(['action', 'affected_group', 'conflict', 'reader_consequence', 'reader_action', 'evidence_boundary']
+  return Object.fromEntries(['action', 'affected_group', 'target_reader', 'reader_job', 'conflict', 'reader_consequence', 'reader_action', 'evidence_boundary']
     .map((key) => [key, material[key]])
     .filter(([, value]) => value != null && String(value).trim() !== ''));
 }
@@ -98,6 +98,9 @@ export function buildArticlePlanningView(brief = {}) {
     angle: brief?.angle,
     thesis: brief?.thesis,
     audience: brief?.audience || brief?.targetAudience || brief?.target_audience,
+    target_reader: brief?.targetReader || brief?.target_reader || materialBrief.target_reader || '',
+    reader_job: brief?.readerJob || brief?.reader_job || materialBrief.reader_job || '',
+    reader_context_warnings: brief?.readerContextWarnings || brief?.reader_context_warnings || [],
     article_type: brief?.articleType || brief?.article_type,
     freshness_basis: brief?.freshnessBasis || brief?.freshness_basis || materialBrief.freshness_basis || '',
     material_brief: articleMaterialView(materialBrief),
@@ -281,6 +284,9 @@ export function buildArticleBriefView(brief = {}) {
     angle: brief?.angle,
     thesis: brief?.thesis,
     audience: brief?.audience || brief?.targetAudience || brief?.target_audience,
+    target_reader: brief?.targetReader || brief?.target_reader || materialBrief.target_reader || '',
+    reader_job: brief?.readerJob || brief?.reader_job || materialBrief.reader_job || '',
+    reader_context_warnings: brief?.readerContextWarnings || brief?.reader_context_warnings || [],
     article_type: brief?.articleType || brief?.article_type,
     material_brief: articleMaterialView(materialBrief),
     research_basis: brief?.researchBasis || brief?.research_basis || '',

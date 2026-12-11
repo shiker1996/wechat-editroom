@@ -360,6 +360,8 @@ brief_status: LOCKED
 candidate_id: ${candidate.candidate_id}
 distribution_lane: ${candidate.distribution_lane || '推荐池'}
 reader_stake: ${candidate.reader_stake || ''}
+target_reader: ${materialBrief.target_reader || ''}
+reader_job: ${materialBrief.reader_job || ''}
 experience_required: ${editorial.experience_required ? 'true' : 'false'}
 decision_source: explicit-user
 final_readiness: WRITE_NOW
@@ -387,6 +389,8 @@ ${candidate.angle.trim() || '未单独填写，以锁定命题为准。'}
 
 - 分发池：${candidate.distribution_lane || '推荐池'}
 - 读者利益：${candidate.reader_stake || '待明确'}
+- 本篇目标读者：${materialLine(materialBrief.target_reader, '待明确；成稿时沿用账号读者背景')}
+- 本篇读者任务：${materialLine(materialBrief.reader_job, '待明确；成稿时沿用账号读者背景')}
 
 ## 写作路由与立场
 

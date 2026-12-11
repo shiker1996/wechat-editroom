@@ -15,7 +15,7 @@
 | 工作台 HTTP / Job | `server/platform/http/routes/media-routes.mjs`、`server/features/batches/application/ai-job-handlers.mjs` | 候选配图流水线入口、异步任务调度及已有工作区/单项接口 |
 | MCP 工具 | `scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs` | 两份工具注册与 dispatcher 保持一致；提供规划、流水线、结构化创建、外部生图结果保存和 CDN 上传 |
 | 配图业务逻辑 | `server/features/articles/application/article-image-pipeline.mjs`、`article-image-agent` Skill、`image-workflow.mjs` | 占位规划、采集来源与联网搜索、来源核验、截图/数据卡/示意图生成与检查点恢复 |
-| 外部 Agent 指引 | `agent-integrations/skills/jianzi-typeset-cover/SKILL.md`、`agent-integrations/skills/article-manga-illustrations/SKILL.md` | 指导规划、生成；按当前会话的图像生成工具能力可选增强；CDN 上传仍需明确要求 |
+| 外部 Agent 指引 | `agent-integrations/skills/jianzi-typeset-cover/SKILL.md`、`agent-integrations/skills/article-manga-illustrations/SKILL.md` | 指导规划、生成；按当前会话的图像生成工具能力可选增强。整图漫改使用事实到画格映射、完整场景构图和矢量信息层；CDN 上传仍需明确要求 |
 
 ## 阶段与数据流
 
@@ -28,7 +28,7 @@
 | 来源发现与匹配 | 待配图占位、候选已采集来源、已启用的 web-search 槽位 | 工作台为占位检索公开页面；Agent 只能选输入中的 sourceId。占位若给出与已采集来源完全相同的公开 URL，则确定性优先该来源用于截图，不再让模型改选同媒体的另一篇报道。搜索结果仅作候选，不算已核验事实 | `article-image-pipeline.mjs`、`article-image-agent/SKILL.md`、`capability-slots.mjs` |
 | 来源核验与呈现选择 | 已选公开来源、终稿、搜索摘要 | 网页正文抓取使用已授权的工作区根路径；capture 选择直接相关页面。公开社交帖子可直接作为可截图来源，网页正文抓取失败本身不视为登录限制。datacard 仅可使用终稿数字并要求数字同时出现在重新抓取的来源正文；diagram 可组合 1–3 个来源，并要求每条原文摘录绑定对应来源、逐字出现在重新抓取的正文；不满足时转人工确认。长文来源会优先向规划 Agent 提供与占位相关的段落 | `article-image-pipeline.mjs`、`article-image-create.mjs` |
 | 逐项生成 | 已核验的截图/数据卡/示意图方案，或正文已支持的 ER 结构 | 生成来源页面截图、普通数据卡、机制图或受限 ER 图；排版阶段自动重绘普通时间线/数据卡和 ER 图，保留外部生成的漫画与漫改背景；附来源 URL/核验日期（适用时）；单项失败不阻塞其他图片 | `article-image-pipeline.mjs`、`article-image-create.mjs`、`article-image-generator.mjs`、`typeset-pipeline.mjs` |
-| 图像工具后处理（可选） | `visualMode`、结构化 `generate`、当前 Agent 会话可用的图像工具 | `comic` 在工作台检查点标为待外部工具，允许分格漫画使用对白/旁白，外部 Agent 用 `jianzi_article_image_save` 保存生成结果；`manga_datacard` 生成无字背景，再调用 `mode: manga-datacard`，由工作台按原规格叠回可编辑数据层；`er_diagram` 不请求生图，按实体、属性、关系和基数确定性渲染。模式和数据规格不匹配时拒绝提交 | `image-workflow.mjs`、`article-image-pipeline.mjs`、`article-image-create.mjs`、MCP 工具、`article-image-placeholders` 与 `article-manga-illustrations` Skills |
+| 图像工具后处理（可选） | `visualMode`、结构化 `generate`、当前 Agent 会话可用的图像生成/编辑工具 | `comic` 在工作台检查点标为待外部工具，允许分格漫画使用对白/旁白，外部 Agent 用 `jianzi_article_image_save` 保存生成结果；`manga_datacard` 默认生成无字背景，再由工作台按原规格叠回可编辑数据层；既有数据卡/示意图也可由外部 Agent 按事实分镜生成场景背景，并在 HTML/SVG 中重组精确信息层后保存完整成图；`er_diagram` 不请求生图，按实体、属性、关系和基数确定性渲染。模式和数据规格不匹配时拒绝提交 | `image-workflow.mjs`、`article-image-pipeline.mjs`、`article-image-create.mjs`、MCP 工具、`article-image-placeholders` 与 `article-manga-illustrations` Skills |
 | 外部 Agent 漫画增强（可选） | 已保存的本地图片/源 SVG 或 HTML、当前 Agent 会话可用的图像生成/编辑工具 | 对适合的原创插画、数据卡或封面按事实设计完整漫画场景；数据与关系图先映射到分镜，文字/数据/来源保留为可编辑矢量层并逐张核验。工具不可用或增强失败时原图保留、流程继续。来源截图和证据图片不处理 | `article-manga-illustrations` Skill；发生在 MCP 配图流水线之外 |
 | 等待与恢复 | Job ID、工作区检查点 | 同一流水线再次运行会跳过已有本地/CDN 图片，只重试仍缺失的项；完成后由 UI 刷新配图工作区 | `ai-job-manager.mjs`、`batch-drawer.js`、`article-image-pipeline.json` |
 | 生成（可选） | `candidateId`、工作区返回的 `imageId` | 仅对标记为可生成的占位生成图片并登记清单 | `POST /api/candidates/:id/images/:imageId/generate` |
@@ -44,7 +44,7 @@ HTTP 层验证候选、终稿和可生成占位；底层保存流程限制 PNG/J
 - MCP 与工作台候选图片接口共用同一业务逻辑和上传门控。早报图片没有暴露为 MCP 工具。
 - 两份外部 Agent 工具注册表均映射到相同候选配图 API，包括图像结果保存工具；流水线搜索复用工作台已启用的 `web-search` 能力，来源抓取复用 `web-page` 能力。流水线将受校验的来源 ID 交给图片服务，截图使用独立 `article-image-capture` Profile，不复用 Reddit Profile。
 - 工作台按钮和外部 Agent 调用同一候选级流水线；外部 Agent 提交占位后运行时禁止内部重规划，工作台按钮保留内部规划。两者均记录检查点并重试缺失项。外部 Agent 调用 `jianzi_article_images_run` 后通过 `jianzi_job_wait` 等待；逐占位生成/创建接口保留为人工单项重做入口。
-- 三种视觉模式跨越规划、检查点、渲染和外部工具：漫画分格允许对白/旁白并经 `jianzi_article_image_save` 保存；漫改数据卡要求无字背景并由工作台叠回数据；ER 图用受限结构规格确定性绘制。工作台 UI 仍只管理占位状态与异步流水线，不直接调用外部图像工具；外部 Agent 处理待审漫画和漫改背景。
+- 三种视觉模式跨越规划、检查点、渲染和外部工具：漫画分格允许对白/旁白并经 `jianzi_article_image_save` 保存；漫改数据卡的工作台路径要求无字背景并按规格叠回数据；外部 Agent 对既有图表做情境分镜式整图漫改时，应保留精确矢量文字并保存完整成图；ER 图用受限结构规格确定性绘制。工作台 UI 仍只管理占位状态与异步流水线，不直接调用外部图像工具；外部 Agent 处理待审漫画和漫改背景。
 - 手动调用单项 `create` 的 `mode:auto` 仍使用确定性相关度排序；批量流水线规划 Agent 可选输入中已采集或联网搜索得到的 sourceId，不得自造 URL。联网搜索能力不可用时仍尝试已采集来源；没有足够证据的占位标记待人工确认。示意图由固定 HTML 模板按白名单规格绘制，不接受模型生成 HTML/SVG。
 - CDN 上传会产生外部写入；MCP 描述和 Skill 要求只有用户明确要求时才调用。
 

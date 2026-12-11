@@ -2,7 +2,7 @@ import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 
 // Runtime prompts own the shared contracts. The title prompt is the fallback when
 // no user title Skill is selected; other stage prompts remain standalone.
-export const ARTICLE_PROMPT_VERSION = 'direct-brief-v25';
+export const ARTICLE_PROMPT_VERSION = 'direct-brief-v26';
 export const ARTICLE_LENGTH_ADJUSTMENT_THRESHOLD = 200;
 
 export function planArticleLengthAdjustment(currentVisibleChars, allowedRange) {
@@ -41,7 +41,7 @@ export function articleReaderContext(account = {}) {
   return {
     description: account.description || '面向日常使用电脑的知识工作者，分享实用工具、效率方案与科技变化。',
     readerProfile: account.readerProfile || '主要服务普通职场人和泛科技知识工作者；开发者与技术从业者是重点子受众和专业视角来源。',
-    expression: '通俗、具体，保留必要专业细节；具体角度与立场沿用已确认简报。优先服务日常使用电脑办公、学习和创作的知识工作者；涉及技术岗位时补充开发者视角。管理者为次级受众，除非其为主要受影响者。可以用钩子开篇，但尽早交代支撑评论的事实、来源和边界，再展开推理；建议仅在本篇目标读者确有具体选择且证据充分时提出。背景用于写作选择，不作为正文内容。',
+    expression: '通俗、具体，保留必要专业细节；本篇锁定简报中的 target_reader 与 reader_job 优先于账号级受众背景，围绕该读者在该场景要解决的问题组织解释、例子和结论；不得把账号级宽泛受众重新扩成并列目标人群。若本篇字段缺失，再沿用账号级读者画像。具体角度与立场沿用已确认简报。可以用钩子开篇，但尽早交代支撑评论的事实、来源和边界，再展开推理；建议仅在目标读者确有具体选择且证据充分时提出。背景用于写作选择，不作为正文内容。',
   };
 }
 
