@@ -22,7 +22,7 @@
 
 | 阶段 | 输入 | 输出/状态变化 | 实现位置 |
 | --- | --- | --- | --- |
-| 准备 | 候选、锁定简报、事实材料 | 外部 Agent 读取设置中的 `articleLength` 和已抓取来源，并检查 `experience_required` / `confirmed_experiences`；若明确依赖亲历但缺少作者确认材料，则追问作者并暂停该写作路径 | `jianzi_settings_summary`、`jianzi_candidate_get`、外部 Agent Skill |
+| 准备 | 候选、锁定简报、事实材料 | 外部 Agent 读取设置中的 `articleLength` 和已抓取来源，并优先读取锁定简报中的 `target_reader` / `reader_job`，据此聚焦本篇视角；字段缺失时退回账号级画像并提示，不阻断写作。另检查 `experience_required` / `confirmed_experiences`；若明确依赖亲历但缺少作者确认材料，则追问作者并暂停该写作路径 | `jianzi_settings_summary`、`jianzi_candidate_get`、外部 Agent Skill |
 | 写作与事实核验 | 项目基础写作提示、简报、事实材料 | 生成 Markdown 正文并暂用草拟标题；联网核验影响标题、核心结论和读者行动的关键事实 | 外部 Agent Skill |
 | 审稿与定点返修 | 草稿、实际查阅的来源 | 按文章审阅标准检查简报兑现、事实、归因、论证、标题与风险；评估四类内容价值信号但不要求每篇全覆盖；热点评论若有事实、原创解释和读者增量，不因无亲历/行动建议自动判低价值；最多两轮实质问题修订/复审 | 外部 Agent Skill（外部模型自执行） |
 | 字数调整 | 已审稿文章、设置范围或用户指定范围 | 超范围时最多两轮扩缩；调整后复核受影响句段；本地审计可传 `articleLength:{min,max}` | `jianzi_article_local_audit`、`auditExternalArticleLocally` |
@@ -34,6 +34,7 @@
 ## 入口间差异
 
 - 基础成稿提示句与 `prompts/articles/draft.md` 一致，但内部模型链按文章类型注入提示组件；外部 Agent 根据 Skill 和简报执行相应表达。
+- 锁定简报携带本篇 `target_reader` 与 `reader_job`；两条路径都优先服务本篇画像，缺失时才回退账号级读者背景。内部链在写作输入产物中记录缺失提醒，外部 Agent 在准备阶段提示但不阻断。
 - 内部链自动生成事实基座、调用联网事实与证据审稿门禁、记录审稿历史、按配置返修最多两轮，再按配置字数调整最多两轮并复核改动。
 - 外部链使用 MCP 已保存的事实/来源材料，外部 Agent 自行联网核验和审稿；MCP 本地审计只做确定性检查。两条路径的门禁自动化和审计产物不同。
 - 两条路径共用主要受众优先和事实铺垫原则，但执行不同：内部链由运行时写作提示、编排 Skill 和审稿门禁承载；外部链由分发 Skill 和外部 Agent 自行审稿承载，本地审计不验证这两项语义要求。

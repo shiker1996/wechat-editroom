@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { ARTICLE_PROMPTS, articlePromptManifest, articleChangedPassages } from '../server/features/articles/application/article-prompts.mjs';
+import { ARTICLE_PROMPT_VERSION, ARTICLE_PROMPTS, articlePromptManifest, articleChangedPassages } from '../server/features/articles/application/article-prompts.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -270,7 +270,7 @@ test('成稿总契约技能从项目内加载并记录哈希', () => {
 test('直写流程使用单阶段提示词，兼容旧技能组合器', () => {
   assert.deepEqual(ARTICLE_STAGE_CONTRACT.map(({ id }) => id), ['fact-base', 'drafting', 'review', 'length-adjustment', 'title-lock']);
   const manifest = articlePromptManifest('wechat-mp-tech-deep');
-  assert.equal(manifest.version, 'direct-brief-v25');
+  assert.equal(manifest.version, ARTICLE_PROMPT_VERSION);
   assert.match(manifest.prompts.drafting.prompt, /技术深解需要解释机制/);
   assert.doesNotMatch(manifest.prompts.review.prompt, /## SKILL:|全流程|风格门禁/);
   assert.match(manifest.prompts.review.hash, /^sha256:[a-f0-9]{64}$/);

@@ -161,10 +161,10 @@ Agent Harness 改造把运行时概念收敛为四种对象分工：**Skill**（
 
 素材简报是贯穿 研判→候选→编辑会→文章链 的写作文契约（非独立数据表）：
 
-- 领域规则与推导位于 `server/shared/domain/material-brief.mjs`：`normalizeMaterialBrief` / `buildMaterialBrief` / `deriveMaterialReadiness`，字段含 `action` / `affected_group` / `reader_consequence` / `conflict` / `thesis` / `evidence_boundary` / `title_promise` / `article_type` 与 `material_readiness`（`insufficient` / `promising` / `verified` 三档路由）。
+- 领域规则与推导位于 `server/shared/domain/material-brief.mjs`：`normalizeMaterialBrief` / `buildMaterialBrief` / `deriveMaterialReadiness`，字段含 `target_reader` / `reader_job` 及 `action` / `affected_group` / `reader_consequence` / `conflict` / `thesis` / `evidence_boundary` / `title_promise` / `article_type` 与 `material_readiness`（`insufficient` / `promising` / `verified` 三档路由）。
 - 编辑会适配器（`server/features/articles/application/agent/editorial-adapter.mjs`）新增表单字段与工具：`cap_agent_form_update` 增量维护 `affected_group` / `reader_consequence` / `conflict` / `evidence_boundary` / `reader_action`，`cap_editorial_research_select` 选择研判拓展点；`editorial-readiness.mjs` 将 `reader_consequence`、`conflict` 纳入锁题门禁。
 - 持久化：`editorial_sessions` 增加 `material_brief_json`（锁题快照），`editorial-repository.mjs` 展平 JSON 供表单与门禁。
-- 成稿链：`article-pipeline.mjs` / `article-routes.mjs` 将同一份结构化简报传给事实基座、写作、审稿和标题锁定阶段（`lockedBrief` 组装）；阶段顺序以[成稿运行阶段契约](../skills/wechat-mp-topic-to-article/references/runtime-stage-contracts.md)为准。
+- 成稿链：`article-pipeline.mjs` / `article-routes.mjs` 将同一份结构化简报传给事实基座、写作、审稿和标题锁定阶段（`lockedBrief` 组装）；写作输入显式带入本篇读者画像和任务，历史缺失时记录软提醒并回退账号画像。阶段顺序以[成稿运行阶段契约](../skills/wechat-mp-topic-to-article/references/runtime-stage-contracts.md)为准。
 
 ## 两条流水线
 

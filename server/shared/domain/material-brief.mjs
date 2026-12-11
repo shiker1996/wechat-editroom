@@ -2,7 +2,7 @@ import { deriveWritingStance } from './writing-stance.mjs';
 
 const ARRAY_FIELDS = new Set(['event_ids', 'research_material_ids', 'counter_evidence', 'retention_turns']);
 const TEXT_FIELDS = [
-  'action', 'affected_group', 'reader_consequence', 'conflict', 'baseline_change', 'thesis',
+  'action', 'affected_group', 'reader_consequence', 'conflict', 'baseline_change', 'thesis', 'target_reader', 'reader_job',
   'evidence_boundary', 'title_promise', 'reader_action', 'article_type', 'writing_stance', 'material_readiness',
   'click_mechanism', 'opening_hook', 'reader_value_type', 'reader_value_placement', 'ending_payoff', 'share_trigger',
   'freshness_basis',
@@ -79,6 +79,8 @@ export function buildMaterialBrief({ candidate = {}, editorial = {}, researchCon
     ...stored,
     event_ids: eventIds,
     research_material_ids: researchMaterialIds,
+    target_reader: firstText(stored.target_reader, topicCandidate.target_reader, stored.affected_group, material.audience),
+    reader_job: firstText(stored.reader_job, topicCandidate.reader_job, topicCandidate.core_question, stored.action),
     action: firstText(stored.action, material.action, material.observed, material.event_change, topicCandidate.core_question),
     affected_group: firstText(stored.affected_group, material.affected_group, material.audience, topicCandidate.target_reader, candidate.reader_stake),
     reader_consequence: readerConsequence,

@@ -42,7 +42,7 @@ articles/<topic-slug>/
 - `topic`
 - `locked_thesis`
 - `target_reader`
-- `reader_job`
+- `reader_job`：说明目标读者读这篇要解决的问题或完成的判断；热点选题可由锁定的核心问题回填
 - `distribution_lane: 推荐池|通知池|实验池`
 - `reader_stake`
 - `freshness_basis`：近期触发事件/变化、发生或更新时间、对应来源，以及它此刻影响目标读者的原因
