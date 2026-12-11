@@ -214,6 +214,9 @@ export async function handleMediaRoutes(context) {
     const id = decodeURIComponent(imageGenerateMatch[2]);
     const item = getImageWorkspace(workdir).items.find((entry) => entry.id === id);
     if (!item?.generate) return json(response, 400, { error:'该占位未标记为可生成' });
+    if (['comic','manga_datacard'].includes(item.visualMode)) return json(response, 409, { error:item.visualMode === 'comic'
+      ? '漫画需要当前 Agent 的图像生成工具；生成后使用 jianzi_article_image_save 保存'
+      : '漫改风数据卡需要无字插画背景；生成后使用 jianzi_article_image_create(mode=manga-datacard) 叠回数据层' });
     try {
       const input = await body(request);
       const { localPath } = await generateArticleImage({ workspaceRoot: root, workdir, slotId: id, generate: item.generate, ratio: item.ratio });

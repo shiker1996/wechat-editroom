@@ -4,7 +4,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { captureBrowserPage } from '../../../../plugins/browser-web-page/runner.mjs';
-import { generateArticleImage } from './article-image-generator.mjs';
+import { generateArticleImage, normalizeErDiagram } from './article-image-generator.mjs';
 import { getImageWorkspace, registerGeneratedSlotImage } from './image-workflow.mjs';
 
 const run=promisify(execFile);
@@ -53,13 +53,14 @@ function selectSourceById(sourceId, sources=[]) {
 
 function validateSpec(mode,spec) {
   if(!spec||typeof spec!=='object'||Array.isArray(spec))throw new Error('spec 必须是 JSON 对象');
-  if(mode==='timeline'||mode==='datacard'){
+  if(mode==='timeline'||mode==='datacard'||mode==='manga-datacard'){
     const items=Array.isArray(spec.items)?spec.items:[];
     if(items.length<2||items.length>8)throw new Error('时间轴或数据卡必须包含 2–8 项');
     const normalized=items.map((item)=>({label:String(item?.label||'').trim().slice(0,40),value:String(item?.value||'').trim().slice(0,80)}));
     if(normalized.some((item)=>!item.label||!item.value))throw new Error('每项都需要非空 label 和 value');
-    return {kind:mode, title:String(spec.title||'').trim().slice(0,60), items:normalized};
+    return {kind:'datacard', style:mode==='manga-datacard'?'manga':'plain', title:String(spec.title||'').trim().slice(0,60), items:normalized};
   }
+  if(mode==='erdiagram')return normalizeErDiagram(spec);
   if(mode==='diagram'){
     const nodes=Array.isArray(spec.nodes)?spec.nodes:[],edges=Array.isArray(spec.edges)?spec.edges:[];
     if(nodes.length<2||nodes.length>8||edges.length<1||edges.length>12)throw new Error('示意图需要 2–8 个节点和 1–12 条连线');
@@ -89,7 +90,21 @@ function validateSpec(mode,spec) {
     if(pointCount>300)throw new Error('ECharts 数据点不能超过 300');
     return spec.option;
   }
-  throw new Error('mode 仅支持 auto、capture、timeline、datacard、diagram、echarts');
+  throw new Error('mode 仅支持 auto、capture、timeline、datacard、manga-datacard、diagram、erdiagram、echarts');
+}
+
+function normalizeIllustration(input){
+  if(!input)return null;
+  const mimeType=String(input.mimeType||'image/png').toLowerCase();
+  if(!['image/png','image/jpeg','image/webp'].includes(mimeType))throw new Error('漫画背景只支持 PNG、JPEG 或 WebP');
+  const base64=String(input.base64||'').replace(/^data:[^;]+;base64,/,'');
+  const bytes=Buffer.from(base64,'base64');
+  if(!bytes.length||bytes.length>8*1024*1024)throw new Error('漫画背景必须为非空图片且不超过 8MB');
+  const valid=mimeType==='image/png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+    :mimeType==='image/jpeg'?bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff
+      :bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP';
+  if(!valid)throw new Error('漫画背景内容与 MIME 类型不一致');
+  return {mimeType,base64};
 }
 
 export async function createArticleImageAsset({workspaceRoot,workdir,imageId,input={},sources=[],saveLocalImage}) {
@@ -107,11 +122,17 @@ export async function createArticleImageAsset({workspaceRoot,workdir,imageId,inp
     generation={...generation,mode:selected?'auto-source-capture':mode,title:captured.title,sourceUrl:captured.url,renderer:captured.provenance?.fetchMethod||'isolated-browser',...(selected?{selectedSourceId:selected.sourceId||'',selectedSourceTitle:selected.title||'',sourceMatchType:selected.matchType||'agent-source-selection',sourceMatchScore:selected.matchScore}: {})};
     return saveLocalImage(workdir,imageId,{fileName:`${imageId.replace(':','-')}.png`,mimeType:'image/png',base64:captured.base64,source,copyright:'待确认',generation});
   }
-  const spec=validateSpec(mode,input.spec);
+  if(mode==='manga-datacard'&&slot.visualMode&&slot.visualMode!=='manga_datacard')throw new Error('该占位不是漫改风数据卡，不能使用 manga-datacard 模式');
+  if(mode==='erdiagram'&&slot.visualMode&&slot.visualMode!=='er_diagram')throw new Error('该占位不是 ER 图，不能使用 erdiagram 模式');
+  const plannedSpec=mode==='manga-datacard'&&slot.generate?.kind==='datacard'?slot.generate
+    :mode==='erdiagram'&&slot.generate?.kind==='erdiagram'?slot.generate:input.spec;
+  const spec=validateSpec(mode,plannedSpec);
   const imageDir=path.join(workdir,'images');fs.mkdirSync(imageDir,{recursive:true});
-  if(mode==='timeline'||mode==='datacard'||mode==='diagram'){
-    ({localPath}=await generateArticleImage({workspaceRoot,workdir,slotId:imageId,generate:spec,ratio:slot.ratio}));
-    generation={...generation,spec};
+  if(mode==='timeline'||mode==='datacard'||mode==='manga-datacard'||mode==='diagram'||mode==='erdiagram'){
+    const illustration=mode==='manga-datacard'?normalizeIllustration(input.illustration):null;
+    if(mode==='manga-datacard'&&!illustration)throw new Error('manga-datacard 需要无文字的 illustration 图片层');
+    ({localPath}=await generateArticleImage({workspaceRoot,workdir,slotId:imageId,generate:spec,ratio:slot.ratio,illustration}));
+    generation={...generation,spec,...(illustration?{illustrationLayer:{mimeType:illustration.mimeType,source:'外部图像生成工具提供的无文字漫画背景'}}:{})};
   } else {
     const temp=fs.mkdtempSync(path.join(os.tmpdir(),'article-echarts-'));
     try{

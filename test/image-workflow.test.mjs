@@ -77,7 +77,7 @@ test('本地图片保留原文件，取得 HTTPS 映射后才替换排版副本'
   try {
     const final = applyImagePlan('# 标题\n\n正文需要截图。', [{ type:'来源', content:'官方页面截图', afterExact:'正文需要截图。', ratio:'4:3' }]);
     fs.writeFileSync(path.join(root, '09-FINAL.md'), final, 'utf8');
-    saveLocalImage(root, '来源:01', { fileName:'source.png', mimeType:'image/png', base64:Buffer.from('fake-png').toString('base64'), source:'官方网站', copyright:'待确认' });
+    saveLocalImage(root, '来源:01', { fileName:'source.png', mimeType:'image/png', base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jI9sAAAAASUVORK5CYII=', source:'官方网站', copyright:'待确认' });
     saveImageMetadata(root, '来源:01', { source:'官方网站', copyright:'官方媒体资料，可注明出处使用' });
     const local = getImageWorkspace(root);
     assert.equal(local.items[0].status, 'local');
@@ -141,7 +141,7 @@ test('Windows 拖入文件缺少 MIME 时可按扩展名识别图片', () => {
     const final = applyImagePlan('# 标题\n\n正文需要截图。', [{ type:'来源', content:'本地截图', afterExact:'正文需要截图。' }]);
     fs.writeFileSync(path.join(root, '09-FINAL.md'), final, 'utf8');
     const saved = saveLocalImage(root, '来源:01', {
-      fileName:'dragged.PNG', mimeType:'', base64:Buffer.from('image-bytes').toString('base64'),
+      fileName:'dragged.PNG', mimeType:'', base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jI9sAAAAASUVORK5CYII=',
     });
     assert.equal(saved.mimeType, 'image/png');
     assert.equal(saved.status, 'local');
