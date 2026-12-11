@@ -168,10 +168,10 @@ test('审稿提示词检查证据和推理，允许明确的作者评价', () =>
   assert.match(ARTICLE_PROMPTS.review, /关键前提被已核实证据反驳时才要求弱化/);
   assert.match(ARTICLE_PROMPTS.review, /不要用免责声明代替修正/);
   assert.match(ARTICLE_PROMPTS.review, /不要要求正文标注“客观事实\/作者观点”/);
-  assert.match(ARTICLE_PROMPTS.drafting, /开发者、普通职场人和泛科技读者是主要受众/);
+  assert.match(ARTICLE_PROMPTS.drafting, /主要服务日常使用电脑办公、学习和创作的知识工作者/);
   assert.match(ARTICLE_PROMPTS.drafting, /在展开分析前尽早交代发生了什么/);
   assert.match(ARTICLE_PROMPTS.drafting, /读者收益不等于行动建议/);
-  assert.match(ARTICLE_PROMPTS.review, /评论与建议是否优先面向开发者、普通职场人和泛科技读者/);
+  assert.match(ARTICLE_PROMPTS.review, /评论与建议是否优先面向日常使用电脑办公、学习和创作的知识工作者/);
   assert.match(ARTICLE_PROMPTS.review, /支撑核心评论的事件事实、来源归属和必要边界/);
   assert.match(ARTICLE_PROMPTS.drafting, /事实准确、观点清晰/);
   assert.match(ARTICLE_PROMPTS.fullEdit, /删除重复的限定和解释段落/);
