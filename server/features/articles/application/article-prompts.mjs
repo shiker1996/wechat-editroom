@@ -39,9 +39,9 @@ export function draftSystemPrompt(articleType) {
 }
 export function articleReaderContext(account = {}) {
   return {
-    description: account.description || '面向开发者和技术从业者，讨论技术、产品与平台变化。',
-    readerProfile: account.readerProfile || '程序员和技术从业者，兼顾技术管理者与泛科技读者。',
-    expression: '通俗、具体，保留必要专业细节；具体角度与立场沿用已确认简报。优先服务开发者、普通职场人和泛科技读者，管理者为次级受众，除非其为主要受影响者。可以用钩子开篇，但尽早交代支撑评论的事实、来源和边界，再展开推理；建议仅在主要受众确有具体选择且证据充分时提出。背景用于写作选择，不作为正文内容。',
+    description: account.description || '面向日常使用电脑的知识工作者，分享实用工具、效率方案与科技变化。',
+    readerProfile: account.readerProfile || '主要服务普通职场人和泛科技知识工作者；开发者与技术从业者是重点子受众和专业视角来源。',
+    expression: '通俗、具体，保留必要专业细节；具体角度与立场沿用已确认简报。优先服务日常使用电脑办公、学习和创作的知识工作者；涉及技术岗位时补充开发者视角。管理者为次级受众，除非其为主要受影响者。可以用钩子开篇，但尽早交代支撑评论的事实、来源和边界，再展开推理；建议仅在本篇目标读者确有具体选择且证据充分时提出。背景用于写作选择，不作为正文内容。',
   };
 }
 

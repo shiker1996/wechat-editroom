@@ -14,8 +14,8 @@ const EDITABLE_FIELDS = new Set([
 export function getDefaultAccountContext() {
   return {
     name: '我的公众号',
-    description: '科技行业观察与深度分析',
-    readerProfile: '技术从业者、产品经理、科技行业观察者',
+    description: '面向日常使用电脑的知识工作者，分享实用工具、效率方案与科技变化',
+    readerProfile: '主要服务普通职场人和泛科技知识工作者；开发者与技术从业者是重点子受众和专业视角来源',
     contentPillars: ['AI/技术动态', '大厂战略分析', '行业深度', '职场与成长'],
     editorialCategories: [
       { name: '产品与技术动态', description: '产品发布、技术变化与具体技术事件' },
