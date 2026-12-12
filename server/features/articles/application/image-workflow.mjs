@@ -15,6 +15,13 @@ const MIME_EXT = new Map([
 const FILE_EXT_MIME = new Map([
   ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif'], ['webp', 'image/webp'],
 ]);
+
+function imageSaveError(code, message, action) {
+  const error = new Error(message);
+  error.code = code;
+  error.action = action;
+  return error;
+}
 const PLACEHOLDER_RE = /<!--\s*IMG:([^:|\s]+):(\d+)\s*\|\s*内容:([^|]+)\|\s*建议位置:([^|]+)\|\s*比例:([^|]+)\|\s*出处:([^|]+)\|\s*版权:([^>]+?)\s*-->/g;
 const SUPPLY_LIST_RE = /\n*<!--\s*IMAGE-SUPPLY-LIST[\s\S]*?-->\s*$/i;
 const PLAN_NONE_RE = /\n*<!--\s*IMAGE-PLAN:none\s*-->\s*$/i;
@@ -322,17 +329,21 @@ export function saveLocalImage(workdir, id, input) {
   const fileExtension = path.extname(String(input.fileName || '')).slice(1).toLowerCase();
   const mimeType = String(input.mimeType || FILE_EXT_MIME.get(fileExtension) || '').toLowerCase();
   const ext = MIME_EXT.get(mimeType);
-  if (!ext) throw new Error('仅支持 PNG、JPEG、GIF 或 WebP 图片');
+  if (!ext) throw imageSaveError('IMAGE_MIME_UNSUPPORTED', '仅支持 PNG、JPEG、GIF 或 WebP 图片。', '将 mimeType 设置为 image/png、image/jpeg、image/gif 或 image/webp，并与文件内容一致。');
   const workspace = getImageWorkspace(workdir);
-  if (!workspace.items.some((entry) => entry.id === id)) throw new Error('图片占位不存在');
+  if (!workspace.items.some((entry) => entry.id === id)) throw imageSaveError('IMAGE_SLOT_NOT_FOUND', '配图占位不存在。', '先调用 jianzi_article_images 读取当前候选的有效 imageId，再重试保存。');
   const bytes = Buffer.from(String(input.base64 || '').replace(/^data:[^;]+;base64,/, ''), 'base64');
-  if (!bytes.length) throw new Error('图片文件为空');
-  if (bytes.length > 8 * 1024 * 1024) throw new Error('单张图片不能超过 8MB');
+  if (!bytes.length) throw imageSaveError('IMAGE_DATA_EMPTY', '未收到有效的图片数据。', '从原始图片文件重新读取字节并生成完整 Base64，再调用保存工具。');
+  if (bytes.length > 8 * 1024 * 1024) throw imageSaveError('IMAGE_TOO_LARGE', '单张图片不能超过 8 MB。', '先将图片缩放或压缩到 8 MB 以下，再重新编码并保存。');
   const valid = mimeType === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
     : mimeType === 'image/jpeg' ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
       : mimeType === 'image/gif' ? /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6))
         : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
-  if (!valid) throw new Error('图片内容与 MIME 类型不一致');
+  if (!valid) throw imageSaveError(
+    'IMAGE_MIME_MISMATCH',
+    `图片文件内容与声明的格式不一致（mimeType: ${mimeType}）。数据可能被截断、损坏，或声明格式与实际文件不同。`,
+    '从原始图片文件读取完整字节后重新编码 Base64；不要复制被终端或日志截断的 Base64。确认 PNG 使用 image/png、JPEG 使用 image/jpeg，并将完整 Base64 与对应 mimeType 一起重试。'
+  );
   const imageDir = path.join(workdir, 'images'); fs.mkdirSync(imageDir, { recursive:true });
   const localPath = path.join(imageDir, `${id.replace(':', '-')}.${ext}`);
   const temp = `${localPath}.tmp`; fs.writeFileSync(temp, bytes); fs.renameSync(temp, localPath);
