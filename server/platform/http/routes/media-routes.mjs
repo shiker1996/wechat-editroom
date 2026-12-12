@@ -201,7 +201,20 @@ export async function handleMediaRoutes(context) {
     if (!candidate) return json(response, 404, { error:'候选不存在' });
     const batch = store.getBatch(candidate.batch_id); const workdir = articleWorkdir(batch, candidate);
     const id = decodeURIComponent(imageItemMatch[2]); const input = await body(request);
-    const item = request.method === 'POST' ? saveLocalImage(workdir, id, input) : saveImageMetadata(workdir, id, input);
+    let item;
+    try {
+      item = request.method === 'POST' ? saveLocalImage(workdir, id, input) : saveImageMetadata(workdir, id, input);
+    } catch (error) {
+      if (request.method === 'POST' && String(error?.code || '').startsWith('IMAGE_')) {
+        const status = error.code === 'IMAGE_TOO_LARGE' ? 413 : error.code === 'IMAGE_SLOT_NOT_FOUND' ? 404 : 422;
+        return json(response, status, {
+          code:error.code,
+          error:error.message,
+          action:error.action || '检查图片文件、Base64 数据及 mimeType 后重试。',
+        });
+      }
+      throw error;
+    }
     const manifestPath = imageManifestFile(workdir); const stat = fs.statSync(manifestPath);
     store.upsertArtifact({ batchId:batch.id, kind:'配图资产清单', name:path.basename(manifestPath), path:manifestPath, size:stat.size, modifiedAt:stat.mtime.toISOString() });
     return json(response, 200, item);
