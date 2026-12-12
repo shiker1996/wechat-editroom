@@ -14,6 +14,16 @@ test('声明式页面采集支持三种静态结构、相对 URL 和去重',()=>
   const third=extractPageItems(nested,'https://example.com/',{itemSelector:'.entry',titleSelector:'header a',linkSelector:'header a',limit:10});assert.equal(third.matched,2);assert.equal(third.items.length,1);
 });
 
+test('日期属性缺失或为空时回退读取元素文本',()=>{
+  const textDates=`<ul><li><a href="/a">A</a><span>2026-12-11</span></li><li><a href="/b">B</a><span>置顶</span></li></ul>`;
+  const byText=extractPageItems(textDates,'https://example.com/',{itemSelector:'ul li',titleSelector:'a',linkSelector:'a',dateSelector:'span',limit:10});
+  assert.equal(byText.items[0].publishedAt,'2026-12-11T00:00:00.000Z');
+  assert.equal(byText.items[1].publishedAt,null);
+  const emptyAttribute=`<ul><li><a href="/c">C</a><time datetime="">2026-12-10</time></li></ul>`;
+  const byFallback=extractPageItems(emptyAttribute,'https://example.com/',{itemSelector:'ul li',titleSelector:'a',linkSelector:'a',dateSelector:'time',dateAttribute:'content',limit:10});
+  assert.equal(byFallback.items[0].publishedAt,'2026-12-10T00:00:00.000Z');
+});
+
 test('条目选择器失效返回 SELECTOR_MISMATCH 而不是空成功',()=>{
   assert.throws(()=>extractPageItems(cards,'https://example.com/',{itemSelector:'.missing',limit:10}),(error)=>error.code==='SELECTOR_MISMATCH');
 });
