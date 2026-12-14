@@ -475,7 +475,8 @@ async function exportTypesetDocx() {
       const width = Math.min(600, bitmap.width);
       const height = Math.max(1, Math.round(width * bitmap.height / bitmap.width));
       bitmap.close();
-      paragraphs.push(new Paragraph({ children: [new ImageRun({ data: new Uint8Array(await imageBlob.arrayBuffer()), transformation: { width, height } })], spacing: { after: 180 } }));
+      const imageType = imageBlob.type.toLowerCase() === "image/png" ? "png" : "jpg";
+      paragraphs.push(new Paragraph({ children: [new ImageRun({ data: new Uint8Array(await imageBlob.arrayBuffer()), type: imageType, transformation: { width, height } })], spacing: { after: 180 } }));
       continue;
     }
     const text = (node.innerText || node.textContent || "").trim();
