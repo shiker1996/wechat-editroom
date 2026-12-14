@@ -447,9 +447,37 @@ async function exportTypesetDocx() {
   const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
   parsed.querySelectorAll("script,style,nav,header,footer").forEach((node) => node.remove());
   const source = parsed.body;
-  const { Document, Paragraph, HeadingLevel, Packer } = window.docx;
+  const { Document, Paragraph, ImageRun, HeadingLevel, Packer } = window.docx;
+  const candidateId = document.getElementById("typeset-candidate")?.value;
+  const isDaily = candidateId === "daily";
+  const imageApiBase = isDaily
+    ? `/api/batches/${encodeURIComponent(state.activeBatchId)}/daily/images`
+    : `/api/candidates/${encodeURIComponent(candidateId)}/images`;
+  const workspace = await request(imageApiBase);
+  const imagesByUrl = new Map((workspace.items || []).filter((item) => item.url && item.localPath).map((item) => [item.url, item]));
   const paragraphs = [];
-  for (const node of source.querySelectorAll("h1,h2,h3,h4,p,li,blockquote")) {
+  for (const node of source.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,img")) {
+    if (node.tagName === "IMG") {
+      const src = node.getAttribute("src") || "";
+      let item = imagesByUrl.get(src);
+      if (!item && /^image-placeholder:/i.test(src)) {
+        let id = src.replace(/^image-placeholder:/i, "");
+        try { id = decodeURIComponent(id); } catch {}
+        item = (workspace.items || []).find((entry) => entry.id === id);
+      }
+      if (!item?.localPath) continue;
+      const imageUrl = `${imageApiBase}/${encodeURIComponent(item.id)}/local`;
+      const imageResponse = await fetch(imageUrl, { credentials: "same-origin", cache: "no-store" });
+      if (!imageResponse.ok) continue;
+      const imageBlob = await imageResponse.blob();
+      if (!/^image\/(png|jpe?g)$/i.test(imageBlob.type)) continue;
+      const bitmap = await createImageBitmap(imageBlob);
+      const width = Math.min(600, bitmap.width);
+      const height = Math.max(1, Math.round(width * bitmap.height / bitmap.width));
+      bitmap.close();
+      paragraphs.push(new Paragraph({ children: [new ImageRun({ data: new Uint8Array(await imageBlob.arrayBuffer()), transformation: { width, height } })], spacing: { after: 180 } }));
+      continue;
+    }
     const text = (node.innerText || node.textContent || "").trim();
     if (!text) continue;
     const level = { H1: HeadingLevel.HEADING_1, H2: HeadingLevel.HEADING_2, H3: HeadingLevel.HEADING_3, H4: HeadingLevel.HEADING_4 }[node.tagName];
@@ -465,7 +493,7 @@ async function exportTypesetDocx() {
   link.download = `${title.replace(/[\\/:*?"<>|]/g, "_")}.docx`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("DOCX 已导出；图片与公众号专属样式请在发布前检查");
+  toast("DOCX 已导出；公众号专属样式请在发布前检查");
 }
 
 async function openProductionJob(id) {
