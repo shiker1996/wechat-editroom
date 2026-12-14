@@ -507,9 +507,6 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 本地图片预览（返回图片文件）
 → 排版预览
 
-### GET /api/candidates/:id/images/:imageId/cdn-content
-从图片资产已登记的 HTTPS CDN 地址读取 PNG/JPEG 文件（最多 8 MB），供 DOCX 导出嵌入图片；拒绝重定向。
-
 ### POST /api/candidates/:id/images/:imageId/cdn
 上传到 CDN
 → 排版预览
@@ -532,9 +529,6 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 
 ### GET /api/batches/:id/daily/images/:imageId/local
 预览批次早报本地图片。
-
-### GET /api/batches/:id/daily/images/:imageId/cdn-content
-从早报图片资产已登记的 HTTPS CDN 地址读取 PNG/JPEG 文件（最多 8 MB），供 DOCX 导出嵌入图片；拒绝重定向。
 
 ### POST /api/batches/:id/daily/images/:imageId/cdn
 把批次早报图片上传到已配置 CDN。
