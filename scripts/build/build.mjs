@@ -7,6 +7,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const publicDir = path.join(root, "public");
 const cssSourceDir = path.join(publicDir, "styles");
 const generatedStyleDir = path.join(publicDir, "assets", "styles");
+const docxBrowserBundle = path.join(root, "node_modules", "docx", "dist", "index.iife.js");
+const docxPublicBundle = path.join(publicDir, "vendor", "docx.iife.js");
+if (fs.existsSync(docxBrowserBundle)) fs.copyFileSync(docxBrowserBundle, docxPublicBundle);
 const legacyStylePath = path.join(publicDir, "styles.css");
 const generatedStyles = {
   "common.css": ["tokens-base.css", "chrome.css", "production.css", "office-desktop.css"],

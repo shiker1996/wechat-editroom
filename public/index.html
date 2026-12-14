@@ -739,6 +739,7 @@
         <button class="outline-button" id="run-local-typeset">生成 / 更新排版 HTML</button>
         <small class="muted action-hint">默认按 CDN 配置自动选择排版模式；未配置 CDN 时仅本地生成并输出图片占位符，图片上传 CDN 属于外部写入。</small>
         <button class="primary-button" id="copy-typeset-html" disabled>复制公众号富文本</button>
+        <button class="outline-button" id="export-typeset-docx" disabled>导出 DOCX</button>
         <button class="outline-button" id="goto-cover" disabled>生成文章封面图</button>
         <small id="typeset-status">排版结果保留在本机；生成后可直接复制富文本并粘贴到公众号编辑器。</small>
       </div>
@@ -1174,6 +1175,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
+  <script src="/vendor/docx.iife.js"></script>
   <script type="module" src="/src/main.js?v=20261101-cover-ai-visual-only-1"></script>
 </body>
 </html>
