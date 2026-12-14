@@ -465,11 +465,22 @@ async function exportTypesetDocx() {
         try { id = decodeURIComponent(id); } catch {}
         item = (workspace.items || []).find((entry) => entry.id === id);
       }
-      if (!item?.localPath) continue;
-      const imageUrl = `${imageApiBase}/${encodeURIComponent(item.id)}/local`;
-      const imageResponse = await fetch(imageUrl, { credentials: "same-origin", cache: "no-store" });
-      if (!imageResponse.ok) continue;
-      const imageBlob = await imageResponse.blob();
+      let imageBlob;
+      const dataImage = src.match(/^data:image\/(png|jpe?g);base64,([\s\S]+)$/i);
+      if (dataImage) {
+        const imageType = dataImage[1].toLowerCase() === "png" ? "image/png" : "image/jpeg";
+        const binary = atob(dataImage[2]);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        imageBlob = new Blob([bytes], { type: imageType });
+      } else if (item?.localPath) {
+        const imageUrl = `${imageApiBase}/${encodeURIComponent(item.id)}/local`;
+        const imageResponse = await fetch(imageUrl, { credentials: "same-origin", cache: "no-store" });
+        if (!imageResponse.ok) continue;
+        imageBlob = await imageResponse.blob();
+      } else {
+        continue;
+      }
       if (!/^image\/(png|jpe?g)$/i.test(imageBlob.type)) continue;
       const bitmap = await createImageBitmap(imageBlob);
       const width = Math.min(600, bitmap.width);
@@ -482,7 +493,7 @@ async function exportTypesetDocx() {
     const text = (node.innerText || node.textContent || "").trim();
     if (!text) continue;
     const level = { H1: HeadingLevel.HEADING_1, H2: HeadingLevel.HEADING_2, H3: HeadingLevel.HEADING_3, H4: HeadingLevel.HEADING_4 }[node.tagName];
-    paragraphs.push(new Paragraph({ text, ...(level ? { heading: level } : {}), ...(node.tagName === "LI" ? { bullet: { indent: 360 } } : {}), ...(node.tagName === "BLOCKQUOTE" ? { indent: { left: 360 } } : {}) }));
+    paragraphs.push(new Paragraph({ text, ...(level ? { heading: level } : {}), ...(node.tagName === "LI" ? { bullet: { level: 0 } } : {}), ...(node.tagName === "BLOCKQUOTE" ? { indent: { left: 360 } } : {}) }));
   }
   if (!paragraphs.length) throw new Error("排版 HTML 中没有可导出的正文内容");
   const title = parsed.querySelector("h1")?.innerText?.trim() || document.getElementById("typeset-candidate")?.selectedOptions?.[0]?.textContent?.split("·").slice(1).join("·").trim() || "文章";
@@ -493,7 +504,8 @@ async function exportTypesetDocx() {
   link.href = url;
   link.download = `${title.replace(/[\\/:*?"<>|]/g, "_")}.docx`;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
   toast("DOCX 已导出；公众号专属样式请在发布前检查");
 }
 
