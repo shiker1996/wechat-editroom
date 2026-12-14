@@ -454,8 +454,9 @@ async function exportTypesetDocx() {
     ? `/api/batches/${encodeURIComponent(state.activeBatchId)}/daily/images`
     : `/api/candidates/${encodeURIComponent(candidateId)}/images`;
   const workspace = await request(imageApiBase);
-  const imagesByUrl = new Map((workspace.items || []).filter((item) => item.url && item.localPath).map((item) => [item.url, item]));
+  const imagesByUrl = new Map((workspace.items || []).filter((item) => item.url).map((item) => [item.url, item]));
   const paragraphs = [];
+  let skippedImages = 0;
   for (const node of source.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,img")) {
     if (node.tagName === "IMG") {
       const src = node.getAttribute("src") || "";
@@ -465,12 +466,12 @@ async function exportTypesetDocx() {
         try { id = decodeURIComponent(id); } catch {}
         item = (workspace.items || []).find((entry) => entry.id === id);
       }
-      if (!item?.localPath) continue;
-      const imageUrl = `${imageApiBase}/${encodeURIComponent(item.id)}/local`;
+      if (!item?.url) { skippedImages += 1; continue; }
+      const imageUrl = `${imageApiBase}/${encodeURIComponent(item.id)}/cdn-content`;
       const imageResponse = await fetch(imageUrl, { credentials: "same-origin", cache: "no-store" });
-      if (!imageResponse.ok) continue;
+      if (!imageResponse.ok) { skippedImages += 1; continue; }
       const imageBlob = await imageResponse.blob();
-      if (!/^image\/(png|jpe?g)$/i.test(imageBlob.type)) continue;
+      if (!/^image\/(png|jpe?g)$/i.test(imageBlob.type)) { skippedImages += 1; continue; }
       const bitmap = await createImageBitmap(imageBlob);
       const width = Math.min(600, bitmap.width);
       const height = Math.max(1, Math.round(width * bitmap.height / bitmap.width));
@@ -493,7 +494,7 @@ async function exportTypesetDocx() {
   link.download = `${title.replace(/[\\/:*?"<>|]/g, "_")}.docx`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("DOCX 已导出；公众号专属样式请在发布前检查");
+  toast(`DOCX 已导出${skippedImages ? `；${skippedImages} 张图片没有可用的 CDN 图片而被跳过` : ""}；公众号专属样式请在发布前检查`);
 }
 
 async function openProductionJob(id) {

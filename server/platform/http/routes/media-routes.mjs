@@ -93,6 +93,40 @@ export async function handleMediaRoutes(context) {
     response.writeHead(200, { 'content-type':item.mimeType || mime[path.extname(item.localPath)] || 'application/octet-stream', 'cache-control':'no-store' });
     return pipeFile(response,item.localPath);
   }
+  const dailyImageCdnContentMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily\/images\/([^/]+)\/cdn-content$/);
+  const candidateImageCdnContentMatch = pathname.match(/^\/api\/candidates\/([^/]+)\/images\/([^/]+)\/cdn-content$/);
+  const cdnContentMatch = dailyImageCdnContentMatch || candidateImageCdnContentMatch;
+  if (cdnContentMatch && request.method === 'GET') {
+    const isDaily = Boolean(dailyImageCdnContentMatch);
+    const owner = isDaily ? store.getBatch(decodeURIComponent(cdnContentMatch[1])) : store.getCandidate(Number(cdnContentMatch[1]));
+    if (!owner) return json(response, 404, { error: isDaily ? '批次不存在' : '文章不存在' });
+    const batch = isDaily ? owner : store.getBatch(owner.batch_id);
+    if (!batch) return json(response, 404, { error:'文章所属批次不存在' });
+    const workdir = isDaily
+      ? path.join(batchArticlesDir(config.workspaceRoot, batch), 'daily')
+      : articleWorkdir(batch, owner);
+    const imageId = decodeURIComponent(cdnContentMatch[2]);
+    const item = getImageWorkspace(workdir).items.find((entry) => entry.id === imageId);
+    if (!item?.url) return json(response, 404, { error:'该图片没有已登记的 CDN 版本' });
+    let cdnUrl;
+    try { cdnUrl = new URL(item.url); } catch { return json(response, 422, { error:'CDN 图片地址无效' }); }
+    if (cdnUrl.protocol !== 'https:') return json(response, 422, { error:'仅支持 HTTPS CDN 图片' });
+    try {
+      const cdnResponse = await fetch(cdnUrl, { redirect:'manual', signal:AbortSignal.timeout(20000) });
+      if (!cdnResponse.ok || cdnResponse.status >= 300) return json(response, 502, { error:`CDN 图片读取失败：HTTP ${cdnResponse.status}` });
+      const contentType = String(cdnResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
+      if (!['image/png','image/jpeg'].includes(contentType)) return json(response, 415, { error:'DOCX 导出仅支持 PNG/JPEG CDN 图片' });
+      const contentLength = Number(cdnResponse.headers.get('content-length') || 0);
+      if (contentLength > 8 * 1024 * 1024) return json(response, 413, { error:'CDN 图片超过 8 MB，无法嵌入 DOCX' });
+      const bytes = Buffer.from(await cdnResponse.arrayBuffer());
+      if (!bytes.length || bytes.length > 8 * 1024 * 1024) return json(response, 413, { error:'CDN 图片为空或超过 8 MB' });
+      response.writeHead(200, { 'content-type':contentType, 'content-length':bytes.length, 'cache-control':'no-store' });
+      response.end(bytes);
+      return true;
+    } catch (error) {
+      return json(response, 502, { error:`CDN 图片读取失败：${error.message}` });
+    }
+  }
   const dailyImageCdnMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily\/images\/([^/]+)\/cdn$/);
   if (dailyImageCdnMatch && request.method === 'POST') {
     const batch = store.getBatch(decodeURIComponent(dailyImageCdnMatch[1]));
