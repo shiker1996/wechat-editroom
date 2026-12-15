@@ -10,6 +10,7 @@ import {
   isAccountContextConfigured as isAccountContextConfiguredModel,
   normalizeAccountPatch,
 } from '../../shared/domain/account-context-model.mjs';
+import { DEFAULT_TOPIC_SCORING_FORMULA, TOPIC_SCORING_FORMULA_VERSION } from '../../shared/domain/topic-scoring.mjs';
 
 let cached = null;
 let cachedFile = '';
@@ -62,6 +63,10 @@ export function saveAccountContext(input, options = {}) {
   }
   const patch = normalizeAccountPatch(input);
   const next = { ...existing, ...patch };
+  const scoring = next.scoring && typeof next.scoring === 'object' && !Array.isArray(next.scoring) ? next.scoring : {};
+  if (scoring.formulaVersion !== TOPIC_SCORING_FORMULA_VERSION) {
+    next.scoring = { ...scoring, formulaVersion: TOPIC_SCORING_FORMULA_VERSION, formula: DEFAULT_TOPIC_SCORING_FORMULA };
+  }
   if (!isAccountContextConfiguredModel(next)) {
     throw new Error('请至少填写账号名称、账号简介、核心读者和一个内容支柱');
   }

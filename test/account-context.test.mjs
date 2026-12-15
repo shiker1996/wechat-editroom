@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { formatAccountContext } from '../server/shared/domain/account-context-model.mjs';
 import { isAccountContextConfigured, loadAccountContext, saveAccountContext } from '../server/platform/application/account-context-service.mjs';
+import { DEFAULT_TOPIC_SCORING_FORMULA, TOPIC_SCORING_FORMULA_VERSION } from '../server/shared/domain/topic-scoring.mjs';
 
 const appHtml = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const mainJs = fs.readFileSync(new URL('../public/src/main.js', import.meta.url), 'utf8');
@@ -75,7 +76,11 @@ test('账号上下文可由表单初始化并保留高级配置', () => {
 
   assert.equal(saved.name, '新账号');
   assert.deepEqual(saved.contentPillars, ['方向一', '方向二']);
-  assert.deepEqual(saved.scoring, { eventValueWeight: 0.1 });
+  assert.deepEqual(saved.scoring, {
+    eventValueWeight: 0.1,
+    formulaVersion: TOPIC_SCORING_FORMULA_VERSION,
+    formula: DEFAULT_TOPIC_SCORING_FORMULA,
+  });
   assert.equal(isAccountContextConfigured(saved, { filePath: file }), true);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).voiceGuardrails, ['不夸大事实']);
 });

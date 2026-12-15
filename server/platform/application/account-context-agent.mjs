@@ -4,6 +4,7 @@ import { CONVERSATION_FINISH_CAPABILITY, buildConversationFinishTool, createConv
 import { runSkill } from '../agent/harness.mjs';
 import { selectionPrompt } from '../skills/skill-prompt.mjs';
 import { formatAccountContext } from '../../shared/domain/account-context-model.mjs';
+import { DEFAULT_TOPIC_SCORING_FORMULA, TOPIC_SCORING_FORMULA_VERSION } from '../../shared/domain/topic-scoring.mjs';
 import { getAccountContext } from './account-context-service.mjs';
 
 export const ACCOUNT_CONTEXT_AGENT_SKILL = 'account-context-assistant';
@@ -47,7 +48,7 @@ function currentStageFor(state = {}) {
   if (!String(state.followReason || '').trim() || !String(state.conversionBridge || '').trim()) return 'followReason';
   let scoring = {};
   try { scoring = JSON.parse(String(state.scoring || '{}')); } catch { /* 评分字段由表单校验 */ }
-  if (!Object.keys(scoring.categoryPreference || {}).length) return 'scoring';
+  if (!Object.keys(scoring.categoryPreference || {}).length || scoring.formulaVersion !== TOPIC_SCORING_FORMULA_VERSION) return 'scoring';
   return 'complete';
 }
 
@@ -114,6 +115,10 @@ export async function runAccountContextAgentTurn({ gateway, store, registry, pro
       } catch { /* 由表单工具返回标准 JSON 校验错误 */ }
       if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return operation;
       const merged = { ...current };
+      if (current.formulaVersion !== TOPIC_SCORING_FORMULA_VERSION) {
+        merged.formulaVersion = TOPIC_SCORING_FORMULA_VERSION;
+        merged.formula = DEFAULT_TOPIC_SCORING_FORMULA;
+      }
       for (const field of ['categoryPreference', 'marketScopeCategoryPreference']) {
         if (Object.prototype.hasOwnProperty.call(incoming, field)) merged[field] = incoming[field];
       }
