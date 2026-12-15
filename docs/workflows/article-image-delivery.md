@@ -6,6 +6,7 @@
 - 外部 Agent 在工作台配图流水线生成本地图后，可按当前会话是否提供图像生成/编辑工具选择漫画风增强；该增强只作用于可分离的原创插画层，不改变工作台配图流水线或证据截图。
 - 占位只描述配图目标和可搜索的来源方向；流水线负责公开来源的联网发现、核验与呈现选择。只有私有材料、作者真实实测或指定授权原图无法由公开来源替代时才要求人工提供。
 - 本流程覆盖普通文章候选配图；批次早报配图仍只通过工作台 API/UI 操作。
+- 外部 Agent 的文章制作顺序为：用户确认终稿 → 配图（如要求）→ 排版 → 封面（如要求）；配图以终稿锚点规划，排版消费已完成的配图资产。
 
 ## 入口与实现
 
@@ -15,7 +16,7 @@
 | 工作台 HTTP / Job | `server/platform/http/routes/media-routes.mjs`、`server/features/batches/application/ai-job-handlers.mjs` | 候选配图流水线入口、异步任务调度及已有工作区/单项接口 |
 | MCP 工具 | `scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs` | 两份工具注册与 dispatcher 保持一致；提供规划、流水线、结构化创建、外部生图结果保存和 CDN 上传 |
 | 配图业务逻辑 | `server/features/articles/application/article-image-pipeline.mjs`、`article-image-agent` Skill、`image-workflow.mjs` | 占位规划、采集来源与联网搜索、来源核验、截图/数据卡/示意图生成与检查点恢复 |
-| 外部 Agent 指引 | `agent-integrations/skills/jianzi-typeset-cover/SKILL.md`、`agent-integrations/skills/article-manga-illustrations/SKILL.md` | 指导规划、生成；按当前会话的图像生成工具能力可选增强。整图漫改使用事实到画格映射、完整场景构图和矢量信息层；CDN 上传仍需明确要求 |
+| 外部 Agent 指引 | `agent-integrations/skills/jianzi-topic-to-article/SKILL.md`、`agent-integrations/skills/jianzi-typeset-cover/SKILL.md`、`agent-integrations/skills/article-manga-illustrations/SKILL.md` | 终稿确认后先规划/生成配图，再排版和制作封面；按当前会话的图像生成工具能力可选增强。整图漫改使用事实到画格映射、完整场景构图和矢量信息层；CDN 上传仍需明确要求 |
 
 ## 阶段与数据流
 
