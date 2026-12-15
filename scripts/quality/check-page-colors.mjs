@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const publicRoot = path.join(root, "public");
 const generatedStyleDir = path.join(publicRoot, "assets", "styles");
+const vendorDir = path.join(publicRoot, "vendor");
 const tokenFile = path.join(publicRoot, "styles", "tokens-base.css");
 const allowlistPath = path.join(root, "scripts", "quality", "page-color-allowlist.json");
 const extensions = new Set([".css", ".js", ".html"]);
@@ -21,7 +22,7 @@ function walk(directory) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const target = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (target === generatedStyleDir) continue;
+      if (target === generatedStyleDir || target === vendorDir) continue;
       files.push(...walk(target));
     } else if (extensions.has(path.extname(entry.name).toLowerCase())) files.push(target);
   }
@@ -71,7 +72,7 @@ const undefinedTokens = findings.filter((item) => item.type === "undefined-token
 const legacySurfaces = findings.filter((item) => item.type === "legacy-surface-token");
 const inverseBackgrounds = findings.filter((item) => item.type === "ink-used-as-background");
 const valueEncodedTokens = findings.filter((item) => item.type === "value-encoded-token");
-console.log(`扫描 ${sources.length} 个页面源文件（CSS、JS、HTML；跳过由源 CSS 生成的 public/assets/styles）`);
+console.log(`扫描 ${sources.length} 个页面源文件（CSS、JS、HTML；跳过生成的 public/assets/styles 和第三方 public/vendor）`);
 console.log(`发现 ${literals.length} 处未放行的硬编码颜色，${undefinedTokens.length} 处未定义的颜色变量引用，${valueEncodedTokens.length} 个名称编码色值的 palette token，${legacySurfaces.length} 处旧式浅色表面 token，${inverseBackgrounds.length} 处将前景色 token 当背景色使用。另有 ${allowlist.allowedLiteralCount} 个已登记的主题/图表色值。`);
 for (const item of findings) console.log(`${item.type}\t${item.file}:${item.line}\t${item.value}`);
 if (findings.length) process.exitCode = 1;
