@@ -6,6 +6,7 @@ import { MAX_IMAGE_BYTES } from "../core/constants.js";
 import { reindex } from "./artifacts.js";
 import { pollJob } from "./batch-drawer.js";
 import { runTypeset } from "./editor.js";
+import { findDocxImageItem } from "./docx-image-resolver.js";
 
 let bound = false;
 function bindPreview() {
@@ -454,12 +455,11 @@ async function exportTypesetDocx() {
     ? `/api/batches/${encodeURIComponent(state.activeBatchId)}/daily/images`
     : `/api/candidates/${encodeURIComponent(candidateId)}/images`;
   const workspace = await request(imageApiBase);
-  const imagesByUrl = new Map((workspace.items || []).filter((item) => item.url && item.localPath).map((item) => [item.url, item]));
   const paragraphs = [];
   for (const node of source.querySelectorAll("h1,h2,h3,h4,p,li,blockquote,img")) {
     if (node.tagName === "IMG") {
       const src = node.getAttribute("src") || "";
-      let item = imagesByUrl.get(src);
+      let item = findDocxImageItem(workspace.items, src);
       if (!item && /^image-placeholder:/i.test(src)) {
         let id = src.replace(/^image-placeholder:/i, "");
         try { id = decodeURIComponent(id); } catch {}
