@@ -376,7 +376,12 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
         const [health, batches] = await Promise.all([client.get('/api/system/health'), client.get('/api/batches?limit=1')]);
         if (isVersionBelow(health?.appVersion, MCP_PACKAGE_VERSION)) throw outdatedWorkbenchError(health?.appVersion);
         const skillCopies = inspectInstalledSkillCopies(projectRoot);
-        return { connected: true, node: health.node, integrationVersion: MCP_PACKAGE_VERSION, health, sampleBatchCount: Array.isArray(batches) ? batches.length : 0, skillCopies, ...(skillCopies.status === 'stale' ? { next_action: 'jianzi_skills_sync', reloadRequired: true } : {}) };
+        return { connected: true, node: health.node, integrationVersion: MCP_PACKAGE_VERSION,
+          toolCatalog: { count:JIANZI_TOOLS.length,
+            sha256:crypto.createHash('sha256').update(JIANZI_TOOLS.map(t=>t.name).sort().join('\n')).digest('hex'),
+            articleReviewIssues:JIANZI_TOOLS.some(t=>t.name==='jianzi_article_review_issues'),
+            articleReviewConfirm:JIANZI_TOOLS.some(t=>t.name==='jianzi_article_review_confirm') },
+          health, sampleBatchCount: Array.isArray(batches) ? batches.length : 0, skillCopies, ...(skillCopies.status === 'stale' ? { next_action: 'jianzi_skills_sync', reloadRequired: true } : {}) };
       } catch (error) {
         throw unavailableWorkbenchError(error, client.baseUrl);
       }

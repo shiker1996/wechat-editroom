@@ -17,6 +17,11 @@ try {
     recursive: true,
     filter: (source) => !['node_modules', 'artifacts'].includes(path.basename(source)),
   });
+  // Always build the staged transport from the current source registry.
+  // The checked-in bundle may predate a tool added to the application.
+  execFileSync(process.execPath, [path.join(sourceDir, 'build.mjs'), path.join(stagedDir, 'shared')], {
+    stdio: 'inherit', cwd: root,
+  });
   const stagedPackagePath = path.join(stagedDir, 'package.json');
   const stagedPackage = JSON.parse(fs.readFileSync(stagedPackagePath, 'utf8'));
   stagedPackage.version = appPackage.version;
