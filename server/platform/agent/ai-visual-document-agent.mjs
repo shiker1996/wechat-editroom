@@ -55,7 +55,7 @@ function readRequest(requestId, workspaceFiles, reason = '读取 AI 视觉生成
 
 function visualAuditInstruction(auditCapability, report) {
   if (!auditCapability) return '';
-  const resultSemantics = `注意：${auditCapability} 返回工具 status=ok 只表示检查已执行；必须读取 valid、groupAuditPassed、checkedPages、exhaustedPages 和 issues。valid=false 是正常检查结果，不是工具调用失败。auditAttempt 每次递增。省略 page 的整组审计只查文档页数、页序和锚点，不做浏览器测量或逐页方案检查；组级结构问题不得按页 replace-page，应修正/重建整份文档。整组通过后按序逐页做浏览器测量/方案兑现审计；每页最多成功 replace-page 3 次，第三次修复后复审仍失败则封存该页的审计结果，禁止继续修该页，直接转下一页。所有页面通过或已封存审计失败后，直接 finish 并生成 PNG；封存页的问题保留在交付报告中，不阻断图文流程。`;
+  const resultSemantics = `注意：${auditCapability} 返回工具 status=ok 只表示检查已执行；必须读取 valid、groupAuditPassed、checkedPages、exhaustedPages 和 issues。valid=false 是正常检查结果，不是工具调用失败。auditAttempt 每次递增。省略 page 的整组审计只查文档页数、页序和锚点，不做浏览器测量或逐页方案检查；组级结构问题不得按页 replace-page，应修正/重建整份文档。整组通过后按序逐页做浏览器测量/方案兑现审计；每页最多成功 replace-page 3 次，第三次修复后复审仍失败则封存该页的审计结果，禁止继续修该页，直接转下一页。所有页面通过或已封存审计失败后，直接 finish 并生成 PNG；封存页的问题保留在交付报告中，严重对比度不足、内容溢出或审计失败会阻止正式交付。`;
   const nextAttempt = Number(report?.auditAttempt || 0) + 1;
   const pageArgument = (page) => Number.isInteger(Number(page)) && Number(page) > 0 ? `,"page":${Number(page)}` : '';
   const completedPages = new Set([...(report?.checkedPages || []).map(Number), ...(report?.exhaustedPages || []).map(Number)]);

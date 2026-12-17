@@ -1,3 +1,4 @@
+import { editorialPlan } from './social-visual-editorial.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -40,6 +41,11 @@ const ENABLE_AI_VISUAL_SCREENSHOTS = true;
 const ENABLE_AI_VISUAL_DELIVERY_GATE = true;
 // 故事板页数是视觉生成的基准；少量拆页或合页不应在截图前直接失败。
 export const AI_VISUAL_PAGE_COUNT_TOLERANCE = 0;
+
+export function blockingVisualIssues(issues = []) {
+  const critical = new Set(['CONTENT_OVERFLOW','TEXT_CONTRAST_LOW','AUDIT_FAILED','PAGE_NOT_FOUND','NO_PAGES','HTML_MISSING','DOCUMENT_STRUCTURE_INVALID']);
+  return issues.filter(issue => issue.severity === 'blocking' || critical.has(issue.code));
+}
 
 function compactVisualAuditValue(value) {
   if (typeof value === 'string') return value.slice(0, 120);
@@ -312,6 +318,7 @@ function buildAiVisualGenerationBrief({ context, workspaceFiles, styleBrief = ''
 - 故事板页数基准：${pageCount}
 - 实际页数：必须为 ${pagePolicy.expectedPageCount} 页，与锁定故事板和统一视觉方案一致；需拆分或合并时先返回故事板阶段处理
 - 冻结输入文件：${fileList}
+  - 读取 ai-visual-card-plan.json 的 readingPlan，结合本页任务、密度、组件与待核验素材规划构图。只使用已核验事实，不将候选链接直接嵌入页面。
   - 本次设计方案：social-design-scheme.json（统一 schema v5；必须遵循已选视觉范式；范式只定义结构，不定义视觉主题；逐页职责、标记和锚点通过共享兑现审计；可选装饰意图在页面审计中按页检查与修复）
 - 页面结构与容量契约：${JSON.stringify(context?.structure || {})}
 - 额外设计意图：${brief || '无，按本次方案与参考排版规范执行。'}
@@ -571,8 +578,11 @@ async function runAiVisualScreenshotDeliveryOnly({
     inputArtifacts: [SOCIAL_CARD_BEAUTIFY_HTML, 'copy.txt', SOCIAL_CARD_BEAUTIFY_OUTPUT],
     outputArtifact: SOCIAL_CARD_BEAUTIFY_DELIVERY_GATE,
   });
-  const deliveryValid = htmlCheck.valid && copyCheck.valid && (!enableScreenshots || (screenshotCheck.valid && visualAudit.complete));
-  const visualAuditWarnings = visualAudit.status === 'completed-with-page-failures' ? visualAudit.issues : [];
+  visualAudit.advisories = (pageAuditResults.pages || []).flatMap(page => page.audits?.at(-1)?.report?.advisories || []);
+  const blockingIssues = blockingVisualIssues(visualAudit.issues);
+  visualAudit.blockingIssues = blockingIssues;
+  const deliveryValid = !blockingIssues.length && htmlCheck.valid && copyCheck.valid && (!enableScreenshots || (screenshotCheck.valid && visualAudit.complete));
+  const visualAuditWarnings = visualAudit.status === 'completed-with-page-failures' ? visualAudit.issues.filter(issue => !blockingIssues.includes(issue)) : [];
   const deliveryGate = {
     schemaVersion: 1,
     status: enableDeliveryGate ? (deliveryValid ? 'passed' : 'blocked') : 'skipped',
@@ -580,7 +590,7 @@ async function runAiVisualScreenshotDeliveryOnly({
     checkedAt: new Date().toISOString(),
     checks: { html: htmlCheck, copy: copyCheck, screenshots: screenshotCheck, visualAudit },
     ...(visualAuditWarnings.length ? { warnings: { visualAudit: visualAuditWarnings } } : {}),
-    ...(!visualAudit.complete ? { reason: visualAudit.issues.map((issue) => issue.message).join('；') } : {}),
+    ...(!visualAudit.complete || blockingIssues.length ? { reason: visualAudit.issues.map((issue) => issue.message).join('；') } : {}),
     artifacts: { html: SOCIAL_CARD_BEAUTIFY_HTML, copy: 'copy.txt', screenshots: SOCIAL_CARD_BEAUTIFY_OUTPUT },
   };
   writeFile(deliveryGatePath, JSON.stringify(deliveryGate, null, 2));
@@ -612,7 +622,7 @@ async function runAiVisualScreenshotDeliveryOnly({
       registered: false,
       path: path.basename(deliveryGatePath),
       ...(visualAuditWarnings.length ? { warnings: visualAuditWarnings } : {}),
-      ...(!visualAudit.complete ? { reason: visualAudit.issues.map((issue) => issue.message).join('；') } : {}),
+      ...(!visualAudit.complete || blockingIssues.length ? { reason: visualAudit.issues.map((issue) => issue.message).join('；') } : {}),
     },
     model: { provider: lastModelResult?.provider || provider || '', model: lastModelResult?.model || resolvedModel, callId: lastModelResult?.callId || null },
     skillManifest: path.basename(skillManifest.path),
@@ -794,6 +804,10 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   if (!fs.existsSync(path.join(workdir, factFile))) throw new Error(`AI 视觉生成缺少原始事实文件：${factFile}`);
   const aiVisualPlanPath = path.join(workdir, 'ai-visual-card-plan.json');
   const aiVisualPlan = buildAiVisualCardPlan(sourcePlan);
+  const rawFacts = fs.readFileSync(path.join(workdir,factFile),'utf8');
+  let material = rawFacts;
+  try { const facts = JSON.parse(rawFacts); material = facts.readme?.markdown || facts.readme || rawFacts; } catch { /* Markdown fact sheet */ }
+  aiVisualPlan.readingPlan = editorialPlan(editorialPages,typeof material === 'string' ? material : JSON.stringify(material));
   writeFile(aiVisualPlanPath, JSON.stringify(aiVisualPlan, null, 2));
   const htmlPath = path.join(workdir, SOCIAL_CARD_BEAUTIFY_HTML);
   const outputDir = path.join(workdir, SOCIAL_CARD_BEAUTIFY_OUTPUT);
@@ -844,6 +858,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   const schemeJsonPath = path.join(workdir, 'social-design-scheme.json');
   const schemeMarkdownPath = path.join(workdir, 'social-design-scheme.md');
   const createDesignScheme = () => generateSocialCardDesignScheme({
+    visualPlan:aiVisualPlan.readingPlan,
     gateway, store, provider, batchId, candidateId, workdir,
     title: candidate.hotspot_title || context.topic,
     channelMode: context.channelMode,
@@ -1153,7 +1168,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
     }));
     return {
       status: 'ok',
-      data: { valid: report.valid === true, status: report.status, pageCount: totalPageCount, scopePage, checkedPages, groupAuditPassed, issues, auditAttempt: attempt, repairAttempts, maxRepairAttemptsPerPage: AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS, exhaustedPages: [...exhaustedPages].sort((a, b) => a - b) },
+      data: { advisories:report.advisories || [], valid: report.valid === true, status: report.status, pageCount: totalPageCount, scopePage, checkedPages, groupAuditPassed, issues, auditAttempt: attempt, repairAttempts, maxRepairAttemptsPerPage: AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS, exhaustedPages: [...exhaustedPages].sort((a, b) => a - b) },
       provenance: { provider: 'local-browser' },
     };
   };

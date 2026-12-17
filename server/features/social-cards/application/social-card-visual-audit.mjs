@@ -112,23 +112,41 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       selectors: AUDIT_SELECTORS,
       selectedPage,
       includeContactSheet,
+      includeReadability:true,
     });
 
+    result.advisories = [];
     result.pageCount = measurements.length;
     for (const item of measurements) {
       const pageRole = pageRoles[item.page - 1] || item.pageStyle?.role || '';
       const pageReport = { page: item.page, role: pageRole || undefined, valid: true, containers: [], listMetrics: item.listMetrics || { itemCount: 0, averageItemHeight: 0, totalHeight: 0 } };
       const pageStyle = item.pageStyle || {};
       const styleProblems = [];
+      for (const detail of pageStyle.readability?.issues || []) {
+        pageReport.valid = false;
+        result.issues.push({...detail,page:item.page,severity:'blocking',
+          message:`第 ${item.page} 页“${detail.text}”实测对比度 ${detail.ratio}:1，至少需要 ${detail.minimum}:1。检查文字颜色、SVG fill 和实际底色。`});
+      }
+      for (const warning of pageStyle.readability?.warnings || []) {
+        result.advisories.push({...warning,page:item.page,message:`第 ${item.page} 页“${warning.text}”${warning.code==='SMALL_TEXT'?'文字小于 12px':'背景明暗变化，请复核文字对比度'}`});
+      }
+      if (pageStyle.repeatedImagePages?.length) result.advisories.push({code:'REUSED_IMAGE',page:item.page,
+        message:`第 ${item.page} 页与第 ${pageStyle.repeatedImagePages.join('、')} 页使用相同图片，请确认有新的标注或阅读目的`});
+      if (pageStyle.repeatedComposition) result.advisories.push({code:'REPEATED_COMPOSITION',page:item.page,
+        message:`第 ${item.page} 页与前页构图及主视觉标记相同，请复核整组节奏`});
+      const plan = designScheme?.pages?.[item.page-1];
+      const asymmetric = plan?.composition === pageStyle.visualComposition &&
+        /^(split-panel|asymmetric|offset-grid|image-led|full-bleed|hero-split|editorial-split)$/.test(plan?.composition);
+      const centerLimit = asymmetric ? 60 : MAX_CONTENT_CENTER_OFFSET_PX;
       const centerOffsetPx = Number(pageStyle.contentAlignment?.verticalCenterOffsetPx);
-      if (Number.isFinite(centerOffsetPx) && Math.abs(centerOffsetPx) > MAX_CONTENT_CENTER_OFFSET_PX) {
+      if (Number.isFinite(centerOffsetPx) && Math.abs(centerOffsetPx) > centerLimit) {
         pageReport.valid = false;
         result.issues.push({
           code: 'CONTENT_NOT_CENTERED',
           page: item.page,
           actualOffsetPx: centerOffsetPx,
-          allowedOffsetPx: MAX_CONTENT_CENTER_OFFSET_PX,
-          message: `第 ${item.page} 页正文整体偏离可用区垂直中心 ${Math.round(Math.abs(centerOffsetPx))}px（允许 ${MAX_CONTENT_CENTER_OFFSET_PX}px）；请调整 page-body 或 page-content-stack 的垂直布局后复审`,
+          allowedOffsetPx: centerLimit,
+          message: `第 ${item.page} 页正文整体偏离可用区垂直中心 ${Math.round(Math.abs(centerOffsetPx))}px（允许 ${centerLimit}px）；请调整 page-body 或 page-content-stack 的垂直布局后复审`,
         });
       }
       if (Math.abs(Number(pageStyle.width) - result.canvas.width) > tolerancePx) styleProblems.push(`画布宽度应为 ${result.canvas.width}px，实测 ${Math.round(Number(pageStyle.width) || 0)}px`);

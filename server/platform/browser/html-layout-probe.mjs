@@ -1,7 +1,8 @@
+import { measureReadability } from './social-readability.mjs';
 import puppeteer from 'puppeteer';
 
 /** Render a trusted HTML document in Chromium and report element box metrics. */
-export async function probeHtmlLayout({ html, width = 375, height = 667, pageSelector = 'body', selectors = [], selectedPage = null, includeContactSheet = false, includeDesignMetrics = false } = {}) {
+export async function probeHtmlLayout({ html, width = 375, height = 667, pageSelector = 'body', selectors = [], selectedPage = null, includeContactSheet = false, includeReadability = false, includeDesignMetrics = false } = {}) {
   let browser;
   try {
     browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
@@ -10,11 +11,24 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
     await page.setContent(String(html || ''), { waitUntil: 'networkidle0' });
     await page.evaluateHandle(() => document.fonts.ready);
 
-    const measurements = await page.evaluate(({ pageSelector, selectors, selectedPage, includeDesignMetrics }) => {
+    const measurements = await page.evaluate(({ pageSelector, selectors, selectedPage, includeDesignMetrics, includeReadability }) => {
       const pages = [...document.querySelectorAll(pageSelector)];
+      const imagesSeen = new Map();
+      const compositions = [];
       return pages.map((pageElement, pageIndex) => {
+        const repeated = new Set();
+        if (includeReadability) {
+          for (const image of pageElement.querySelectorAll('img')) {
+            const src = image.currentSrc || image.src;
+            if (!src || image.clientWidth<80 || image.clientHeight<60) continue;
+            if (imagesSeen.has(src) && imagesSeen.get(src)!==pageIndex+1) repeated.add(imagesSeen.get(src));
+            else imagesSeen.set(src,pageIndex+1);
+          }
+          compositions.push([pageElement.dataset.visualComposition,pageElement.dataset.primaryVisual].join('/'));
+        }
         const pageRect = pageElement.getBoundingClientRect();
         const textRuns = [];
+        const readabilityRuns = [];
         const contentTextRuns = [];
         const contentStackElement = pageElement.querySelector('.page-content-stack');
         const walker = document.createTreeWalker(pageElement, NodeFilter.SHOW_TEXT);
@@ -22,9 +36,10 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
           const textNode = walker.currentNode;
           const text = String(textNode.textContent || '').replace(/\s+/g, ' ').trim();
           if (!text || textNode.parentElement?.closest('[data-ornament],[aria-hidden="true"],script,style')) continue;
-          let hidden = false;
+          let hidden = false, alpha = 1;
           for (let element = textNode.parentElement; element && element !== pageElement; element = element.parentElement) {
             const style = getComputedStyle(element);
+            alpha *= Number(style.opacity);
             if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) <= 0) { hidden = true; break; }
           }
           if (hidden) continue;
@@ -37,6 +52,13 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
                 rect: { x: rect.x - pageRect.x, y: rect.y - pageRect.y, width: rect.width, height: rect.height },
               };
               textRuns.push(textRun);
+              if (includeReadability && (!selectedPage || selectedPage===pageIndex+1)) {
+                const el = textNode.parentElement;
+                const css = getComputedStyle(el);
+                const svg = el instanceof SVGElement;
+                readabilityRuns.push({...textRun,ink:svg ? css.fill : css.webkitTextFillColor || css.color,
+                  size:parseFloat(css.fontSize),bold:Number(css.fontWeight)>=700,alpha:alpha*(svg ? Number(css.fillOpacity) : 1)});
+              }
               if (contentStackElement?.contains(textNode.parentElement)) contentTextRuns.push(textRun);
             }
           }
@@ -44,6 +66,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
         }
         return ({
         page: pageIndex + 1,
+        ...(includeReadability ? {readabilityRuns} : {}),
         pageStyle: (() => {
           const style = getComputedStyle(pageElement);
           const rect = pageElement.getBoundingClientRect();
@@ -62,6 +85,10 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
             return { x: left, y: top, width: right - left, height: bottom - top };
           })() : null;
           return {
+            ...(includeReadability ? {
+              repeatedImagePages:[...repeated],
+              repeatedComposition:pageIndex>0 && compositions[pageIndex]!=='/' && compositions[pageIndex]===compositions[pageIndex-1],
+            } : {}),
             width: rect.width,
             height: rect.height,
             backgroundColor: style.backgroundColor,
@@ -150,18 +177,19 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
               const relativeRect = { x: ornamentRect.x - rect.x, y: ornamentRect.y - rect.y, width: ornamentRect.width, height: ornamentRect.height };
               const clippedRect = { x: left - rect.x, y: top - rect.y, width: clippedWidth, height: clippedHeight };
               const borderWidth = Math.max(0, ...['Top', 'Right', 'Bottom', 'Left'].map((side) => Number.parseFloat(ornamentStyle[`border${side}Width`]) || 0));
-              const frameLike = element.dataset.ornament === 'frame';
+              const frameLike = element.dataset.ornament === 'frame' && !hasOpaqueColor(ornamentStyle.backgroundColor)
+                && ornamentStyle.backgroundImage === 'none';
               const textOverlaps = visible ? textRuns.filter((run) => {
                 const regions = frameLike && borderWidth > 0
                   ? [
-                    { x: relativeRect.x, y: relativeRect.y, width: relativeRect.width, height: borderWidth + 2 },
-                    { x: relativeRect.x, y: relativeRect.y + relativeRect.height - borderWidth - 2, width: relativeRect.width, height: borderWidth + 2 },
-                    { x: relativeRect.x, y: relativeRect.y, width: borderWidth + 2, height: relativeRect.height },
-                    { x: relativeRect.x + relativeRect.width - borderWidth - 2, y: relativeRect.y, width: borderWidth + 2, height: relativeRect.height },
+                    { x: relativeRect.x, y: relativeRect.y, width: relativeRect.width, height: borderWidth },
+                    { x: relativeRect.x, y: relativeRect.y + relativeRect.height - borderWidth, width: relativeRect.width, height: borderWidth },
+                    { x: relativeRect.x, y: relativeRect.y, width: borderWidth, height: relativeRect.height },
+                    { x: relativeRect.x + relativeRect.width - borderWidth, y: relativeRect.y, width: borderWidth, height: relativeRect.height },
                   ]
                   : [relativeRect];
-                return regions.some((region) => Math.min(region.x + region.width, run.rect.x + run.rect.width) - Math.max(region.x, run.rect.x) > 1
-                  && Math.min(region.y + region.height, run.rect.y + run.rect.height) - Math.max(region.y, run.rect.y) > 1);
+                return regions.some((region) => Math.min(region.x + region.width, run.rect.x + run.rect.width) - Math.max(region.x, run.rect.x) > (frameLike ? 0.5 : 1)
+                  && Math.min(region.y + region.height, run.rect.y + run.rect.height) - Math.max(region.y, run.rect.y) > (frameLike ? 0.5 : 1));
               }).map((run) => run) : [];
               return {
                 kind: element.dataset.ornament || '',
@@ -271,7 +299,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
         })),
       });
       }).filter((item) => !selectedPage || item.page === selectedPage);
-    }, { pageSelector, selectors, selectedPage: Number(selectedPage) || null, includeDesignMetrics });
+    }, { pageSelector, selectors, selectedPage: Number(selectedPage) || null, includeDesignMetrics, includeReadability });
 
     if (includeContactSheet && !selectedPage) {
       const pageElements = await page.$$(pageSelector);
@@ -286,6 +314,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
       measurements.previewImageBase64 = await contactSheet.screenshot({ type: 'png', encoding: 'base64', fullPage: true });
       await contactSheet.close();
     }
+    if (includeReadability) await measureReadability(page,pageSelector,measurements);
     return measurements;
   } finally {
     if (browser) await browser.close();
