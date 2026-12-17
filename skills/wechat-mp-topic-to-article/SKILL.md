@@ -22,7 +22,7 @@ description: 将已锁定文章简报和事实材料编排为微信公众号文�
 - `content_pillar`：可选，本题对应的账号内容支柱
 - `target_reader`：锁定简报中的本篇主要读者，优先于账号级宽泛受众
 - `reader_job`：锁定简报中的读者任务，说明读者要解决的问题或完成的判断；热点选题可由核心问题回填
-- 受众优先级：本篇 `target_reader` 优先于账号级宽泛画像，围绕 `reader_job` 组织解释、例子和结论；字段缺失时提示并回退账号级受众背景，不阻断写作。账号主画像是日常使用电脑办公、学习和创作的知识工作者，尤其关注效率、工具、成本与工作方式的普通职场人和泛科技读者；开发者与技术从业者是重点子受众和专业视角来源。技术管理者、产品经理和创业者是次要受众。观点先回应本篇目标读者，除非材料表明次要受众才是事件的主要受影响者。
+- 受众优先级：本篇 `target_reader` 优先于账号级宽泛画像，围绕 `reader_job` 组织解释、例子和结论；字段缺失时提示并回退账号级受众背景，不阻断写作。账号核心读者与读者利益以运行时 `editorialPlaybook` 提供的 Playbook 摘要为准，不预设具体职业或固定受众。观点先回应本篇目标读者，除非材料表明其他受众才是事件的主要受影响者。
 - `distribution_lane`：可选，`推荐池`、`通知池`或`实验池`
 - `reader_stake`：可选，内容影响读者的工作、收入、岗位、效率、成本或选择中的具体一项
 - `packaging_mode`：可选，`搜索型`、`分享型`或`双栖型`
@@ -44,6 +44,16 @@ description: 将已锁定文章简报和事实材料编排为微信公众号文�
 - `seo`：按搜索意图和分发策略决定；搜索型或明确要求时开启，普通流量文不强制开启
 - `min_visible_chars`：默认 `1300`；仅当用户在当前文章中明确要求其它长度时覆盖
 - `max_visible_chars`：默认 `1800`；仅当用户在当前文章中明确要求其它长度时覆盖
+
+## 账号创作策略（editorialPlaybook）在各阶段的作用
+
+当运行时提供账号 `account_context`、`editorialPlaybook`、`account_strategy` 或 `title_strategy` 时，以该账号的 Playbook 为准；没有配置时使用默认策略，不继承其他账号的受众画像、历史样本或标题先验。
+
+- 研判与选题：用 Playbook 的核心读者、读者利益、内容承诺和“选题传播判断五问”检查素材依据；缺少依据写未知或降低评价，不得补造人群规模、冲突、数字或转发理由。
+- 标题：遵守 `titleStrategy` 的 `maxChars`、`preferredTypes`、`signals` 与 `avoid`；生成 6–10 个不同标题类型的候选，记录 `pattern`、`signals`、`evidence_basis`，检查与 `recent_titles` 的高度相似。四类信号是可选设计信号，不强制齐全。
+- 写作：按 `article_blueprint` 中本次选中的结构模板执行开头、各节任务与结尾回收；蓝图是写作支架，不是必须出现在正文中的标题或字段。每节至少提供一个新事实、新解释或独立判断；不得为了套模板制造冲突、情绪、经历或行动建议。
+- 审稿：检查标题兑现、读者利益、账号一致性与表达边界。传播质量只作非阻断建议，不能因缺少争议观点、情绪金句或行动建议而判不通过；事实、来源归属与发布风险仍是硬门禁。
+- 复盘：用发布后的同账号实际数据检验假设；未达最小样本量时保持当前策略，任何策略调整都需要作者确认，不自动改写 Playbook。
 
 若输入来自 `hotspot-to-topics-orchestrated`、包含 `candidate_id` 或引用 `topics-selected.md`，必须读取 `article_brief`。`brief_status` 不是 `LOCKED`、`final_readiness` 不是 `WRITE_NOW`、实验未回填或 `drafting_status` 不是 `READY` 时停止并返回编辑会，不得在本技能内补造简报。
 
@@ -79,7 +89,7 @@ locked-brief + fact-base → drafting → review → length-adjustment → title
 
 ### 素材承接契约
 
-`material_brief` 是事实基座、流量规划、标题和类型化初稿共同读取的上游约束。优先兑现 `thesis`、`conflict` 和 `reader_consequence`；将 `reader_action` 视为可选的读者收益/判断依据，可为空，不默认等同于行动建议。账号主画像是日常使用电脑办公、学习和创作的知识工作者；开发者与技术从业者是重点子受众和专业视角来源。除非材料表明管理者是主要受影响者，否则评论与建议优先从本篇目标读者的工作方式、效率、成本、岗位或选择出发。根据题材选择理解、判断、视角、影响或行动依据，并选择融入正文、独立成节或放在结尾。行动建议只在主要受众确实面临具体选择且证据充分时使用，并说明对象和条件。新增并贯穿 `click_mechanism`、`opening_hook`、`retention_turns`、`reader_value_type`、`reader_value_placement` 和 `ending_payoff`。`evidence_boundary` 仍是全程表达边界；`material_readiness` 只表示素材成熟度，不是爆款分，也不能替代事实核验。若素材简报与锁定事实或作者立场冲突，回到事实基座或编辑会收窄命题，不得自行填补缺口。
+`material_brief` 是事实基座、流量规划、标题和类型化初稿共同读取的上游约束。优先兑现 `thesis`、`conflict` 和 `reader_consequence`；将 `reader_action` 视为可选的读者收益/判断依据，可为空，不默认等同于行动建议。账号核心读者与读者利益以运行时 `editorialPlaybook` 为准；评论与建议优先从本篇目标读者的工作方式、效率、成本、岗位或选择出发，除非材料表明其他受众是主要受影响者。根据题材选择理解、判断、视角、影响或行动依据，并选择融入正文、独立成节或放在结尾。行动建议只在主要受众确实面临具体选择且证据充分时使用，并说明对象和条件。新增并贯穿 `click_mechanism`、`opening_hook`、`retention_turns`、`reader_value_type`、`reader_value_placement` 和 `ending_payoff`。`evidence_boundary` 仍是全程表达边界；`material_readiness` 只表示素材成熟度，不是爆款分，也不能替代事实核验。若素材简报与锁定事实或作者立场冲突，回到事实基座或编辑会收窄命题，不得自行填补缺口。
 
 ### 事实铺垫与评论顺序
 

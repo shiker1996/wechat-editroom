@@ -14,7 +14,7 @@
     },
     {
       "id": "articles.draft",
-      "version": 14,
+      "version": 15,
       "file": "articles/draft.md",
       "purpose": "article-draft",
       "variables": [],
@@ -30,7 +30,7 @@
     },
     {
       "id": "articles.review",
-      "version": 9,
+      "version": 10,
       "file": "articles/review.md",
       "purpose": "article-review",
       "variables": [],
@@ -85,7 +85,7 @@
     },
     {
       "id": "articles.title",
-      "version": 3,
+      "version": 4,
       "file": "articles/title.md",
       "purpose": "article-title",
       "variables": [],

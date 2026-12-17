@@ -684,13 +684,13 @@ brief → fact-base → planning → drafting → draft-quality-gate → title-g
 
 ## `title-generation`
 
-标题请求使用当前选中的用户标题 Skill 提示词；没有用户标题 Skill 时回退到 `prompts/articles/title.md`。根据已经完成的初稿、事实基座和发布主张登记生成标题。准确兑现正文，主旨透明，标题自然包含 1–2 个核心搜索词并严格少于 25 字；禁用标题党词。候选优先测试具体人物/IP、有效数字、事实支撑的情绪钩子和清楚冲突/反差，尽量覆盖四类信号齐全的组合；不得为凑要素引入无事实依据的人物、数字、情绪或冲突。本账号 30+ 篇文章的历史阅读表现作为经验先验，不是流量保证。IPO、上市、估值、融资和公司/个人负面指控必须有对应已核验事实或明确可靠来源归因；只返回严格 JSON：
+标题请求使用当前选中的用户标题 Skill 提示词并追加运行时账号标题策略；没有用户标题 Skill 时回退到 `prompts/articles/title.md` 并追加同一策略。根据已经完成的初稿、事实基座、发布主张登记和账号 `editorialPlaybook.titleStrategy` 生成 6–10 个不同标题类型候选并推荐一个。准确兑现正文，主旨透明，标题自然包含 1–2 个核心搜索词，遵守账号 `maxChars` 与 `avoid` 并严格少于 25 字；禁用标题党词。具体人物/IP、有效数字、事实支撑的情绪钩子和清楚冲突/反差是可选设计信号，按账号偏好与素材证据择用，不强制四类齐全；不得为凑要素引入无事实依据的人物、数字、情绪或冲突。候选记录 `pattern`、`signals`、`reason`、`evidence_basis`，并对照同账号近期标题避免高度相似。标题锁定后由确定性规则生成 `03-title-lint.json`，违规时改选合规候选。IPO、上市、估值、融资和公司/个人负面指控必须有对应已核验事实或明确可靠来源归因；只返回严格 JSON：
 
 ```json
-{"distributionLane":"推荐池|通知池|实验池","readerStake":"具体读者利益","titleCandidates":[{"title":"标题","reason":"理由","score":0}],"selectedTitle":"最终标题","coreKeywords":["核心词"]}
+{"titleCandidates":[{"title":"标题","pattern":"实用型|场景型|反常识型|观点型|事件型|数据型|故事型|提问型|对比型|清单型","signals":["实际用到的信号"],"reason":"理由","evidence_basis":"正文或事实依据"}],"selectedTitle":"唯一推荐标题","hotspotAnchor":"必要事件或主体名","coreKeywords":["核心词"]}
 ```
 
-`score` 使用 0–12。
+标题阶段还会生成 `03-title-lint.json`（字数、账号禁用词、近期标题相似度、候选是否满足硬约束）并在全部候选不合规时保留原推荐并标记 `pass=false`；`09-growth-review.json` 是 `advisory-only` 的传播软质检，不进入发布硬门禁。
 
 ## `humanize`
 

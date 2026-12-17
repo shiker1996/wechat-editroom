@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { skipBrowser } from './helpers/tiers.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -114,6 +115,9 @@ function createTypesetFixture(t, markdown = '# 测试文章\n\n## 一个判断\n
   const store = {
     getCandidate: () => ({ id:1, batch_id:'batch-1', candidate_id:'C01' }),
     getBatch: () => ({ id:'batch-1', batch_date:'2026-07-19' }),
+    getDocument: (batchId, candidateId, kind) => kind === 'final' ? { id: 1, batch_id: 'batch-1', candidate_row_id: 1, kind: 'final', title: '测试文章',
+      content: markdown, file_path: path.join(workdir, '09-FINAL.md'), status: 'finalized', review_state: 'passed',
+      reviewed_content_hash: crypto.createHash('sha256').update(markdown, 'utf8').digest('hex') } : null,
     upsertArtifact: (item) => artifacts.push(item), updateBatch: () => {}, updateModelCall: () => {},
   };
   const gateway = {
@@ -157,7 +161,14 @@ test('批次级早报无需候选ID即可进入公众号排版', async (t) => {
   const { root, artifacts, store, gateway } = createTypesetFixture(t);
   const dailyDir=path.join(root,'articles','batch-1','daily');
   fs.mkdirSync(dailyDir,{recursive:true});
-  fs.writeFileSync(path.join(dailyDir,'03-FINAL.md'),'# 今日早报\n\n## 主线\n\n这是批次早报正文。','utf8');
+  const dailyContent='# 今日早报\n\n## 主线\n\n这是批次早报正文。';
+  fs.writeFileSync(path.join(dailyDir,'03-FINAL.md'),dailyContent,'utf8');
+  const articleDocument = store.getDocument;
+  store.getDocument = (batchId, candidateId, kind) => kind === 'daily-final'
+    ? { id: 2, batch_id: 'batch-1', candidate_row_id: null, kind: 'daily-final', title: '今日早报', content: dailyContent,
+      file_path: path.join(dailyDir, '03-FINAL.md'), status: 'finalized', review_state: 'passed',
+      reviewed_content_hash: crypto.createHash('sha256').update(dailyContent, 'utf8').digest('hex') }
+    : articleDocument(batchId, candidateId, kind);
   store.getCandidate=()=>null;
   const result=await runTypesetPipeline({gateway,store,batchId:'batch-1',candidateId:null,documentKind:'daily-final',provider:'fake',workspaceRoot:root,skillsWorkspaceRoot:process.cwd()});
   assert.match(result.workdir,/daily$/);

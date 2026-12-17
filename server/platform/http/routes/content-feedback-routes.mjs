@@ -119,11 +119,17 @@ export async function handleContentFeedbackRoutes(context) {
       if (!feedback && input.scope !== 'social') throw new Error('还没有反馈快照，请先生成文章反馈');
       const currentAnalyses = store.listArticleContentAnalyses({ limit: 2000 });
       if (!input.feedbackSnapshotId && feedback) {
-        const refreshed = buildContentFeedbackSnapshot(currentAnalyses, { review: store.getWechatReview() });
+        const refreshed = buildContentFeedbackSnapshot(currentAnalyses, { review: store.getWechatReview(), accountContext: getAccountContext({ workspaceRoot: root }) });
         const storedEvidence = JSON.stringify(feedback.writer_skill_evidence || []);
         const currentEvidence = JSON.stringify(refreshed.writer_skill_evidence || []);
         if (Number(feedback.linked_article_count || 0) !== Number(refreshed.linked_article_count || 0)
           || Number(feedback.feature_count || 0) !== Number(refreshed.feature_count || 0)
+          || String(feedback.account_scope?.name || '') !== String(refreshed.account_scope?.name || '')
+          || Number(feedback.account_baseline?.window_size || 0) !== Number(refreshed.account_baseline?.window_size || 0)
+          || Number(feedback.experiment_suggestions?.min_sample || 0) !== Number(refreshed.experiment_suggestions?.min_sample || 0)
+          || Number(feedback.experiment_suggestions?.exploration_share || 0) !== Number(refreshed.experiment_suggestions?.exploration_share || 0)
+          || JSON.stringify(feedback.account_baseline || {}) !== JSON.stringify(refreshed.account_baseline || {})
+          || JSON.stringify(feedback.experiment_suggestions || {}) !== JSON.stringify(refreshed.experiment_suggestions || {})
           || (currentEvidence !== storedEvidence && refreshed.writer_skill_evidence?.length)) {
           feedback = store.saveContentFeedbackSnapshot(refreshed);
         }
@@ -238,7 +244,7 @@ export async function handleContentFeedbackRoutes(context) {
       item.features = features;
       store.saveArticleContentFeatures({ snapshotId: item.snapshot_id, metricId: item.metric_id, features });
     }
-    const feedback = store.saveContentFeedbackSnapshot(buildContentFeedbackSnapshot(analyses, { review: store.getWechatReview() }));
+    const feedback = store.saveContentFeedbackSnapshot(buildContentFeedbackSnapshot(analyses, { review: store.getWechatReview(), accountContext: getAccountContext({ workspaceRoot: root }) }));
     json(response, 200, { feedback, extracted: analyses.filter((item) => item.content_status === 'ok').length }); return true;
   }
   const wechatContentMatch = pathname.match(/^\/api\/wechat\/content-links\/(\d+)\/fetch$/);

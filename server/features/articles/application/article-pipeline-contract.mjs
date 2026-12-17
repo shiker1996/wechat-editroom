@@ -62,7 +62,9 @@ export function authorizedWritingBrief(brief) { const safe={...brief};delete saf
 
 function articleMaterialView(materialBrief = {}) {
   const material = materialBrief && typeof materialBrief === 'object' ? materialBrief : {};
-  return Object.fromEntries(['action', 'affected_group', 'target_reader', 'reader_job', 'conflict', 'reader_consequence', 'reader_action', 'evidence_boundary']
+  return Object.fromEntries(['action', 'affected_group', 'target_reader', 'reader_job', 'conflict', 'reader_consequence', 'reader_action', 'evidence_boundary',
+    'title_promise', 'click_mechanism', 'opening_hook', 'retention_turns', 'reader_value_type', 'reader_value_placement', 'ending_payoff', 'share_trigger',
+    'baseline_change', 'counter_evidence', 'freshness_basis', 'structure_template_id']
     .map((key) => [key, material[key]])
     .filter(([, value]) => value != null && String(value).trim() !== ''));
 }
@@ -308,6 +310,8 @@ export function buildDraftUserPrompt(selectedTitle, brief, options = {}) {
   return JSON.stringify({
     working_title: selectedTitle,
     reader_context: options?.readerContext || {},
+    ...(options?.accountStrategy ? { account_strategy: options.accountStrategy } : {}),
+    ...(options?.blueprint ? { article_blueprint: options.blueprint } : {}),
     brief: buildArticleBriefView(brief),
     facts: authority,
     length: options?.length || ARTICLE_LENGTH_RANGE,

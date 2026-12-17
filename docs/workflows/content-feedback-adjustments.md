@@ -5,6 +5,7 @@
 - 用户查看文章或图文/项目反馈，并生成可审阅、可修改、确认后才写入的调整草案。
 - 文章正文的规则目标是实际使用的简化 Prompt；文章标题仍可调整标题技能。图文反馈仍按实际执行记录调整故事板/文案技能。项目发现反馈使用独立的人工确认流程。
 - 本能力通过本地工作台 UI、HTTP API 和本机 MCP 提供；MCP 可读取反馈/策略、生成和列出草案、拒绝草案，确认写入仍须用户明确要求。
+- 文章反馈快照还包含 `account_baseline`（最近 `windowSize` 篇的 `overall` 与按分发池分开的 `pools`：同账号样本量、有效阅读样本数、阅读中位/P90、关注与分享千次阅读中位数）和 `experiment_suggestions`（按池分别生成、带 `pool`，按 `editorialPlaybook.learning.minSample` 输出 `insufficient_sample` 或 `ready_for_confirmation`，`adoption: proposal-only`）。新字段经 `content_feedback_snapshots` 的三个 JSON 列持久化并在回读时解析。它们只是待验证假设，不自动写入 Playbook 或调整权重；缺失/非数值指标保持 null、不参与统计，不补 0。
 
 ## 入口与实现
 

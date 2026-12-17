@@ -19,6 +19,16 @@ test('教程管线使用独立技能并保存标准文章终稿',()=>{
   }
   assert.match(source,/kind:'final'/);
   assert.match(source,/09-FINAL\.md/);
+  assert.match(source,/evaluateFinalTitleGate\(\{article:final,title,titlePlan,accountContext,recentTitles\}\)/);
+  assert.match(source,/const titleGateFailure=finalTitleGate\.issue/);
+  assert.match(source,/if\(titleGateFailure\)quality=\{\.\.\.quality,pass:false/);
+  assert.match(source,/writeFile\(titleLintPath,JSON\.stringify\(finalTitleLint/);
+  assert.match(source,/status:quality\.pass\?'finalized':'needs_review'/);
+  assert.match(source,/publicationReady:quality\.pass/);
+  assert.match(source,/mergeConfiguredGateIssues\(quality,configuredGate\)/);
+  assert.doesNotMatch(source,/throw new Error\(`\$\{label\}配置门禁未通过/);
+  assert.match(source,/if\(!configuredGate\.pass\)\{/);
+  assert.match(source,/if\(visualPlanPath\)artifact\(store,batchId,candidateId,'图表规划'/);
 });
 
 test('教程入口创建标准文章候选并启动独立任务',()=>{

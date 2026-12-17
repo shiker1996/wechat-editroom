@@ -9,6 +9,7 @@ import { loadSkillBundle, resolveSkillFile } from '../../llm/skill-runtime.mjs';
 import { compareExternalCoverDesignToMeasurements, validateExternalCoverDesignScheme } from '../../../features/articles/application/external-cover-visual-contract.mjs';
 import { probeHtmlLayout } from '../../browser/html-layout-probe.mjs';
 import { compareExternalTypesetDesignToMeasurements, validateExternalTypesetDesignScheme } from '../../../features/articles/application/external-typeset-visual-contract.mjs';
+import { evaluateTypesetEligibility, normalizeDocumentSaveState } from '../../../features/articles/application/typeset-eligibility.mjs';
 
 // capability-call: cap_diagram_mermaid_render, cap_diagram_echarts_render
 
@@ -181,7 +182,7 @@ export async function handleMediaRoutes(context) {
     const file = writeUtf8(finalPath, content);
     const existing = store.listDocuments(batch.id).find((item) => item.candidate_row_id === candidate.id && item.kind === 'final');
     store.saveDocument({ batchId:batch.id, candidateId:candidate.id, kind:'final', title:existing?.title || candidate.hotspot_title,
-      content, filePath:finalPath, status:'finalized' });
+      content, filePath:finalPath, ...normalizeDocumentSaveState('final') });
     store.upsertArtifact({ batchId:batch.id, kind:'文章终稿', name:'09-FINAL.md', path:finalPath, ...file });
     return json(response, 200, await imageWorkspaceResponse(workdir));
   }
@@ -374,6 +375,8 @@ export async function handleMediaRoutes(context) {
     const daily=input.documentKind==='daily-final';
     const candidate = daily?null:store.getCandidate(Number(input.candidateId));
     if ((!daily&&(!candidate||candidate.batch_id!==batchId))||(daily&&!store.getDocument(batchId,null,'daily-final'))) return json(response, 404, { error: '待排版文稿不存在或不属于当前批次' });
+    const eligibility = evaluateTypesetEligibility({ store, batchId, candidateId: daily ? null : candidate.id, documentKind: daily ? 'daily-final' : 'final', workspaceRoot: config.workspaceRoot });
+    if (!eligibility.eligible) return json(response, 409, { code: eligibility.failure.reasonCode, error: eligibility.failure.message, failure: eligibility.failure });
     // 排版是用户主动发起的交付动作，应默认读取当前模型/阶段路由。
     // 历史快照会冻结当时的 typeset.design 模型；只有明确要求复用时才恢复，
     // 否则切换模型后再次点击排版仍会被旧模型接管。
@@ -480,8 +483,10 @@ export async function handleMediaRoutes(context) {
     const targetDir = candidate ? articleWorkdir(batch, candidate) : daily ? path.join(batchArticlesDir(config.workspaceRoot,batch),'daily') : batchArticlesDir(config.workspaceRoot, batch);
     const filePath = path.join(targetDir, fileName);
     const file = writeUtf8(filePath, String(input.content ?? ''));
+    // 普通保存永远不能让终稿获得发布就绪资格；只有重新审核/人工确认可以授予。
+    const saveState = normalizeDocumentSaveState(input.kind);
     const document = store.saveDocument({ batchId, candidateId: candidate?.id ?? null, kind: input.kind,
-      title: input.title ?? '', content: String(input.content ?? ''), filePath, status: input.status ?? 'draft', reviewState: input.reviewState ?? null });
+      title: input.title ?? '', content: String(input.content ?? ''), filePath, status: saveState.status, reviewState: saveState.reviewState });
     store.upsertArtifact({ batchId, kind: input.kind.endsWith('final') ? (daily?'早报终稿':'文章终稿') : (daily?'早报初稿':'文章初稿'), name: fileName, path: filePath, ...file });
     store.updateBatch(batchId, { stage: input.kind.endsWith('final') ? 'review' : 'drafting', status: 'running' });
     return json(response, 200, document);
@@ -496,6 +501,8 @@ export async function handleMediaRoutes(context) {
     if (!candidate || candidate.batch_id !== batchId) return json(response, 404, { error:'候选不存在或不属于该批次' });
     const source = store.getDocument(batchId, candidate.id, 'final');
     if (!source) return json(response, 409, { error:'缺少文章终稿；请先保存 Markdown 终稿' });
+    const eligibility = evaluateTypesetEligibility({ store, batchId, candidateId: candidate.id, documentKind: 'final', workspaceRoot: config.workspaceRoot });
+    if (!eligibility.eligible) return json(response, 409, { code: eligibility.failure.reasonCode, error: eligibility.failure.message, failure: eligibility.failure });
     const html = String(input.html || '');
     if (!html || html.length > 8_000_000) return json(response, 400, { error:'html 必须为非空字符串且不超过 8 MB' });
     if (!input.designScheme || typeof input.designScheme !== 'object' || Array.isArray(input.designScheme)) return json(response,422,{error:'必须提交有效的排版 designScheme'});

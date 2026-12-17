@@ -424,8 +424,8 @@ export class Store {
     return this.repositories.editorial.clearMessages(candidateId);
   }
 
-  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null }) {
-    return this.repositories.content.saveDocument({ batchId, candidateId, kind, title, content, filePath, status, reviewState, reviewedContentHash, reviewedAt });
+  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null, reviewAcknowledgement = null }) {
+    return this.repositories.content.saveDocument({ batchId, candidateId, kind, title, content, filePath, status, reviewState, reviewedContentHash, reviewedAt, reviewAcknowledgement });
   }
 
   getDocument(batchId, candidateId, kind) {

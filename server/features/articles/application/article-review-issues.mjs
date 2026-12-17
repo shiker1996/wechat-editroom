@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 
 const ISSUE_LABELS = {
   title: '标题',
@@ -22,6 +23,8 @@ const ISSUE_LABELS = {
 
 const JSON_ARTIFACTS = new Map([
   ['03-title-risk.json', { stage: 'title', label: '标题检查' }],
+  ['02-title-lint.json', { stage: 'title-lint', label: '标题策略校验' }],
+  ['03-title-lint.json', { stage: 'title-lint', label: '标题策略校验' }],
   ['04-quality-gate.json', { stage: 'draft-quality', label: '初稿质量检查' }],
   ['05-voice-quality-gate.json', { stage: 'voice', label: '风格门禁' }],
   ['06-quality-gate.json', { stage: 'daily-quality', label: '早报质量检查' }],
@@ -59,6 +62,7 @@ function normalizeIssue(value, { artifact, stage, label, index = 0, type: fallba
     stage: stage || '',
     sourceArtifactId: artifact?.id ?? null,
     sourceArtifactName: artifact?.name || '',
+    fingerprint: crypto.createHash('sha256').update([stage || '', type, message].join('\u0000')).digest('hex').slice(0, 24),
   };
 }
 
@@ -113,7 +117,11 @@ export function buildArticleReviewIssueReport({ document = {}, artifacts = [], r
     if (!parsed) continue;
     sourceArtifacts.push({ id: artifact.id ?? null, name: artifact.name || fileName, stage: meta.stage });
     const context = { artifact, stage: meta.stage, label: meta.label, type: meta.stage === 'title' ? 'title' : meta.stage === 'research' ? 'research' : meta.stage === 'review' ? 'review' : meta.stage === 'voice' ? 'style' : 'publication_compliance' };
-    if (meta.stage === 'title') {
+    if (meta.stage === 'title-lint') {
+      const blockers = Array.isArray(parsed.selectedBlockers) ? parsed.selectedBlockers : [];
+      for (const value of blockers) addIssue(issues, { type: 'title', message: typeof value === 'string' ? value : value?.message || '标题未通过账号策略校验', repair: '按账号标题策略修改标题后重新审核或重新生成' }, context);
+      if (parsed.pass === false && !blockers.length) addIssue(issues, { type: 'title', message: '最终标题未通过账号策略校验', repair: '按账号标题策略修改标题后重新审核或重新生成' }, context);
+    } else if (meta.stage === 'title') {
       for (const value of Array.isArray(parsed.titleBlockers) ? parsed.titleBlockers : []) addIssue(issues, { type: 'title', message: value }, context);
     } else if (meta.stage === 'research') {
       collectResearchIssues(issues, parsed, context);
@@ -133,7 +141,12 @@ export function buildArticleReviewIssueReport({ document = {}, artifacts = [], r
   const needsReview = reviewState === 'needs_review';
   const manualConfirmed = reviewState === 'confirmed';
   // 问题是审核建议，不应因正文保存或重新检查中的短暂状态被清空；只有明确通过的版本隐藏旧问题。
-  const visibleIssues = reviewState === 'passed' ? [] : issues;
+  let acknowledgement = null;
+  if (reviewState === 'confirmed' && document.review_acknowledgement_json) {
+    try { const parsed = JSON.parse(document.review_acknowledgement_json); if (parsed && typeof parsed === 'object') acknowledgement = parsed; } catch { acknowledgement = null; }
+  }
+  const acknowledgedFingerprints = new Set(Array.isArray(acknowledgement?.issues) ? acknowledgement.issues.map((item) => item?.fingerprint).filter(Boolean) : []);
+  const visibleIssues = reviewState === 'passed' ? [] : issues.map((issue) => ({ ...issue, acknowledged: acknowledgedFingerprints.has(issue.fingerprint) }));
   const groups = [...new Set(visibleIssues.map((item) => item.type))].map((type) => ({
     type,
     label: issueLabel(type),
@@ -150,6 +163,12 @@ export function buildArticleReviewIssueReport({ document = {}, artifacts = [], r
     issues: visibleIssues,
     groups,
     sourceArtifacts,
+    acknowledgement: acknowledgement ? {
+      ...acknowledgement,
+      acknowledgedCurrentIssueCount: visibleIssues.filter((issue) => issue.acknowledged).length,
+      currentIssueCount: visibleIssues.length,
+      coversCurrentContent: document.reviewed_content_hash ? acknowledgement.contentHash === document.reviewed_content_hash : null,
+    } : null,
   };
 }
 

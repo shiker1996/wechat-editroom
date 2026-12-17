@@ -8,7 +8,7 @@ const editableDiffSources = new Map();
 let activeAdjustmentEditor = null;
 
 const fmt = (value) => new Intl.NumberFormat("zh-CN").format(Number(value || 0));
-const levelLabel = (value) => ({ high: "高", medium: "中", low: "低" }[value] || "低");
+const levelLabel = (value) => ({ high: "高", medium: "中", low: "低", sufficient: "样本充足", insufficient: "样本不足" }[value] || "低");
 
 async function generateAdjustmentWithProgress(onProgress, scope = feedbackMode) {
   const headers = { ...(await securityHeaders()), accept: "application/x-ndjson", "content-type": "application/json" };
@@ -69,6 +69,22 @@ function renderRecommendation(item) {
   return `<div><span>${escapeHtml(item.target || "提示")}</span><p>${escapeHtml(item.text || "")}</p><em>${escapeHtml(item.basis || "")} · ${levelLabel(item.confidence)}置信 · 参考方向：${flow}</em></div>`;
 }
 
+function renderAccountBaseline(feedback) {
+  const baseline = feedback.account_baseline;
+  if (!baseline) return "";
+  const overall = baseline.overall || baseline;
+  const pools = baseline.pools && typeof baseline.pools === "object" ? Object.entries(baseline.pools) : [];
+  const experiments = feedback.experiment_suggestions?.suggestions || [];
+  const metric = (value) => value === null || value === undefined ? "—" : fmt(value);
+  const rate = (value) => value === null || value === undefined ? "—" : Number(value).toFixed(2);
+  const items = experiments.length
+    ? experiments.map((item) => `<div><span>${item.pool ? escapeHtml(item.pool) + " · " : ""}${escapeHtml(item.variable === "title" ? "标题" : item.variable === "topic" ? "选题" : "正文")} · ${escapeHtml(item.label || "")}</span><p>${escapeHtml(item.hypothesis || "")}</p><em>样本 ${Number(item.sample_count || 0)}/${Number(item.required_sample || 0)} · ${item.status === "ready_for_confirmation" ? "可提交作者确认" : "待验证，保持当前策略"} · 不自动改写配置</em></div>`).join("")
+    : '<div class="empty-state">信号样本不足，暂不提出实验；先记录假设，保持当前策略。</div>';
+  const poolRows = pools.map(([name, pool]) => `<span>${escapeHtml(name)} ${metric(pool.sample_count)} 篇 · 中位 ${metric(pool.reads_median)} · 关注/千阅读 ${rate(pool.follows_per_thousand_reads_median)}</span>`).join("");
+  const windowInfo = baseline.window ? `最近 ${metric(baseline.window.included_count)}/${metric(baseline.window.total_candidates)} 篇` : `样本 ${metric(overall.sample_count)} 篇`;
+  return `<div class="wechat-feedback-recommendations"><header><b>账号基线与实验建议</b><small>同账号历史描述统计，不是因果结论；任何策略调整都需作者确认</small></header><div class="wechat-feedback-meta"><span>${windowInfo} · ${escapeHtml(levelLabel(overall.confidence))}</span><span>阅读中位 ${metric(overall.reads_median)}</span><span>阅读 P90 ${metric(overall.reads_p90)}</span><span>关注/千阅读 ${rate(overall.follows_per_thousand_reads_median)}</span></div>${poolRows ? `<div class="wechat-feedback-meta">${poolRows}</div>` : ""}${items}</div>`;
+}
+
 function renderArticleFeedback(feedback) {
   const summary = document.getElementById("content-feedback-summary");
   const content = document.getElementById("content-feedback-content");
@@ -89,7 +105,7 @@ function renderArticleFeedback(feedback) {
   const bodySignals = feedback.body_signals || [];
   const recommendations = feedback.recommendations || [];
   const unresolved = feedback.unresolved_questions || [];
-  if (content) content.innerHTML = `<div class="wechat-feedback-meta"><span>样本范围：${escapeHtml(feedback.metric_window_start || "-")} — ${escapeHtml(feedback.metric_window_end || "-")}</span><span>正文特征：${fmt(feedback.feature_count)} 条</span><span>供 AI 调整账号策略、标题技能和正文 Prompt 参考</span></div><div class="wechat-feedback-grid"><section><header><b>选题表现</b><small>选题池评分依据</small></header>${topicSignals.length ? topicSignals.slice(0, 5).map((item) => feedbackSignal(item)).join("") : '<div class="empty-state">暂无题材样本</div>'}</section><section><header><b>标题结构</b><small>标题生成技能依据</small></header>${titleSignals.length ? titleSignals.slice(0, 5).map((item) => feedbackSignal(item)).join("") : '<div class="empty-state">暂无标题样本</div>'}</section><section><header><b>正文结构</b><small>正文 Prompt 依据</small></header>${bodySignals.length ? bodySignals.slice(0, 5).map((item) => feedbackSignal(item)).join("") : '<div class="empty-state">暂无正文特征</div>'}</section></div><div class="wechat-feedback-recommendations"><header><b>下一轮可带走的提示</b><small>作为 AI 调整账号策略、标题技能和正文 Prompt 的参考，不自动改写</small></header>${recommendations.length ? recommendations.map(renderRecommendation).join("") : '<div class="empty-state">样本不足，暂不生成推荐。</div>'}</div><details class="wechat-feedback-questions"><summary>待确认问题（${unresolved.length}）</summary><ul>${unresolved.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>`;
+  if (content) content.innerHTML = `<div class="wechat-feedback-meta"><span>样本范围：${escapeHtml(feedback.metric_window_start || "-")} — ${escapeHtml(feedback.metric_window_end || "-")}</span><span>正文特征：${fmt(feedback.feature_count)} 条</span><span>供 AI 调整账号策略、标题技能和正文 Prompt 参考</span></div><div class="wechat-feedback-grid"><section><header><b>选题表现</b><small>选题池评分依据</small></header>${topicSignals.length ? topicSignals.slice(0, 5).map((item) => feedbackSignal(item)).join("") : '<div class="empty-state">暂无题材样本</div>'}</section><section><header><b>标题结构</b><small>标题生成技能依据</small></header>${titleSignals.length ? titleSignals.slice(0, 5).map((item) => feedbackSignal(item)).join("") : '<div class="empty-state">暂无标题样本</div>'}</section><section><header><b>正文结构</b><small>正文 Prompt 依据</small></header>${bodySignals.length ? bodySignals.slice(0, 5).map((item) => feedbackSignal(item)).join("") : '<div class="empty-state">暂无正文特征</div>'}</section></div><div class="wechat-feedback-recommendations"><header><b>下一轮可带走的提示</b><small>作为 AI 调整账号策略、标题技能和正文 Prompt 的参考，不自动改写</small></header>${recommendations.length ? recommendations.map(renderRecommendation).join("") : '<div class="empty-state">样本不足，暂不生成推荐。</div>'}</div>${renderAccountBaseline(feedback)}<details class="wechat-feedback-questions"><summary>待确认问题（${unresolved.length}）</summary><ul>${unresolved.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>`;
 }
 
 function renderSocialFeedback(track) {

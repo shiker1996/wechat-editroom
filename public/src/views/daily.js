@@ -5,6 +5,7 @@ import { state } from "../core/state.js";
 import { dimensionLabels } from "../core/dimensions.js";
 import { escapeHtml, providerOptions, toast, withLoading, confirmAction, formatTime } from "../core/ui.js";
 import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
+import { jobFailureMessage, jobRetryable } from "../core/job-recovery.js";
 
 let bound=false;
 let dailyData=null;
@@ -82,9 +83,9 @@ function renderJobs() {
     const time = formatTime(job.updatedAt || job.createdAt, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
     const failed = job.status === "failed" || job.status === "interrupted";
     const detail = failed
-      ? `<span class="daily-job-error">${escapeHtml(job.error || job.progress || "生成失败")}</span>`
+      ? `<span class="daily-job-error">${escapeHtml(jobFailureMessage({ ...job, error: job.error || job.progress || "生成失败" }))}</span>`
       : escapeHtml(job.progress || "");
-    const retry = failed ? `<button type="button" class="outline-button daily-job-retry" data-daily-retry="${escapeHtml(job.id)}">重试</button>` : "";
+    const retry = failed && jobRetryable(job) ? `<button type="button" class="outline-button daily-job-retry" data-daily-retry="${escapeHtml(job.id)}">重试</button>` : "";
     return `<div class="daily-job-item ${escapeHtml(job.status)}"><div><b>${jobStatusLabel(job.status)}</b> · ${escapeHtml(time)}<small>${detail}</small></div>${retry}</div>`;
   }).join("");
 }
@@ -102,7 +103,7 @@ async function pollJob(id) {
     const job=await request(`/api/jobs/${id}`);
     status.textContent=job.progress||"早报任务执行中…";
     if(job.status==="running"||job.status==="queued")return false;
-    if(job.status!=="completed")throw new Error(job.error||"批次早报生成失败");
+    if(job.status!=="completed")throw new Error(jobFailureMessage({ ...job, error: job.error||"批次早报生成失败" }));
     dailyGenerating=false;dailyHasFinal=true;setDailyStage(3);
     toast("关系维度早报已生成","success");
     await loadDaily();

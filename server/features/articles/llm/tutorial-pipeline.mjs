@@ -6,11 +6,15 @@ import { candidateArticleDir } from '../../../platform/core/workspace-paths.mjs'
 import { resolveArticleLength } from '../../../platform/core/config.mjs';
 import { markdownVisibleChars } from '../../../shared/domain/markdown-visible-chars.mjs';
 import { bindGenerationSnapshot, bindPipelineHarnessGateway, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
-import { configuredRepairAttempts, evaluateConfiguredGates } from '../../../platform/skills/configuration.mjs';
+import { configuredRepairAttempts, evaluateConfiguredGates, mergeConfiguredGateIssues } from '../../../platform/skills/configuration.mjs';
 import { resolveArticleStageSkills } from '../../../platform/skills/entry-routing.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import { callDecisionTool, DECISION_TITLE_PLAN_TOOL, decisionToolDefinition, normalizeDecisionTitlePlan } from '../../../platform/llm/decision-tools.mjs';
+import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
+import { formatPlaybookForStage, resolveEditorialPlaybook } from '../../../shared/domain/editorial-playbook.mjs';
+import { applyTitleStrategyLint, buildTitleStrategyInstruction, selectRecentTitleWindow } from '../domain/title-strategy.mjs';
+import { evaluateFinalTitleGate } from '../application/article-title-gate.mjs';
 
 function writeFile(filePath,content){fs.mkdirSync(path.dirname(filePath),{recursive:true});const temp=`${filePath}.tmp`;fs.writeFileSync(temp,`${String(content).trimEnd()}\n`,'utf8');fs.renameSync(temp,filePath);return fs.statSync(filePath);}
 function clean(value){return String(value||'').trim().replace(/^```(?:markdown)?\s*/i,'').replace(/\s*```$/,'');}
@@ -30,7 +34,7 @@ function artifact(store,batchId,candidateId,kind,name,filePath,trace={}){const s
 async function textCall(gateway,input,system,user,maxOutputTokens){return gateway.complete({...input,maxOutputTokens,messages:[{role:'system',content:system,protected:true},{role:'user',content:user,protected:true}]});}
 function applyTitle(markdown,title){const value=String(markdown||'').trim(),safe=String(title||'').trim();if(!safe)return value;return /^#\s+.+$/m.test(value)?value.replace(/^#\s+.+$/m,`# ${safe}`):`# ${safe}\n\n${value}`;}
 
-export async function runTutorialPipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,snapshotId=null,skillSelection=null,stageSelections=null,articleLength=null,rootRunId=null,workflowRunId=null,onProgress=()=>{}}){
+export async function runTutorialPipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,snapshotId=null,skillSelection=null,stageSelections=null,articleLength=null,rootRunId=null,workflowRunId=null,onProgress=()=>{},attempts={}}){
   const candidate=store.getCandidate(candidateId);if(!candidate||candidate.batch_id!==batchId)throw new Error('教程项目不存在或不属于当前批次');
   const batch=store.getBatch(batchId),workdir=candidateArticleDir(workspaceRoot,batch,candidate);
   const factPath=path.join(workdir,'01-tutorial-fact-base.json');
@@ -67,21 +71,27 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
   const draft=clean(draftResult.content),draftPath=path.join(workdir,'04-draft.md');writeFile(draftPath,draft);
   onProgress(`${label} 2/7 根据初稿生成并锁定标题`);
   const titlePurpose='tutorial-title-generation';
+  const accountContext=getAccountContext({workspaceRoot});
+  const playbook=resolveEditorialPlaybook(accountContext);
+  const recentTitles=selectRecentTitleWindow(typeof store.listAllDocuments==='function'?store.listAllDocuments():[],{batchId,candidateId:candidate.candidate_id,limit:playbook.titleStrategy.recentWindow});
   const fallbackTitle=draft.match(/^#\s+(.+)$/m)?.[1]||fact.topic;
   const titleMessages=[
-    {role:'system',content:`${titleGenerator.prompt}\n\n${resolvePrompt('articles.tutorial-title-output').text}`,protected:true},
-    {role:'user',content:JSON.stringify({topic:fact.topic,articleMode,draft}),protected:true},
+    {role:'system',content:`${titleGenerator.prompt}\n\n${resolvePrompt('articles.tutorial-title-output').text}\n\n${buildTitleStrategyInstruction(accountContext)}`,protected:true},
+    {role:'user',content:JSON.stringify({topic:fact.topic,articleMode,draft,title_strategy:formatPlaybookForStage(accountContext,{stage:'title'}),recent_titles:recentTitles}),protected:true},
   ];
   const titleFallback=async()=>{try{return parseJson(await gateway.complete({provider,purpose:titlePurpose,batchId,candidateId,jsonMode:true,maxOutputTokens:Math.min(3000,providerConfig.maxOutputTokens),messages:titleMessages}),store);}catch{return {};}};
   const titleDecision=await callDecisionTool({gateway,provider,repository:store?.repositories?.extensionSettings,purpose:titlePurpose,batchId,candidateId,
     definition:DECISION_TITLE_PLAN_TOOL,schema:DECISION_TITLE_PLAN_TOOL.function.parameters,
     messages:[{...titleMessages[0],content:`${titleMessages[0].content}\n\n如果当前调用提供了 decision.title_plan 工具，必须调用一次该工具；工具参数就是标题规划结果，不要输出解释文字。`},titleMessages[1]],fallback:titleFallback});
-  const titlePlan=normalizeDecisionTitlePlan(titleDecision.value,{fallbackTitle});
+  const baseTitlePlan=normalizeDecisionTitlePlan(titleDecision.value,{fallbackTitle});
+  const titlePlan=applyTitleStrategyLint(baseTitlePlan,{account:accountContext,recentTitles,coreKeywords:baseTitlePlan.coreKeywords||[]});
   const selectedTitle=String(titlePlan.selectedTitle||fallbackTitle).trim();
   const titleCandidates=titlePlan.titleCandidates.map((item)=>item.title).filter(Boolean);
   const coreKeywords=titlePlan.coreKeywords;
   const titlePath=path.join(workdir,'03-titles.md');
   writeFile(titlePath,`# 标题候选\n\n${titleCandidates.map((item,index)=>`${index+1}. ${item}`).join('\n')}\n\nSELECTED_TITLE: ${selectedTitle}\n\ncore_keywords: ${coreKeywords.join('、')}`);
+  const titleLintPath=path.join(workdir,'03-title-lint.json');
+  writeFile(titleLintPath,JSON.stringify(titlePlan.titleLint,null,2));
   onProgress(`${label} 3/7 去除模板腔并保持事实不变`);
   const humanResult=await textCall(gateway,{provider,purpose:'tutorial-humanize',batchId,candidateId},`${humanizer.prompt}\n\n只改表达，不新增步骤、命令、版本、结果、来源或亲测经历。`,draft,maxTokens);
   const human=applyTitle(clean(humanResult.content),selectedTitle),humanPath=path.join(workdir,'05-humanized.md');writeFile(humanPath,human);
@@ -101,6 +111,7 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
     const messages=[{role:'system',protected:true,content:system},{role:'user',protected:true,content:user}];
     const fallback=async()=>{
       for(let attempt=0;attempt<2;attempt+=1){
+        if(attempt>0)attempts.formatRetries=Number(attempts.formatRetries||0)+1;
         const result=await gateway.complete({provider,purpose:`${purpose}${attempt?'-format-retry':''}`,batchId,candidateId,jsonMode:true,maxOutputTokens:Math.min(3000,providerConfig.maxOutputTokens),messages:[
           {role:'system',protected:true,content:attempt?`${system}\n${resolvePrompt('articles.json-retry-no-body').text}`:system},
           {role:'user',protected:true,content:user},
@@ -117,30 +128,41 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
   onProgress(`${label} 6/7 执行事实与真实性门禁`);
   let quality=await gate('initial'),count=tutorialVisibleChars(final);
   for(let attempt=0;(!quality.pass||count<minChars||count>maxChars)&&attempt<repairAttempts;attempt+=1){
+    attempts.bodyRepairs=Number(attempts.bodyRepairs||0)+1;
     const repair=await textCall(gateway,{provider,purpose:'tutorial-repair',batchId,candidateId},skill.prompt,`只修复问题，不新增事实或实践。当前字符数 ${count}，目标 ${minChars}–${maxChars}。\n问题:${JSON.stringify(quality.issues||[])}\n事实基座:${JSON.stringify(fact)}\n\n教程:\n${final}`,maxTokens);
     final=applyTitle(clean(repair.content),selectedTitle);quality=await gate('recheck');count=tutorialVisibleChars(final);
   }
   if(count<minChars||count>maxChars)onProgress(`字数警告：${label}有 ${count} 个可见字符，不在 ${minChars}–${maxChars} 字区间，可稍后在编辑器手动删减，流程继续`);
   const configuredGate=evaluateConfiguredGates(runtime.config,{factBase:fact,output:final,visibleChars:count});
-  if(!configuredGate.pass)throw new Error(`${label}配置门禁未通过：${configuredGate.issues.map((item)=>item.message).join('；')}`);
-  onProgress(`${label} 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位`);
-  const illustration=await illustrateArticle({
-    gateway,store,provider,batchId,candidateId,markdown:final,factBase:JSON.stringify(fact),
-    workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
-    imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
-    onProgress,
-  });
-  final=illustration.markdown;
-  const visualPlanPath=path.join(workdir,'09-visual-plan.json');
-  writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
+  let visualPlanPath=null;
+  if(!configuredGate.pass){
+    quality=mergeConfiguredGateIssues(quality,configuredGate);
+    onProgress(`配置门禁未通过：保留可编辑${label}稿并标记待审，跳过自动配图`);
+  } else {
+    onProgress(`${label} 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位`);
+    const illustration=await illustrateArticle({
+      gateway,store,provider,batchId,candidateId,markdown:final,factBase:JSON.stringify(fact),
+      workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
+      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
+      onProgress,
+    });
+    final=illustration.markdown;
+    visualPlanPath=path.join(workdir,'09-visual-plan.json');
+    writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
+  }
   const finalPath=path.join(workdir,'09-FINAL.md'),gatePath=path.join(workdir,'08-quality-gate.json');
-  writeFile(finalPath,final);writeFile(gatePath,JSON.stringify(quality,null,2));
   const title=final.match(/^#\s+(.+)$/m)?.[1]?.trim()||fact.topic;
+  const finalTitleGate=evaluateFinalTitleGate({article:final,title,titlePlan,accountContext,recentTitles});
+  const finalTitleLint=finalTitleGate.titleLint;
+  const titleGateFailure=finalTitleGate.issue;
+  if(titleGateFailure)quality={...quality,pass:false,issues:[...(quality.issues||[]),titleGateFailure]};
+  writeFile(finalPath,final);writeFile(gatePath,JSON.stringify(quality,null,2));writeFile(titleLintPath,JSON.stringify(finalTitleLint,null,2));
   store.saveDocument({batchId,candidateId,kind:'draft',title,content:draft,filePath:draftPath,status:'draft'});
   store.saveDocument({batchId,candidateId,kind:'final',title,content:final,filePath:finalPath,status:quality.pass?'finalized':'needs_review'});
   const trace={rootRunId,workflowRunId,stageId:'tutorial-pipeline'};
-  artifact(store,batchId,candidateId,'自主写作初稿','04-draft.md',draftPath,trace);artifact(store,batchId,candidateId,'自主写作质量门禁','08-quality-gate.json',gatePath,trace);artifact(store,batchId,candidateId,'图表规划','09-visual-plan.json',visualPlanPath,trace);artifact(store,batchId,candidateId,'文章终稿','09-FINAL.md',finalPath,trace);
+  artifact(store,batchId,candidateId,'自主写作初稿','04-draft.md',draftPath,trace);artifact(store,batchId,candidateId,'自主写作质量门禁','08-quality-gate.json',gatePath,trace);if(visualPlanPath)artifact(store,batchId,candidateId,'图表规划','09-visual-plan.json',visualPlanPath,trace);artifact(store,batchId,candidateId,'文章终稿','09-FINAL.md',finalPath,trace);
   artifact(store,batchId,candidateId,'标题候选','03-titles.md',titlePath,trace);artifact(store,batchId,candidateId,'自然化稿','05-humanized.md',humanPath,trace);
+  artifact(store,batchId,candidateId,'标题策略校验','03-title-lint.json',titleLintPath,trace);
   artifact(store,batchId,candidateId,'审阅修订稿','06-reviewed.md',reviewedPath,trace);artifact(store,batchId,candidateId,'SEO 优化稿','08-seo-optimized.md',seoPath,trace);
   store.updateBatch(batchId,{stage:'typeset',status:'review'});onProgress(`${label}成稿完成：${count} 个可见字符`);
   return {candidateId,workdir,finalPath,title,visibleChars:count,needsEditorialReview:!quality.pass,publicationReady:quality.pass};

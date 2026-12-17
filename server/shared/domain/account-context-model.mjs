@@ -1,3 +1,5 @@
+import { formatEditorialPlaybook, normalizeEditorialPlaybook, resolveEditorialPlaybook } from './editorial-playbook.mjs';
+
 /**
  * 账号上下文领域模型。
  *
@@ -8,7 +10,7 @@ const EDITABLE_FIELDS = new Set([
   'name', 'description', 'readerProfile', 'contentPillars', 'voiceGuardrails',
   'packagingModes', 'followReason', 'conversionBridge', 'differentiators',
   'articleFramework', 'contentRatio', 'distributionStrategy', 'notificationPolicy', 'scoring',
-  'editorialCategories',
+  'editorialCategories', 'editorialPlaybook',
 ]);
 
 export function getDefaultAccountContext() {
@@ -105,6 +107,7 @@ export function formatAccountContext(context = getDefaultAccountContext()) {
     if (Array.isArray(policy.criteria) && policy.criteria.length) lines.push(...policy.criteria.map((item, index) => `${index + 1}. ${item}`));
     if (lines.length) parts.push(`\n## 通知资格\n${lines.join('\n')}`);
   }
+  parts.push(`\n${formatEditorialPlaybook(resolveEditorialPlaybook(ctx))}`);
   return parts.join('\n');
 }
 
@@ -149,6 +152,10 @@ export function normalizeAccountPatch(input) {
       patch[key] = categories;
     } else if (['contentPillars', 'voiceGuardrails', 'packagingModes', 'differentiators', 'articleFramework'].includes(key)) {
       patch[key] = cleanList(value, key);
+    } else if (key === 'editorialPlaybook') {
+      if (value === null) { patch[key] = null; continue; }
+      if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value))) throw new Error(`${key} 必须是对象`);
+      patch[key] = value === undefined ? undefined : normalizeEditorialPlaybook(value);
     } else if (['contentRatio', 'distributionStrategy', 'notificationPolicy', 'scoring'].includes(key)) {
       if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value))) throw new Error(`${key} 必须是对象`);
       patch[key] = value;

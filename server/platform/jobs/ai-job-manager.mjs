@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import { runWithThinkingSink } from '../llm/gateway.mjs';
+import { classifyPipelineFailure } from '../../shared/domain/pipeline-failure.mjs';
 
 export class AiJobManager {
-  constructor(store, gateway, config, { handlers = new Map(), batchLevelTypes = new Set(), onFailure = null } = {}) {
+  constructor(store, gateway, config, { handlers = new Map(), batchLevelTypes = new Set(), onFailure = null, failureContext = null } = {}) {
     this.store = store; this.gateway = gateway; this.config = config; this.jobs = new Map();
     this.pending = [];                 // 等待执行的任务 id（FIFO）
     this.running = new Map();          // 互斥键 -> 运行中任务 id
@@ -11,6 +12,7 @@ export class AiJobManager {
     this.handlers = handlers;
     this.batchLevelTypes = batchLevelTypes;
     this.onFailure = onFailure;
+    this.failureContextProvider = failureContext;
   }
 
   // 互斥键：批次级任务按批次互斥，候选级任务按候选互斥，二者互不阻塞。
@@ -69,12 +71,22 @@ export class AiJobManager {
 
   recordUnexpectedFailure(job, error) {
     const message = error?.message || String(error || 'AI 任务异常退出');
+    const failure = classifyPipelineFailure(error, { ...this.failureContextFor(job), attempts: error?.attempts && typeof error.attempts === 'object' ? error.attempts : {} });
     job.status = 'failed';
-    job.error = message;
+    job.error = message; job.failure = failure;
     job.finishedAt = new Date().toISOString();
     try {
-      this.store.updateAiRun(job.id, { status: 'failed', error: message, progress: `失败：${message}` });
+      this.store.updateAiRun(job.id, { status: 'failed', error: message, progress: `失败：${message}`, failure_json: JSON.stringify(failure) });
     } catch {}
+  }
+
+  failureContextFor(job) {
+    try {
+      const context = typeof this.failureContextProvider === 'function' ? this.failureContextProvider(job) : null;
+      return context && typeof context === 'object' ? context : { stage: job.type || '' };
+    } catch {
+      return { stage: job.type || '' };
+    }
   }
 
   pruneTerminalJobs(limit = 100) {
@@ -160,7 +172,7 @@ export class AiJobManager {
       const result = await handler({ job, batch, maxAgeHours, options });
       if (job.abortController?.signal.aborted) throw job.abortController.signal.reason || new Error(job.cancelReason || '任务已取消');
       job.result=result; job.status='completed'; job.finishedAt=new Date().toISOString();
-      this.store.updateAiRun(job.id,{status:'completed',result_json:JSON.stringify(result),progress:job.progress});
+      this.store.updateAiRun(job.id,{status:'completed',result_json:JSON.stringify(result),progress:job.progress,failure_json:'{}'});
       if(persistHarnessRun){this.store.appendAgentRunEvent?.(harnessRunId,{type:'run.completed',stageId:'job'});this.store.saveAgentStep?.({agentRunId:harnessRunId,step:0,phase:'job_completed',summary:{type:job.type}});this.store.finishAgentRun?.(harnessRunId,{status:'completed',modelSteps:0,toolCalls:0});}
     } catch(error) {
       if (job.cancelRequested || job.abortController?.signal.aborted) {
@@ -175,8 +187,9 @@ export class AiJobManager {
         return;
       }
       if (this.onFailure) this.onFailure({ job, error });
-      job.status='failed'; job.error=error.message; job.finishedAt=new Date().toISOString(); this.log(job,`失败：${error.message}`);
-      this.store.updateAiRun(job.id,{status:'failed',error:error.message});
+      const failure=classifyPipelineFailure(error,{ ...this.failureContextFor(job), attempts: error?.attempts && typeof error.attempts === 'object' ? error.attempts : {} });
+      job.status='failed'; job.error=error.message; job.failure=failure; job.finishedAt=new Date().toISOString(); this.log(job,`失败：${error.message}`);
+      this.store.updateAiRun(job.id,{status:'failed',error:error.message,failure_json:JSON.stringify(failure)});
       if(persistHarnessRun){this.store.appendAgentRunEvent?.(harnessRunId,{type:'run.failed',stageId:'job',error:error.message});this.store.finishAgentRun?.(harnessRunId,{status:'failed',modelSteps:0,toolCalls:0,error:error.message});}
     }
     });

@@ -30,6 +30,7 @@
 | [configuration.md](./configuration.md) | 配置项参考：统一配置中心、`config.local.json`、`account-context.json`（含选题评分）、技能覆盖层；旧 `.env` 仅作为迁移来源说明 |
 | [release.md](./release.md) | 发布、升级、降级、备份恢复流程 |
 | [data-flow.md](./data-flow.md) | 第三方服务数据流：发送什么、何时发送、保存多久、如何删除 |
+| [model-orchestration-recipe.md](./model-orchestration-recipe.md) | DSH 主代理/子代理的模型编排：角色分工、已验证路由、视觉审校与质量护栏 |
 
 ## 开发接入
 

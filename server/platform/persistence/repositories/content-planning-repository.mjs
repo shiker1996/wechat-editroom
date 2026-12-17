@@ -591,11 +591,12 @@ export class ContentPlanningRepository {
   }
   saveContentFeedbackSnapshot(input = {}) {
     const result = this.db.prepare(`INSERT INTO content_feedback_snapshots
-      (generated_at,metric_window_start,metric_window_end,source_metric_ids_json,source_batch_ids_json,linked_article_count,feature_count,confidence,topic_signals_json,title_signals_json,body_signals_json,channel_signals_json,recommendations_json,unresolved_questions_json,writer_skill_evidence_json)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      (generated_at,metric_window_start,metric_window_end,source_metric_ids_json,source_batch_ids_json,linked_article_count,feature_count,confidence,topic_signals_json,title_signals_json,body_signals_json,channel_signals_json,recommendations_json,unresolved_questions_json,writer_skill_evidence_json,account_scope_json,account_baseline_json,experiment_suggestions_json)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       String(input.generatedAt || input.generated_at || now()), String(input.metricWindowStart || input.metric_window_start || ''), String(input.metricWindowEnd || input.metric_window_end || ''),
       JSON.stringify(input.sourceMetricIds || input.source_metric_ids || []), JSON.stringify(input.sourceBatchIds || input.source_batch_ids || []), Number(input.linkedArticleCount ?? input.linked_article_count ?? 0), Number(input.featureCount ?? input.feature_count ?? 0),
       ['low', 'medium', 'high'].includes(input.confidence) ? input.confidence : 'low', JSON.stringify(input.topicSignals || input.topic_signals || []), JSON.stringify(input.titleSignals || input.title_signals || []), JSON.stringify(input.bodySignals || input.body_signals || []), JSON.stringify(input.channelSignals || input.channel_signals || []), JSON.stringify(input.recommendations || []), JSON.stringify(input.unresolvedQuestions || input.unresolved_questions || []), JSON.stringify(input.writerSkillEvidence || input.writer_skill_evidence || []),
+      JSON.stringify(input.accountScope || input.account_scope || {}), JSON.stringify(input.accountBaseline || input.account_baseline || {}), JSON.stringify(input.experimentSuggestions || input.experiment_suggestions || {}),
     );
     return this.#decorateFeedbackSnapshot(this.db.prepare('SELECT * FROM content_feedback_snapshots WHERE id=?').get(Number(result.lastInsertRowid)));
   }
@@ -722,6 +723,9 @@ export class ContentPlanningRepository {
       recommendations: jsonValue(row.recommendations_json, []),
       unresolved_questions: jsonValue(row.unresolved_questions_json, []),
       writer_skill_evidence: jsonValue(row.writer_skill_evidence_json, []),
+      account_scope: jsonValue(row.account_scope_json, {}),
+      account_baseline: jsonValue(row.account_baseline_json, {}),
+      experiment_suggestions: jsonValue(row.experiment_suggestions_json, {}),
     } : null;
   }
   #decorateGithubProjectFeedbackSnapshot(row) {

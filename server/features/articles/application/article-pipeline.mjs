@@ -17,6 +17,11 @@ import { batchTopicsDir, batchArticlesDir, candidateArticleDir } from '../../../
 import { resolveArticleLength } from '../../../platform/core/config.mjs';
 import { evaluateArticleFactEligibility } from '../domain/article-fact-eligibility.mjs';
 import { inspectPlanningMetaLeakage } from '../domain/article-quality.mjs';
+import { resolveEditorialPlaybook, formatPlaybookForStage, createEditorialPlaybookSnapshot } from '../../../shared/domain/editorial-playbook.mjs';
+import { buildTitleStrategyInstruction, applyTitleStrategyLint, selectRecentTitleWindow } from '../domain/title-strategy.mjs';
+import { evaluateDocumentTitleGate, evaluateFinalTitleGate, titleLintArtifactName } from './article-title-gate.mjs';
+import { buildArticleBlueprint } from '../domain/article-blueprint.mjs';
+import { buildArticleGrowthReview } from '../domain/article-growth-review.mjs';
 import { readDiscussionResearchContext } from '../../research/index.mjs';
 import { callDecisionTool, DECISION_TITLE_PLAN_TOOL, decisionToolDefinition, normalizeDecisionTitlePlan } from '../../../platform/llm/decision-tools.mjs';
 import {
@@ -325,11 +330,11 @@ export async function aiQualityGate({gateway,store,provider,batchId,candidateId,
   return appendPlanningMetaLeakage(decision.value, article);
 }
 
-export async function aiReviewGate({gateway,store,provider,batchId,candidateId,article,factBase,brief={},researchPoints=[],rejectedAngles=[],scope=null,systemPrompt=ARTICLE_PROMPTS.review,maxOutputTokens=3500}) {
+export async function aiReviewGate({gateway,store,provider,batchId,candidateId,article,factBase,brief={},researchPoints=[],rejectedAngles=[],scope=null,systemPrompt=ARTICLE_PROMPTS.review,accountStrategy=null,maxOutputTokens=3500}) {
   const purpose='article-review-gate';
   const messages=[
     {role:'system',protected:true,content:systemPrompt},
-    {role:'user',protected:true,content:JSON.stringify({brief:buildArticleBriefView({...brief,adoptedResearchPoints:brief.adoptedResearchPoints||brief.adopted_research_points||researchPoints,rejectedAngles:brief.rejectedAngles||brief.rejected_angles||rejectedAngles}),evidence:articleFactAuthorityView(factBase),article,...(scope?{recheck:scope}:{})})},
+    {role:'user',protected:true,content:JSON.stringify({brief:buildArticleBriefView({...brief,adoptedResearchPoints:brief.adoptedResearchPoints||brief.adopted_research_points||researchPoints,rejectedAngles:brief.rejectedAngles||brief.rejected_angles||rejectedAngles}),evidence:articleFactAuthorityView(factBase),article,...(accountStrategy?{account_strategy:accountStrategy}:{}),...(scope?{recheck:scope}:{})})},
   ];
   const fallback=async()=>parseJsonResult(await gateway.complete({provider,purpose,batchId,candidateId,thinking:false,jsonMode:true,webSearch:true,maxOutputTokens,messages}),store);
   const toolMessages=[
@@ -425,7 +430,7 @@ export function prepareArticlePipelineContext({ store, batchId, candidateId, wor
     citationPolicy, visualDecision, brief };
 }
 
-export async function runArticlePipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,snapshotId=null,stageSelections=null,articleLength=null,rootRunId=null,workflowRunId=null,onProgress=()=>{}}) {
+export async function runArticlePipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,snapshotId=null,stageSelections=null,articleLength=null,rootRunId=null,workflowRunId=null,onProgress=()=>{},attempts={}}) {
   const { candidate, classification, editorial, batch, workdir, articleType, stanceDecision, writingStance,
     citationPolicy, visualDecision, brief } = prepareArticlePipelineContext({ store, batchId, candidateId, workspaceRoot });
   fs.mkdirSync(workdir,{recursive:true});
@@ -446,6 +451,12 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   const writingSkillRoot=`${path.resolve(workspaceRoot,'writing-skills')}${path.sep}`.toLowerCase();
   const selectedTitleSkill=stageSkills['title-generator'];
   const hasUserTitleSkill=selectedStageIds.title!=='title-generator'||selectedTitleSkill.files.some((file)=>path.resolve(file).toLowerCase().startsWith(writingSkillRoot));
+  const accountContext = getAccountContext({ workspaceRoot });
+  const playbook = resolveEditorialPlaybook(accountContext);
+  const playbookSnapshot = createEditorialPlaybookSnapshot(accountContext);
+  const readerContext = articleReaderContext(accountContext);
+  const accountStrategyDrafting = formatPlaybookForStage(accountContext, { stage: 'drafting', articleType });
+  const accountStrategyReview = formatPlaybookForStage(accountContext, { stage: 'review', articleType });
   const runtime=await prepareSkillRun({gateway,store,batchId,candidateId,purpose:'article',bundles:[orchestratorSkill,...Object.values(stageSkills)],provider,snapshotId,
     selection:{entryPoint:'hotspot-article',articleType,stages:stageSelections||historicalStages}});
   gateway=bindGenerationSnapshot(gateway,runtime.snapshotId);
@@ -487,7 +498,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   const researchSelectionPath=path.join(workdir,'editorial-research-selection.json');
   writeFile(researchSelectionPath,JSON.stringify({candidate_id:candidate.candidate_id,selected:brief.adoptedResearchPoints,rejected:normalizeRejectedAngles(brief.rejectedAngles),generated_at:new Date().toISOString()},null,2));
   const skillManifestPath=path.join(workdir,'00-skill-manifest.json');
-  writeFile(skillManifestPath,JSON.stringify({pipelineVersion:ARTICLE_PROMPT_VERSION,promptMode:hasUserTitleSkill?'selected-title-skill':'title-prompt-fallback',skillsUsedFor:'workflow-stage-prompts-and-tools',orchestrator:{skill:'wechat-mp-topic-to-article',hash:orchestratorSkill.hash,files:orchestratorSkill.files,fallback:orchestratorSkill.fallback},articleType,articleTypeSelectionSource:'locked-brief',writingStance,stanceSource:stanceDecision.source,citationPolicy,visualPolicy:visualDecision.policy,stageSkillSelections:stageSelections||historicalStages,stageSkills:Object.fromEntries(Object.entries(stageSkills).map(([name,bundle])=>[name,{skill:bundle.skillName,hash:bundle.hash,files:bundle.files,fallback:bundle.fallback}])),loadedAt:new Date().toISOString()},null,2));
+  writeFile(skillManifestPath,JSON.stringify({pipelineVersion:ARTICLE_PROMPT_VERSION,promptMode:hasUserTitleSkill?'selected-title-skill':'title-prompt-fallback',skillsUsedFor:'workflow-stage-prompts-and-tools',orchestrator:{skill:'wechat-mp-topic-to-article',hash:orchestratorSkill.hash,files:orchestratorSkill.files,fallback:orchestratorSkill.fallback},articleType,articleTypeSelectionSource:'locked-brief',writingStance,stanceSource:stanceDecision.source,citationPolicy,visualPolicy:visualDecision.policy,editorialPlaybook:{version:playbook.version,contentHash:playbookSnapshot.contentHash,snapshotFile:'00-editorial-playbook.json'},stageSkillSelections:stageSelections||historicalStages,stageSkills:Object.fromEntries(Object.entries(stageSkills).map(([name,bundle])=>[name,{skill:bundle.skillName,hash:bundle.hash,files:bundle.files,fallback:bundle.fallback}])),loadedAt:new Date().toISOString()},null,2));
   onProgress('Step 1.5 基于来源建立结构化事实基座');
   // 事实基座包含逐条主张、证据和来源映射，内容量会随素材增长。
   // 不要在这里传固定 maxOutputTokens：gateway 的 article-fact-base
@@ -519,15 +530,18 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   const factGate = evaluateArticleFactEligibility({ classification });
   writeFile(path.join(workdir,'02-fact-gate.json'), JSON.stringify(factGate, null, 2));
   if (!factGate.eligible) throw new Error(`文章事实门禁未通过：${factGate.reason}`);
-  const readerContext = articleReaderContext(getAccountContext({ workspaceRoot }));
   const promptManifestPath = path.join(workdir, '00-prompt-manifest.json');
   const promptManifest=articlePromptManifest(articleType);
   writeFile(promptManifestPath, JSON.stringify(promptManifest, null, 2));
   const articleTypeStage={articleType,promptHash:promptManifest.prompts.drafting.hash};
   const paths = Object.fromEntries(['04-draft.md', '06-reviewed.md', '06-review-quality-gate.json', '02-search-fact-checks.json', '07-length-adjusted.md',
     '07-length-adjustment.json', '05-full-edited.md', '05-humanized.md',
-    '03-titles.md', '03-title-lock.json', '03-title-risk.json', '08-quality-gate.json', '10-publication-compliance.json', '09-FINAL.md']
+    '03-titles.md', '03-title-lock.json', '03-title-lint.json', '03-title-risk.json', '08-quality-gate.json', '10-publication-compliance.json', '09-FINAL.md',
+    '00-article-blueprint.json', '09-growth-review.json', '00-editorial-playbook.json']
     .map((name) => [name, path.join(workdir, name)]));
+  const blueprint = buildArticleBlueprint({ brief: writingBrief, playbook, articleType });
+  writeFile(paths['00-article-blueprint.json'], JSON.stringify(blueprint, null, 2));
+  writeFile(paths['00-editorial-playbook.json'], JSON.stringify({ ...playbookSnapshot, capturedAt: new Date().toISOString() }, null, 2));
   const modelInput = { provider, batchId, candidateId };
   const maxTextTokens = Math.min(6500, providerConfig.maxOutputTokens || 6500);
   const requireDraftContent = (result) => {
@@ -553,7 +567,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   };
   const reviewArticle = async (article, scope = null) => {
     const decision = await aiReviewGate({ gateway, store, ...modelInput, article, factBase: searchAugmentedFactBase, brief: writingBrief,
-      scope, maxOutputTokens: Math.min(3500, providerConfig.maxOutputTokens || 3500) });
+      scope, accountStrategy: accountStrategyReview, maxOutputTokens: Math.min(3500, providerConfig.maxOutputTokens || 3500) });
     reviewHistory.push({ scope: scope || 'full', decision });
     searchAugmentedFactBase = mergeSearchEvidence(searchAugmentedFactBase,
       (decision.evidence_checks || []).filter((claim) => claim.auditSource !== 'initial_fact_base_fallback'));
@@ -565,6 +579,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
     let current = article;
     let decision = await reviewArticle(current, scope);
     for (let attempt = 0; attempt < repairAttempts && articleGateNeedsEditorialReview(decision); attempt++) {
+      attempts.bodyRepairs = Number(attempts.bodyRepairs || 0) + 1;
       if (decision.issues?.some((issue) => issue.return_to === 'materials')) break;
       const previous = current;
       const issues = decision.issues || [];
@@ -573,7 +588,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
       current = requireDraftContent(await textCall(gateway, { ...modelInput, webSearch: true, purpose: offBrief ? 'article-drafting-pipeline' : 'article-review-repair' },
         offBrief ? draftSystemPrompt(articleType) : ARTICLE_PROMPTS.repair,
         offBrief
-          ? JSON.stringify({ task: JSON.parse(buildDraftUserPrompt(brief.topic, writingBrief, { readerContext, length: articleLengthRange })), previous_article: current, issues })
+          ? JSON.stringify({ task: JSON.parse(buildDraftUserPrompt(brief.topic, writingBrief, { readerContext, length: articleLengthRange, accountStrategy: accountStrategyDrafting, blueprint })), previous_article: current, issues })
           : buildReviewRepairPrompt({ factBase, article: current, review: decision }), maxTextTokens));
       if (current === previous) break;
       decision = await reviewArticle(current, { original_issues: issues, changed_passages: articleChangedPassages(previous, current) });
@@ -600,7 +615,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
 
   onProgress('Step 2 基于简报成稿并联网核验关键事实');
   const draft = requireDraftContent(await textCall(gateway, { ...modelInput, webSearch: true, purpose: 'article-drafting-pipeline' },
-    draftSystemPrompt(articleType), buildDraftUserPrompt(brief.topic, writingBrief, { readerContext, length: articleLengthRange }), maxTextTokens));
+    draftSystemPrompt(articleType), buildDraftUserPrompt(brief.topic, writingBrief, { readerContext, length: articleLengthRange, accountStrategy: accountStrategyDrafting, blueprint }), maxTextTokens));
   writeFile(paths['04-draft.md'], draft);
   recordStage('drafting', articleTypeStage, ['00-article-brief.md', '02-fact-base.json'], '04-draft.md');
   store.saveDocument({ batchId, candidateId, kind: 'draft', title: extractArticleTitle(draft), content: draft, filePath: paths['04-draft.md'], status: 'draft' });
@@ -621,6 +636,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   if (!reviewedLength.valid) {
     let currentLength = reviewedLength;
     for (let attempt = 1; attempt <= 2 && !currentLength.valid; attempt++) {
+      attempts.lengthAdjustments = Number(attempts.lengthAdjustments || 0) + 1;
       const beforeCount = currentLength.count;
       const plan = planArticleLengthAdjustment(currentLength.count, articleLengthRange);
       const previous = final;
@@ -688,20 +704,52 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   writeFile(paths['05-humanized.md'], final);
 
   onProgress('Step 5 根据完成的正文生成发布标题');
+  const recentTitleWindow = selectRecentTitleWindow(typeof store.listAllDocuments === 'function' ? store.listAllDocuments() : [], {
+    batchId, candidateId: candidate.candidate_id, limit: playbook.titleStrategy.recentWindow,
+  });
+  const titleStrategyInstruction = buildTitleStrategyInstruction(accountContext);
   const titleSystemPrompt=hasUserTitleSkill
-    ? `${selectedTitleSkill.prompt}\n\n---\n\n标题阶段输出约束：如提供 decision.title_plan 工具，必须调用一次并按工具参数契约返回候选与唯一推荐；回退到文本生成时只输出符合该契约的严格 JSON。`
-    : ARTICLE_PROMPTS.title;
-  const titlePlan = await generateTitlePlan({ gateway, store, ...modelInput, systemPrompt: titleSystemPrompt,
-    purpose: 'article-title-generation-final', fallbackTitle: extractArticleTitle(final) || brief.topic,
-    payload: { topic: brief.topic, reader_context: readerContext, article: final,
-      facts: articleFactAuthorityView(factBase),
-      packaging: { distributionLane: brief.distributionLane, readerStake: brief.readerStake },
-      target_reader: brief.targetReader || '', reader_job: brief.readerJob || '',
-      keywords: parseMaterialBrief(editorial.material_brief).core_keywords || [], title_length: stageSkills['title-generator'].config?.gates?.length || null } });
+    ? `${selectedTitleSkill.prompt}\n\n---\n\n${titleStrategyInstruction}\n\n标题阶段输出约束：如提供 decision.title_plan 工具，必须调用一次并按工具参数契约返回候选与唯一推荐；回退到文本生成时只输出符合该契约的严格 JSON。`
+    : `${ARTICLE_PROMPTS.title}\n\n---\n\n${titleStrategyInstruction}`;
+  const titlePayload = { topic: brief.topic, reader_context: readerContext, article: final,
+    facts: articleFactAuthorityView(factBase),
+    packaging: { distributionLane: brief.distributionLane, readerStake: brief.readerStake },
+    title_strategy: formatPlaybookForStage(accountContext, { stage: 'title', articleType }),
+    recent_titles: recentTitleWindow,
+    target_reader: brief.targetReader || '', reader_job: brief.readerJob || '',
+    keywords: parseMaterialBrief(editorial.material_brief).core_keywords || [], title_length: stageSkills['title-generator'].config?.gates?.length || null };
+  const generatedTitlePlan = await generateTitlePlan({ gateway, store, ...modelInput, systemPrompt: titleSystemPrompt,
+    purpose: 'article-title-generation-final', fallbackTitle: extractArticleTitle(final) || brief.topic, payload: titlePayload });
+  let titlePlan = applyTitleStrategyLint(generatedTitlePlan, { account: accountContext, recentTitles: recentTitleWindow, coreKeywords: generatedTitlePlan.coreKeywords || [] });
+  let titleRetry = null;
+  if (!titlePlan.titleLint.pass && repairAttempts > 0) {
+    attempts.titleRetries = Number(attempts.titleRetries || 0) + 1;
+    onProgress('标题候选未通过账号硬约束，进行一轮有限重选');
+    const blockerText = titlePlan.titleLint.selectedBlockers.map((item) => item.message).join('；');
+    const retryPlan = await generateTitlePlan({ gateway, store, ...modelInput,
+      systemPrompt: `${titleSystemPrompt}\n\n上一轮所有候选均未通过账号标题硬约束：${blockerText}。请重新生成 6–10 个合规候选，避免超长、禁用表达和与近期标题高度相似，并推荐一个。`,
+      purpose: 'article-title-generation-final', fallbackTitle: extractArticleTitle(final) || brief.topic,
+      payload: { ...titlePayload, previous_title_lint: titlePlan.titleLint, retry_instruction: '修正上一轮标题硬约束问题并重新生成候选' } });
+    const mergedCandidates = [];
+    const seenTitles = new Set();
+    for (const candidate of [...(generatedTitlePlan.titleCandidates || []), ...(retryPlan.titleCandidates || [])]) {
+      const titleText = String(candidate?.title || '').trim();
+      if (!titleText || seenTitles.has(titleText)) continue;
+      seenTitles.add(titleText);
+      mergedCandidates.push(candidate);
+    }
+    const retried = applyTitleStrategyLint({ ...retryPlan, titleCandidates: mergedCandidates,
+      coreKeywords: retryPlan.coreKeywords?.length ? retryPlan.coreKeywords : generatedTitlePlan.coreKeywords || [] },
+      { account: accountContext, recentTitles: recentTitleWindow, coreKeywords: retryPlan.coreKeywords?.length ? retryPlan.coreKeywords : generatedTitlePlan.coreKeywords || [] });
+    titleRetry = { attempted: true, initialSelectedTitle: titlePlan.selectedTitle, initialBlockers: titlePlan.titleLint.selectedBlockers, retryPassed: retried.titleLint.pass };
+    titlePlan = retried;
+  }
+  if (titleRetry) titlePlan = { ...titlePlan, titleLint: { ...titlePlan.titleLint, retry: titleRetry } };
   final = replaceArticleTitle(final, titlePlan.selectedTitle);
   writeFile(paths['03-titles.md'], '# 发布标题\n\n' + titlePlan.titleCandidates.map((item) => '- ' + item.title + '：' + item.reason).join('\n') + '\n\n推荐：' + titlePlan.selectedTitle);
+  writeFile(paths['03-title-lint.json'], JSON.stringify(titlePlan.titleLint, null, 2));
   writeFile(paths['03-title-lock.json'], JSON.stringify({ ...titlePlan, stage: 'after-review' }, null, 2));
-  recordStage('title-lock', stageSkills['title-generator'], ['07-length-adjusted.md'], ['03-titles.md', '03-title-lock.json']);
+  recordStage('title-lock', stageSkills['title-generator'], ['07-length-adjusted.md'], ['03-titles.md', '03-title-lock.json', '03-title-lint.json']);
 
   // Visual work is opt-in and happens after the body lifecycle. Do not run SEO rewrites.
   const visualNeed = parseMaterialBrief(editorial.material_brief).visual_need;
@@ -744,12 +792,18 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   const publicationScan = scanPublicationRisk({ article: final, factBase: publicationEvidence });
   writeFile(paths['03-title-risk.json'], JSON.stringify(publicationScan, null, 2));
   const length = articleLengthStatus(final, articleLengthRange);
+  const finalTitle = extractArticleTitle(final);
+  const titleGate = evaluateFinalTitleGate({ article: final, title: finalTitle, titlePlan, accountContext, recentTitles: recentTitleWindow });
+  const titlePlanForFinal = titleGate.titlePlan;
+  const finalTitleLint = titleGate.titleLint;
+  const titleGateFailure = titleGate.issue;
   const configured = evaluateConfiguredGates(orchestratorSkill.config, { factBase: publicationEvidence, output: final, visibleChars: length.count });
   const localIssues = [
     ...(articleStageOutputIssue(final, { requireArticle: true }) ? [{ type: 'output', message: articleStageOutputIssue(final, { requireArticle: true }) }] : []),
     ...(!length.valid ? [{ type: 'length', message: `正文可见字数 ${length.count} 超出配置范围 ${articleLengthRange.min}–${articleLengthRange.max}` }] : []),
     ...configured.issues,
     ...publicationScan.titleBlockers.map((message) => ({ type: 'title', message })),
+    ...(titleGateFailure ? [titleGateFailure] : []),
     ...(reviewDecision.evidence_checks_status === 'model_omitted' ? [{ type: 'publication_compliance', message: '最终联网审稿未返回 evidence_checks；已保留文章和审稿意见，但联网核验记录缺失，需人工复核后发布。' }] : []),
   ];
   const delivery = { pass: !localIssues.length, issues: localIssues, length, warnings: configured.warnings, mode: 'deterministic' };
@@ -760,13 +814,15 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
     gate: { pass: !needsEditorialReview, issues: [...(reviewDecision.issues || []), ...localIssues] },
   }, null, 2));
   writeFile(paths['09-FINAL.md'], final);
-  const finalTitle = extractArticleTitle(final);
+  writeFile(paths['03-title-lint.json'], JSON.stringify(finalTitleLint, null, 2));
+  writeFile(paths['03-title-lock.json'], JSON.stringify({ ...titlePlanForFinal,
+    generatedTitle: titlePlan.selectedTitle, stage: finalTitle !== titlePlan.selectedTitle ? 'targeted-review-repair' : 'after-review' }, null, 2));
   if (finalTitle !== titlePlan.selectedTitle) {
-    writeFile(paths['03-title-lock.json'], JSON.stringify({ ...titlePlan, selectedTitle: finalTitle,
-      generatedTitle: titlePlan.selectedTitle, stage: 'targeted-review-repair' }, null, 2));
     writeFile(paths['03-titles.md'], '# 发布标题\n\n' + titlePlan.titleCandidates.map((item) => '- ' + item.title + '：' + item.reason).join('\n')
       + '\n\n审稿定点修订后的发布标题：' + finalTitle);
   }
+  const growthReview = buildArticleGrowthReview({ article: final, title: finalTitle, playbook, blueprint, brief: writingBrief });
+  writeFile(paths['09-growth-review.json'], JSON.stringify(growthReview, null, 2));
   store.saveDocument({ batchId, candidateId, kind: 'final', title: finalTitle, content: final, filePath: paths['09-FINAL.md'],
     status: needsEditorialReview ? 'needs_review' : 'finalized', reviewState: needsEditorialReview ? 'needs_review' : 'passed' });
   if (stageExecutions.length !== ARTICLE_STAGE_CONTRACT.length) throw new Error('成稿契约未完整执行');
@@ -780,8 +836,10 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
       '07-length-adjustment.json': '字数调整记录', '05-full-edited.md': '审稿后兼容副本', '05-humanized.md': '直写成稿副本',
       '06-review-quality-gate.json': '事实与逻辑审稿', '03-titles.md': '标题候选',
       '02-search-fact-checks.json': '联网事实核验记录',
-      '03-title-lock.json': '最终标题锁定', '03-title-risk.json': '标题检查',
+      '03-title-lock.json': '最终标题锁定', '03-title-lint.json': '标题策略校验', '03-title-risk.json': '标题检查',
       '08-quality-gate.json': '交付检查', '10-publication-compliance.json': '发布检查', '09-FINAL.md': '文章终稿',
+      '00-article-blueprint.json': '文章结构蓝图', '09-growth-review.json': '传播软质检（非阻断）',
+      '00-editorial-playbook.json': '账号创作策略快照',
     })[name], name, file]),
     ...(visualPlanPath ? [['图表规划', '09-visual-plan.json', visualPlanPath]] : []),
   ];
@@ -792,7 +850,8 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   store.updateBatch(batchId, { stage: 'typeset', status: 'review' });
   onProgress('成稿完成：' + length.count + ' 个可见字符' + (!length.valid ? '（字数超出配置范围，可在编辑器调整）' : ''));
   return { workdir, finalPath: paths['09-FINAL.md'], visibleChars: length.count, articleType,
-    skillHash: orchestratorSkill.hash, skillFallback: orchestratorSkill.fallback, title: finalTitle, needsEditorialReview, publicationReady: !needsEditorialReview };
+    skillHash: orchestratorSkill.hash, skillFallback: orchestratorSkill.fallback, title: finalTitle, needsEditorialReview, publicationReady: !needsEditorialReview,
+    blueprint: { templateId: blueprint.templateId, templateName: blueprint.templateName }, growthReview };
 }
 
 function readJsonIfPresent(filePath, fallback = {}) {
@@ -808,7 +867,9 @@ export async function runArticleReview({ gateway, store, batchId, candidateId = 
   if (!batch) throw new Error('批次不存在');
   const candidate = candidateId == null ? null : store.getCandidate(candidateId);
   if (candidateId != null && (!candidate || candidate.batch_id !== batchId)) throw new Error('候选不存在或不属于当前批次');
-  const workdir = candidate ? candidateArticleDir(workspaceRoot, batch, candidate) : batchArticlesDir(workspaceRoot, batch);
+  const workdir = candidate ? candidateArticleDir(workspaceRoot, batch, candidate)
+    : documentKind.startsWith('daily-') ? path.join(batchArticlesDir(workspaceRoot, batch), 'daily')
+      : batchArticlesDir(workspaceRoot, batch);
   const article = String(document.content || '');
   if (!article.trim()) throw new Error('当前文稿为空，无法执行自动审核');
   const factBase = readJsonIfPresent(path.join(workdir, '02-fact-base.json'),
@@ -838,13 +899,18 @@ export async function runArticleReview({ gateway, store, batchId, candidateId = 
     store, batchId, candidateId, generationSnapshotId: runtime.snapshotId, rootRunId, workflowRunId, entryPoint: 'article-review',
   });
   onProgress('审核当前文稿的事实、推理及核心命题');
+  const accountContext = getAccountContext({ workspaceRoot });
+  const reviewAccountStrategy = formatPlaybookForStage(accountContext, { stage: 'review', articleType: brief.articleType || brief.article_type || '' });
   const reviewDecision = await aiReviewGate({ gateway, store, provider: runtime.provider, batchId, candidateId, article,
-    factBase, brief, maxOutputTokens: Math.min(3500, runtime.providerConfig?.maxOutputTokens || 3500) });
+    factBase, brief, accountStrategy: reviewAccountStrategy, maxOutputTokens: Math.min(3500, runtime.providerConfig?.maxOutputTokens || 3500) });
   const allEvidenceChecks = Array.isArray(reviewDecision.evidence_checks) ? reviewDecision.evidence_checks : [];
   const searchEvidence = allEvidenceChecks.filter((check) => check.auditSource !== 'initial_fact_base_fallback');
   const searchFactBase = { ...factBase, claims: [...(Array.isArray(factBase.claims) ? factBase.claims : []), ...searchEvidence] };
   const publicationScan = scanPublicationRisk({ article, factBase: searchFactBase });
-  const localIssues = publicationScan.titleBlockers.map((message) => ({ type: 'title', message }));
+  const titleGate = evaluateDocumentTitleGate({ store, document: { ...document, content: article }, workspaceRoot, titlePlan: null, candidateCode: candidate?.candidate_id || null });
+  const reviewTitleLintName = titleLintArtifactName(documentKind);
+  const localIssues = [...publicationScan.titleBlockers.map((message) => ({ type: 'title', message })),
+    ...(titleGate.issue ? [titleGate.issue] : [])];
   if (reviewDecision.evidence_checks_status === 'model_omitted') localIssues.push({ type: 'publication_compliance', message: '联网审稿未返回 evidence_checks；需人工复核联网事实依据后发布。' });
   const isDraft = documentKind === 'draft' || documentKind === 'daily-draft';
   const outputIssue = articleStageOutputIssue(article, { requireArticle: !isDraft });
@@ -860,6 +926,7 @@ export async function runArticleReview({ gateway, store, batchId, candidateId = 
     ['标题检查', '03-title-risk.json', publicationScan],
     ['交付检查', '08-quality-gate.json', { pass: !localIssues.length, issues: localIssues, mode: 'deterministic' }],
     ['发布检查', '10-publication-compliance.json', { scan: publicationScan, gate: { pass: !needsReview, issues: [...(reviewDecision.issues || []), ...localIssues] }, reviewMode: 'manual-rerun' }],
+    ['标题策略校验', reviewTitleLintName, titleGate.titleLint],
   ];
   for (const [kind, name, value] of reports) {
     const file = path.join(workdir, name);

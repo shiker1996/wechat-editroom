@@ -17,7 +17,7 @@ function valueOf(context, field) {
     ? DEFAULT_EDITORIAL_CATEGORIES.map(([name, description]) => ({ name, description }))
     : context?.[field];
   if (field === "editorialCategories" && Array.isArray(value)) return value.map((item) => `${typeof item === "string" ? item : item.name || ""} | ${typeof item === "string" ? item : item.description || ""}`).join("\n");
-  if (field === "scoring") return JSON.stringify(value && typeof value === "object" ? value : {}, null, 2);
+  if (field === "scoring" || field === "editorialPlaybook") return JSON.stringify(value && typeof value === "object" ? value : {}, null, 2);
   return Array.isArray(value) ? value.join("\n") : String(value || "");
 }
 
@@ -45,6 +45,7 @@ export function accountContextFormMarkup(context = {}, { compact = false } = {})
       ${field("contentPillars", "内容支柱", { required: true, wide: true, textarea: true, placeholder: "每行一个方向，例如：\n开发者工具与工程实践\n技术行业变化对工作的影响", hint: "每行一个长期关注的内容方向，系统会据此过滤热点和生成选题。" })}
       ${field("editorialCategories", "选题分类", { required: true, wide: true, textarea: true, placeholder: "每行一个分类，使用“名称 | 分类说明”\n程序员身边事 | 影响程序员日常工作、收入或职业选择的事件\nAI 与科技热点 | AI 产品、技术进展及其真实影响", hint: "每个公众号可配置 2–12 类；新分类会用于后续热点打标和榜单。" })}
       ${field("scoring", "选题评分配置（JSON）", { wide: true, textarea: true, rows: compact ? 5 : 8, placeholder: "{\n  \"formula\": {\n    \"articleWeights\": { \"h\": 0.5, \"b\": 0.3, \"p\": 0.2 },\n    \"finalWeights\": { \"article\": 0.5, \"eventValue\": 0.2, \"researchValue\": 0.1, \"domestic\": 0.1, \"material\": 0.1 }\n  }\n}", hint: "scoring.formula 可调 A 内 H/B/P 权重、F 的 A/T/J/DOM/M 权重和竞争扣分；权重自动归一化，缺失值策略保持现行 v4 规则。categoryPreference 与 marketScopeCategoryPreference 仍控制候选预选偏好。" })}
+      ${field("editorialPlaybook", "创作策略 Playbook（JSON，可选）", { wide: true, textarea: true, rows: compact ? 5 : 10, placeholder: "{\n  \"primaryGoal\": \"获得知识工作者的持续关注与收藏\",\n  \"readerStakes\": [\"效率\", \"成本\", \"职业选择\"],\n  \"contentPromise\": \"读者为什么持续关注\",\n  \"titleStrategy\": {\n    \"maxChars\": 24,\n    \"preferredTypes\": [\"实用型\", \"场景型\", \"反常识型\"],\n    \"signals\": [\"具体人物或群体\", \"可核实且有信息量的数字\"],\n    \"avoid\": [\"震惊\", \"看哭\", \"紧急\"]\n  },\n  \"tone\": \"专业、具体、克制\",\n  \"learning\": { \"windowSize\": 30, \"minSample\": 8, \"explorationShare\": 0.2 }\n}", hint: "留空则使用默认策略。字段包括 primaryGoal、readerStakes、contentPromise、titleStrategy、structureTemplates、defaultTemplateId、tone、voiceGuardrails、learning；标题策略和结构模板会随账号进入标题、写作与复盘阶段。" })}
       ${field("voiceGuardrails", "写作边界", { wide: true, textarea: true, placeholder: "每行一条，例如：\n事实与观点分开\n不制造焦虑", hint: "可选。告诉系统哪些表达方式要坚持或避免。" })}
       ${field("followReason", "读者为什么关注", { wide: true, textarea: true, placeholder: "关注后能持续获得什么？" })}
       ${field("conversionBridge", "内容承接", { wide: true, textarea: true, placeholder: "可选：文章可以自然承接哪些产品、服务或社群？" })}
@@ -57,7 +58,16 @@ export function readAccountContextForm(form) {
   const payload = {};
   for (const field of form.querySelectorAll("[name]")) {
     const value = field.value.trim();
-    if (field.name === "scoring") {
+    if (field.name === "editorialPlaybook") {
+      if (!value) { payload.editorialPlaybook = null; continue; }
+      try {
+        const parsed = JSON.parse(value);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+        payload.editorialPlaybook = parsed;
+      } catch {
+        throw new Error("创作策略 Playbook 必须是有效的 JSON 对象");
+      }
+    } else if (field.name === "scoring") {
       try {
         const parsed = JSON.parse(value || "{}");
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
@@ -85,6 +95,7 @@ function accountContextDraftForAssistant(form) {
     return { name: (separator < 0 ? line : line.slice(0, separator)).trim(), description: (separator < 0 ? line : line.slice(separator + 1)).trim() };
   });
   try { draft.scoring = JSON.parse(fieldValue("scoring") || "{}"); } catch { draft.scoring = {}; }
+  try { draft.editorialPlaybook = JSON.parse(fieldValue("editorialPlaybook") || "{}"); } catch { draft.editorialPlaybook = {}; }
   return draft;
 }
 
@@ -100,6 +111,8 @@ function applyAccountContextDraft(form, draft) {
   }
   const categoriesField = form.elements.namedItem("editorialCategories");
   if (categoriesField && Array.isArray(draft.editorialCategories)) categoriesField.value = draft.editorialCategories.map((item) => `${item.name} | ${item.description}`).join("\n");
+  const playbookField = form.elements.namedItem("editorialPlaybook");
+  if (playbookField && draft.editorialPlaybook && typeof draft.editorialPlaybook === "object" && Object.keys(draft.editorialPlaybook).length) playbookField.value = JSON.stringify(draft.editorialPlaybook, null, 2);
   const scoringField = form.elements.namedItem("scoring");
   if (!scoringField || !draft.scoring) return;
   let existing = {};

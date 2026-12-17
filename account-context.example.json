@@ -19,7 +19,13 @@
     "用通俗语言解释复杂技术，减少术语堆砌",
     "平台新闻必须完成读者利益转换，明确影响工作、收入、岗位、效率、成本或选择中的哪一项"
   ],
-  "packagingModes": ["推荐型", "通知型", "搜索型", "分享型", "观点型"],
+  "packagingModes": [
+    "推荐型",
+    "通知型",
+    "搜索型",
+    "分享型",
+    "观点型"
+  ],
   "followReason": "关注后可以持续发现值得尝试的 AI 工具和开源项目，也能从开发者视角理解科技事件会怎样影响工作、成本和选择。",
   "conversionBridge": "文末可承接开源项目、工具教程、博客文章、技术社群或 AI 实践内容，避免生硬转化。",
   "differentiators": [
@@ -45,17 +51,31 @@
   "distributionStrategy": {
     "recommendation": {
       "purpose": "拉新、分享、收藏与搜索长尾",
-      "preferredTopics": ["工具", "开源项目", "工程实践", "效率方案"],
+      "preferredTopics": [
+        "工具",
+        "开源项目",
+        "工程实践",
+        "效率方案"
+      ],
       "titleRule": "场景痛点 + 可信证据 + 可获得结果"
     },
     "notification": {
       "purpose": "维护存量读者、建立认同与表达账号判断",
-      "preferredTopics": ["职场变化", "平台事件", "电脑使用与工作效率", "开发者切身利益"],
+      "preferredTopics": [
+        "职场变化",
+        "平台事件",
+        "电脑使用与工作效率",
+        "开发者切身利益"
+      ],
       "titleRule": "事件 + 对知识工作者的具体影响；技术岗位相关事件补充开发者视角"
     },
     "experiment": {
       "purpose": "验证新形式、跨圈层事件和原创认知",
-      "preferredTopics": ["新内容形式", "跨圈层科技事件", "原创认知"],
+      "preferredTopics": [
+        "新内容形式",
+        "跨圈层科技事件",
+        "原创认知"
+      ],
       "titleRule": "明确假设与新角度，不承诺未经验证的传播结果"
     }
   },
@@ -64,8 +84,18 @@
     "minimumNotificationFit": 4,
     "minimumFactSupport": 4,
     "maxPerBatch": 2,
-    "blockedRiskLevels": ["高", "较高"],
-    "readerStakes": ["工作", "收入", "岗位", "效率", "成本", "选择"],
+    "blockedRiskLevels": [
+      "高",
+      "较高"
+    ],
+    "readerStakes": [
+      "工作",
+      "收入",
+      "岗位",
+      "效率",
+      "成本",
+      "选择"
+    ],
     "criteria": [
       "影响读者的工作、收入、岗位、效率、成本或选择",
       "标题能直接说明为什么与知识工作者有关；技术岗位相关事件应说清开发者影响",
@@ -75,14 +105,111 @@
   "scoring": {
     "formulaVersion": "v4",
     "formula": {
-      "articleWeights": { "h": 0.5, "b": 0.3, "p": 0.2 },
-      "finalWeights": { "article": 0.5, "eventValue": 0.2, "researchValue": 0.1, "domestic": 0.1, "material": 0.1 },
-      "competition": { "saturationWeight": 1, "duplicateWeight": 1, "saturationCap": 15, "duplicateCap": 20, "totalCap": 35 }
+      "articleWeights": {
+        "h": 0.5,
+        "b": 0.3,
+        "p": 0.2
+      },
+      "finalWeights": {
+        "article": 0.5,
+        "eventValue": 0.2,
+        "researchValue": 0.1,
+        "domestic": 0.1,
+        "material": 0.1
+      },
+      "competition": {
+        "saturationWeight": 1,
+        "duplicateWeight": 1,
+        "saturationCap": 15,
+        "duplicateCap": 20,
+        "totalCap": 35
+      }
     },
-    "accountFit": { "大厂与商业战略": 85, "职场与组织变化": 85, "开源项目与开发者生态": 75, "产品与技术动态": 65, "行业趋势与市场变化": 55, "政策与公共议题": 20 },
+    "accountFit": {
+      "大厂与商业战略": 85,
+      "职场与组织变化": 85,
+      "开源项目与开发者生态": 75,
+      "产品与技术动态": 65,
+      "行业趋势与市场变化": 55,
+      "政策与公共议题": 20
+    },
     "accountFitBonus": 6,
-    "categoryPreference": { "大厂与商业战略": 4, "职场与组织变化": 5, "开源项目与开发者生态": 7, "产品与技术动态": 5, "行业趋势与市场变化": 2, "政策与公共议题": 0 },
-    "marketScopeCategoryPreference": { "国内": { "大厂与商业战略": 8, "职场与组织变化": 6, "产品与技术动态": 6 } },
-    "hBase": { "worker_social": 58, "bigtech": 42, "owned_experience": 36, "controversial_return": 35, "key_person_move": 32, "github_tool": 10, "ai_tool_test": 14, "financing": 3, "career_anxiety": 50, "contrarian_bigtech": 35 }
+    "categoryPreference": {
+      "大厂与商业战略": 4,
+      "职场与组织变化": 5,
+      "开源项目与开发者生态": 7,
+      "产品与技术动态": 5,
+      "行业趋势与市场变化": 2,
+      "政策与公共议题": 0
+    },
+    "marketScopeCategoryPreference": {
+      "国内": {
+        "大厂与商业战略": 8,
+        "职场与组织变化": 6,
+        "产品与技术动态": 6
+      }
+    },
+    "hBase": {
+      "worker_social": 58,
+      "bigtech": 42,
+      "owned_experience": 36,
+      "controversial_return": 35,
+      "key_person_move": 32,
+      "github_tool": 10,
+      "ai_tool_test": 14,
+      "financing": 3,
+      "career_anxiety": 50,
+      "contrarian_bigtech": 35
+    }
+  },
+  "editorialPlaybook": {
+    "primaryGoal": "让高频电脑用户持续关注，并把实用工具收藏起来",
+    "readerStakes": [
+      "工作效率",
+      "时间成本",
+      "成本",
+      "选择"
+    ],
+    "contentPromise": "持续发现值得尝试的 AI 工具和开源项目，并解释科技事件怎样影响普通知识工作者的工作、成本和选择",
+    "titleStrategy": {
+      "maxChars": 22,
+      "preferredTypes": [
+        "实用型",
+        "场景型",
+        "反常识型",
+        "观点型"
+      ],
+      "signals": [
+        "具体人物或群体",
+        "可核实且有信息量的数字",
+        "事实触发的情绪钩子",
+        "清楚的反差或冲突"
+      ],
+      "avoid": [
+        "震惊",
+        "看哭",
+        "紧急",
+        "传疯了",
+        "不转不是中国人"
+      ],
+      "recentWindow": 12,
+      "similarityThreshold": 0.72
+    },
+    "tone": "专业、具体、克制；工程师视角，通俗表达，不制造焦虑",
+    "voiceGuardrails": [
+      "事实与观点分开",
+      "不写标题党",
+      "每篇都要提供信息增量"
+    ],
+    "learning": {
+      "windowSize": 30,
+      "minSample": 8,
+      "explorationShare": 0.2,
+      "focusMetrics": [
+        "阅读后关注率",
+        "分享率",
+        "收藏率"
+      ]
+    }
   }
 }
