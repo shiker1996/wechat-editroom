@@ -95,6 +95,7 @@ test('不得修改非目标页面、插入脚本或重复提交同一页',()=>{
   const html=documentOf(['#111','#eee']);
   const page={page:2,html:section(2,'#111')};
   assert.throws(()=>applyGroupRepair(html,new Set([1]),[page]));
+  assert.throws(()=>applyGroupRepair(html,new Set([2]),[{...page,html:page.html.replace('<p','<style>body{color:red}</style><p')}]),/修复页超出允许范围/);
   assert.throws(()=>applyGroupRepair(html,new Set([2]),[page,page]));
   assert.throws(()=>applyGroupRepair(html,new Set([2]),[{...page,html:page.html.replace('<p','<p onclick="1"')}]));
 });
