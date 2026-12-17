@@ -1,3 +1,4 @@
+import { statIntervals } from '../application/social-visual-editorial.mjs';
 import { listBlockValues } from './social-card-plan.mjs';
 export { escapeHtml } from '../../../shared/rendering/html-utils.mjs';
 import { escapeHtml } from '../../../shared/rendering/html-utils.mjs';
@@ -185,12 +186,17 @@ export function renderStoryboardBlock(block, { pageLayout = 'stacked', pageRole 
     return blockFrame('list', block, scale, `<ul>${lines.filter((item) => item.text).map((item) => { const classes = hasCompleteVisualRuns(item.text, item.contentRuns) ? '' : visualClassNames(item.visual); return `<li${classes ? ` class="${classes}"` : ''}${typographyStyle(scale, 11, 1.45)}>${renderVisualMeta(item.visual)}${renderVisualText(item.text, item.contentRuns)}</li>`; }).join('')}</ul>`);
   }
   if (block.type === 'note') return blockFrame('note', block, scale, `<p${typographyStyle(scale, 11, 1.5)}>${renderVisualText(content, block.content_runs)}</p>`, 'aside');
-  if (block.type === 'stats' && items.length) return blockFrame('stats', block, scale, `<div class="stat-row">${items.map((item) => {
-    const stat = item && typeof item === 'object' ? item : { num: item };
-    const statValue = stat.num || stat.value || '';
-    const classes = hasCompleteVisualRuns(statValue, stat.content_runs) ? '' : visualClassNames(stat.visual);
-    return `<div class="stat${classes ? ` ${classes}` : ''}">${renderVisualMeta(stat.visual)}<b${typographyStyle(scale, 19, 1.1)}>${renderVisualText(statValue, stat.content_runs)}</b><span data-text-role="auxiliary"${typographyStyle(scale, 9, 1.3)}>${escapeHtml(stat.label || '')}</span></div>`;
-  }).join('')}</div>`);
+  if (block.type === 'stats' && items.length) {
+    const bars = statIntervals(items);
+    return blockFrame('stats', block, scale, `<div class="stat-row">${items.map((item,index) => {
+      const stat = item && typeof item === 'object' ? item : { num: item };
+      const statValue = stat.num ?? stat.value ?? '';
+      const classes = hasCompleteVisualRuns(statValue, stat.content_runs) ? '' : visualClassNames(stat.visual);
+      const interval = bars?.[index];
+      const track = interval ? `<span aria-hidden="true" style="display:block;height:4px;background:linear-gradient(to right,var(--accent) ${interval[0]}%,var(--accent2) ${interval[0]}% ${interval[1]}%,var(--line) ${interval[1]}%)"></span>` : '';
+      return `<div class="stat${classes ? ` ${classes}` : ''}">${renderVisualMeta(stat.visual)}<b${typographyStyle(scale, 19, 1.1)}>${renderVisualText(statValue, stat.content_runs)}</b><span data-text-role="auxiliary"${typographyStyle(scale, 9, 1.3)}>${escapeHtml(stat.label || '')}</span>${track}</div>`;
+    }).join('')}</div>`);
+  }
   if (block.type === 'compare' && ((Array.isArray(block.headers) && block.headers.length) || (Array.isArray(block.rows) && block.rows.length))) {
     const headers = Array.isArray(block.headers) ? block.headers : [];
     const rows = Array.isArray(block.rows) ? block.rows : [];

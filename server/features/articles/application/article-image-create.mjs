@@ -131,7 +131,7 @@ export async function createArticleImageAsset({workspaceRoot,workdir,imageId,des
   if(mode==='timeline'||mode==='datacard'||mode==='manga-datacard'||mode==='diagram'||mode==='erdiagram'){
     const illustration=mode==='manga-datacard'?normalizeIllustration(input.illustration):null;
     if(mode==='manga-datacard'&&!illustration)throw new Error('manga-datacard 需要无文字的 illustration 图片层');
-    const rendered = await generateArticleImage({workspaceRoot,workdir,slotId:imageId,generate:spec,ratio:slot.ratio,illustration,design});
+    const rendered = await generateArticleImage({workspaceRoot,workdir,slotId:imageId,generate:spec,ratio:slot.ratio,illustration,design:design || slot.generation?.design});
     localPath = rendered.localPath;
     generation.design = rendered.design;
     generation={...generation,spec,...(illustration?{illustrationLayer:{mimeType:illustration.mimeType,source:'外部图像生成工具提供的无文字漫画背景'}}:{})};

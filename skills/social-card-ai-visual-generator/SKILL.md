@@ -126,7 +126,7 @@ begin → append（多个原始 HTML/CSS 分块）→ 整组审计/修复至通�
 <!-- CARD-PAGE:1:END -->
 ```
 
-完整 HTML 草稿写完后、`finish` 前先省略 `page` 调用 `cap_social_card_visual_audit` 做整组结构审计，每次 `auditAttempt` 递增，首次为 1。该阶段只检查整份文档的页数、DOM 页序、`data-page` 与页面起止锚点，不运行浏览器布局测量或逐页方案兑现检查。工具返回 `status=ok` 仅表示检查已执行，必须读取 `valid`、`groupAuditPassed` 和 `issues`；`valid=false` 是正常检查结果，不代表工具调用失败。整组结构未通过时，修正或重建整份文档后重做整组审计，不得按页 `replace-page`。整组通过后才开始逐页检查：按 DOM 页序从 `page=1` 调用审计，逐页执行浏览器测量和方案兑现检查。只有带 `page` 的逐页报告明确指出当前页失败时，才用 `replace-page` 修复该页：`content` 只放该页完整 `.page` 根元素，不带锚点；其他页面、全局 CSS、事实与页序保持不变。每页最多成功替换 3 次；每次修复后递增 `auditAttempt` 并复审同一页。第三次修复后仍失败时，保存该页完整审计结果到 `ai-visual-page-audit-results.json`、封存该页并继续下一页；不得重试该页或 abort 整份文档。所有页面通过或已封存审计结果后直接 `finish`；封存失败页作为交付警告保留，不阻断 finish、PNG 生成和后续交付。finish 成功后编排器生成 PNG。位置问题按审计返回的实际坐标和期望区域调整；同一页完全相同的替换内容不得重复提交。装饰未呈现时，依据逐页 `issues[].actual.candidates` 判断是缺少标记、placement 不符，还是元素不可见；不可见候选须按实测的可见性、视觉样式和画布内矩形修复。单页替换不能改全局 CSS，因此沿用已有样式类或使用页内行内样式，不要添加无样式 class 或空占位元素。装饰方案是可选意图，不要求固定数量，也不得仅因装饰不足而重建整份文档。所有页面和闭合标签写完、整组结构审计通过、逐页全部审计或封存并成功 `finish` 后，才能返回：
+完整 HTML 草稿写完后、`finish` 前先省略 `page` 调用 `cap_social_card_visual_audit` 做整组结构审计，每次 `auditAttempt` 递增，首次为 1。该阶段只检查整份文档的页数、DOM 页序、`data-page` 与页面起止锚点，不运行浏览器布局测量或逐页方案兑现检查。工具返回 `status=ok` 仅表示检查已执行，必须读取 `valid`、`groupAuditPassed` 和 `issues`；`valid=false` 是正常检查结果，不代表工具调用失败。整组结构未通过时，修正或重建整份文档后重做整组审计，不得按页 `replace-page`。整组通过后才开始逐页检查：按 DOM 页序从 `page=1` 调用审计，逐页执行浏览器测量和方案兑现检查。只有带 `page` 的逐页报告明确指出当前页失败时，才用 `replace-page` 修复该页：`content` 只放该页完整 `.page` 根元素，不带锚点；其他页面、全局 CSS、事实与页序保持不变。每页最多成功替换 3 次；每次修复后递增 `auditAttempt` 并复审同一页。第三次修复后仍失败时，保存该页完整审计结果到 `ai-visual-page-audit-results.json`、封存该页并继续下一页；不得重试该页或 abort 整份文档。所有页面通过或已封存审计结果后直接 `finish`；封存不阻断 finish 和诊断 PNG 生成。低对比度、正文溢出、缺页或审计执行失败会阻止正式交付，其余封存问题保留警告。finish 成功后编排器生成 PNG。位置问题按审计返回的实际坐标和期望区域调整；同一页完全相同的替换内容不得重复提交。装饰未呈现时，依据逐页 `issues[].actual.candidates` 判断是缺少标记、placement 不符，还是元素不可见；不可见候选须按实测的可见性、视觉样式和画布内矩形修复。单页替换不能改全局 CSS，因此沿用已有样式类或使用页内行内样式，不要添加无样式 class 或空占位元素。装饰方案是可选意图，不要求固定数量，也不得仅因装饰不足而重建整份文档。所有页面和闭合标签写完、整组结构审计通过、逐页全部审计或封存并成功 `finish` 后，才能返回：
 
 ```json
 {"type":"final","assistantReply":"已完成 AI 视觉 HTML 生成"}
@@ -148,3 +148,9 @@ begin → append（多个原始 HTML/CSS 分块）→ 整组审计/修复至通�
 视觉偏好由运行时通过 `{{STYLE_BRIEF}}` 注入；为空时遵循 `social-design-scheme.json`。生成完成后由编排层负责截图和交付文件登记，本技能只负责根据冻结输入写出完整 AI 视觉 HTML。
 
 这些补充指令必须服从当前阶段和事实边界。完成回复只说明实际阶段结果，不把 `final` 误报为最终交付通过。
+
+## 封面与阅读节奏
+
+读取 ai-visual-card-plan.json 中的 readingPlan。先看首屏缩略图能否认出主题与用途，再按逐页任务分配疏密。用分支表达机制、编号轨道表达步骤、同口径零起点比例条表达比较。保留数据原值和单位，不用等高小卡代替所有关系。截图线索须先核验，不能把候选资源当作证据或请求外链。
+
+浏览器会按渲染结果检查对比度，普通文字至少 4.5:1，大字至少 3:1。收到 TEXT_CONTRAST_LOW 时检查实际底色与继承的 SVG fill，优先在当前页内修复。advisories 包含小字、复杂背景和重复图片等检查提示。对应方案与 HTML 均为 split-panel、asymmetric、offset-grid、image-led、full-bleed、hero-split 或 editorial-split 时，正文垂直中心偏移上限为 60px，其余仍为 18px。

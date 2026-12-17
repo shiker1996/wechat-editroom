@@ -68,8 +68,8 @@ export async function handleMediaRoutes(context) {
     if (!item?.generate) return json(response, 400, { error:'该占位未标记为可生成' });
     try {
       const input = await body(request);
-      const { localPath } = await generateArticleImage({ workspaceRoot:root, workdir, slotId:id, generate:item.generate, ratio:item.ratio });
-      const updated = registerGeneratedSlotImage(workdir, id, localPath);
+      const generated = await generateArticleImage({ workspaceRoot:root, workdir, slotId:id, generate:item.generate, ratio:item.ratio, design:item.generation?.design });
+      const updated = registerGeneratedSlotImage(workdir, id, generated.localPath, {generation:{...item.generation,design:generated.design}});
       const manifestPath = imageManifestFile(workdir); const stat = fs.statSync(manifestPath);
       store.upsertArtifact({ batchId:batch.id, kind:'配图资产清单', name:path.basename(manifestPath), path:manifestPath, size:stat.size, modifiedAt:stat.mtime.toISOString() });
       return json(response, 200, updated);
@@ -233,8 +233,8 @@ export async function handleMediaRoutes(context) {
       : '漫改风数据卡需要无字插画背景；生成后使用 jianzi_article_image_create(mode=manga-datacard) 叠回数据层' });
     try {
       const input = await body(request);
-      const { localPath } = await generateArticleImage({ workspaceRoot: root, workdir, slotId: id, generate: item.generate, ratio: item.ratio });
-      const updated = registerGeneratedSlotImage(workdir, id, localPath);
+      const generated = await generateArticleImage({ workspaceRoot:root, workdir, slotId:id, generate:item.generate, ratio:item.ratio, design:item.generation?.design });
+      const updated = registerGeneratedSlotImage(workdir, id, generated.localPath, {generation:{...item.generation,design:generated.design}});
       const manifestPath = imageManifestFile(workdir); const stat = fs.statSync(manifestPath);
       store.upsertArtifact({ batchId:batch.id, kind:'配图资产清单', name:path.basename(manifestPath), path:manifestPath, size:stat.size, modifiedAt:stat.mtime.toISOString() });
       return json(response, 200, updated);

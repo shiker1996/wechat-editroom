@@ -9,11 +9,18 @@ export const AI_VISUAL_DOCUMENT_AUDIT = 'cap_social_card_visual_audit';
 export const AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS = 8_000;
 export const AI_VISUAL_AGENT_OUTPUT_MAX_TOKENS = 5_000;
 export const AI_VISUAL_PAGE_REPAIR_ISSUE_CODES = new Set([
-  'CONTENT_OVERFLOW', 'CONTENT_NOT_CENTERED', 'CONTENT_DENSITY_LOW',
+  'TEXT_CONTRAST_LOW', 'CONTENT_OVERFLOW', 'CONTENT_NOT_CENTERED', 'CONTENT_DENSITY_LOW',
   'LIST_ITEMS_UNMEASURED', 'LIST_ITEMS_TOO_DENSE', 'PAGE_STYLE_DEGRADED',
   'DECORATION_PLAN_NOT_RENDERED', 'DECORATION_PLACEMENT_MISMATCH', 'DECORATION_TEXT_OVERLAP',
   'DESIGN_PAGE_MISSING', 'DESIGN_PAGE_MARKER_MISMATCH', 'SHARED_ANCHOR_MISSING',
 ]);
+
+export function scopedRepairPages(report) {
+  const issues = report?.issues || [];
+  return issues.length && issues.every(issue => AI_VISUAL_PAGE_REPAIR_ISSUE_CODES.has(issue.code)
+    && Number.isInteger(Number(issue.page)) && Number(issue.page)>0)
+    ? [...new Set(issues.map(issue=>Number(issue.page)))] : [];
+}
 
 function nativeRequestId(call, index = 0) {
   const value = String(call?.id || `call_${index + 1}`).replace(/[^A-Za-z0-9_-]/g, '_');
@@ -53,9 +60,9 @@ function readRequest(requestId, workspaceFiles, reason = '读取 AI 视觉生成
   };
 }
 
-function visualAuditInstruction(auditCapability, report) {
+export function visualAuditInstruction(auditCapability, report) {
   if (!auditCapability) return '';
-  const resultSemantics = `注意：${auditCapability} 返回工具 status=ok 只表示检查已执行；必须读取 valid、groupAuditPassed、checkedPages、exhaustedPages 和 issues。valid=false 是正常检查结果，不是工具调用失败。auditAttempt 每次递增。省略 page 的整组审计只查文档页数、页序和锚点，不做浏览器测量或逐页方案检查；组级结构问题不得按页 replace-page，应修正/重建整份文档。整组通过后按序逐页做浏览器测量/方案兑现审计；每页最多成功 replace-page 3 次，第三次修复后复审仍失败则封存该页的审计结果，禁止继续修该页，直接转下一页。所有页面通过或已封存审计失败后，直接 finish 并生成 PNG；封存页的问题保留在交付报告中，不阻断图文流程。`;
+  const resultSemantics = `注意：${auditCapability} 返回工具 status=ok 只表示检查已执行；必须读取 valid、groupAuditPassed、checkedPages、exhaustedPages 和 issues。valid=false 是正常检查结果，不是工具调用失败。auditAttempt 每次递增。省略 page 的整组审计只查文档页数、页序和锚点，不做浏览器测量或逐页方案检查；组级结构问题不得按页 replace-page，应修正/重建整份文档。整组通过后按序逐页做浏览器测量/方案兑现审计；每页最多成功 replace-page 3 次，第三次修复后复审仍失败则封存该页的审计结果，禁止继续修该页，直接转下一页。所有页面通过或已封存审计失败后，直接 finish 并生成 PNG；封存页的问题保留在交付报告中，严重对比度不足、内容溢出或审计失败会阻止正式交付。`;
   const nextAttempt = Number(report?.auditAttempt || 0) + 1;
   const pageArgument = (page) => Number.isInteger(Number(page)) && Number(page) > 0 ? `,"page":${Number(page)}` : '';
   const completedPages = new Set([...(report?.checkedPages || []).map(Number), ...(report?.exhaustedPages || []).map(Number)]);
@@ -95,7 +102,7 @@ function visualAuditInstruction(auditCapability, report) {
   const repeatedRepairHint = Number(report.repeatedRepairPage) > 0
     ? `第 ${Number(report.repeatedRepairPage)} 页刚提交过完全相同的替换内容，服务端已拒绝重复写入；本次必须改变实现，或先处理其他失败页。`
     : '';
-  const allIssuesScoped = (report.issues || []).length > 0 && (report.issues || []).every((issue) => AI_VISUAL_PAGE_REPAIR_ISSUE_CODES.has(issue.code) && Number.isInteger(Number(issue.page)) && Number(issue.page) > 0);
+  const allIssuesScoped = scopedRepairPages(report).length > 0;
   const pages = [...new Set((report.issues || []).map((issue) => Number(issue.page)).filter((page) => Number.isInteger(page) && page > 0))];
   if (Number(report.scopePage) > 0 && allIssuesScoped && pages.includes(Number(report.scopePage))) return `第 ${Number(report.scopePage)} 页审计未通过：${issues}。${ornamentRepairHint}${decorationSpaceRepairHint}${repeatedRepairHint}该页已成功修复 ${Number(report.repairAttempts) || 0}/${Number(report.maxRepairAttemptsPerPage) || 3} 次。只用 operation=replace-page 替换第 ${Number(report.scopePage)} 页，content 只包含该页完整根元素 <section class="page" data-page="${Number(report.scopePage)}">…</section>；保留该页全部事实、原角色和顺序，并保留页面外 CSS、主题和其他页原样不动。修改实际问题后，用 {"auditAttempt":${nextAttempt},"page":${Number(report.scopePage)}} 重审同一页。${resultSemantics}`;
   if (Number(report.scopePage) > 0 && allIssuesScoped && pages.length) {
@@ -496,8 +503,7 @@ export async function runAiVisualDocumentAgent({
         }
         const operation = String(request.arguments?.operation || '');
         const currentAudit = getVisualAuditResult();
-        const allIssuesScoped = (currentAudit?.issues || []).length > 0 && (currentAudit?.issues || []).every((issue) => AI_VISUAL_PAGE_REPAIR_ISSUE_CODES.has(issue.code) && Number.isInteger(Number(issue.page)) && Number(issue.page) > 0);
-        const failedPages = allIssuesScoped ? [...new Set((currentAudit?.issues || []).map((issue) => Number(issue.page)))] : [];
+        const failedPages = scopedRepairPages(currentAudit);
         const exhaustedPages = new Set((currentAudit?.exhaustedPages || []).map(Number));
         const requestedRepairPage = Number(request.arguments?.page);
         const pageRepairAllowed = operation === 'replace-page'
