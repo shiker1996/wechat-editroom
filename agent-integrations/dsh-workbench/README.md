@@ -89,3 +89,15 @@ MCP 服务入口路径在 patch 中按 profile 写死（当前 `profiles/desktop
 推送数字版本 tag（如 `1.0.7`）会同时触发 GitHub Release 打包和 DSH npm 发布。npm 工作流从 tag 提取版本，在临时工作区戳记项目与插件包版本，并查询 npm registry；如果该版本已发布，CI 会失败。旧式 `dsh-plugin-v<版本>` 标签仍可单独触发插件发布。无需手动修改项目或插件 `package.json` 的版本，也不要用普通 CI 提交触发发布。
 
 首次版本已发布到 npm Registry，GitHub Actions 已配置 **Trusted Publisher**：用户 `shiker1996`、仓库 `wechat-editroom`、工作流文件名 `publish-dsh-plugin.yml`，并允许直接发布。后续推送匹配包版本的标签时，工作流会通过 OIDC 发布，无需长期 npm 发布令牌。
+
+
+### 工具目录与版本检查
+
+DSH 通过 `mcp-server.mjs` 读取 `shared/tools.mjs`。修改根目录
+`scripts/agent-integration/tools.mjs` 后执行本目录的 `npm run build`，
+并提交生成的 shared 文件。发布打包也会在临时目录重新构建。
+`jianzi_doctor` 的 `toolCatalog` 返回工具数量、目录指纹及审核工具是否存在。
+连接成功和版本相同并不能单独证明工具目录一致。
+
+如旧插件仍缺少审核工具，请安装包含修复的新版本并重启 DSH/MCP 连接，
+核对工具目录后再继续原流程。已发布的同版本 npm 包无法原地更新。
