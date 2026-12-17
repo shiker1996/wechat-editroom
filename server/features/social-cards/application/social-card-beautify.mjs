@@ -762,6 +762,31 @@ export async function runSocialCardCopyOnly({ gateway, store, batchId, candidate
   return { publishTitle: result.publishTitle, copy: copyPath, tagCount: copyCheck.tagCount };
 }
 
+export function recordPageAudit({page,valid,attempts,limit,passed,exhausted}) {
+  if (valid) {
+    passed.add(page);
+    exhausted.delete(page);
+  } else {
+    passed.delete(page);
+    if (attempts >= limit) exhausted.add(page);
+  }
+}
+
+export function invalidateSocialVisualDelivery({workdir,store,batchId,candidateId}) {
+  const gatePath = path.join(workdir,'ai-beautified-delivery-gate.json');
+  const output = path.join(workdir,'ai-beautified-output');
+  const names = ['ai-beautified.html', ...(fs.existsSync(output)
+    ? fs.readdirSync(output).filter(n=>n.toLowerCase().endsWith('.png')).map(n=>path.join('ai-beautified-output',n)) : [])];
+  for (const name of names) {
+    const file = path.join(workdir,name);
+    if (!fs.existsSync(file)) continue;
+    const stat = fs.statSync(file);
+    store?.upsertArtifact?.({batchId,candidateId,track:'social_cards',kind:'AI 视觉产物',name,
+      path:file,size:stat.size,modifiedAt:stat.mtime.toISOString(),status:'invalidated'});
+  }
+  writeFile(gatePath,JSON.stringify({schemaVersion:1,status:'blocked',registered:false,reason:'新一轮视觉生成尚未通过交付检查'}));
+}
+
 export async function runSocialCardBeautify({ gateway, store, batchId, candidateId, provider, workspaceRoot, rootRunId = null, workflowRunId = null, onProgress = () => {}, onEvent = () => {}, styleBrief = '', resumeFrom = '', enableAiVisualScreenshots = ENABLE_AI_VISUAL_SCREENSHOTS, enableAiVisualDeliveryGate = ENABLE_AI_VISUAL_DELIVERY_GATE }) {
   const aiVisualScreenshotsEnabled = enableAiVisualScreenshots === true;
   const aiVisualDeliveryGateEnabled = enableAiVisualDeliveryGate === true;
@@ -769,6 +794,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   const candidate = store.getCandidate(candidateId);
   if (!batch || !candidate) throw new Error('图文候选不存在');
   const workdir = candidateSocialCardDir(workspaceRoot, batch, candidate);
+  invalidateSocialVisualDelivery({workdir,store,batchId,candidateId});
   const originalPath = path.join(workdir, 'my-design.html');
   const originalHtml = fs.existsSync(originalPath) ? fs.readFileSync(originalPath, 'utf8') : '';
   const editorial = store.getCardEditorial?.(candidateId) || {};
@@ -1113,13 +1139,8 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
         expectedPageCount: designScheme.designScheme.pages?.length || editorialPages.length,
       });
     if (scopePage) {
-      if (report.valid) {
-        visuallyPassedPages.add(scopePage);
-        exhaustedPages.delete(scopePage);
-      } else {
-        visuallyPassedPages.delete(scopePage);
-        if ((successfulPageRepairCounts.get(scopePage) || 0) >= AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS) exhaustedPages.add(scopePage);
-      }
+      recordPageAudit({page:scopePage,valid:report.valid,attempts:successfulPageRepairCounts.get(scopePage) || 0,
+        limit:AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS,passed:visuallyPassedPages,exhausted:exhaustedPages});
     } else if (report.valid) {
       groupAuditPassed = true;
     } else {

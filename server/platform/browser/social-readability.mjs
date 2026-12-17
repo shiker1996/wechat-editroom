@@ -16,8 +16,21 @@ async function readPixels({png,runs}) {
   for (const {text,rect:r,ink,size,bold,alpha} of runs) {
     if (r.width < 3 || r.height < 3) continue;
     if (size < 12) warnings.push({code:'SMALL_TEXT',text,size});
-    if (!/^rgba?\(/.test(ink)) continue;
-    const [red,green,blue,a=1] = ink.match(/[\d.]+/g).map(Number);
+    if (!ink || ink==='none' || ink==='transparent' || /color\(/.test(ink) && !/^color\(srgb /.test(ink)) {
+      warnings.push({code:'CHECK_COMPLEX_BACKGROUND',text,size});
+      continue;
+    }
+    let channels;
+    if (/^rgba?\(/.test(ink)) channels=ink.match(/[\d.]+/g).map(Number);
+    else if (/^color\(srgb /.test(ink)) {
+      const values=ink.slice(11,-1).match(/[\d.]+/g)?.map(Number);
+      if (values?.length>=3) channels=[...values.slice(0,3).map(v=>v*255),values[3] ?? 1];
+    }
+    if (!channels || channels.length<3 || (channels[3] ?? 1)<=0 || alpha<=0) {
+      warnings.push({code:'CHECK_COMPLEX_BACKGROUND',text,size});
+      continue;
+    }
+    const [red,green,blue,a=1] = channels;
     const samples = [0.15,0.33,0.5,0.67,0.85].map(f => {
       const x = Math.floor(r.x+r.width*f), y = Math.floor(r.y+r.height/2);
       if (x<0 || y<0 || x>=canvas.width || y>=canvas.height) return null;

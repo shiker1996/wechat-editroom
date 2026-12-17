@@ -1,3 +1,4 @@
+import { editorialPlan, visualBrief } from '../../../features/social-cards/application/social-visual-editorial.mjs';
 import { bindGenerationSnapshot, createRequestHarnessGateway, prepareSkillRun, resolveSkillToolPolicy } from '../../skills/pipeline-runtime.mjs';
 import { SOCIAL_CARD_BEAUTIFY_HTML, SOCIAL_CARD_BEAUTIFY_OUTPUT, aiVisualPageCountPolicy, auditSocialCardHtmlFit, buildSocialCardFactEnvelope, buildSocialCardStoryboardSystemPrompt, enrichEventAnalysis, eventGroupsForCandidate, socialStoryboardSkillForMaterialType, toLegacySocialCardPromptInput, validateAiVisualScreenshotSet, validateSocialCardCopy } from '../../../features/social-cards/index.mjs';
 import { listSocialCardStageSkillSlots, resolveSocialCardStageSkills } from '../../skills/entry-routing.mjs';
@@ -219,6 +220,9 @@ export async function handleSocialCardRoutes(context) {
   const socialCardFileMatch=pathname.match(/^\/api\/candidates\/(\d+)\/social-cards\/files\/(.+)$/);
   if(socialCardFileMatch&&request.method==='GET'){
     const candidate=store.getCandidate(Number(socialCardFileMatch[1]));if(!candidate)return json(response,404,{error:'候选不存在'});const batch=store.getBatch(candidate.batch_id);const workspace=socialCardFiles(batch,candidate);const relative=decodeURIComponent(socialCardFileMatch[2]);const file=path.resolve(workspace.dir,relative);
+    const normalized=path.relative(workspace.dir,file).replace(/\\/g,'/').toLowerCase();
+    if ((normalized==='ai-beautified.html' || normalized.startsWith('ai-beautified-output/'))
+      && readVisualGate(workspace.dir,context)?.status==='blocked') return json(response,409,{error:'AI 视觉产物未通过交付检查'});
     if(!isInsideRoots(file,[workspace.dir])||!fs.existsSync(file)||!fs.statSync(file).isFile())return json(response,404,{error:'图文产物不存在'});const headers={'content-type':mime[path.extname(file)]||'application/octet-stream','cache-control':'no-store'};if(searchParams.get('download')==='1')headers['content-disposition']=`attachment; filename="${path.basename(file).replace(/"/g,'')}"`;response.writeHead(200,headers);return pipeFile(response,file);
   }
   const socialCardDownloadMatch=pathname.match(/^\/api\/candidates\/(\d+)\/social-cards\/download$/);
@@ -257,7 +261,19 @@ export async function handleSocialCardRoutes(context) {
     const cardPlan=JSON.parse(editorial.card_plan_json||'[]');const channelMode=socialChannelMode(candidate);
     const structureState=resolveSocialCardStructureState({editorial,channelMode,contentType});
     const paradigmSelection=resolveSocialCardParadigmSelection(editorial,cardPlan);
-    return json(response,200,{candidate,editorial,facts,score,contentType,channelMode,eventAnalysis,gate,structureState,layoutReport,reflowState,contentPlanAdjustments,factIndex,visualParadigmSelection:paradigmSelection,visualParadigms:rankSocialCardVisualParadigms(cardPlan,{selectedId:paradigmSelection.id}),layoutDecisions:describeCardLayouts(cardPlan,{layoutStyle:editorial.layout_style,compositionMode:editorial.composition_mode,channelMode})});
+    let material='';
+    try {
+      const file=path.join(workspace.dir,'repository-fact-sheet.json');
+      if (fs.existsSync(file)) {
+        const fact=JSON.parse(fs.readFileSync(file,'utf8'));
+        material=fact.readme?.markdown || '';
+      } else {
+        const file=path.join(workspace.dir,'fact-sheet.md');
+        if (fs.existsSync(file)) material=fs.readFileSync(file,'utf8');
+      }
+    } catch { /* Missing facts leave the plan without asset candidates. */ }
+    const visualPlanning={readingPlan:editorialPlan(cardPlan,material),visualBrief};
+    return json(response,200,{visualPlanning,candidate,editorial,facts,score,contentType,channelMode,eventAnalysis,gate,structureState,layoutReport,reflowState,contentPlanAdjustments,factIndex,visualParadigmSelection:paradigmSelection,visualParadigms:rankSocialCardVisualParadigms(cardPlan,{selectedId:paradigmSelection.id}),layoutDecisions:describeCardLayouts(cardPlan,{layoutStyle:editorial.layout_style,compositionMode:editorial.composition_mode,channelMode})});
   }
   if(cardPageLayoutMatch&&request.method==='PUT'){
     const candidate=store.getCandidate(Number(cardPageLayoutMatch[1]));if(!candidate)return json(response,404,{error:'候选不存在'});

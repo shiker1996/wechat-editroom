@@ -31,7 +31,7 @@
 
 ## 构图和阅读质量
 
-- [阅读规划](../../server/features/social-cards/application/social-visual-editorial.mjs) 依据故事板与事实材料中已有的图片引用，为每页分配任务、密度、组件和可核验素材候选。内部生成将 readingPlan 写入 ai-visual-card-plan.json 和方案外层，不修改 v5 契约。封面及风格目录供模型选择。程序模板与文章配图复用同单位区间算法。
+- [阅读规划](../../server/features/social-cards/application/social-visual-editorial.mjs) 依据故事板与事实材料中已有的图片引用，为每页分配任务、密度、组件和可核验素材候选。内外部均可通过图文编辑信息接口获取规划。内部生成将 readingPlan 写入 ai-visual-card-plan.json 和方案外层，不修改 v5 契约。封面及风格目录供模型选择。程序模板与文章配图复用同单位区间算法。
 - [浏览器测量](../../server/platform/browser/social-readability.mjs) 在原始联系表生成后隐藏字形，逐行对照实际背景五点与计算后的前景色。五点均低于 4.5:1（24px 或粗体 18.67px 起为 3:1）且结果接近时阻断。局部低对比、小于 12px、重复素材和相邻同构作为 advisories。渐变文字和复杂混合效果需结合成图复核。
 - 外部 Agent 在基础稿完成后可选增强原创插画并用联系表复核，提交仍要求整组审计通过。内部修复耗尽可 finish，正式交付检查另行执行。
 
@@ -42,8 +42,8 @@
 - MCP 外部路径的 `jianzi_card_visual_audit` 和 `jianzi_card_visual_submit` 均要求携带同一份方案；外部 Agent 在自己的草稿中返修并重审，提交时服务端重新执行完整门禁。整组审计返回联系表供外部 Agent 视觉复核，标记不能替代对真实视觉效果的确认。
 - AI 视觉生成失败且阶段记录保留 `generation.metadata.agentRunId` 时，重试入口将该 checkpoint 作为 `resumeFrom` 交回同一 Agent；恢复运行复用通过校验的标题/配文与设计方案。此恢复能力覆盖 Agent 生成阶段，截图/交付失败仍按当前入口重新发起生成。
 - 内部和外部 Agent 共用标题与配文要求：一个不超过 20 个汉字单位的标题（汉字/全角字符计 1，半角字符计 0.5），包含 1–2 个自然搜索词且不新增事实；人物/IP、有效数字、事实情绪和反差按证据择用。工具贴图标题先表达读者任务/场景与可见结果，项目名默认后置；配文聚焦一个任务、最多两个亮点，并说明必要边界和项目主页入口。外部保存接口只检查提交结构，不替代语义规则审阅。
-- 内部 Agent 的整组结构审计使用 `auditSocialCardHtmlGroup`；逐页阶段才调用 `auditSocialCardHtmlFit` 和视觉方案兑现检查，并通过工具 schema 暴露 `replace-page`。服务端参数解析器要求最近一次审计带有 `page` 且明确指出该页失败；每页修复成功次数封顶 3 次，仍失败时保留逐次报告并跳过该页。外部路径仍调用 `auditSocialCardHtmlFit` 对整份自有草稿做完整布局与方案审计、获得相同装饰空间几何诊断；外部 Agent 在自有草稿中返修，不共享内部 Agent 写入会话，也不调用 `replace-page`。因此目前内外部 Agent 的审计粒度和修复预算仍有意不同。
-- 内部与外部的修复/交付入口仍不同：内部 Agent 使用文档写入会话和页级修复；外部 Agent 在自有草稿里改 HTML。画布和截图交付仍为 375×667。
+- 内部 Agent 的整组结构审计使用 `auditSocialCardHtmlGroup`；逐页阶段才调用 `auditSocialCardHtmlFit` 和视觉方案兑现检查，并通过工具 schema 暴露 `replace-page`。服务端参数解析器要求最近一次审计带有 `page` 且明确指出该页失败；每页修复成功次数封顶 3 次，仍失败时保留逐次报告并跳过该页。外部路径仍调用 `auditSocialCardHtmlFit` 对整份自有草稿做完整布局与方案审计、获得相同装饰空间几何诊断；外部 Agent 通过 jianzi_card_editorial_get 获取 visualPlanning，随后在自有草稿中返修，不共享内部 Agent 写入会话，也不调用 `replace-page`。因此目前内外部 Agent 的审计粒度和修复预算仍有意不同。
+- 内部与外部的修复/交付入口仍不同：内部 Agent 使用文档写入会话和页级修复；外部 Agent 通过 jianzi_card_editorial_get 获取 visualPlanning，随后在自有草稿里改 HTML。画布和截图交付仍为 375×667。
 - 文章封面复用共享 Agent 和写入插件，但其工具 schema 不暴露页级操作，也不使用本契约中的社交卡审计门禁。
 - Agent 的原生 function tool 和 JSON ToolRequest 两条调用路径共用社交卡参数解析器和同一个写入插件；页修复内容被拒绝重复后，两条路径都暂时切换为 JSON ToolRequest 做一次恢复；恢复仍重复时停止该 Agent 运行。
 
