@@ -259,17 +259,23 @@ test('仅本地图片占位符可进入公众号 HTML 且保留图片结构', ()
 test('统计卡在排版阶段自动生成，不需要工作台逐张点击', async (t) => {
   const markdown = '# 测试文章\n\n正文。\n\n<!-- IMG:资料:01 | 内容:四周统计 | 建议位置:“正文。”段后 | 比例:16:9 | 出处:工作台自动生成 | 版权:无需授权 -->\n<!-- IMG-DATA:资料:01 {"kind":"datacard","title":"四周统计","items":[{"label":"周期","value":"4 周"},{"label":"任务","value":"86 项"}]} -->\n';
   const { root, store, gateway } = createTypesetFixture(t, markdown);
+  const {selectDesign} = await import('../server/features/articles/application/infographic-design.mjs');
+  const {parseImagePlaceholders} = await import('../server/features/articles/application/image-workflow.mjs');
+  const design = selectDesign(parseImagePlaceholders(markdown)[0].generate,{layout:'versus'});
+  const manifestPath = path.join(root,'articles','2026-07-19-c01','image-assets.json');
+  fs.writeFileSync(manifestPath,JSON.stringify({version:1,items:{'资料:01':{generation:{design}}}}));
   const calls = [];
   await assert.rejects(
     runTypesetPipeline({
       gateway, store, batchId:'batch-1', candidateId:1, provider:'fake',
       workspaceRoot:root, skillsWorkspaceRoot:process.cwd(), autoUploadGeneratedImages:false,
-      generateArticleImageFn: async ({ workdir, slotId, generate, tokens }) => {
+      generateArticleImageFn: async ({ workdir, slotId, generate, tokens, design: saved }) => {
+        assert.deepEqual(saved,design);
         calls.push({ slotId, kind:generate.kind, colors:tokens.colors });
         const localPath = path.join(workdir, 'images', '资料-01.png');
         fs.mkdirSync(path.dirname(localPath), { recursive:true });
         fs.writeFileSync(localPath, 'fake-png');
-        return { localPath };
+        return { localPath, design:selectDesign(generate,saved) };
       },
     }),
     /配图尚未就绪：资料:01/,
@@ -280,6 +286,7 @@ test('统计卡在排版阶段自动生成，不需要工作台逐张点击', as
     codeBackground:'#FFFFFF',
   } }]);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'articles', '2026-07-19-c01', 'image-assets.json'), 'utf8'));
+  assert.deepEqual(manifest.items['资料:01'].generation.design,design);
   assert.equal(manifest.items['资料:01'].generated, true);
   assert.equal(manifest.items['资料:01'].source, '排版阶段确定性生成（正文数据）');
 });

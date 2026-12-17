@@ -17,6 +17,7 @@
 | markdown-it | 根 `package.json` dependencies | MIT |
 | @mermaid-js/mermaid-cli（含 puppeteer 25.x、mermaid 11.x 传递依赖） | 根 `package.json` devDependencies | MIT（puppeteer 为 Apache-2.0） |
 | echarts | `skills/wechat-echarts-blocks-to-images/package.json` | Apache-2.0 |
+| [elkjs](https://github.com/kieler/elkjs) | 根 `package.json`，ER 图自动布局 | EPL-2.0 OR GPL-3.0-or-later |
 | puppeteer | `skills/html-pages-to-images`、`skills/xiaohongshu-article-generator` | Apache-2.0 |
 | @aws-sdk/client-s3、dotenv | `skills/upyun-upload-image/package.json` | Apache-2.0、BSD-2-Clause |
 | Noto Sans SC 字体 | 渲染模板运行时从 Google Fonts 加载（不分发字体文件） | SIL OFL 1.1 |

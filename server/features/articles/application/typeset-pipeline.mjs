@@ -187,15 +187,18 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   // 漫画和漫改数据卡需要外部图像工具产物，不能在这里降级成无插画的普通数据卡。
   const structuredImages = parseImagePlaceholders(fs.readFileSync(chartReadyPath, 'utf8')).filter((item) =>
     ['timeline','erdiagram'].includes(item.generate?.kind) || (item.generate?.kind === 'datacard' && item.generate?.style !== 'manga'));
+  const savedImages = new Map(getImageWorkspace(workdir).items.map(image => [image.id,image.generation]));
   for (const item of structuredImages) {
     const label = item.generate.kind === 'timeline' ? '时间线' : item.generate.kind === 'erdiagram' ? 'ER 图' : '统计卡';
     try {
       onProgress(`排版 3/6：${label}「${item.content}」按文章设计方案生成`);
       const generated = await generateArticleImageFn({
         workspaceRoot, workdir, slotId:item.id, generate:item.generate, ratio:item.ratio,
-        tokens:articleRenderTokens,
+        tokens:articleRenderTokens, design:savedImages.get(item.id)?.design,
       });
-      registerGeneratedSlotImage(workdir, item.id, generated.localPath);
+      registerGeneratedSlotImage(workdir, item.id, generated.localPath, {
+        generation:{...savedImages.get(item.id),design:generated.design},
+      });
       if (effectiveImageDeliveryMode === 'cdn' && autoUploadGeneratedImages) {
         onProgress(`排版 3/6：${label}「${item.content}」图片已更新，正在上传 CDN`);
         await uploadIfConfigured(workdir, item.id, { authorizedExternalWrite:true, allowedCapabilities:typesetRuntime.allowedCapabilities,
