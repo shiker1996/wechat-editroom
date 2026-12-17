@@ -214,7 +214,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
     assert.ok(socialPages.some((page) => page.role === 'ending'), '图文故事板缺少收尾页');
     assert.ok(Array.isArray(socialView.beautifiedImages) && socialView.beautifiedImages.length === 4, 'AI 视觉 PNG 应与固定测试 HTML 的页面数一致');
     assert.equal(socialView.beautifyDeliveryGate?.status, 'passed', 'AI 视觉交付门禁应通过');
-    assert.equal(socialView.beautifyReport?.visualAudit?.valid, true, 'AI 视觉报告应包含通过的逐页浏览器审计');
+    assert.equal(socialView.beautifyReport?.visualAudit?.valid, true, 'AI 视觉报告应包含通过的整组浏览器审计');
 
     const browserSmoke = await runBrowserSmoke({
       baseUrl: workbench.baseUrl,

@@ -13,6 +13,8 @@ export {
   runAudit,
 } from './application/social-card-pipeline.mjs';
 export { AI_VISUAL_PAGE_COUNT_TOLERANCE, SOCIAL_CARD_BEAUTIFY_DELIVERY_GATE, SOCIAL_CARD_BEAUTIFY_HTML, SOCIAL_CARD_BEAUTIFY_OUTPUT, SOCIAL_CARD_BEAUTIFY_REPORT, aiVisualPageCountPolicy, runSocialCardBeautify, runSocialCardCopyOnly, validateAiVisualScreenshotSet } from './application/social-card-beautify.mjs';
+export { reviewSocialDelivery } from './application/social-card-model-review.mjs';
+export { repairCss } from './application/social-card-css-repair.mjs';
 export { auditSocialCardHtmlFit } from './application/social-card-visual-audit.mjs';
 export { buildSocialCardCopyInput, buildSocialCardCopySkillPrompt, buildSocialCardCopySystemPrompt, generateSocialCardCopy, validateSocialCardCopy } from './application/social-card-copy.mjs';
 export { SOCIAL_CARD_AI_VISUAL_ARTIFACTS, SOCIAL_CARD_AI_VISUAL_FAILURE_CODES, classifySocialCardAiVisualFailure, collectSocialCardAiVisualArtifacts, writeSocialCardAiVisualBaseline } from './application/social-card-ai-visual-baseline.mjs';

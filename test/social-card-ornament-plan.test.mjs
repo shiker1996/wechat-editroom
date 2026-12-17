@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { automaticLayout } from '../server/features/social-cards/application/social-card-css-repair.mjs';
 import { probeHtmlLayout } from '../server/platform/browser/html-layout-probe.mjs';
 import { compareSocialCardDesignToMeasurements } from '../server/features/social-cards/application/social-card-design-conformance.mjs';
 import { validateSocialCardDesignScheme } from '../server/features/social-cards/application/social-card-design-scheme-contract.mjs';
@@ -170,7 +171,7 @@ test('没有视觉方案时布局审计仍会阻止装饰压住文字', async ()
   }
 });
 
-test('正文整体偏离可用区垂直中心时布局审计会按页拦截', async () => {
+test('正文偏离中心仅提示', async () => {
   const html = `<!doctype html><html><head><style>
     .page{position:relative;width:375px;height:667px;overflow:hidden;background:#fff;color:#111}
     .page-inner{height:100%;display:flex;flex-direction:column;padding:20px}
@@ -184,8 +185,8 @@ test('正文整体偏离可用区垂直中心时布局审计会按页拦截', as
   try {
     await fs.writeFile(htmlPath, html, 'utf8');
     const report = await auditSocialCardHtmlFit({ htmlPath });
-    assert.equal(report.valid, false);
-    assert.ok(report.issues.some((issue) => issue.code === 'CONTENT_NOT_CENTERED' && issue.page === 1));
+    assert.equal(report.valid, true);
+    assert.ok(report.advisories.some((issue) => issue.code === 'CONTENT_NOT_CENTERED' && issue.page === 1));
     assert.ok(Math.abs(report.pages[0].pageStyle.contentAlignment.verticalCenterOffsetPx) > 18);
   } finally {
     await fs.rm(workdir, { recursive: true, force: true });
@@ -232,4 +233,30 @@ test('整组浏览器审计可验证 v5 装饰清单并生成联系表', async (
   } finally {
     await fs.rm(workdir, { recursive: true, force: true });
   }
+});
+
+test('仅按方案修正页角色并落实网格底纹，不伪造其他锚点',async t=>{
+  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'social-grid-'));
+  t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+  const htmlPath=path.join(folder,'test.html');
+  const scheme=designScheme();
+  scheme.sharedAnchors[1].description='极细网格纹理';
+  const before='<style>.page{position:relative;width:375px;height:667px;overflow:hidden;background:white;color:black}.page-inner{display:flex}</style><!-- CARD-PAGE:1:START -->';
+  const after='<!-- CARD-PAGE:1:END -->';
+  const page='<section class="page" data-page="1" data-page-role="content" data-visual-composition="time-cover" data-primary-visual="timecode-wave" data-background-mode="paper" data-accent-placement="lower-right"><div class="page-inner"><span data-shared-anchor="time-rail">时间线索</span></div></section>';
+  await fs.writeFile(htmlPath,before+page+after);
+  const options={htmlPath,page:1,designScheme:scheme,storyboardPages};
+  const report=await auditSocialCardHtmlFit(options);
+  assert.equal(report.valid,true);
+  const html=before+page+after;
+  scheme.sharedAnchors[1].description='署名';
+  assert.doesNotMatch(automaticLayout(html,report,scheme).html,/background-image:linear-gradient/);
+  scheme.sharedAnchors[1].description='极细网格纹理';
+  const fixed=automaticLayout(html,report,scheme);
+  assert.match(fixed.html,/background-image:linear-gradient/);
+  assert.match(fixed.html,/data-page-role="cover"/);
+  await fs.writeFile(htmlPath,fixed.html);
+  const result=await auditSocialCardHtmlFit(options);
+  assert.equal(result.valid,true,JSON.stringify(result.issues));
+  assert.ok(!result.advisories.some(i=>i.code==='SHARED_ANCHOR_MISSING'));
 });

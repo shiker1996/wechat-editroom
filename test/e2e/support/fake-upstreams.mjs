@@ -153,34 +153,24 @@ function aiVisualAgentJson(payload, state) {
     assistant_note: '执行固定 E2E 的 AI 视觉生成步骤',
     requests: [{ requestId, capability, arguments: args, reason }],
   });
-  const audit = (args, reason) => request('cap_social_card_visual_audit', { auditAttempt: state.auditAttempt++, ...args }, reason);
-  // Keep explicit fixture state: chat history may be compacted between tool
-  // turns, so inferring the recovery phase from assistant messages is brittle.
-  // 顺序必须与门禁一致：整组结构审计通过后才逐页测量，全部页面处理完才 finish。
-  // 首次写入故意缺少第 2 页结束锚点，覆盖“整组审计拒绝 → abort → begin → 重建”的恢复路径。
+  // 首次缺少第 2 页结束锚点，验证 finish 拒绝后可放弃草稿并重建。
+  const write = (operation, reason) => request('cap_filesystem_project_document_write', { operation }, reason);
   switch (state.phase) {
     case 'start':
-      state.phase = 'group-audit-invalid';
+      state.phase = 'invalid-finish';
       return fixtureVisualAppend(request, { includePageInner: true, omitEndMarkerFor: 2 });
-    case 'group-audit-invalid':
-      state.phase = 'aborted';
-      return audit({}, '检查整份固定视觉 HTML 的页数、页序和页面锚点');
-    case 'aborted':
-      state.phase = 'rewritten';
-      return request('cap_filesystem_project_document_write', { operation: 'abort' }, '整份文档结构未通过，按恢复流程重建');
-    case 'rewritten':
-      state.phase = 'group-audit';
+    case 'invalid-finish':
+      state.phase = 'abort';
+      return write('finish', '提交缺少锚点的文档');
+    case 'abort':
+      state.phase = 'rewrite';
+      return write('abort', '结构校验未通过，放弃草稿');
+    case 'rewrite':
+      state.phase = 'finish';
       return fixtureVisualAppend(request, { includePageInner: true });
-    case 'group-audit':
-      state.phase = 'page-audits';
-      return audit({}, '确认整份固定视觉 HTML 的页数、页序和页面锚点');
-    case 'page-audits':
-      if (state.page <= 4) {
-        const page = state.page++;
-        return audit({ page }, `逐页检查固定视觉页面第 ${page} 页`);
-      }
+    case 'finish':
       state.phase = 'finished';
-      return request('cap_filesystem_project_document_write', { operation: 'finish' }, '完成逐页审计后的视觉 HTML 写入');
+      return write('finish', '完成整份视觉 HTML 写入，交由程序审计');
     default:
       return { type: 'final', assistantReply: '已完成 AI 视觉 HTML 生成' };
   }
@@ -377,7 +367,7 @@ export async function startFakeGitHub() {
 
 export async function startFakeModel({ mode = 'normal' } = {}) {
   const requests = [];
-  const visualState = { phase: 'start', auditAttempt: 1, page: 1 };
+  const visualState = { phase: 'start' };
   const server = http.createServer(async (request, response) => {
     if (request.method !== 'POST' || !request.url?.endsWith('/chat/completions')) { response.writeHead(404); response.end(); return; }
     const payload = await readJson(request);

@@ -26,7 +26,7 @@ export function bindGenerationSnapshot(gateway, generationSnapshotId) {
  * stage-skill Facade.  The Gateway response is returned unchanged.
  */
 export async function runPipelineStage({ gateway, store, batchId = null, candidateId = null, provider = null,
-  purpose, skillId = purpose, entryPoint = 'pipeline', stageId = purpose, input = null, messages = [],
+  purpose, skillId = purpose, entryPoint = 'pipeline', stageId = purpose, input = null, messages = [], imageInputs = null,
   maxOutputTokens, jsonMode = false, thinking = undefined, temperature = undefined, rootRunId = null, workflowRunId = null, parentRunId = null,
   generationSnapshotId = null, signal = null, definition = null, onRunCreated = null, resumeFrom = null, resumeLeaseMs = null }) {
   if (!purpose || typeof gateway?.complete !== 'function') throw new Error('Pipeline stage 缺少 purpose 或 LLM Gateway');
@@ -45,7 +45,7 @@ export async function runPipelineStage({ gateway, store, batchId = null, candida
       gateway,
       toolContext: { batchId, candidateId, provider, generationSnapshotId, rootRunId, workflowRunId, stageId, parentRunId },
       executeStage: async ({ agentRunId, signal: stageSignal, context }) => gateway.complete({
-        provider, purpose, batchId, candidateId, jsonMode, thinking, temperature, maxOutputTokens, messages,
+        provider, purpose, batchId, candidateId, jsonMode, thinking, temperature, maxOutputTokens, messages, ...(imageInputs ? { imageInputs } : {}),
         agentRunId, agentStep: 0, rootRunId: context.toolContext.rootRunId, workflowRunId: context.toolContext.workflowRunId,
         stageId: context.toolContext.stageId, generationSnapshotId: context.toolContext.generationSnapshotId,
         signal: stageSignal || signal,

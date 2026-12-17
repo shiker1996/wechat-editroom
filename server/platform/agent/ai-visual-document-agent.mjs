@@ -9,6 +9,7 @@ export const AI_VISUAL_DOCUMENT_AUDIT = 'cap_social_card_visual_audit';
 export const AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS = 8_000;
 export const AI_VISUAL_AGENT_OUTPUT_MAX_TOKENS = 5_000;
 export const AI_VISUAL_PAGE_REPAIR_ISSUE_CODES = new Set([
+  'VISIBLE_FACT_MISSING', 'VISIBLE_CAVEAT_MISSING', 'BODY_TEXT_TOO_SMALL',
   'TEXT_CONTRAST_LOW', 'CONTENT_OVERFLOW', 'CONTENT_NOT_CENTERED', 'CONTENT_DENSITY_LOW',
   'LIST_ITEMS_UNMEASURED', 'LIST_ITEMS_TOO_DENSE', 'PAGE_STYLE_DEGRADED',
   'DECORATION_PLAN_NOT_RENDERED', 'DECORATION_PLACEMENT_MISMATCH', 'DECORATION_TEXT_OVERLAP',
@@ -62,7 +63,7 @@ function readRequest(requestId, workspaceFiles, reason = '读取 AI 视觉生成
 
 export function visualAuditInstruction(auditCapability, report) {
   if (!auditCapability) return '';
-  const resultSemantics = `注意：${auditCapability} 返回工具 status=ok 只表示检查已执行；必须读取 valid、groupAuditPassed、checkedPages、exhaustedPages 和 issues。valid=false 是正常检查结果，不是工具调用失败。auditAttempt 每次递增。省略 page 的整组审计只查文档页数、页序和锚点，不做浏览器测量或逐页方案检查；组级结构问题不得按页 replace-page，应修正/重建整份文档。整组通过后按序逐页做浏览器测量/方案兑现审计；每页最多成功 replace-page 3 次，第三次修复后复审仍失败则封存该页的审计结果，禁止继续修该页，直接转下一页。所有页面通过或已封存审计失败后，直接 finish 并生成 PNG；封存页的问题保留在交付报告中，严重对比度不足、内容溢出或审计失败会阻止正式交付。`;
+  const resultSemantics = `注意：${auditCapability} 返回工具 status=ok 只表示检查已执行；必须读取 valid、groupAuditPassed、checkedPages、exhaustedPages 和 issues。valid=false 是正常检查结果，不是工具调用失败。auditAttempt 每次递增。省略 page 的整组审计只查文档页数、页序和锚点，不做浏览器测量或逐页方案检查；组级结构问题不得按页 replace-page，应修正/重建整份文档。整组通过后按序逐页做浏览器测量/方案兑现审计；若审计返回 autoRepair，程序已完成试修和复测，以返回的 revision 为准。每页最多成功 replace-page 3 次，第三次修复后复审仍失败则封存该页的审计结果，禁止继续修该页，直接转下一页。所有页面通过或已封存审计失败后，直接 finish 并生成 PNG；封存页的问题保留在交付报告中，S0（含缺失关键事实、文字被遮挡、严重对比度不足、内容溢出或审计失败）会阻止正式交付。先修 S0，再修 S1。S2/S3 仅提示，不单独重写。`;
   const nextAttempt = Number(report?.auditAttempt || 0) + 1;
   const pageArgument = (page) => Number.isInteger(Number(page)) && Number(page) > 0 ? `,"page":${Number(page)}` : '';
   const completedPages = new Set([...(report?.checkedPages || []).map(Number), ...(report?.exhaustedPages || []).map(Number)]);
@@ -83,6 +84,7 @@ export function visualAuditInstruction(auditCapability, report) {
     const firstUnchecked = nextUnprocessedPage() || 1;
     return `整组审计已通过。现在只对第 ${firstUnchecked} 页做浏览器测量和方案兑现检查，调用 ${auditCapability}，参数为 {"auditAttempt":${nextAttempt},"page":${firstUnchecked}}。${resultSemantics}`;
   }
+  const diagnosis = report.repairReview?.findings?.map(item=>item.message).join('；');
   const issues = (report.issues || []).map((issue) => {
     const details = [
       compactAuditDetail(issue.expected) !== undefined ? `期望=${JSON.stringify(compactAuditDetail(issue.expected))}` : '',
@@ -91,6 +93,7 @@ export function visualAuditInstruction(auditCapability, report) {
     return [[issue.code, issue.message].filter(Boolean).join('：'), details].filter(Boolean).join('（') + (details ? '）' : '');
   }).filter(Boolean).join('；') || '页面尺寸检查未通过';
   const hasUnrenderedOrnament = (report.issues || []).some((issue) => issue.code === 'DECORATION_PLAN_NOT_RENDERED');
+  const diagnosisHint = diagnosis ? '本页视觉复核建议（仅供布局参考，保留事实和页序）'+diagnosis+'。' : '';
   const ornamentRepairHint = hasUnrenderedOrnament
     ? '装饰未呈现时，先读 actual.candidates：没有候选就添加正确标记；placement 不同就修正标记和位置；候选 visible=false 时按 display、visibility、opacity、hasVisualTreatment、ancestorsVisible 和 clippedRect 修复实际原因。仅有 data-ornament 属性不算通过；页面外 CSS 不可改时，使用已有样式类或在本页元素上写可见的行内样式，不能添加无样式的新 class 或空占位元素。'
     : '';
@@ -104,7 +107,7 @@ export function visualAuditInstruction(auditCapability, report) {
     : '';
   const allIssuesScoped = scopedRepairPages(report).length > 0;
   const pages = [...new Set((report.issues || []).map((issue) => Number(issue.page)).filter((page) => Number.isInteger(page) && page > 0))];
-  if (Number(report.scopePage) > 0 && allIssuesScoped && pages.includes(Number(report.scopePage))) return `第 ${Number(report.scopePage)} 页审计未通过：${issues}。${ornamentRepairHint}${decorationSpaceRepairHint}${repeatedRepairHint}该页已成功修复 ${Number(report.repairAttempts) || 0}/${Number(report.maxRepairAttemptsPerPage) || 3} 次。只用 operation=replace-page 替换第 ${Number(report.scopePage)} 页，content 只包含该页完整根元素 <section class="page" data-page="${Number(report.scopePage)}">…</section>；保留该页全部事实、原角色和顺序，并保留页面外 CSS、主题和其他页原样不动。修改实际问题后，用 {"auditAttempt":${nextAttempt},"page":${Number(report.scopePage)}} 重审同一页。${resultSemantics}`;
+  if (Number(report.scopePage) > 0 && allIssuesScoped && pages.includes(Number(report.scopePage))) return `第 ${Number(report.scopePage)} 页审计未通过：${issues}。${diagnosisHint}${ornamentRepairHint}${decorationSpaceRepairHint}${repeatedRepairHint}该页已成功修复 ${Number(report.repairAttempts) || 0}/${Number(report.maxRepairAttemptsPerPage) || 3} 次。只用 operation=replace-page 替换第 ${Number(report.scopePage)} 页，content 只包含该页完整根元素 <section class="page" data-page="${Number(report.scopePage)}">…</section>；保留该页全部事实、原角色和顺序，并保留页面外 CSS、主题和其他页原样不动。修改实际问题后，用 {"auditAttempt":${nextAttempt},"page":${Number(report.scopePage)}} 重审同一页。${resultSemantics}`;
   if (Number(report.scopePage) > 0 && allIssuesScoped && pages.length) {
     const page = pages[0];
     return `审计未通过：${issues}。先按报告中的页码和实测值修复第 ${page} 页，然后调用 ${auditCapability} 重新审计当前阶段。${resultSemantics}`;
@@ -124,7 +127,7 @@ function generationInstruction({ sourceRead, documentStarted, documentFinished, 
   if (!documentStarted) return `资料已读取。现在开始一次完整的单 Agent ${documentLabel}生成会话：先用 cap_filesystem_project_document_write 的 begin 操作建立文档。不要返回 final。${auditInstruction}`;
   if (documentFinished) return `文档 ${outputPath} 已完成 finish。现在只返回严格合法的 {"type":"final","assistantReply":"已完成 AI 视觉 HTML 生成"}，不要调用工具，不要输出 HTML/CSS。`;
   if (pageCount < minPages) return `当前检测到 ${pageCount} 页，至少需要 ${minPages} 页（故事板基准 ${targetPageCount} 页，允许范围 ${minPages}–${maxPages} 页）。继续用 cap_filesystem_project_document_write 的 append 原样追加下一段完整 HTML/CSS，单个 content 不超过 ${AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS} 字符。当前仍未完成 ${documentLabel}，不要返回 final。每个 append 使用新的 requestId，并根据上一次工具结果填写 expectedRevision。服务端会自动注入固定的 resourceId、path 和 sessionId。${auditInstruction}`;
-  if (pageCount >= maxPages) return `当前检测到 ${pageCount} 页，已经达到允许上限 ${maxPages} 页（故事板基准 ${targetPageCount} 页）。禁止继续追加新的 .page 页面、重复文案或空白页；只在确有必要时补全非页面闭合标签，然后${auditCapability ? `先调用 ${auditCapability} 审计` : '立即'}，通过后才能用 cap_filesystem_project_document_write 的 finish 结束会话。${auditInstruction}`;
+  if (pageCount >= maxPages) return `当前检测到 ${pageCount} 页，已经达到允许上限 ${maxPages} 页（故事板基准 ${targetPageCount} 页）。禁止继续追加新的 .page 页面、重复文案或空白页；只在确有必要时补全非页面闭合标签，然后${auditCapability ? `先调用 ${auditCapability} 审计，通过后才能` : '立即'}用 cap_filesystem_project_document_write 的 finish 结束会话。${auditInstruction}`;
   return `当前检测到 ${pageCount} 页，已落在允许范围 ${minPages}–${maxPages} 页（故事板基准 ${targetPageCount} 页）。检查 ${outputPath} 是否已经包含完整主题 CSS、所有页面结构、闭合标签和可见主题装饰；如果还没写完，只能继续 append 尚未完成的内容，并确保不会让页面数超过 ${maxPages}。${auditInstruction}不要为了凑页数添加空白页、重复文案或虚构事实。`;
 }
 

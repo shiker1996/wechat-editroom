@@ -4,18 +4,19 @@ async function readPixels({png,runs}) {
   image.src = 'data:image/png;base64,' + png;
   await image.decode();
   const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
+  canvas.width = Math.round(image.width/devicePixelRatio);
+  canvas.height = Math.round(image.height/devicePixelRatio);
   const ctx = canvas.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(image,0,0);
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
   const luminance = rgb => rgb.reduce((sum,c,i) => {
     const v = c/255;
     return sum + [0.2126,0.7152,0.0722][i]*(v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
   },0.05);
   const issues = [], warnings = [];
-  for (const {text,rect:r,ink,size,bold,alpha} of runs) {
+  for (const {text,rect:r,ink,size,bold,alpha,role} of runs) {
     if (r.width < 3 || r.height < 3) continue;
-    if (size < 12) warnings.push({code:'SMALL_TEXT',text,size});
+    const minimumSize = role === 'body' ? 14 : role === 'auxiliary' ? 10 : 12;
+    if (size < minimumSize) warnings.push({code:'SMALL_TEXT',text,size,role,minimumSize});
     if (!ink || ink==='none' || ink==='transparent' || /color\(/.test(ink) && !/^color\(srgb /.test(ink)) {
       warnings.push({code:'CHECK_COMPLEX_BACKGROUND',text,size});
       continue;
