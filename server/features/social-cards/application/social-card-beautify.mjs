@@ -1,63 +1,49 @@
+import { runGroupAudit } from './social-card-group-audit.mjs';
 import { editorialPlan } from './social-visual-editorial.mjs';
+import { blockingVisualIssues } from './social-card-audit-policy.mjs';
+import { PNG } from 'pngjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { candidateSocialCardDir } from '../../../platform/core/workspace-paths.mjs';
-import { loadSkillBundle, resolveSkillFile } from '../../../platform/llm/skill-runtime.mjs';
+import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { bindGenerationSnapshot, bindPipelineHarnessGateway, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
 import { buildConversationToolCatalog } from '../../../platform/agent/tool-catalog.mjs';
 import { getToolRegistry } from '../../../platform/tools/index.mjs';
 import { applyCatalogSchemas, registerProjectResource, resolveResourceArguments, sanitizeCapabilityResult } from '../../../platform/agent/resource-adaptation.mjs';
 import { writeSocialCardAiVisualBaseline } from './social-card-ai-visual-baseline.mjs';
 import { createSocialCardAiVisualStageRecorder, writeSocialCardAiVisualSkillManifest } from './social-card-ai-visual-pipeline.mjs';
-import { AI_VISUAL_DOCUMENT_AUDIT, AI_VISUAL_DOCUMENT_WRITE, AI_VISUAL_PAGE_REPAIR_ISSUE_CODES, runSocialCardAiVisualGenerationAgent } from './social-card-ai-visual-agent.mjs';
+import { AI_VISUAL_DOCUMENT_WRITE, runSocialCardAiVisualGenerationAgent } from './social-card-ai-visual-agent.mjs';
 import { formatSocialCardCopyArtifact, generateSocialCardCopy, validateSocialCardCopy } from './social-card-copy.mjs';
 import { generateSocialCardDesignScheme } from './social-card-design-scheme.mjs';
-import { auditSocialCardHtmlFit, auditSocialCardHtmlGroup } from './social-card-visual-audit.mjs';
+import { auditSocialCardHtmlGroup } from './social-card-visual-audit.mjs';
 import { contentTypeForSocialRoute, socialStoryboardClassForMaterialType } from '../domain/social-routing.mjs';
 import { resolveSocialCardParadigmSelection } from '../../../shared/domain/social-card-visual-paradigms.mjs';
 
-const execFileAsync = promisify(execFile);
+
 export const SOCIAL_CARD_BEAUTIFY_HTML = 'ai-beautified.html';
 export const SOCIAL_CARD_BEAUTIFY_OUTPUT = 'ai-beautified-output';
 export const SOCIAL_CARD_BEAUTIFY_REPORT = 'ai-beautify-report.json';
 export const SOCIAL_CARD_BEAUTIFY_DELIVERY_GATE = 'ai-beautified-delivery-gate.json';
 export const SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS = 'ai-visual-page-audit-results.json';
-export const AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS = 3;
+
 const AI_VISUAL_SKILL_NAME = 'social-card-ai-visual-generator';
 const AI_INTERNAL_FIELDS = new Set(['source_refs', 'source_urls', 'source_url', 'fact_ids', 'evidence_refs']);
 const SOCIAL_CARD_PROJECT_READ_CAPABILITY = 'cap_filesystem_project_read';
 const AI_VISUAL_BUNDLED_REFERENCE_FILES = Object.freeze(['layout-guide.md', 'xhs-visual-contract.md', 'visual-component-mapping.md']);
-const AI_VISUAL_INPUT_INSTRUCTION = '先读取 workspace.files 全部文件再策划和写入，按故事板、视觉语义、事实、schema v5 方案及只读文案正确使用输入。遵循技能中的布局指南、视觉契约和组件映射。用户选的是结构范式；视觉须依内容与方案设计，避免套用主题或空泛描述。逐项实现装饰并避开所有文字；先做整份文档结构审计，通过后再逐页运行浏览器测量和方案兑现审计，每页最多修复 3 次；仍失败则保存最终审计结果、跳过该页并继续下一页，不能因此中止整组生成。遵守页面骨架、容量及标题/正文边界；不得泄露技术信息、增添事实或改标题。';
+const AI_VISUAL_INPUT_INSTRUCTION = '先读取 workspace.files 全部文件再策划和写入，按故事板、视觉语义、事实、schema v5 方案及只读文案正确使用输入。遵循技能中的布局指南、视觉契约和组件映射。用户选的是结构范式；视觉须依内容与方案设计，避免套用主题或空泛描述。优先保障正文可读。按 DOM 页序写齐 CARD-PAGE 锚点后直接 finish，审计和修复由程序统一管理。遵守页面骨架、容量及标题/正文边界；不得泄露技术信息、增添事实或改标题。';
 const AI_VISUAL_THEME_LAYOUT_FIELDS = Object.freeze([
   'bodyPx', 'h1Px', 'h2Px', 'captionPx', 'codePx', 'lineHeight', 'letterSpacingEm',
   'articlePaddingPx', 'sectionPx', 'paragraphPx', 'cardGapPx',
 ]);
 // 生成完成后直接截图，方便人工查看原始视觉产物。
 const ENABLE_AI_VISUAL_SCREENSHOTS = true;
-// 只检查交付文件是否真实存在且完整。
+// 交付要求视觉阻断项清零，并通过 HTML、配文和截图检查。
 const ENABLE_AI_VISUAL_DELIVERY_GATE = true;
 // 故事板页数是视觉生成的基准；少量拆页或合页不应在截图前直接失败。
 export const AI_VISUAL_PAGE_COUNT_TOLERANCE = 0;
 
-export function blockingVisualIssues(issues = []) {
-  const critical = new Set(['CONTENT_OVERFLOW','TEXT_CONTRAST_LOW','AUDIT_FAILED','PAGE_NOT_FOUND','NO_PAGES','HTML_MISSING','DOCUMENT_STRUCTURE_INVALID']);
-  return issues.filter(issue => issue.severity === 'blocking' || critical.has(issue.code));
-}
-
-function compactVisualAuditValue(value) {
-  if (typeof value === 'string') return value.slice(0, 120);
-  if (typeof value === 'number' || typeof value === 'boolean') return value;
-  if (Array.isArray(value)) return value.slice(0, 3).map(compactVisualAuditValue).filter((item) => item !== undefined);
-  if (!value || typeof value !== 'object') return undefined;
-  const allowed = ['kind', 'placement', 'x', 'y', 'width', 'height', 'pageCount', 'pageOrder', 'pageAnchors', 'pageOrderValid', 'pageAnchorsValid', 'candidateCount', 'candidates', 'ornamentsOnPage', 'tag', 'className', 'visible', 'hasVisualTreatment', 'ancestorsVisible', 'display', 'visibility', 'opacity', 'rect', 'clippedRect', 'contentRegion', 'body', 'stack', 'textBounds', 'textRunCount', 'spaceOptions', 'contentRect', 'obstacleRect', 'intersectionRect', 'gapPx', 'options', 'left', 'right', 'above', 'below', 'overlapCount', 'overlaps', 'ornament'];
-  const compact = Object.fromEntries(Object.entries(value).filter(([key]) => allowed.includes(key))
-    .map(([key, item]) => [key, compactVisualAuditValue(item)])
-    .filter(([, item]) => item !== undefined));
-  return Object.keys(compact).length ? compact : undefined;
-}
+export { blockingVisualIssues };
 
 function htmlPageCount(html) {
   return [...String(html || '').matchAll(/class=["']([^"']+)["']/gi)]
@@ -319,7 +305,7 @@ function buildAiVisualGenerationBrief({ context, workspaceFiles, styleBrief = ''
 - 实际页数：必须为 ${pagePolicy.expectedPageCount} 页，与锁定故事板和统一视觉方案一致；需拆分或合并时先返回故事板阶段处理
 - 冻结输入文件：${fileList}
   - 读取 ai-visual-card-plan.json 的 readingPlan，结合本页任务、密度、组件与待核验素材规划构图。只使用已核验事实，不将候选链接直接嵌入页面。
-  - 本次设计方案：social-design-scheme.json（统一 schema v5；必须遵循已选视觉范式；范式只定义结构，不定义视觉主题；逐页职责、标记和锚点通过共享兑现审计；可选装饰意图在页面审计中按页检查与修复）
+  - 本次设计方案：social-design-scheme.json（统一 schema v5；必须遵循已选视觉范式；范式只定义结构，不定义视觉主题；体现逐页职责和真实视觉意图，程序在完成后审计整组）
 - 页面结构与容量契约：${JSON.stringify(context?.structure || {})}
 - 额外设计意图：${brief || '无，按本次方案与参考排版规范执行。'}
 
@@ -389,22 +375,11 @@ function socialCardCopyFingerprint({ editorial, factPath, context, skillHash = '
   return createHash('sha256').update(JSON.stringify({ storyboard: editorial?.card_plan_json || '', contentType: context?.contentType || '', channelMode: context?.channelMode || '', factHash, skillHash })).digest('hex');
 }
 
-async function renderBeautifiedImages({ workspaceRoot, htmlPath, outputDir }) {
-  const script = resolveSkillFile({ workspaceRoot, skillName: 'html-pages-to-images', relativePath: 'index.js' });
-  await execFileAsync(process.execPath, [script, '--htmlFile', htmlPath, '--outputDir', outputDir, '--selector', '.page', '--pageWidth', '375', '--pageHeight', '667', '--deviceScaleFactor', '3'], {
-    cwd: workspaceRoot, windowsHide: true, timeout: 120_000, maxBuffer: 2_000_000,
-  });
-  const images = fs.existsSync(outputDir)
-    ? fs.readdirSync(outputDir).filter((name) => name.toLowerCase().endsWith('.png')).sort().map((name) => path.join(outputDir, name))
-    : [];
-  if (!images.length) throw new Error('AI 美化 HTML 未生成任何页面图片');
-  return images;
-}
-
 export function validateAiVisualScreenshotSet(imagePaths, expectedPageCount) {
   const images = Array.isArray(imagePaths) ? imagePaths.filter(Boolean) : [];
   const expected = Number(expectedPageCount) || 0;
   const issues = [];
+  const hashes = new Map();
   if (images.length !== expected) issues.push(`截图数量不一致（应为 ${expected}，实际 ${images.length}）`);
   for (let index = 0; index < expected; index += 1) {
     const imagePath = images[index];
@@ -414,9 +389,25 @@ export function validateAiVisualScreenshotSet(imagePaths, expectedPageCount) {
       continue;
     }
     try {
-      if (fs.statSync(imagePath).size <= 0) issues.push(`${expectedName} 文件为空`);
-    } catch {
-      issues.push(`${expectedName} 文件不存在`);
+      const bytes = fs.readFileSync(imagePath);
+      if (!bytes.length) {
+        issues.push(expectedName + ' 文件为空');
+        continue;
+      }
+      if (bytes.readUInt32BE(16) !== 1125 || bytes.readUInt32BE(20) !== 2001) {
+        issues.push(expectedName + ' 尺寸应为 1125×2001');
+        continue;
+      }
+      const { data } = PNG.sync.read(bytes);
+      const hash = createHash('sha256').update(data).digest('hex');
+      if (hashes.has(hash)) issues.push(expectedName + ' 与 ' + hashes.get(hash) + ' 像素完全重复');
+      hashes.set(hash,expectedName);
+      const pixels = new Uint32Array(data.buffer,data.byteOffset,data.length / 4);
+      if (pixels.every(pixel => pixel === pixels[0]) || pixels.every((_,i) => data[i * 4 + 3] === 0)) {
+        issues.push(expectedName + ' 为空白或纯色页面');
+      }
+    } catch (error) {
+      issues.push(expectedName + (error.code === 'ENOENT' ? ' 文件不存在' : ' PNG 解码失败'));
     }
   }
   return { valid: issues.length === 0, expectedPageCount: expected, pageCount: images.length, images, issues };
@@ -436,7 +427,9 @@ function aiHtmlScaffold() {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=375, initial-scale=1"></head><body data-render-mode="ai-visual"></body></html>';
 }
 
-async function runAiVisualScreenshotDeliveryOnly({
+async function auditAndDeliverSocialCards({
+  expectedParadigmId,
+  gateway, stories,
   workspaceRoot,
   workdir,
   htmlPath,
@@ -463,10 +456,9 @@ async function runAiVisualScreenshotDeliveryOnly({
 }) {
   const generatedHtml = fs.existsSync(htmlPath) ? fs.readFileSync(htmlPath, 'utf8') : '';
   const pageCount = htmlPageCount(generatedHtml);
-  const pageAuditResults = readJsonFile(path.join(workdir, SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS), { pages: [] });
   const pagePolicy = aiVisualPageCountPolicy(context.requiredPageCount);
   const screenshotsStage = stageRecorder.start('screenshots', {
-    skill: 'html-pages-to-images',
+    skill: 'fixed-program',
     inputArtifacts: [SOCIAL_CARD_BEAUTIFY_HTML],
     outputArtifact: SOCIAL_CARD_BEAUTIFY_OUTPUT,
   });
@@ -479,6 +471,7 @@ async function runAiVisualScreenshotDeliveryOnly({
     issues: [],
   };
   const screenshotAttempts = [];
+  let visualAudit = {valid:true,complete:true,status:'skipped',issues:[],blockingIssues:[],advisories:[]};
   if (!enableScreenshots) {
     fs.rmSync(outputDir, { recursive: true, force: true });
     screenshotsStage.finish({ status: 'skipped', gate: 'skipped', detail: '截图开关关闭' });
@@ -486,81 +479,31 @@ async function runAiVisualScreenshotDeliveryOnly({
   } else {
     fs.rmSync(outputDir, { recursive: true, force: true });
     fs.mkdirSync(outputDir, { recursive: true });
-    onProgress('根据 AI 视觉 HTML 生成逐页 PNG…');
-    let screenshotFailure = null;
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
-      try {
-        if (attempt > 1) {
-          fs.rmSync(outputDir, { recursive: true, force: true });
-          fs.mkdirSync(outputDir, { recursive: true });
-          onProgress(`截图失败，重试截图阶段（第 ${attempt} 次；不重新调用 AI）…`);
-        }
-        imagePaths = await renderBeautifiedImages({ workspaceRoot, htmlPath, outputDir });
-        // 生成阶段已经检查故事板基准与实际页数的允许偏差；截图阶段只需核对
-        // HTML 实际有多少页，确保每一页都有对应 PNG。
-        screenshotCheck = validateAiVisualScreenshotSet(imagePaths, pageCount);
-        screenshotAttempts.push({ attempt, status: screenshotCheck.valid ? 'passed' : 'blocked', pageCount: screenshotCheck.pageCount, issues: screenshotCheck.issues });
-        if (screenshotCheck.valid) {
-          screenshotFailure = null;
-          break;
-        }
-        throw new Error(screenshotCheck.issues.join('；'));
-      } catch (error) {
-        screenshotFailure = error;
-        if (attempt === 2) break;
-      }
-    }
-    if (screenshotFailure) {
-      fs.rmSync(outputDir, { recursive: true, force: true });
-      screenshotsStage.fail(screenshotFailure, { detail: `PNG 截图失败（已重试 ${screenshotAttempts.length} 次）：${screenshotFailure.message}` });
-      const failedDeliveryStage = stageRecorder.start('delivery-gate', {
-        skill: 'fixed-program',
-        inputArtifacts: [SOCIAL_CARD_BEAUTIFY_HTML, SOCIAL_CARD_BEAUTIFY_REPORT],
-        outputArtifact: SOCIAL_CARD_BEAUTIFY_DELIVERY_GATE,
+    try {
+      const result = await runGroupAudit({
+        htmlPath,outputDir,stories,expectedParadigmId,designScheme:designScheme.designScheme,gateway,store,
+        provider:lastModelResult?.provider || provider,batchId,candidateId,onProgress,
+        validateScreenshots:validateAiVisualScreenshotSet,
       });
-      const failedGate = {
-        schemaVersion: 1,
-        status: enableDeliveryGate ? 'blocked' : 'skipped',
-        registered: false,
-        reason: 'screenshots-failed',
-        checkedAt: new Date().toISOString(),
-      };
-      writeFile(deliveryGatePath, JSON.stringify(failedGate, null, 2));
-      failedDeliveryStage.finish({ status: enableDeliveryGate ? 'blocked' : 'skipped', gate: enableDeliveryGate ? 'blocked' : 'skipped', detail: 'PNG 截图失败，未登记正式交付', metadata: { registered: false } });
-      throw new Error(`AI 美化截图阶段失败：${screenshotFailure.message}。已重试截图，未重新调用 AI，未登记正式交付。`);
+      visualAudit = result.audit;
+      imagePaths = result.images;
+      screenshotCheck = {...result.check,status:'passed'};
+      screenshotAttempts.push({status:'passed',pageCount:imagePaths.length});
+      writeFile(path.join(workdir,SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS),JSON.stringify({
+        schemaVersion:2,pageCount,history:visualAudit.history,browserPasses:visualAudit.browserPasses,
+        pages:visualAudit.pages.map(p=>({page:p.page,status:p.valid?'passed':'blocked',
+          issues:visualAudit.issues.filter(i=>i.page===p.page)})),
+      },null,2));
+      screenshotsStage.finish({outputArtifact:SOCIAL_CARD_BEAUTIFY_OUTPUT,metadata:{
+        imageCount:imagePaths.length,browserPasses:visualAudit.browserPasses,review:visualAudit.modelReview.visual,
+      }});
+    } catch (error) {
+      fs.rmSync(outputDir,{recursive:true,force:true});
+      screenshotsStage.fail(error);
+      writeFile(deliveryGatePath,JSON.stringify({schemaVersion:1,status:'blocked',registered:false,reason:'audit-failed'}));
+      throw error;
     }
-    screenshotsStage.finish({ outputArtifact: SOCIAL_CARD_BEAUTIFY_OUTPUT, metadata: { imageCount: imagePaths.length, attempts: screenshotAttempts } });
-    screenshotCheck.status = 'passed';
   }
-
-  const generationVisualAudit = generationAgent?.visualAudit || {};
-  const checkedPages = new Set((generationVisualAudit.checkedPages || []).map(Number));
-  const exhaustedPages = new Set([...(generationVisualAudit.exhaustedPages || []), ...(pageAuditResults.exhaustedPages || [])].map(Number));
-  const allPagesPassed = pageCount > 0 && Array.from({ length: pageCount }, (_, index) => checkedPages.has(index + 1)).every(Boolean);
-  const allPagesProcessed = pageCount > 0 && Array.from({ length: pageCount }, (_, index) => checkedPages.has(index + 1) || exhaustedPages.has(index + 1)).every(Boolean);
-  const visualAuditComplete = generationVisualAudit.groupAuditPassed === true
-    && Number(generationVisualAudit.pageCount) === pageCount
-    && allPagesProcessed;
-  const unresolvedAuditIssues = (pageAuditResults.pages || [])
-    .filter((page) => page.status === 'exhausted' || exhaustedPages.has(Number(page.page)))
-    .flatMap((page) => page.audits?.at(-1)?.report?.issues || []);
-  const visualAuditPassed = visualAuditComplete && allPagesPassed && generationVisualAudit.valid === true;
-  const visualAudit = enableScreenshots
-    ? {
-      ...generationVisualAudit,
-      valid: visualAuditPassed,
-      complete: visualAuditComplete,
-      status: visualAuditPassed ? 'passed' : visualAuditComplete ? 'completed-with-page-failures' : 'blocked',
-      pageCount,
-      checkedPages: [...checkedPages].sort((a, b) => a - b),
-      exhaustedPages: [...exhaustedPages].sort((a, b) => a - b),
-      maxRepairAttemptsPerPage: AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS,
-      repairAttemptsByPage: pageAuditResults.repairAttemptsByPage || generationVisualAudit.repairAttemptsByPage || {},
-      auditResultsFile: SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS,
-      issues: visualAuditPassed ? [] : unresolvedAuditIssues.length ? unresolvedAuditIssues : (generationVisualAudit.issues || [{ code: 'PRE_FINISH_AUDIT_INCOMPLETE', message: 'finish 前的整组审计和逐页检查未全部通过' }]),
-      auditTiming: 'before-finish',
-    }
-    : { valid: true, complete: true, status: 'skipped', canvas: { width: 375, height: 667 }, pageCount: 0, checkedSelectors: [], issues: [] };
 
   const htmlCheck = {
     valid: fs.existsSync(htmlPath) && pagePolicy.minPageCount <= pageCount && pageCount <= pagePolicy.maxPageCount,
@@ -578,18 +521,14 @@ async function runAiVisualScreenshotDeliveryOnly({
     inputArtifacts: [SOCIAL_CARD_BEAUTIFY_HTML, 'copy.txt', SOCIAL_CARD_BEAUTIFY_OUTPUT],
     outputArtifact: SOCIAL_CARD_BEAUTIFY_DELIVERY_GATE,
   });
-  visualAudit.advisories = (pageAuditResults.pages || []).flatMap(page => page.audits?.at(-1)?.report?.advisories || []);
-  const blockingIssues = blockingVisualIssues(visualAudit.issues);
-  visualAudit.blockingIssues = blockingIssues;
-  const deliveryValid = !blockingIssues.length && htmlCheck.valid && copyCheck.valid && (!enableScreenshots || (screenshotCheck.valid && visualAudit.complete));
-  const visualAuditWarnings = visualAudit.status === 'completed-with-page-failures' ? visualAudit.issues.filter(issue => !blockingIssues.includes(issue)) : [];
+  const blockingIssues = visualAudit.blockingIssues;
+  const deliveryValid = !blockingIssues.length && htmlCheck.valid && copyCheck.valid && screenshotCheck.valid && visualAudit.complete;
   const deliveryGate = {
     schemaVersion: 1,
     status: enableDeliveryGate ? (deliveryValid ? 'passed' : 'blocked') : 'skipped',
     registered: false,
     checkedAt: new Date().toISOString(),
     checks: { html: htmlCheck, copy: copyCheck, screenshots: screenshotCheck, visualAudit },
-    ...(visualAuditWarnings.length ? { warnings: { visualAudit: visualAuditWarnings } } : {}),
     ...(!visualAudit.complete || blockingIssues.length ? { reason: visualAudit.issues.map((issue) => issue.message).join('；') } : {}),
     artifacts: { html: SOCIAL_CARD_BEAUTIFY_HTML, copy: 'copy.txt', screenshots: SOCIAL_CARD_BEAUTIFY_OUTPUT },
   };
@@ -621,7 +560,6 @@ async function runAiVisualScreenshotDeliveryOnly({
       status: enableDeliveryGate ? (deliveryValid ? 'passed' : 'blocked') : 'skipped',
       registered: false,
       path: path.basename(deliveryGatePath),
-      ...(visualAuditWarnings.length ? { warnings: visualAuditWarnings } : {}),
       ...(!visualAudit.complete || blockingIssues.length ? { reason: visualAudit.issues.map((issue) => issue.message).join('；') } : {}),
     },
     model: { provider: lastModelResult?.provider || provider || '', model: lastModelResult?.model || resolvedModel, callId: lastModelResult?.callId || null },
@@ -646,10 +584,9 @@ async function runAiVisualScreenshotDeliveryOnly({
       status: 'passed',
       registered: true,
       path: path.basename(deliveryGatePath),
-      ...(visualAuditWarnings.length ? { warnings: visualAuditWarnings } : {}),
     };
     writeFile(path.join(workdir, SOCIAL_CARD_BEAUTIFY_REPORT), JSON.stringify(report, null, 2));
-    deliveryStage.finish({ detail: visualAuditWarnings.length ? 'AI 视觉 HTML、发布文案和 PNG 已登记；未通过的页面审计结果已随报告保存' : 'AI 视觉 HTML、发布文案、PNG 和交付门禁已登记', metadata: { imageCount: imagePaths.length, deliveryGate: path.basename(deliveryGatePath), copy: 'copy.txt', registered: true, exhaustedPages: visualAudit.exhaustedPages || [] } });
+    deliveryStage.finish({ detail: 'AI 视觉 HTML、发布文案、PNG 和交付门禁已登记', metadata: { imageCount: imagePaths.length, deliveryGate: path.basename(deliveryGatePath), copy: 'copy.txt', registered: true, browserPasses:visualAudit.browserPasses } });
   }
   const registerArtifact = (kind, name, artifactPath) => {
     if (!fs.existsSync(artifactPath)) return;
@@ -670,7 +607,7 @@ function aiVisualDocumentWriteCatalogItem(registry) {
   return {
     capability: AI_VISUAL_DOCUMENT_WRITE,
     name: manifest.name || 'AI 视觉文档分块写入',
-    description: '原样分块追加 HTML/CSS，或使用页面锚点只替换指定页；其他页面字节保持不变。',
+    description: '按页序原样分块追加 HTML/CSS，写完直接 finish。',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -680,39 +617,14 @@ function aiVisualDocumentWriteCatalogItem(registry) {
       properties: {
         resourceId: { type: 'string', enum: ['project:current'] },
         path: { type: 'string', enum: [SOCIAL_CARD_BEAUTIFY_HTML] },
-        operation: { type: 'string', enum: ['begin', 'append', 'replace-page', 'finish', 'abort'] },
+        operation: { type: 'string', enum: ['begin', 'append', 'finish', 'abort'] },
         sessionId: { type: 'string', minLength: 1, maxLength: 120 },
         requestId: { type: 'string', minLength: 1, maxLength: 120 },
         expectedRevision: { type: 'integer', minimum: 0 },
-        page: { type: 'integer', minimum: 1, maximum: 100 },
         content: { type: 'string', maxLength: 12_000 },
       },
     },
     implementations: [{ plugin: manifest.id, version: manifest.version, riskLevel: manifest.riskLevel }],
-  };
-}
-
-function aiVisualDocumentAuditCatalogItem() {
-  return {
-    capability: AI_VISUAL_DOCUMENT_AUDIT,
-    name: '图文整组结构与逐页视觉审计',
-    description: '分两阶段审计当前 HTML。省略 page 时只检查整份文档的页数、DOM 页序、data-page 和页面起止锚点，不运行浏览器布局测量或逐页方案兑现检查；整组结构有问题时修正/重建整份文档，不得按页 replace-page。整组通过后，从第 1 页开始在 375×667 本地 Chromium 中逐页检查布局、装饰和方案兑现；当前页失败时只修当前页，最多成功 replace-page 3 次，每次后复审同一页。第三次修复后仍失败，保存该页完整审计结果并跳到下一页；所有页面都通过或已记录耗尽结果后允许 finish 和生成 PNG。装饰与正文冲突时 issue.actual 提供正文/文字/装饰矩形和 spaceOptions，按其收窄或偏移正文容器并重排。逐页报告的装饰问题会提供候选元素标记、CSS 可见性、视觉样式和画布内矩形。返回 status=ok 只表示检查已执行，必须读取 data.valid、groupAuditPassed、scopePage、checkedPages、exhaustedPages、repairAttempts 和 issues；valid=false 是正常审计结果，不是工具执行失败。每次调用 auditAttempt 都须递增。',
-    riskLevel: 'read-only',
-    sideEffect: 'none',
-    idempotent: false,
-    replayPolicy: 'never',
-    timeoutMs: 120_000,
-    inputSchema: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['auditAttempt'],
-      properties: {
-        auditAttempt: { type: 'integer', minimum: 1, description: '本次审计序号，从 1 开始。相同 HTML 不得重复相同序号；修复或重建 HTML 后必须递增，保证浏览器重新检查。审计工具 status=ok 不等于 valid=true，必须读取报告的 valid 和 issues。' },
-        page: { type: 'integer', minimum: 1, maximum: 100, description: '整组审计通过后用于逐页检查的页码；从 1 开始按序调用。省略 page 表示先做整组审计。' },
-      },
-    },
-    outputSchema: { type: 'object' },
-    implementations: [{ plugin: 'application', version: '1.0.0', riskLevel: 'read-only' }],
   };
 }
 
@@ -760,16 +672,6 @@ export async function runSocialCardCopyOnly({ gateway, store, batchId, candidate
   store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: '图文配套文案', name: 'copy.txt', path: copyPath, size: fs.statSync(copyPath).size, modifiedAt: fs.statSync(copyPath).mtime.toISOString() });
   store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: context.channelMode === 'xiaohongshu' ? '小红书笔记标题' : '公众号发布标题', name: 'publish-title.txt', path: publishTitlePath, size: fs.statSync(publishTitlePath).size, modifiedAt: fs.statSync(publishTitlePath).mtime.toISOString() });
   return { publishTitle: result.publishTitle, copy: copyPath, tagCount: copyCheck.tagCount };
-}
-
-export function recordPageAudit({page,valid,attempts,limit,passed,exhausted}) {
-  if (valid) {
-    passed.add(page);
-    exhausted.delete(page);
-  } else {
-    passed.delete(page);
-    if (attempts >= limit) exhausted.add(page);
-  }
 }
 
 export function invalidateSocialVisualDelivery({workdir,store,batchId,candidateId}) {
@@ -851,7 +753,6 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   );
   const catalog = [...baseCatalog.filter((item) => item.capability === SOCIAL_CARD_PROJECT_READ_CAPABILITY), aiVisualDocumentWriteCatalogItem(registry)];
   const visualSkillBundle = loadSkillBundle({ workspaceRoot, skillName: AI_VISUAL_SKILL_NAME });
-  const screenshotSkillBundle = loadSkillBundle({ workspaceRoot, skillName: 'html-pages-to-images' });
   const copySkillBundle = loadSkillBundle({ workspaceRoot, skillName: 'xiaohongshu-article-generator' });
   if (visualSkillBundle.fallback || !visualSkillBundle.prompt.trim()) throw new Error(`技能缺失或被禁用：skills/${AI_VISUAL_SKILL_NAME}/SKILL.md 无法加载`);
   const missingVisualReferences = AI_VISUAL_BUNDLED_REFERENCE_FILES.filter((referenceName) => !hasBundledVisualReference(visualSkillBundle, referenceName));
@@ -863,11 +764,11 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
     batchId,
     candidateId,
     purpose: 'social-card-ai-visual',
-    bundles: [visualSkillBundle, screenshotSkillBundle, copySkillBundle],
+    bundles: [visualSkillBundle, copySkillBundle],
     provider,
     selection: {
       entryPoint: 'social-card-ai-visual',
-      stages: { copy: 'xiaohongshu-article-generator', generation: AI_VISUAL_SKILL_NAME, screenshots: 'html-pages-to-images' },
+      stages: { copy: 'xiaohongshu-article-generator', generation: AI_VISUAL_SKILL_NAME, screenshots: 'fixed-program' },
     },
   });
   gateway = bindGenerationSnapshot(gateway, skillRuntime.snapshotId);
@@ -992,213 +893,25 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   const workspaceFiles = canonicalAiVisualWorkspaceFiles(factFile);
   // 文案生成完成后再构造 render_request，确保模型首条消息与实际读取清单完全一致。
   const renderRequest = buildAiRenderRequest(context, { workspaceResourceId: 'project:current', workspaceFiles });
-  const pageRepairContentDigests = new Map();
-  const pendingPageRepairDigests = new Map();
-  const successfulPageRepairCounts = new Map();
-  const exhaustedPages = new Set();
-  const pageAuditHistory = new Map();
-  const pageRepairHistory = [];
-  const visuallyPassedPages = new Set();
-  let groupAuditPassed = false;
-  let lastVisualAuditAttempt = 0;
-  const savePageAuditResults = () => {
-    const currentHtml = fs.existsSync(htmlPath) ? fs.readFileSync(htmlPath, 'utf8') : '';
-    const auditResultsPath = path.join(workdir, SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS);
-    writeFile(auditResultsPath, JSON.stringify({
-      schemaVersion: 1,
-      updatedAt: new Date().toISOString(),
-      maxRepairAttemptsPerPage: AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS,
-      pageCount: htmlPageCount(currentHtml),
-      groupAuditPassed,
-      repairAttemptsByPage: Object.fromEntries(successfulPageRepairCounts),
-      exhaustedPages: [...exhaustedPages].sort((a, b) => a - b),
-      pages: [...pageAuditHistory.entries()].sort(([a], [b]) => a - b).map(([page, audits]) => ({
-        page,
-        repairAttempts: successfulPageRepairCounts.get(page) || 0,
-        status: exhaustedPages.has(page) ? 'exhausted' : visuallyPassedPages.has(page) ? 'passed' : 'pending',
-        audits,
-      })),
-      repairs: pageRepairHistory,
-    }, null, 2));
-    const stat = fs.statSync(auditResultsPath);
-    store.upsertArtifact?.({ batchId, candidateId, track: 'social_cards', kind: 'AI 视觉逐页审计结果', name: SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS, path: auditResultsPath, size: stat.size, modifiedAt: stat.mtime.toISOString() });
-  };
-  const resolveAiArguments = async (argumentsValue, request) => {
-    const args = argumentsValue && typeof argumentsValue === 'object' ? argumentsValue : {};
-    if (request.capability === AI_VISUAL_DOCUMENT_WRITE) {
-      const { resourceId: _resourceId, path: _path, sessionId: _sessionId, ...documentArgs } = args;
-      const operation = String(documentArgs.operation || '');
-      const audit = getCurrentVisualAudit();
-      const scopedAuditFailure = audit?.valid === false && !audit.stale;
-      const allIssuesScoped = (audit?.issues || []).length > 0 && (audit?.issues || []).every((issue) => AI_VISUAL_PAGE_REPAIR_ISSUE_CODES.has(issue.code) && Number.isInteger(Number(issue.page)) && Number(issue.page) > 0);
-      const failedPages = allIssuesScoped ? [...new Set((audit?.issues || []).map((issue) => Number(issue.page)))] : [];
-      const requestedPage = Number(documentArgs.page);
-      if (operation === 'replace-page' && (exhaustedPages.has(requestedPage) || (successfulPageRepairCounts.get(requestedPage) || 0) >= AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS)) {
-        throw new Error(`第 ${requestedPage} 页已达到最多 ${AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS} 次成功修复；审计结果已保存，请跳过该页并继续下一页`);
-      }
-      if (operation === 'abort' && exhaustedPages.has(Number(audit?.scopePage))) {
-        throw new Error(`第 ${Number(audit.scopePage)} 页已封存为修复耗尽；不得因该页 abort 整份文档，请继续审计下一页`);
-      }
-      if (operation === 'replace-page' && (!scopedAuditFailure || !(Number(audit?.scopePage) > 0) || !failedPages.includes(Number(documentArgs.page)))) {
-        throw new Error('replace-page 只能用于最近一次未通过的程序审计明确指出的页码；先审计当前完整 HTML');
-      }
-      const currentPageCount = htmlPageCount(fs.existsSync(htmlPath) ? fs.readFileSync(htmlPath, 'utf8') : '');
-      const allPagesProcessed = currentPageCount > 0
-        && Array.from({ length: currentPageCount }, (_, index) => index + 1).every((page) => visuallyPassedPages.has(page) || exhaustedPages.has(page));
-      const finishAuditReady = audit?.groupAuditPassed === true && !audit?.stale && allPagesProcessed && Number(audit.pageCount) === currentPageCount;
-      if (operation === 'finish' && !finishAuditReady) {
-        throw new Error('文档尚未完成整组审计和全部页面审计（通过或修复耗尽并保存结果），不能 finish；继续处理下一页');
-      }
-      if (operation === 'append' && groupAuditPassed) throw new Error('整组审计已通过，之后只能按页 replace-page 修复，不得再 append 改写文档');
-      if (operation === 'replace-page') {
-        const page = Number(documentArgs.page);
-        const contentDigest = createHash('sha256').update(String(documentArgs.content || '')).digest('hex');
-        if (pageRepairContentDigests.get(page) === contentDigest) {
-          latestVisualAudit = { ...latestVisualAudit, repeatedRepairPage: page };
-          throw new Error(`第 ${page} 页刚提交过完全相同的替换内容，本次未写入；请根据当前审计反馈实质修改该页，或先修复其他失败页`);
-        }
-        pendingPageRepairDigests.set(String(request.requestId || ''), { page, contentDigest });
-      }
-      if (scopedAuditFailure && failedPages.length) {
-        const rebuildingAfterRejectedRepair = operation === 'abort' && !(Number(audit?.scopePage) > 0) && failedPages.some((page) => pageRepairAttempts.includes(page));
-        const finishingAfterPageExhaustion = operation === 'finish' && finishAuditReady && failedPages.every((page) => exhaustedPages.has(page));
-        if ((operation !== 'replace-page' || !failedPages.includes(Number(documentArgs.page))) && !rebuildingAfterRejectedRepair && !finishingAfterPageExhaustion) {
-          throw new Error(`程序审计仅指出第 ${failedPages.join('、')} 页有问题；只允许 replace-page 替换其中一页，然后重新审计整份 HTML。写入器明确报告该页锚点或根结构无效时，才可 abort 后完整重建`);
-        }
-      } else if (scopedAuditFailure && !['abort'].includes(operation)) {
-        throw new Error('程序审计未能定位到具体页面；请 abort 当前文档后完整重建，再重新审计');
-      }
-      // ToolRequest 的 requestId 是 Agent 本轮调用的幂等键。模型通常只在
-      // 外层信封提供它，应用层必须传给文档插件，否则 append 会被插件当成
-      // 缺少 requestId 而拒绝，且内容不会落盘。
-      if (['append', 'replace-page'].includes(operation) && !String(documentArgs.requestId || '').trim()) {
-        documentArgs.requestId = String(request.requestId || '').trim();
-      }
-      if (operation === 'replace-page') pageRepairAttempts.push(Number(documentArgs.page));
-      // 只在 abort 实际成功后清旧报告，避免失败的 abort 让活动文档失去审计门禁。
-      if (operation === 'abort') abortPending = true;
-      // resourceId 只用于 Agent 层的能力路由，不属于文档写入插件的实际入参；
-      // 插件只接收 path、sessionId 以及 operation/content/revision 等写入字段。
-      return { ...documentArgs, path: htmlPath, sessionId: documentWriteSessionId, requirePageAnchors: true };
+  const generationCatalog = catalog;
+  const resolveAiArguments = async (args,request) => {
+    if (request.capability !== AI_VISUAL_DOCUMENT_WRITE) return resolveResourceArguments(args,request,{resources,workspaceRoot});
+    const {operation,content,expectedRevision,requestId} = args;
+    if (!['begin','append','finish','abort'].includes(operation)) throw new Error('生成阶段只允许分块写入整份文档');
+    if (operation === 'finish') {
+      const structure = auditSocialCardHtmlGroup({htmlPath,expectedPageCount:editorialPages.length});
+      if (!structure.valid) throw new Error(structure.issues[0].message);
     }
-    if (request.capability === AI_VISUAL_DOCUMENT_AUDIT) return args;
-    return resolveResourceArguments(args, request, { resources, workspaceRoot });
-  };
-  const generationCatalog = [
-    ...baseCatalog.filter((item) => item.capability === SOCIAL_CARD_PROJECT_READ_CAPABILITY),
-    aiVisualDocumentWriteCatalogItem(registry),
-    aiVisualDocumentAuditCatalogItem(),
-  ];
-  let latestVisualAudit = null;
-  const pageRepairAttempts = [];
-  let abortPending = false;
-  const currentHtmlDigest = () => fs.existsSync(htmlPath)
-    ? createHash('sha256').update(fs.readFileSync(htmlPath)).digest('hex')
-    : '';
-  const getCurrentVisualAudit = () => {
-    if (!latestVisualAudit) return null;
-    const currentDigest = currentHtmlDigest();
-    if (!currentDigest || latestVisualAudit.documentDigest !== currentDigest) {
-      return { ...latestVisualAudit, valid: false, status: 'stale', stale: true, groupAuditPassed, checkedPages: [...visuallyPassedPages].sort((a, b) => a - b), exhaustedPages: [...exhaustedPages].sort((a, b) => a - b), issues: [{ code: 'STALE_AUDIT', message: 'HTML 在上次审计后已修改，必须重新审计当前阶段' }] };
-    }
-    return { ...latestVisualAudit, groupAuditPassed, checkedPages: [...visuallyPassedPages].sort((a, b) => a - b), exhaustedPages: [...exhaustedPages].sort((a, b) => a - b) };
-  };
-  const executeVisualAudit = async ({ auditAttempt, page } = {}) => {
-    const attempt = Number(auditAttempt);
-    if (!Number.isInteger(attempt) || attempt <= lastVisualAuditAttempt) {
-      throw new Error(`auditAttempt 必须递增；上一次为 ${lastVisualAuditAttempt}，本次收到 ${String(auditAttempt)}`);
-    }
-    lastVisualAuditAttempt = attempt;
-    const scopePage = Number.isInteger(Number(page)) && Number(page) > 0 ? Number(page) : null;
-    const totalPageCount = htmlPageCount(fs.existsSync(htmlPath) ? fs.readFileSync(htmlPath, 'utf8') : '');
-    const nextUncheckedPage = Array.from({ length: totalPageCount }, (_, index) => index + 1).find((pageNumber) => !visuallyPassedPages.has(pageNumber) && !exhaustedPages.has(pageNumber));
-    if (scopePage && !groupAuditPassed) {
-      throw new Error('必须先完成并通过整组审计，之后才能按页进行浏览器测量和方案兑现检查');
-    }
-    if (scopePage && exhaustedPages.has(scopePage)) {
-      throw new Error(`第 ${scopePage} 页已达到最多 ${AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS} 次修复且审计结果已保存；请跳过该页并继续第 ${nextUncheckedPage || '—'} 页`);
-    }
-    if (scopePage && scopePage !== nextUncheckedPage) {
-      throw new Error(`请按页序审计；当前应审第 ${nextUncheckedPage || 1} 页，收到第 ${scopePage} 页`);
-    }
-    if (!scopePage && (totalPageCount === 0 || groupAuditPassed || visuallyPassedPages.size > 0)) {
-      throw new Error('整组审计只能先于逐页审计执行；整组通过后按页检查，所有页面通过后直接 finish');
-    }
-    const report = scopePage
-      ? await auditSocialCardHtmlFit({
-        htmlPath,
-        width: 375,
-        height: 667,
-        page: scopePage,
-        designScheme: designScheme.designScheme,
-        storyboardPages: editorialPages,
-        requireDesignScheme: true,
-      })
-      : auditSocialCardHtmlGroup({
-        htmlPath,
-        expectedPageCount: designScheme.designScheme.pages?.length || editorialPages.length,
-      });
-    if (scopePage) {
-      recordPageAudit({page:scopePage,valid:report.valid,attempts:successfulPageRepairCounts.get(scopePage) || 0,
-        limit:AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS,passed:visuallyPassedPages,exhausted:exhaustedPages});
-    } else if (report.valid) {
-      groupAuditPassed = true;
-    } else {
-      groupAuditPassed = false;
-      for (const issue of report.issues || []) {
-        const issuePage = Number(issue.page);
-        if (Number.isInteger(issuePage) && issuePage > 0) visuallyPassedPages.delete(issuePage);
-      }
-    }
-    const checkedPages = [...visuallyPassedPages].sort((a, b) => a - b);
-    if (scopePage) {
-      const { previewImageBase64: _previewImageBase64, ...savedReport } = report;
-      const pageHistory = pageAuditHistory.get(scopePage) || [];
-      pageHistory.push({
-        auditAttempt: attempt,
-        checkedAt: new Date().toISOString(),
-        repairAttempts: successfulPageRepairCounts.get(scopePage) || 0,
-        valid: report.valid === true,
-        exhausted: exhaustedPages.has(scopePage),
-        documentDigest: currentHtmlDigest(),
-        report: savedReport,
-      });
-      pageAuditHistory.set(scopePage, pageHistory);
-      savePageAuditResults();
-    }
-    const repairAttempts = scopePage ? (successfulPageRepairCounts.get(scopePage) || 0) : 0;
-    latestVisualAudit = {
-      ...report,
-      pageCount: totalPageCount,
-      scopePage,
-      checkedPages,
-      groupAuditPassed,
-      auditAttempt: attempt,
-      repairAttempts,
-      maxRepairAttemptsPerPage: AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS,
-      exhaustedPages: [...exhaustedPages].sort((a, b) => a - b),
-      documentDigest: currentHtmlDigest(),
-    };
-    const issues = (report.issues || []).map(({ code, page, field, message, expected, actual }) => ({
-      ...(code ? { code } : {}),
-      ...(Number.isInteger(Number(page)) && Number(page) > 0 ? { page: Number(page) } : {}),
-      ...(field ? { field } : {}),
-      ...(message ? { message: String(message).slice(0, 1_200) } : {}),
-      ...(compactVisualAuditValue(expected) !== undefined ? { expected: compactVisualAuditValue(expected) } : {}),
-      ...(compactVisualAuditValue(actual) !== undefined ? { actual: compactVisualAuditValue(actual) } : {}),
-    }));
-    return {
-      status: 'ok',
-      data: { advisories:report.advisories || [], valid: report.valid === true, status: report.status, pageCount: totalPageCount, scopePage, checkedPages, groupAuditPassed, issues, auditAttempt: attempt, repairAttempts, maxRepairAttemptsPerPage: AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS, exhaustedPages: [...exhaustedPages].sort((a, b) => a - b) },
-      provenance: { provider: 'local-browser' },
-    };
+    return {operation,...(content!=null?{content}:{}),...(expectedRevision!=null?{expectedRevision}:{}),
+      ...(operation==='append'?{requestId:requestId || request.requestId}:{}),
+      path:htmlPath,sessionId:documentWriteSessionId,requirePageAnchors:true};
   };
   const generationSystem = `${buildAiVisualSkillPrompt({ workspaceRoot, requiredPageCount: context.requiredPageCount, styleBrief, skillBundle: skillRuntime.bundles.find((bundle) => bundle.skillName === AI_VISUAL_SKILL_NAME) || visualSkillBundle })}${buildAiVisualGenerationBrief({ context, workspaceFiles, styleBrief })}\n\n当前可用工具目录：${JSON.stringify(generationCatalog)}`;
   const generationStage = stageRecorder.start('generation', {
     skill: AI_VISUAL_SKILL_NAME,
     inputArtifacts: workspaceFiles,
     outputArtifact: SOCIAL_CARD_BEAUTIFY_HTML,
-    metadata: { agentEntryPoint: 'social-card-ai-visual-generation', auditToolsVisible: true, pageRepairAttempts },
+    metadata: { agentEntryPoint: 'social-card-ai-visual-generation', auditToolsVisible:false },
   });
   let generationAgent;
   const existingSessionId = resuming ? findActiveDocumentWriteSessionId(htmlPath) : '';
@@ -1227,59 +940,11 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
       toolContext: {
         batchId, candidateId, rootRunId, workflowRunId, stageId: 'social-card-ai-visual-generation', skillId: AI_VISUAL_SKILL_NAME,
         provider: providerId, workspaceRoot, allowedRoots: [workdir],
-        allowedCapabilities: [SOCIAL_CARD_PROJECT_READ_CAPABILITY, AI_VISUAL_DOCUMENT_WRITE, AI_VISUAL_DOCUMENT_AUDIT],
-        toolHandlers: { [AI_VISUAL_DOCUMENT_AUDIT]: executeVisualAudit },
+        allowedCapabilities:[SOCIAL_CARD_PROJECT_READ_CAPABILITY,AI_VISUAL_DOCUMENT_WRITE],
       },
-      auditCapability: AI_VISUAL_DOCUMENT_AUDIT,
-      getVisualAuditResult: getCurrentVisualAudit,
-      maxOutputTokens: providerMaxOutputTokens,
-      onProgress,
-      onEvent: (event) => {
-        const pendingRepair = pendingPageRepairDigests.get(String(event?.requestId || ''));
-        if (pendingRepair && event?.capability === AI_VISUAL_DOCUMENT_WRITE) {
-          if (event.type === 'tool.completed') {
-            const repairAttempt = (successfulPageRepairCounts.get(pendingRepair.page) || 0) + 1;
-            successfulPageRepairCounts.set(pendingRepair.page, repairAttempt);
-            exhaustedPages.delete(pendingRepair.page);
-            pageRepairHistory.push({ page: pendingRepair.page, attempt: repairAttempt, requestId: event.requestId || null, completedAt: new Date().toISOString(), status: 'written' });
-            pageRepairContentDigests.set(pendingRepair.page, pendingRepair.contentDigest);
-            visuallyPassedPages.delete(pendingRepair.page);
-            latestVisualAudit = latestVisualAudit ? { ...latestVisualAudit, valid: false, status: 'stale', stale: true } : null;
-            savePageAuditResults();
-          }
-          if (event.type === 'tool.completed' || event.type === 'tool.failed') {
-            pendingPageRepairDigests.delete(String(event.requestId));
-          }
-        }
-        if (event?.capability === AI_VISUAL_DOCUMENT_WRITE && abortPending) {
-          if (event.type === 'tool.completed') {
-            latestVisualAudit = null;
-            groupAuditPassed = false;
-            visuallyPassedPages.clear();
-            exhaustedPages.clear();
-            successfulPageRepairCounts.clear();
-            pageAuditHistory.clear();
-            pageRepairHistory.length = 0;
-            lastVisualAuditAttempt = 0;
-            pageRepairContentDigests.clear();
-            pendingPageRepairDigests.clear();
-            savePageAuditResults();
-          }
-          if (event.type === 'tool.completed' || event.type === 'tool.failed') abortPending = false;
-        }
-        onEvent?.(event);
-      },
+      maxOutputTokens:providerMaxOutputTokens,
+      onProgress,onEvent,
     });
-    generationAgent = {
-      ...generationAgent,
-      visualAudit: {
-        ...(generationAgent?.visualAudit || {}),
-        maxRepairAttemptsPerPage: AI_VISUAL_MAX_PAGE_REPAIR_ATTEMPTS,
-        repairAttemptsByPage: Object.fromEntries(successfulPageRepairCounts),
-        exhaustedPages: [...exhaustedPages].sort((a, b) => a - b),
-        auditResultsFile: SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS,
-      },
-    };
     const generatedHtml = fs.existsSync(htmlPath) ? fs.readFileSync(htmlPath, 'utf8') : '';
     const generatedPageCount = htmlPageCount(generatedHtml);
     const generationCheck = validateAiVisualGenerationCompletion({
@@ -1299,8 +964,6 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
           pageCount: generatedPageCount,
           documentFinished: generationAgent?.documentFinished === true,
           visualAudit: generationAgent?.visualAudit || null,
-          pageAuditResultsFile: SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS,
-          pageRepairAttempts: [...pageRepairAttempts],
         },
       });
       throw error;
@@ -1316,15 +979,15 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
         pageCount: generatedPageCount,
         documentFinished: generationAgent.documentFinished === true,
         visualAudit: generationAgent.visualAudit || null,
-        pageAuditResultsFile: SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS,
-        pageRepairAttempts: [...pageRepairAttempts],
       },
     });
   } catch (error) {
-    generationStage.fail(error, { metadata: { pageRepairAttempts: [...pageRepairAttempts] } });
+    generationStage.fail(error);
     throw error;
   }
-  return runAiVisualScreenshotDeliveryOnly({
+  return auditAndDeliverSocialCards({
+    expectedParadigmId: paradigmSelection.id,
+    gateway, stories:editorialPages,
     workspaceRoot,
     workdir,
     htmlPath,

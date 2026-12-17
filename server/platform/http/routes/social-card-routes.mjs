@@ -1,6 +1,6 @@
 import { editorialPlan, visualBrief } from '../../../features/social-cards/application/social-visual-editorial.mjs';
 import { bindGenerationSnapshot, createRequestHarnessGateway, prepareSkillRun, resolveSkillToolPolicy } from '../../skills/pipeline-runtime.mjs';
-import { SOCIAL_CARD_BEAUTIFY_HTML, SOCIAL_CARD_BEAUTIFY_OUTPUT, aiVisualPageCountPolicy, auditSocialCardHtmlFit, buildSocialCardFactEnvelope, buildSocialCardStoryboardSystemPrompt, enrichEventAnalysis, eventGroupsForCandidate, socialStoryboardSkillForMaterialType, toLegacySocialCardPromptInput, validateAiVisualScreenshotSet, validateSocialCardCopy } from '../../../features/social-cards/index.mjs';
+import { SOCIAL_CARD_BEAUTIFY_HTML, SOCIAL_CARD_BEAUTIFY_OUTPUT, aiVisualPageCountPolicy, auditSocialCardHtmlFit, reviewSocialDelivery, repairCss, buildSocialCardFactEnvelope, buildSocialCardStoryboardSystemPrompt, enrichEventAnalysis, eventGroupsForCandidate, socialStoryboardSkillForMaterialType, toLegacySocialCardPromptInput, validateAiVisualScreenshotSet, validateSocialCardCopy } from '../../../features/social-cards/index.mjs';
 import { listSocialCardStageSkillSlots, resolveSocialCardStageSkills } from '../../skills/entry-routing.mjs';
 import { requestGitHubJson } from '../../plugin-sdk/github-client.mjs';
 import { pipeFile } from '../route-helpers.mjs';
@@ -12,13 +12,9 @@ import { buildSocialCardReflowPreview } from '../../../features/social-cards/ren
 import { normalizeSocialCardPageTitle } from '../../../features/social-cards/rendering/social-card-title.mjs';
 import { socialCardPageBudget, socialCardPageBudgetMessage } from '../../../features/social-cards/rendering/social-card-page-budget.mjs';
 import { parseModelJson } from '../../llm/model-json.mjs';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { resolveSkillFile } from '../../llm/skill-runtime.mjs';
 import { randomUUID } from 'node:crypto';
 import { rankSocialCardVisualParadigms, resolveSocialCardParadigmSelection, getSocialCardVisualParadigm, socialCardStoryboardFingerprint } from '../../../shared/domain/social-card-visual-paradigms.mjs';
 
-const execFileAsync = promisify(execFile);
 
 const SOCIAL_CARD_ENTRY_POINTS=Object.freeze({
   repository:'social-tool',
@@ -26,13 +22,7 @@ const SOCIAL_CARD_ENTRY_POINTS=Object.freeze({
   custom:'social-custom',
 });
 const eventBackedContentType=(contentType)=>contentType==='event';
-const storyboardListPageItemCounts=(cardPlan)=>Array.isArray(cardPlan)?cardPlan.map((page)=>{
-  const blocks=Array.isArray(page?.content_blocks)?page.content_blocks:Array.isArray(page?.contentBlocks)?page.contentBlocks:[];
-  return blocks.reduce((total,block)=>{
-    const items=Array.isArray(block?.items)?block.items:[];
-    return ['list','steps','checklist'].includes(String(block?.type||'').toLowerCase())&&items.length>=3?total+items.length:total;
-  },0);
-}):[];
+
 
 function socialStructureContext(channelMode, contentType) {
   return { capabilities:getSocialCardTemplateCapabilities({channelMode,contentType}) };
@@ -146,10 +136,8 @@ export async function handleSocialCardRoutes(context) {
     try {
       const selectedPage=input.page==null?null:Number(input.page);
       if(selectedPage!=null&&(!Number.isInteger(selectedPage)||selectedPage<1||selectedPage>pageCount))return json(response,400,{error:`page 必须是 1–${pageCount} 之间的整数`});
-      const pageRoles=Array.isArray(cardPlan)?cardPlan.map((entry)=>entry?.role||entry?.kind||''):[];
-      const listPageItemCounts=storyboardListPageItemCounts(cardPlan);
-      const report=await auditSocialCardHtmlFit({htmlPath:tempPath,width:375,height:667,page:selectedPage,pageRoles,listPageItemCounts,designScheme:input.designScheme,storyboardPages:cardPlan,expectedParadigmId:paradigmSelection.id,requireDesignScheme:true,includeContactSheet:selectedPage==null});
-      return json(response,report.valid?200:422,{candidateId:candidate.id,valid:report.valid,pageCount,checkedPage:selectedPage,canvas:report.canvas,issues:report.issues,advisories:report.advisories,pages:report.pages,designConformance:report.designConformance,previewImageBase64:report.previewImageBase64});
+      const report=await auditSocialCardHtmlFit({htmlPath:tempPath,width:375,height:667,page:selectedPage,designScheme:input.designScheme,storyboardPages:cardPlan,expectedParadigmId:paradigmSelection.id,requireDesignScheme:true,includeContactSheet:selectedPage==null});
+      return json(response,report.valid?200:422,{candidateId:candidate.id,valid:report.valid,pageCount,checkedPage:selectedPage,suggestedCss:selectedPage ? repairCss(report,selectedPage) : undefined,canvas:report.canvas,issues:report.issues,blockingIssues:report.blockingIssues,advisories:report.advisories,pages:report.pages,designConformance:report.designConformance,previewImageBase64:report.previewImageBase64});
     } catch(error) { return json(response,422,{candidateId:candidate.id,valid:false,error:`图文浏览器审计失败：${error.message}`}); }
     finally { fs.rmSync(tempPath,{force:true}); }
   }
@@ -178,20 +166,32 @@ export async function handleSocialCardRoutes(context) {
     const workspace = socialCardFiles(batch,candidate);
     const tempHtmlPath = path.join(workspace.dir, '.external-ai-beautified.pending.html');
     fs.mkdirSync(workspace.dir,{recursive:true});
+    const pendingOutputDir = fs.mkdtempSync(path.join(workspace.dir,'.external-review-'));
+    const imagePaths = [];
+    const capturePage = (page,png) => {
+      const target = path.join(pendingOutputDir,'page-'+String(page).padStart(2,'0')+'.png');
+      fs.writeFileSync(target,png);
+      imagePaths.push(target);
+    };
     writeUtf8(tempHtmlPath,html);
     try {
-      const pageRoles = Array.isArray(cardPlan) ? cardPlan.map((entry) => entry?.role || entry?.kind || '') : [];
-      const listPageItemCounts = storyboardListPageItemCounts(cardPlan);
-      const visualAudit = await auditSocialCardHtmlFit({htmlPath:tempHtmlPath,width:375,height:667,pageRoles,listPageItemCounts,designScheme:input.designScheme,storyboardPages:cardPlan,expectedParadigmId:paradigmSelection.id,requireDesignScheme:true});
-      if (!visualAudit.valid) return json(response,422,{error:'图文浏览器布局审计未通过',issues:visualAudit.issues});
-      const screenshotSkill = resolveSkillFile({workspaceRoot:root,skillName:'html-pages-to-images',relativePath:'index.js'});
+      const visualAudit = await auditSocialCardHtmlFit({htmlPath:tempHtmlPath,capturePage,width:375,height:667,designScheme:input.designScheme,storyboardPages:cardPlan,expectedParadigmId:paradigmSelection.id,requireDesignScheme:true});
+      const blocked = visualAudit.blockingIssues.length > 0;
+      const rejectAudit = () => json(response,422,{error:'图文浏览器布局审计未通过',issues:visualAudit.issues,blockingIssues:visualAudit.blockingIssues,advisories:visualAudit.advisories,modelReview:visualAudit.modelReview});
+      if (blocked && (!store.getExtensionSetting?.('system','llm-stage-routing')?.value?.socialVisionProvider ||
+          visualAudit.pages.length !== pageCount || visualAudit.blockingIssues.some(issue=>!issue.page || issue.code==='PAGE_STYLE_DEGRADED'))) return rejectAudit();
       const outputDir = path.join(workspace.dir,SOCIAL_CARD_BEAUTIFY_OUTPUT);
-      const pendingOutputDir = path.join(workspace.dir,'.external-ai-beautified-output.pending');
-      fs.rmSync(pendingOutputDir,{recursive:true,force:true});
-      await execFileAsync(process.execPath,[screenshotSkill,'--htmlFile',tempHtmlPath,'--outputDir',pendingOutputDir,'--selector','.page','--pageWidth','375','--pageHeight','667','--deviceScaleFactor','3'],{cwd:root,windowsHide:true,timeout:120_000,maxBuffer:2_000_000});
-      const imagePaths = fs.readdirSync(pendingOutputDir).filter((name)=>name.toLowerCase().endsWith('.png')).sort().map((name)=>path.join(pendingOutputDir,name));
       const screenshotCheck = validateAiVisualScreenshotSet(imagePaths,pageCount);
       if (!screenshotCheck.valid) { fs.rmSync(pendingOutputDir,{recursive:true,force:true}); return json(response,422,{error:'图文截图校验未通过',issues:screenshotCheck.issues}); }
+      await reviewSocialDelivery({
+        gateway:bindPipelineHarnessGateway(models,{store,entryPoint:'social-card-external-review'}),
+        store,batchId:candidate.batch_id,candidateId:candidate.id,stories:cardPlan,
+        designScheme:input.designScheme,visible:visualAudit.pages.map(page=>page.visibleText),imagePaths,audit:visualAudit,
+      });
+      if (blocked) {
+        fs.rmSync(pendingOutputDir,{recursive:true,force:true});
+        return rejectAudit();
+      }
       const htmlPath = path.join(workspace.dir,SOCIAL_CARD_BEAUTIFY_HTML);
       fs.renameSync(tempHtmlPath,htmlPath);
       fs.rmSync(outputDir,{recursive:true,force:true});
@@ -215,7 +215,7 @@ export async function handleSocialCardRoutes(context) {
       return json(response,200,{candidateId:candidate.id,status:'passed',pageCount,images:imagePaths.length,html:SOCIAL_CARD_BEAUTIFY_HTML,visualAudit});
     } catch (error) {
       return json(response,422,{error:`图文审计或截图失败：${String(error.stderr||error.message).trim().slice(0,1000)}`});
-    } finally { fs.rmSync(tempHtmlPath,{force:true}); }
+    } finally { fs.rmSync(tempHtmlPath,{force:true}); fs.rmSync(pendingOutputDir,{recursive:true,force:true}); }
   }
   const socialCardFileMatch=pathname.match(/^\/api\/candidates\/(\d+)\/social-cards\/files\/(.+)$/);
   if(socialCardFileMatch&&request.method==='GET'){

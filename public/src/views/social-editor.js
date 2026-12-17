@@ -199,7 +199,7 @@ function renderDeliveryFilm(){
 }
 
 function aiVisualStageLabel(stage){
-  return ({inputs:'准备输入',copy:'生成配套文案',generation:'全量页面生成',screenshots:'生成 PNG','delivery-gate':'交付门禁'})[stage]||stage||'AI 视觉';
+  return ({inputs:'准备输入',copy:'生成配套文案',generation:'全量页面生成',screenshots:'整组审计与截图','delivery-gate':'交付门禁'})[stage]||stage||'AI 视觉';
 }
 
 function aiVisualStatusHtml(report,stages){
@@ -216,8 +216,13 @@ function aiVisualStatusHtml(report,stages){
       ?(warningText(report?.visualAudit?.issues)||`第 ${(report?.visualAudit?.exhaustedPages||[]).join('、')||'若干'} 页修复后仍未通过，审计结果已保存`)
       :'');
   const statusText=status==='screenshots-failed'?'AI 视觉页面已生成，PNG 截图失败':status==='delivery-blocked'?'AI 视觉交付门禁未通过':pageWarning?'AI 视觉已交付，部分页面审计未通过':'';
-  const detail=[report?.visualAudit?.advisories?.length ? '阅读提示 · '+warningText(report.visualAudit.advisories) : '',report?.screenshots?.issues?.length?report.screenshots.issues.slice(0,4).join('；'):'',report?.deliveryGate?.reason||'',pageWarning].filter(Boolean).join('；');
-  return `${statusText?`<span>${escapeHtml(statusText)}</span>`:''}${stageText?`<span>${escapeHtml(stageText)}</span>`:''}${detail?`<small>${escapeHtml(detail)}</small>`:''}`;
+  const review=report?.visualAudit?.modelReview;
+  const reviewState={completed:'已完成',disabled:'未启用',failed:'未完成'};
+  const reviewText=review?'视觉审稿'+reviewState[review.visual]+(review.reviewedBeforeRepair?'（修复前）':'')+' · '+(review.findings?.length||0)+' 条建议':'';
+  const hints=report?.visualAudit?.advisories?.filter(item=>!['AI_VISUAL_REVIEW','AI_SEMANTIC_REVIEW'].includes(item.code));
+  const reviewDetails=review?.findings?.map(item=>'<small>'+escapeHtml((item.code==='AI_VISUAL_REVIEW'?'视觉建议 · ':'语义建议 · ')+item.message)+'</small>').join('')||'';
+  const detail=[reviewText,hints?.length ? '阅读提示 · '+warningText(hints) : '',report?.screenshots?.issues?.length?report.screenshots.issues.slice(0,4).join('；'):'',report?.deliveryGate?.reason||'',pageWarning].filter(Boolean).join('；');
+  return `${statusText?`<span>${escapeHtml(statusText)}</span>`:''}${stageText?`<span>${escapeHtml(stageText)}</span>`:''}${detail?`<small>${escapeHtml(detail)}</small>`:''}${reviewDetails}`;
 }
 
 function socialBeautifyProgressLabel(progress=''){

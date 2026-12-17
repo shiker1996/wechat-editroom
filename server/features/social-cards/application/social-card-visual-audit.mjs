@@ -1,3 +1,4 @@
+import { auditVisibleFacts, classifyAudit, expectedListItems } from './social-card-audit-policy.mjs';
 import fs from 'node:fs';
 import { probeHtmlLayout } from '../../../platform/browser/html-layout-probe.mjs';
 import { compareSocialCardDesignToMeasurements } from './social-card-design-conformance.mjs';
@@ -65,7 +66,7 @@ export function auditSocialCardHtmlGroup({ htmlPath, expectedPageCount = 0 } = {
   };
   if (!htmlPath || !fs.existsSync(htmlPath)) {
     result.issues.push({ code: 'HTML_MISSING', message: '找不到待审计的 AI 图文 HTML' });
-    return result;
+    return classifyAudit(result);
   }
   try {
     const structure = inspectDocumentStructure(fs.readFileSync(htmlPath, 'utf8'), expectedPageCount);
@@ -80,14 +81,14 @@ export function auditSocialCardHtmlGroup({ htmlPath, expectedPageCount = 0 } = {
     }
     result.valid = result.issues.length === 0;
     result.status = result.valid ? 'passed' : 'blocked';
-    return result;
+    return classifyAudit(result);
   } catch (error) {
     result.issues.push({ code: 'AUDIT_FAILED', message: `整组文档结构审计失败：${error.message}` });
-    return result;
+    return classifyAudit(result);
   }
 }
 
-export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 667, tolerancePx = 2, page: selectedPage = null, pageRoles = [], listPageItemCounts = [], minimumContentUtilization = 0.6, minimumListItemHeight = 32, designScheme = null, storyboardPages = [], expectedParadigmId = '', requireDesignScheme = false, includeContactSheet = false } = {}) {
+export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 667, tolerancePx = 2, page: selectedPage = null, pageRoles = [], listPageItemCounts = [], minimumContentUtilization = 0.6, minimumListItemHeight = 32, designScheme = null, storyboardPages = [], expectedParadigmId = '', requireDesignScheme = false, includeContactSheet = false, sharedBrowser = null, capturePage = null } = {}) {
   const result = {
     valid: false,
     status: 'error',
@@ -100,10 +101,11 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
 
   if (!htmlPath || !fs.existsSync(htmlPath)) {
     result.issues.push({ code: 'HTML_MISSING', message: '找不到待审计的 AI 图文 HTML' });
-    return result;
+    return classifyAudit(result);
   }
 
   try {
+    const listItems = Array.isArray(storyboardPages) ? storyboardPages.map(expectedListItems) : [];
     const measurements = await probeHtmlLayout({
       html: fs.readFileSync(htmlPath, 'utf8'),
       width: result.canvas.width,
@@ -111,15 +113,27 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       pageSelector: '.page',
       selectors: AUDIT_SELECTORS,
       selectedPage,
-      includeContactSheet,
+      includeContactSheet, sharedBrowser, capturePage,
       includeReadability:true,
+      listItems,
     });
 
     result.advisories = [];
     result.pageCount = measurements.length;
     for (const item of measurements) {
-      const pageRole = pageRoles[item.page - 1] || item.pageStyle?.role || '';
+      const story = storyboardPages?.[item.page - 1];
+      const pageRole = pageRoles[item.page - 1] || story?.role || story?.kind || item.pageStyle?.role || '';
+      if (story) result.issues.push(...auditVisibleFacts(story,item.visibleText || '',item.page));
       const pageReport = { page: item.page, role: pageRole || undefined, valid: true, containers: [], listMetrics: item.listMetrics || { itemCount: 0, averageItemHeight: 0, totalHeight: 0 } };
+      // Used only for the optional final review. Never persist the full visible text in audit JSON.
+      Object.defineProperty(pageReport,'smallBodySelectors',{value:item.smallBodySelectors});
+      Object.defineProperty(pageReport,'visibleText',{value:item.visibleText || ''});
+      Object.defineProperty(pageReport,'layoutText',{value:item.layoutText});
+      if (item.canvasOverflow > tolerancePx) {
+        pageReport.valid = false;
+        result.issues.push({code:'CONTENT_OVERFLOW',page:item.page,selector:'.page',
+          message:`第 ${item.page} 页文字超出画布 ${Math.ceil(item.canvasOverflow)}px`});
+      }
       const pageStyle = item.pageStyle || {};
       const styleProblems = [];
       for (const detail of pageStyle.readability?.issues || []) {
@@ -127,9 +141,24 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
         result.issues.push({...detail,page:item.page,severity:'blocking',
           message:`第 ${item.page} 页“${detail.text}”实测对比度 ${detail.ratio}:1，至少需要 ${detail.minimum}:1。检查文字颜色、SVG fill 和实际底色。`});
       }
+      const grouped = new Map();
       for (const warning of pageStyle.readability?.warnings || []) {
-        result.advisories.push({...warning,page:item.page,message:`第 ${item.page} 页“${warning.text}”${warning.code==='SMALL_TEXT'?'文字小于 12px':'背景明暗变化，请复核文字对比度'}`});
+        const code = warning.role === 'body' && warning.size < 12 && warning.code === 'SMALL_TEXT'
+          ? 'BODY_TEXT_TOO_SMALL' : warning.code;
+        const key = [code,warning.role,warning.size].join('/');
+        const group = grouped.get(key) || {...warning,code,page:item.page,count:0};
+        group.count++;
+        grouped.set(key,group);
       }
+      for (const warning of grouped.values()) {
+        const detail = warning.code === 'CHECK_COMPLEX_BACKGROUND' ? '背景复杂，请复核对比度'
+          : `${warning.size}px，建议至少 ${warning.minimumSize}px`;
+        warning.message = `第 ${item.page} 页 ${warning.count} 处文字（如“${warning.text}”）${detail}`;
+        (warning.code === 'BODY_TEXT_TOO_SMALL' ? result.issues : result.advisories).push(warning);
+      }
+      if (pageStyle.readability) pageStyle.readability.warnings = [...grouped.values()];
+      if (pageStyle.repeatedGeometry) result.advisories.push({code:'REPEATED_GEOMETRY',page:item.page,
+        message:`第 ${item.page} 页与前页主要内容块的位置、大小相似，请复核阅读节奏`});
       if (pageStyle.repeatedImagePages?.length) result.advisories.push({code:'REUSED_IMAGE',page:item.page,
         message:`第 ${item.page} 页与第 ${pageStyle.repeatedImagePages.join('、')} 页使用相同图片，请确认有新的标注或阅读目的`});
       if (pageStyle.repeatedComposition) result.advisories.push({code:'REPEATED_COMPOSITION',page:item.page,
@@ -137,7 +166,8 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       const plan = designScheme?.pages?.[item.page-1];
       const asymmetric = plan?.composition === pageStyle.visualComposition &&
         /^(split-panel|asymmetric|offset-grid|image-led|full-bleed|hero-split|editorial-split)$/.test(plan?.composition);
-      const centerLimit = asymmetric ? 60 : MAX_CONTENT_CENTER_OFFSET_PX;
+      const spacious = /^(cover|ending|quote|divider|transition)$/i.test(pageRole);
+      const centerLimit = asymmetric || spacious ? 60 : MAX_CONTENT_CENTER_OFFSET_PX;
       const centerOffsetPx = Number(pageStyle.contentAlignment?.verticalCenterOffsetPx);
       if (Number.isFinite(centerOffsetPx) && Math.abs(centerOffsetPx) > centerLimit) {
         pageReport.valid = false;
@@ -154,13 +184,17 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       if (pageStyle.overflow !== 'hidden') styleProblems.push(`画布 overflow 应为 hidden，实测 ${pageStyle.overflow || '未设置'}`);
       if (pageStyle.innerDisplay !== 'flex') styleProblems.push(`页面内部布局应为 flex，实测 ${pageStyle.innerDisplay || '缺少 .page-inner'}`);
       pageReport.pageStyle = pageStyle;
-      if (!designScheme && !requireDesignScheme) {
+      {
+        const planned = designScheme?.pages?.[item.page-1]?.ornaments || [];
         const overlappingOrnaments = (Array.isArray(pageStyle.ornaments) ? pageStyle.ornaments : [])
-          .filter((ornament) => ornament.visible && ornament.textOverlaps?.length);
+          .filter(ornament => ornament.visible && ornament.textOverlaps?.length &&
+            !(Array.isArray(planned) && planned.some(o => o?.kind === ornament.kind && o?.placement === ornament.placement)));
         for (const ornament of overlappingOrnaments) {
           pageReport.valid = false;
           result.issues.push({
             code: 'DECORATION_TEXT_OVERLAP',
+            backgroundOnly: ornament.backgroundOnly,
+            severity: ornament.obscuresText ? 'blocking' : undefined,
             page: item.page,
             field: `ornaments.${ornament.kind}`,
             actual: ornament.textOverlaps,
@@ -205,7 +239,7 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       const content = item.containers.find((container) => container.selector === '.page-content-stack' && container.visible);
       if (body && content && body.clientHeight > 0) {
         pageReport.contentUtilization = Number((content.clientHeight / body.clientHeight).toFixed(3));
-        const isContentPage = pageRole && !['cover', 'ending'].includes(String(pageRole).toLowerCase());
+        const isContentPage = pageRole && !spacious;
         if (isContentPage && pageReport.contentUtilization < minimumContentUtilization) {
           pageReport.valid = false;
           result.issues.push({
@@ -222,22 +256,22 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
         pageReport.listMetrics.minItemHeight = Number(pageReport.listMetrics.minItemHeight.toFixed(1));
         pageReport.listMetrics.totalHeight = Number(pageReport.listMetrics.totalHeight.toFixed(1));
       }
-      const expectedListItems = Number(listPageItemCounts[item.page - 1]) || Number(pageStyle.listItemCount) || 0;
-      if (expectedListItems > 0 && pageReport.listMetrics.itemCount < expectedListItems) {
+      const expectedItemCount = Number(listPageItemCounts[item.page - 1]) || listItems[item.page - 1]?.length || Number(pageStyle.listItemCount) || 0;
+      if (expectedItemCount > 0 && pageReport.listMetrics.itemCount < expectedItemCount) {
         pageReport.valid = false;
         result.issues.push({
           code: 'LIST_ITEMS_UNMEASURED',
           page: item.page,
-          expectedItemCount: expectedListItems,
+          expectedItemCount,
           measuredItemCount: pageReport.listMetrics.itemCount,
-          message: `第 ${item.page} 页故事板有 ${expectedListItems} 个列表/步骤条目，但 HTML 只标记了 ${pageReport.listMetrics.itemCount} 个可测条目；请使用 li、.step、.flow-card、.list-item 或 data-list-item 标记每个条目`,
+          message: `第 ${item.page} 页故事板有 ${expectedItemCount} 个列表/步骤条目，但 HTML 只标记了 ${pageReport.listMetrics.itemCount} 个可测条目；请使用 li、.step、.flow-card、.list-item 或 data-list-item 标记每个条目`,
         });
       } else if (pageReport.listMetrics.itemCount >= 3 && pageReport.listMetrics.minItemHeight < minimumListItemHeight) {
         pageReport.valid = false;
         result.issues.push({
           code: 'LIST_ITEMS_TOO_DENSE',
           page: item.page,
-          expectedItemCount: expectedListItems,
+          expectedItemCount,
           minItemHeight: pageReport.listMetrics.minItemHeight,
           minimumListItemHeight,
           message: `第 ${item.page} 页列表条目高度低于 ${minimumListItemHeight}px；请用分组、编号、对比或步骤轨道改善扫读层级`,
@@ -255,6 +289,7 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       });
       result.designConformance = designConformance;
       result.issues.push(...designConformance.issues);
+      result.advisories.push(...designConformance.warnings);
     }
     if (measurements.previewImageBase64) result.previewImageBase64 = measurements.previewImageBase64;
     if (!result.pageCount) result.issues.push({
@@ -264,9 +299,9 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
     });
     result.valid = result.issues.length === 0;
     result.status = result.valid ? 'passed' : 'blocked';
-    return result;
+    return classifyAudit(result);
   } catch (error) {
     result.issues.push({ code: 'AUDIT_FAILED', message: `浏览器视觉适配审计失败：${error.message}` });
-    return result;
+    return classifyAudit(result);
   }
 }

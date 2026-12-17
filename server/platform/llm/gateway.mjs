@@ -37,9 +37,27 @@ function endpoint(baseUrl) {
 
 // 旧的 Prompt JSON 工具协议没有 tool_call_id，继续降级为 user；原生工具协议保留
 // assistant.tool_calls 与 tool.tool_call_id，确保多轮工具结果能被模型正确关联。
+const localImageMessage = Symbol('localImageMessage');
+
+// Add local PNGs only at the transport boundary. Text compaction, history and logs stay image-free.
+function attachImages(messages, input, providerName, provider) {
+  if (!input.imageInputs?.length) return messages;
+  if (!input.provider || input.provider !== providerName) throw new Error('图片接收模型与指定模型不一致');
+  const last = messages.at(-1);
+  if (last?.role !== 'user' || typeof last.content !== 'string') throw new Error('图片需要附在用户文字消息后');
+  const responses = provider.protocol === 'responses';
+  const parts = [{type:responses ? 'input_text' : 'text',text:last.content}];
+  for (const url of input.imageInputs) {
+    if (typeof url !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(url)) throw new Error('只支持本地 PNG 图片输入');
+    parts.push(responses ? {type:'input_image',image_url:url} : {type:'image_url',image_url:{url}});
+  }
+  return [...messages.slice(0,-1),{role:'user',content:parts,[localImageMessage]:true}];
+}
+
 function wireMessages(messages, { nativeTools = false } = {}) {
   return messages.map((message = {}) => {
     const { protected: _protected, ...rest } = message;
+    if (rest[localImageMessage]) return {role:'user',content:rest.content};
     if (!nativeTools) return { role: rest.role === 'tool' ? 'user' : rest.role, content: String(rest.content ?? '') };
     if (rest.role === 'tool' && !rest.tool_call_id) return { role: 'user', content: String(rest.content ?? '') };
     const wired = { ...rest, content: rest.content == null ? null : String(rest.content) };
@@ -485,13 +503,13 @@ export class ModelGateway {
       let result;
       let fallbackAttemptUsage = null;
       try {
-        result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: context.messages,
+        result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(context.messages,input,providerName,provider),
           maxOutputTokens: outputBudget.initial + thinkingReserve, temperature: input.temperature, jsonMode: input.jsonMode, thinking, signal:input.signal,
           tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true }, { streamThinking });
       } catch (error) {
         // thinking 开启时推理可能吃光 max_tokens 导致内容为空（finish=length）：回落无思考重试一次
         if (thinking && /未返回流式文本内容/.test(String(error.message || ''))) {
-          result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: context.messages,
+          result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(context.messages,input,providerName,provider),
             maxOutputTokens: outputBudget.initial, temperature: input.temperature, jsonMode: input.jsonMode, thinking: false, signal:input.signal,
             tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true }, { streamThinking: false });
         } else if (!streamThinking && input.tools?.length && error.code === 'INVALID_TOOL_ARGUMENTS') {
@@ -505,7 +523,7 @@ export class ModelGateway {
       }
       if (thinking && !String(result.content || '').trim() && result.finishReason === 'length') {
         fallbackAttemptUsage = result.usage;
-        result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: context.messages,
+        result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(context.messages,input,providerName,provider),
           maxOutputTokens: outputBudget.initial, temperature: input.temperature, jsonMode: input.jsonMode, thinking: false, signal:input.signal,
           tools: input.tools || [], nativeTools: input.nativeTools === true }, { streamThinking: false });
       }
@@ -533,7 +551,7 @@ export class ModelGateway {
           },
         });
         context = retryContext;
-        result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: retryContext.messages,
+        result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(retryContext.messages,input,providerName,provider),
           maxOutputTokens: outputBudget.retry + thinkingReserve, temperature: input.temperature, jsonMode: input.jsonMode, thinking, signal:input.signal,
           tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true }, { streamThinking });
       }
@@ -559,7 +577,7 @@ export class ModelGateway {
       this.store.recordModelCall({ provider: providerName, model: provider.model, purpose: input.purpose,
         batchId: input.batchId, candidateId: input.candidateId,
         estimatedInputTokens: context?.afterTokens ?? estimateTokens(input.messages), compressed: context?.compressed,
-        latencyMs: Date.now() - started, status: error.code === 'INVALID_TOOL_ARGUMENTS' ? 'invalid_output' : 'failed', error: error.message,
+        latencyMs: Date.now() - started, status: error.code === 'INVALID_TOOL_ARGUMENTS' ? 'invalid_output' : 'failed', error: input.imageInputs?.length ? '图片审稿请求失败' : error.message,
         outputBudget:budgetAudit(input,provider,outputBudget,thinking,thinkingReserve),generationSnapshotId:input.generationSnapshotId,...traceFields(input) });
       throw error;
     }

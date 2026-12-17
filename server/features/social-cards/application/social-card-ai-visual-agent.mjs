@@ -27,7 +27,7 @@ export async function runSocialCardAiVisualGenerationAgent(options = {}) {
     ...options,
     // 两条生成路径共用同一视觉方案页序：拆分或合并要先回到故事板阶段处理。
     pageCountTolerance: 0,
-    auditCapability: AI_VISUAL_DOCUMENT_AUDIT,
+    auditCapability: '',
     // 社交卡视觉生成按运行时长和结果字符预算结束，不按步骤或工具调用次数截断。
     budget: {
       ...(options.budget || {}),

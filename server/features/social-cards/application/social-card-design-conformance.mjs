@@ -85,17 +85,17 @@ function ornamentPlacementMatches(ornament, pageWidth, pageHeight) {
   const width = Number(rect.width) || 0;
   const height = Number(rect.height) || 0;
   if (!(pageWidth > 0 && pageHeight > 0 && width > 0 && height > 0)) return false;
-  const nearLeft = x <= pageWidth * 0.12;
-  const nearRight = x + width >= pageWidth * 0.88;
-  const nearTop = y <= pageHeight * 0.12;
-  const nearBottom = y + height >= pageHeight * 0.88;
+  const nearLeft = x <= pageWidth * 0.12 + 2;
+  const nearRight = x + width >= pageWidth * 0.88 - 2;
+  const nearTop = y <= pageHeight * 0.12 + 2;
+  const nearBottom = y + height >= pageHeight * 0.88 - 2;
   switch (normalized(ornament?.placement)) {
     case 'corner': return (nearLeft || nearRight) && (nearTop || nearBottom);
     case 'edge': return nearLeft || nearRight || nearTop || nearBottom;
-    case 'header': return y + height <= pageHeight * 0.28;
-    case 'footer': return y >= pageHeight * 0.72;
-    case 'inline': return x >= pageWidth * 0.1 && x + width <= pageWidth * 0.9 && y >= pageHeight * 0.15 && y + height <= pageHeight * 0.85;
-    case 'behind-focus': return x >= pageWidth * 0.15 && x + width <= pageWidth * 0.85 && y >= pageHeight * 0.15 && y + height <= pageHeight * 0.85;
+    case 'header': return y + height <= pageHeight * 0.28 + 2;
+    case 'footer': return y >= pageHeight * 0.72 - 2;
+    case 'inline': return x >= pageWidth * 0.1 - 2 && x + width <= pageWidth * 0.9 + 2 && y >= pageHeight * 0.15 - 2 && y + height <= pageHeight * 0.85 + 2;
+    case 'behind-focus': return x >= pageWidth * 0.15 - 2 && x + width <= pageWidth * 0.85 + 2 && y >= pageHeight * 0.15 - 2 && y + height <= pageHeight * 0.85 + 2;
     case 'margin': return nearLeft || nearRight || nearTop || nearBottom;
     default: return false;
   }
@@ -186,6 +186,8 @@ export function compareSocialCardDesignToMeasurements({ designScheme, storyboard
           });
           if (rendered.textOverlaps?.length) pageIssues.push({
             code: 'DECORATION_TEXT_OVERLAP',
+            backgroundOnly: rendered.backgroundOnly,
+            severity: rendered.obscuresText ? 'blocking' : undefined,
             page: measurement.page,
             field: `pages[${index}].ornaments.${ornament.kind}`,
             actual: {

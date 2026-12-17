@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { scopedRepairPages, visualAuditInstruction } from '../server/platform/agent/ai-visual-document-agent.mjs';
-import { invalidateSocialVisualDelivery, recordPageAudit } from '../server/features/social-cards/application/social-card-beautify.mjs';
+import { invalidateSocialVisualDelivery } from '../server/features/social-cards/application/social-card-beautify.mjs';
 import { handleSocialCardRoutes } from '../server/platform/http/routes/social-card-routes.mjs';
 import { selectDesign } from '../server/features/articles/application/infographic-design.mjs';
 
@@ -39,15 +39,4 @@ test('saved design is reusable and stale signatures fall back',()=>{
   const design=selectDesign(spec,{layout:'versus'});
   assert.deepEqual(selectDesign(spec,design),design);
   assert.notEqual(selectDesign({...spec,title:'更新'},design).signature,design.signature);
-});
-
-test('third failed repair exhausts the page and successful repair clears exhaustion',()=>{
-  const passed=new Set(),exhausted=new Set();
-  for (let attempts=1;attempts<=3;attempts++) {
-    recordPageAudit({page:1,valid:false,attempts,limit:3,passed,exhausted});
-    assert.equal(exhausted.has(1),attempts===3);
-  }
-  recordPageAudit({page:1,valid:true,attempts:3,limit:3,passed,exhausted});
-  assert.ok(passed.has(1));
-  assert.equal(exhausted.size,0);
 });
