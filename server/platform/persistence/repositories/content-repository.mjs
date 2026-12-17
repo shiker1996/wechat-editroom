@@ -13,7 +13,7 @@ function resolveReviewState({ status, reviewState }) {
 export class ContentRepository {
   constructor(db) { this.db = db; }
 
-  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null }) {
+  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null, reviewAcknowledgement = null }) {
     const now = new Date().toISOString(); const visibleChars = markdownVisibleChars(content);
     const effectiveReviewState = resolveReviewState({ status, reviewState });
     const effectiveReviewedHash = effectiveReviewState === 'unverified' || effectiveReviewState === 'running' ? '' : (reviewedContentHash || contentHash(content));
@@ -21,17 +21,25 @@ export class ContentRepository {
     this.db.exec('BEGIN IMMEDIATE');
     try {
     const previous = this.getDocument(batchId, candidateId, kind);
+    let acknowledgementJson = '{}';
+    if (effectiveReviewState === 'confirmed') {
+      let acknowledgement = reviewAcknowledgement && typeof reviewAcknowledgement === 'object' ? reviewAcknowledgement : null;
+      if (!acknowledgement && previous?.review_acknowledgement_json) {
+        try { const parsed = JSON.parse(previous.review_acknowledgement_json); if (parsed && typeof parsed === 'object') acknowledgement = parsed; } catch {}
+      }
+      if (acknowledgement) acknowledgementJson = JSON.stringify(acknowledgement);
+    }
     if (previous && candidateId == null) {
-      this.db.prepare(`UPDATE documents SET title=?,content=?,file_path=?,visible_chars=?,status=?,review_state=?,reviewed_content_hash=?,reviewed_at=?,updated_at=? WHERE id=?`)
-        .run(title, content, filePath, visibleChars, status, effectiveReviewState, effectiveReviewedHash, effectiveReviewedAt, now, previous.id);
+      this.db.prepare(`UPDATE documents SET title=?,content=?,file_path=?,visible_chars=?,status=?,review_state=?,reviewed_content_hash=?,reviewed_at=?,review_acknowledgement_json=?,updated_at=? WHERE id=?`)
+        .run(title, content, filePath, visibleChars, status, effectiveReviewState, effectiveReviewedHash, effectiveReviewedAt, acknowledgementJson, now, previous.id);
     } else {
       this.db.prepare(`INSERT INTO documents
-        (batch_id,candidate_row_id,kind,title,content,file_path,visible_chars,status,review_state,reviewed_content_hash,reviewed_at,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        (batch_id,candidate_row_id,kind,title,content,file_path,visible_chars,status,review_state,reviewed_content_hash,reviewed_at,review_acknowledgement_json,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(batch_id,candidate_row_id,kind) DO UPDATE SET title=excluded.title,content=excluded.content,
         file_path=excluded.file_path,visible_chars=excluded.visible_chars,status=excluded.status,review_state=excluded.review_state,
-        reviewed_content_hash=excluded.reviewed_content_hash,reviewed_at=excluded.reviewed_at,updated_at=excluded.updated_at`)
-        .run(batchId, candidateId, kind, title, content, filePath, visibleChars, status, effectiveReviewState, effectiveReviewedHash, effectiveReviewedAt, now, now);
+        reviewed_content_hash=excluded.reviewed_content_hash,reviewed_at=excluded.reviewed_at,review_acknowledgement_json=excluded.review_acknowledgement_json,updated_at=excluded.updated_at`)
+        .run(batchId, candidateId, kind, title, content, filePath, visibleChars, status, effectiveReviewState, effectiveReviewedHash, effectiveReviewedAt, acknowledgementJson, now, now);
     }
     const document = this.getDocument(batchId, candidateId, kind);
     if (!previous || previous.title !== title || previous.content !== content || previous.status !== status) {

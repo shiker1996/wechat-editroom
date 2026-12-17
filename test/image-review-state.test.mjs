@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { handleMediaRoutes } from '../server/platform/http/routes/media-routes.mjs';
+import { handleArticleRoutes } from '../server/platform/http/routes/article-routes.mjs';
+
+test('配图规划保存后撤销正文审核资格', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'image-review-state-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, '09-FINAL.md'), '# 标题\n\n正文。\n');
+  let saved, response;
+  await handleMediaRoutes({
+    request: { method: 'POST' }, response: {}, pathname: '/api/candidates/1/images/plan',
+    root, config: { workspaceRoot: root }, fs, path,
+    getImageWorkspace: () => ({ items: [] }), getCdnUploadConfiguration: async () => ({ cdnConfigured: false }),
+    articleWorkdir: () => root,
+    writeUtf8: (file, content) => { fs.writeFileSync(file, content); return fs.statSync(file); },
+    body: async () => ({ placements: [] }),
+    store: {
+      getCandidate: () => ({ id: 1, batch_id: 'b', hotspot_title: '标题' }),
+      getBatch: () => ({ id: 'b' }),
+      listDocuments: () => [{ candidate_row_id: 1, kind: 'final', title: '标题' }],
+      saveDocument: (value) => { saved = value; },
+      upsertArtifact: () => {},
+    },
+    json: (_res, status, data) => { response = { status, data }; },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(saved.status, 'needs_review');
+  assert.equal(saved.reviewState, 'unverified');
+});
+
+test('外部确认拒绝过期正文哈希', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'confirm-hash-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let response, saved = false;
+  await handleArticleRoutes({
+    request: { method: 'POST' }, response: {}, pathname: '/api/documents/1/review-confirm', root,
+    body: async () => ({ expectedContentHash: '0'.repeat(64), acknowledgedIssueFingerprints: [] }),
+    store: { getDocumentById: () => ({ id: 1, content: '# 新标题\n\n新正文' }), saveDocument: () => { saved = true; } },
+    json: (_res, status, data) => { response = { status, data }; },
+  });
+  assert.equal(response.status, 409);
+  assert.equal(response.data.code, 'DOCUMENT_CHANGED');
+  assert.equal(saved, false);
+});

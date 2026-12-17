@@ -18,6 +18,7 @@ import { markdownToHtml, normalizeDesignTokens } from '../../../shared/rendering
 import { validateTypesetDesignScheme } from './typeset-design-scheme.mjs';
 import { visualDirectionReference } from '../../../shared/themes/visual-direction-catalog.mjs';
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
+import { evaluateTypesetEligibility } from './typeset-eligibility.mjs';
 
 export { enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure } from '../../../shared/rendering/typeset-output.mjs';
 export { markdownToHtml } from '../../../shared/rendering/markdown-renderer.mjs';
@@ -94,9 +95,9 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   const batch = store.getBatch(batchId);
   const workdir = daily?path.join(batchArticlesDir(workspaceRoot,batch),'daily'):candidateArticleDir(workspaceRoot, batch, candidate);
   const finalPath = daily?path.join(workdir,'03-FINAL.md'):path.join(workdir, '09-FINAL.md');
-  if (!fs.existsSync(finalPath)) throw new Error(`缺少 ${path.basename(finalPath)}，请先保存终稿`);
-  const finalDocument=store.getDocument?.(batchId,candidateId,daily?'daily-final':'final');
-  if(finalDocument?.status==='needs_review')throw new Error('终稿已生成但仍有待编辑问题，请先在文章编辑器修改并保存后再排版');
+  const eligibility=evaluateTypesetEligibility({store,batchId,candidateId:daily?null:candidateId,documentKind:daily?'daily-final':'final',workspaceRoot});
+  if(!eligibility.eligible){const error=new Error(eligibility.failure.message);error.failure=eligibility.failure;throw error;}
+  const finalDocument=eligibility.document;
   const skills = loadTypesetSkills(skillsWorkspaceRoot);
   const typesetRuntime=await prepareSkillRun({gateway,store,batchId,candidateId,purpose:'typeset',bundles:Object.values(skills),provider,snapshotId});
   gateway=bindGenerationSnapshot(gateway,typesetRuntime.snapshotId);

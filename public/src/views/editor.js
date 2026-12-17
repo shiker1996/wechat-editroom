@@ -2,6 +2,7 @@ import { $, $$ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { escapeHtml, toast, providerOptions, withLoading, confirmAction, ensureModelOptions, debounce } from "../core/ui.js";
 import { state } from "../core/state.js";
+import { jobFailureMessage, recoverySummary } from "../core/job-recovery.js";
 import { AUTOSAVE_DELAY_MS } from "../core/constants.js";
 import { lineDiff as documentLineDiff, markdownHeadings as documentMarkdownHeadings, qualityIssues as documentQualityIssues, visibleChars as documentVisibleChars, writingStatistics as documentWritingStatistics } from "./editor-document-model.js";
 
@@ -879,7 +880,7 @@ async function saveDocument({automatic=false}={}) {
   try {
     const docResult = await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/documents`, {
       method: "PUT",
-      body: JSON.stringify({ candidateId:daily?null:candidateId, kind:daily?`daily-${kind}`:kind, title, content, status: kind === "final" ? "finalized" : "draft", reviewState: "unverified" }),
+      body: JSON.stringify({ candidateId:daily?null:candidateId, kind:daily?`daily-${kind}`:kind, title, content, status: kind === "final" ? "needs_review" : "draft", reviewState: "unverified" }),
     });
     if(sequence!==saveSequence)return docResult;
     currentDocument=docResult;
@@ -974,18 +975,15 @@ async function confirmReview() {
     await saveDocument();
     if (editorDirty) return;
   }
-  const confirmed = await request(`/api/documents/${currentDocument.id}/review-confirm`, { method: "POST", body: "{}" });
+  const reportBefore = await request(`/api/documents/${currentDocument.id}/review-issues`);
+  const acknowledgedIssueFingerprints = (reportBefore.issues || []).map((item) => item.fingerprint).filter(Boolean);
+  const confirmed = await request(`/api/documents/${currentDocument.id}/review-confirm`, {
+    method: "POST",
+    body: JSON.stringify({ acknowledgedIssueFingerprints, note: "编辑人工确认当前审核建议" }),
+  });
   currentDocument = confirmed;
-  reviewIssueReport = {
-    ...reviewIssueReport,
-    documentId: confirmed.id,
-    status: confirmed.status,
-    reviewState: confirmed.review_state || "confirmed",
-    reviewPending: false,
-    needsReview: false,
-    loading: false,
-    error: null,
-  };
+  const reportAfter = await request(`/api/documents/${currentDocument.id}/review-issues`);
+  reviewIssueReport = { ...reportAfter, loading: false, error: null };
   renderReviewHighlights();
   renderReviewIssuePanel();
   renderPreflightSummary(document.getElementById("markdown-editor")?.value || "");
@@ -1005,7 +1003,7 @@ async function pollJob(id, onComplete = null) {
     if (job.status === "running") {
       state.jobTimer = setTimeout(() => pollJob(id, onComplete), 1200);
     } else {
-      toast(job.status === "completed" ? (job.type === "article" ? "完整成稿链已完成" : job.type === "article-review" ? "自动审核已完成" : job.type === "typeset" ? "公众号排版 HTML 已完成" : "AI 打标完成") : `任务失败：${job.error || "未取得有效结果"}`);
+      toast(job.status === "completed" ? (job.type === "article" ? "完整成稿链已完成" : job.type === "article-review" ? "自动审核已完成" : job.type === "typeset" ? "公众号排版 HTML 已完成" : "AI 打标完成") : `任务失败：${jobFailureMessage(job)}`);
       if (job.status === "completed" && job.type === "typeset") {
         document.dispatchEvent(new CustomEvent("typeset:completed", { detail: { job } }));
       }
@@ -1031,7 +1029,10 @@ async function runTypeset(imageDeliveryMode = "auto") {
     // 排版任务数分钟：打开进度弹窗，避免页面上无任何可见反馈
     document.getElementById("production-job-dialog")?.showModal();
     if (result?.id) pollJob(result.id);
-  } catch (err) { toast(err.message, "error"); }
+  } catch (err) {
+    const hint = err?.data?.failure ? recoverySummary(err.data.failure) : "";
+    toast(hint ? `${err.message}（${hint}）` : err.message, "error");
+  }
 }
 
 // batch-drawer 的成稿完成跳转依赖该桥接

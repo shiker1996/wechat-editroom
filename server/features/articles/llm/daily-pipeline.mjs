@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ensureBatchEventCards, dimensionSelections } from '../../research/index.mjs';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { bindGenerationSnapshot, bindPipelineHarnessGateway, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
-import { configuredRepairAttempts, evaluateConfiguredGates } from '../../../platform/skills/configuration.mjs';
+import { configuredRepairAttempts, evaluateConfiguredGates, mergeConfiguredGateIssues } from '../../../platform/skills/configuration.mjs';
 import { batchArticlesDir } from '../../../platform/core/workspace-paths.mjs';
 import { resolveArticleLength } from '../../../platform/core/config.mjs';
 import { markdownVisibleChars } from '../../../shared/domain/markdown-visible-chars.mjs';
@@ -12,6 +12,10 @@ import { illustrateArticle } from '../application/article-illustration.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import { callDecisionTool, DECISION_TITLE_PLAN_TOOL, decisionToolDefinition, normalizeDecisionTitlePlan } from '../../../platform/llm/decision-tools.mjs';
+import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
+import { formatPlaybookForStage, resolveEditorialPlaybook } from '../../../shared/domain/editorial-playbook.mjs';
+import { applyTitleStrategyLint, buildTitleStrategyInstruction, selectRecentTitleWindow } from '../domain/title-strategy.mjs';
+import { evaluateFinalTitleGate } from '../application/article-title-gate.mjs';
 
 function writeFile(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -102,7 +106,7 @@ async function textCall(gateway, input, system, user, maxOutputTokens) {
   ] });
 }
 
-export async function runDailyPipeline({ gateway, store, batchId, provider, workspaceRoot, snapshotId=null, stageSelections=null, focuses = [], focus = null, articleLength=null, rootRunId=null, workflowRunId=null, onProgress = () => {} }) {
+export async function runDailyPipeline({ gateway, store, batchId, provider, workspaceRoot, snapshotId=null, stageSelections=null, focuses = [], focus = null, articleLength=null, rootRunId=null, workflowRunId=null, onProgress = () => {}, attempts = {} }) {
   const batch = store.getBatch(batchId);
   if (!batch) throw new Error('批次不存在');
   if (batch.batch_type === 'breaking') throw new Error('突发专题不适合生成批次早报');
@@ -155,22 +159,30 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   writeFile(draftPath, draft);
 
   onProgress('早报 3/7 根据完整初稿生成并锁定标题');
+  const accountContext = getAccountContext({ workspaceRoot });
+  const playbook = resolveEditorialPlaybook(accountContext);
+  const recentTitles = selectRecentTitleWindow(typeof store.listAllDocuments === 'function' ? store.listAllDocuments() : [], {
+    batchId, candidateId: null, limit: playbook.titleStrategy.recentWindow,
+  });
   const titlePurpose='daily-title-generation';
   const fallbackTitle=draft.match(/^#\s+(.+)$/m)?.[1]||`${batch.batch_date} 大厂早报`;
   const titleMessages=[
-    {role:'system',protected:true,content:`${titleGenerator.prompt}\n\n${resolvePrompt('articles.daily-title-output').text}`},
-    {role:'user',protected:true,content:JSON.stringify({batchDate:batch.batch_date,focus:focusContext,draft})},
+    {role:'system',protected:true,content:`${titleGenerator.prompt}\n\n${resolvePrompt('articles.daily-title-output').text}\n\n${buildTitleStrategyInstruction(accountContext)}`},
+    {role:'user',protected:true,content:JSON.stringify({batchDate:batch.batch_date,focus:focusContext,draft,title_strategy:formatPlaybookForStage(accountContext,{stage:'title'}),recent_titles:recentTitles})},
   ];
   const titleFallback=async()=>{try{return parseJson(await gateway.complete({provider,purpose:titlePurpose,batchId,jsonMode:true,maxOutputTokens:Math.min(3000,providerConfig.maxOutputTokens),messages:titleMessages}),store);}catch{return {};}};
   const titleDecision=await callDecisionTool({gateway,provider,repository:store?.repositories?.extensionSettings,purpose:titlePurpose,batchId,
     definition:DECISION_TITLE_PLAN_TOOL,schema:DECISION_TITLE_PLAN_TOOL.function.parameters,
     messages:[{...titleMessages[0],content:`${titleMessages[0].content}\n\n如果当前调用提供了 decision.title_plan 工具，必须调用一次该工具；工具参数就是标题规划结果，不要输出解释文字。`},titleMessages[1]],fallback:titleFallback});
-  const titlePlan=normalizeDecisionTitlePlan(titleDecision.value,{fallbackTitle});
+  const baseTitlePlan=normalizeDecisionTitlePlan(titleDecision.value,{fallbackTitle});
+  const titlePlan=applyTitleStrategyLint(baseTitlePlan,{account:accountContext,recentTitles,coreKeywords:baseTitlePlan.coreKeywords||[]});
   const selectedTitle=String(titlePlan.selectedTitle||fallbackTitle).trim();
   const titleCandidates=titlePlan.titleCandidates.map((item)=>item.title).filter(Boolean);
   const coreKeywords=titlePlan.coreKeywords;
   const titlePath=path.join(workdir,'02-titles.md');
   writeFile(titlePath,`# 标题候选\n\n${titleCandidates.map((item,index)=>`${index+1}. ${item}`).join('\n')}\n\nSELECTED_TITLE: ${selectedTitle}\n\ncore_keywords: ${coreKeywords.join('、')}`);
+  const titleLintPath=path.join(workdir,'02-title-lint.json');
+  writeFile(titleLintPath,JSON.stringify(titlePlan.titleLint,null,2));
 
   onProgress('早报 4/7 去除模板腔并保持事实不变');
   const humanResult = await textCall(gateway, { provider, purpose: 'daily-humanize', batchId },
@@ -212,6 +224,7 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   onProgress('早报 6/7 执行最终质量门禁');
   let quality = normalizeDailyQuality(await gate(final, 'initial'),dailyVisibleChars(final),maxChars);
   for(let attempt=0;(!quality.pass||dailyVisibleChars(final)<minChars||dailyVisibleChars(final)>maxChars)&&attempt<repairAttempts;attempt+=1){
+    attempts.bodyRepairs=Number(attempts.bodyRepairs||0)+1;
     onProgress(`早报质量门禁未通过，执行一次保真返工`);
     const repair = await textCall(gateway, { provider, purpose: 'daily-repair', batchId }, dailySkill.prompt,
       `只修复所列问题，不新增事实。focus:${JSON.stringify(focusContext)}\nnews_items:${JSON.stringify(newsItems)}\n问题:${JSON.stringify(quality.issues || [])}\n当前可见字符:${dailyVisibleChars(final)}\n\n待返工早报：\n${final}`, maxTokens);
@@ -221,34 +234,45 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   const count = dailyVisibleChars(final);
   if (count<minChars||count>maxChars) onProgress(`字数警告：早报有 ${count} 个可见字符，不在 ${minChars}–${maxChars} 字区间，可稍后在编辑器手动删减，流程继续`);
   const configuredGate=evaluateConfiguredGates(runtime.config,{factBase:{items:newsItems},output:final,visibleChars:count});
-  if(!configuredGate.pass)throw new Error(`早报配置门禁未通过：${configuredGate.issues.map((item)=>item.message).join('；')}`);
-  onProgress('早报 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位');
-  const illustration=await illustrateArticle({
-    gateway,store,provider,batchId,markdown:final,factBase:JSON.stringify({items:newsItems}),
-    workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
-    imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
-    onProgress,
-  });
-  final=illustration.markdown;
-  const visualPlanPath=path.join(workdir,'07-visual-plan.json');
-  writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
+  let visualPlanPath=null;
+  if(!configuredGate.pass){
+    quality=mergeConfiguredGateIssues(quality,configuredGate);
+    onProgress('配置门禁未通过：保留可编辑早报并标记待审，跳过自动配图');
+  } else {
+    onProgress('早报 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位');
+    const illustration=await illustrateArticle({
+      gateway,store,provider,batchId,markdown:final,factBase:JSON.stringify({items:newsItems}),
+      workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
+      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
+      onProgress,
+    });
+    final=illustration.markdown;
+    visualPlanPath=path.join(workdir,'07-visual-plan.json');
+    writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
+  }
 
   const finalPath = path.join(workdir, '03-FINAL.md');
   const gatePath = path.join(workdir, '06-quality-gate.json');
+  const title = final.match(/^#\s+(.+)$/m)?.[1]?.trim() || `${batch.batch_date} 大厂早报`;
+  const finalTitleGate = evaluateFinalTitleGate({ article: final, title, titlePlan, accountContext, recentTitles });
+  const finalTitleLint = finalTitleGate.titleLint;
+  const titleGateFailure = finalTitleGate.issue;
+  if (titleGateFailure) quality = { ...quality, pass: false, issues: [...(quality.issues || []), titleGateFailure] };
   writeFile(finalPath, final);
   writeFile(gatePath, JSON.stringify(quality, null, 2));
-  const title = final.match(/^#\s+(.+)$/m)?.[1]?.trim() || `${batch.batch_date} 大厂早报`;
+  writeFile(titleLintPath, JSON.stringify(finalTitleLint, null, 2));
   store.saveDocument({ batchId, kind: 'daily-draft', title, content: draft, filePath: draftPath, status: 'draft' });
   store.saveDocument({ batchId, kind: 'daily-final', title, content: final, filePath: finalPath, status: quality.pass ? 'finalized' : 'needs_review' });
   const trace={rootRunId,workflowRunId,stageId:'daily-pipeline'};
   artifact(store, batchId, '早报事实清单', '01-news-items.json', factPath, trace);
   artifact(store, batchId, '早报初稿', '02-draft.md', draftPath, trace);
   artifact(store, batchId, '标题候选', '02-titles.md', titlePath, trace);
+  artifact(store, batchId, '标题策略校验', '02-title-lint.json', titleLintPath, trace);
   artifact(store, batchId, '自然化稿', '03-humanized.md', humanPath, trace);
   artifact(store, batchId, '审阅修订稿', '04-reviewed.md', reviewedPath, trace);
   artifact(store, batchId, 'SEO 优化稿', '05-seo-optimized.md', seoPath, trace);
   artifact(store, batchId, '早报质量门禁', '06-quality-gate.json', gatePath, trace);
-  artifact(store, batchId, '图表规划', '07-visual-plan.json', visualPlanPath, trace);
+  if(visualPlanPath)artifact(store, batchId, '图表规划', '07-visual-plan.json', visualPlanPath, trace);
   artifact(store, batchId, '早报终稿', '03-FINAL.md', finalPath, trace);
   onProgress(`批次早报完成：${selectedFocuses.length} 个关系 · ${newsItems.length} 个关联事件 · ${count} 个可见字符`);
   return { workdir, finalPath, title, visibleChars: count, eventCount: newsItems.length, focuses:selectedFocuses, needsEditorialReview:!quality.pass, publicationReady:quality.pass };

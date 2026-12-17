@@ -1,4 +1,6 @@
 import { classifyWechatArticle } from './wechat-content-insights.mjs';
+import { resolveEditorialPlaybook } from '../../../shared/domain/editorial-playbook.mjs';
+import { buildAccountBaseline, buildAccountExperimentSuggestions, distributionPoolOf, learningPolicyOf, selectObservationWindow } from './account-experiments.mjs';
 
 export const CONTENT_FEATURE_VERSION = 'v1';
 
@@ -141,7 +143,7 @@ const BODY_SIGNALS = [
   { id: 'title_fulfillment', label: '标题承诺在正文中有兑现线索', test: (item) => item.features?.title_fulfillment?.status === 'likely_fulfilled', hypothesis: '标题中的核心词在正文中出现，并不等于因果成立，但可作为兑现检查。' },
 ];
 
-export function buildContentFeedbackSnapshot(rows = [], { review = {} } = {}) {
+export function buildContentFeedbackSnapshot(rows = [], { review = {}, accountContext = {} } = {}) {
   const items = (Array.isArray(rows) ? rows : []).filter((item) => item?.features && item.content_status !== 'error');
   const classified = items.map((item) => ({ ...classifyWechatArticle({ ...item, title: item.metric_title || item.title || item.snapshot_title || '' }), ...item }));
   const topics = groupedSignals(classified, (item) => item.topic_tags || [], (label) => ({ label, target: '阅读与涨粉候选' }));
@@ -174,6 +176,41 @@ export function buildContentFeedbackSnapshot(rows = [], { review = {} } = {}) {
   const metricIds = items.map((item) => Number(item.metric_id)).filter(Boolean);
   const batchIds = [...new Set(items.map((item) => Number(item.import_batch_id)).filter(Boolean))];
   const sampleCount = items.length;
+  const learning = learningPolicyOf(resolveEditorialPlaybook(accountContext));
+  const accountBaseline = buildAccountBaseline(classified, { windowSize: learning.windowSize, minSample: learning.minSample, accountName: accountContext?.name || '' });
+  const windowItems = selectObservationWindow(classified, learning.windowSize);
+  const poolRows = new Map();
+  for (const item of windowItems) {
+    const pool = distributionPoolOf(item);
+    if (!poolRows.has(pool)) poolRows.set(pool, []);
+    poolRows.get(pool).push(item);
+  }
+  const pooledSuggestions = [];
+  for (const [pool, rowsForPool] of poolRows) {
+    const poolTopics = groupedSignals(rowsForPool, (item) => item.topic_tags || [], (label) => ({ label, target: '阅读与涨粉候选' }));
+    const poolTitles = groupedSignals(rowsForPool, (item) => [item.title_structure], (label) => ({ label, target: '标题方向候选' }));
+    const poolBodySignals = BODY_SIGNALS.map((signal) => {
+      const group = rowsForPool.filter(signal.test);
+      return { id: signal.id, label: signal.label, hypothesis: signal.hypothesis, target: '正文写作提醒', ...performance(group) };
+    }).filter((item) => item.sample_count > 0).sort((left, right) => right.avg_reads - left.avg_reads || right.follows_per_thousand_reads - left.follows_per_thousand_reads);
+    const poolSuggestions = buildAccountExperimentSuggestions({
+      titleSignals: poolTitles, topicSignals: poolTopics, bodySignals: poolBodySignals,
+      baseline: accountBaseline.pools[pool], minSample: learning.minSample, explorationShare: learning.explorationShare, pool,
+    });
+    pooledSuggestions.push(...poolSuggestions.suggestions);
+  }
+  pooledSuggestions.sort((left, right) => (left.status === 'ready_for_confirmation' ? 0 : 1) - (right.status === 'ready_for_confirmation' ? 0 : 1)
+    || Number(right.sample_count || 0) - Number(left.sample_count || 0));
+  const experimentSuggestions = {
+    version: 1,
+    account_name: accountBaseline.account_name,
+    window_size: accountBaseline.window_size,
+    min_sample: learning.minSample,
+    exploration_share: learning.explorationShare,
+    baseline_confidence: accountBaseline.overall.confidence,
+    suggestions: pooledSuggestions.slice(0, 8),
+    note: '这些是按同账号、同分发池、最近 window_size 篇样本得到的待验证假设，不证明因果。未达最小样本量时保持当前策略；任何调整都需要作者确认。',
+  };
   return {
     generated_at: new Date().toISOString(),
     metric_window_start: dates[0] || '',
@@ -188,6 +225,9 @@ export function buildContentFeedbackSnapshot(rows = [], { review = {} } = {}) {
     body_signals: bodySignals,
     channel_signals: channelSignals.slice(0, 8),
     writer_skill_evidence: writerSkillEvidence,
+    account_scope: { name: String(accountContext?.name || ''), isolation: 'workspace' },
+    account_baseline: accountBaseline,
+    experiment_suggestions: experimentSuggestions,
     recommendations,
     unresolved_questions: unresolvedQuestions,
   };

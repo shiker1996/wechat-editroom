@@ -54,6 +54,7 @@ export function inspectPlanningMetaLeakage(markdown) {
     { pattern: /(?:^|\n)\s*(?:[-*]\s*)?(?:#{1,6}\s*)?(?:\*\*)?(?:写作要求|结构大纲|流量规划|读者收益)(?:\*\*)?\s*[：:]?/m, message: '正文泄漏了写作规划或内部结构术语。', repair: '将规划信息转化为自然叙述，不要把内部字段、H2 编号或检查项写给读者。' },
     { pattern: /(?:^|\n)\s*(?:[-*]\s*)?(?:\*\*)?H2[-—]?\d+(?:\*\*)?\s+/im, message: '正文泄漏了写作规划或内部结构术语。', repair: '将规划信息转化为自然叙述，不要把内部字段、H2 编号或检查项写给读者。' },
     { pattern: /只能当(?:作)?(?:一个|这篇文章的)?提问的起点/, message: '正文包含规划式“提问的起点”表述，疑似把大纲意图直接写入文章。', repair: '保留问题意识，但改写为自然的事实—问题过渡。' },
+    { pattern: /\b(?:article_blueprint|account_strategy|editorialPlaybook|writingRules|retention_turns|opening_hook|ending_payoff|share_trigger|structure_template_id)\b/, message: '正文泄漏了账号策略或文章蓝图的内部字段名。', repair: '把写作支架转化为自然叙述，不输出内部字段名或规划术语。' },
   ];
   const issues = checks.filter(({ pattern }) => pattern.test(text)).map(({ message, repair }) => ({ type: 'structure', message, repair }));
   return { pass: issues.length === 0, issues };

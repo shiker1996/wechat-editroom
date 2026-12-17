@@ -2,7 +2,7 @@ import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 48;
+export const WORKBENCH_SCHEMA_VERSION = 50;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -896,6 +896,28 @@ export function runDatabaseMigrations(db, migrateSchema) {
       const columns = new Set(db.prepare('PRAGMA table_info(card_editorial_sessions)').all().map((column) => column.name));
       if (!columns.has('visual_paradigm_json')) db.exec("ALTER TABLE card_editorial_sessions ADD COLUMN visual_paradigm_json TEXT NOT NULL DEFAULT '{}'");
       db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(48,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=49').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const columns = new Set(db.prepare('PRAGMA table_info(content_feedback_snapshots)').all().map((column) => column.name));
+      if (!columns.has('account_scope_json')) db.exec("ALTER TABLE content_feedback_snapshots ADD COLUMN account_scope_json TEXT NOT NULL DEFAULT '{}'");
+      if (!columns.has('account_baseline_json')) db.exec("ALTER TABLE content_feedback_snapshots ADD COLUMN account_baseline_json TEXT NOT NULL DEFAULT '{}'");
+      if (!columns.has('experiment_suggestions_json')) db.exec("ALTER TABLE content_feedback_snapshots ADD COLUMN experiment_suggestions_json TEXT NOT NULL DEFAULT '{}'");
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(49,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=50').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const documentColumns = new Set(db.prepare('PRAGMA table_info(documents)').all().map((column) => column.name));
+      if (!documentColumns.has('review_acknowledgement_json')) db.exec("ALTER TABLE documents ADD COLUMN review_acknowledgement_json TEXT NOT NULL DEFAULT '{}'");
+      const aiRunColumns = new Set(db.prepare('PRAGMA table_info(ai_runs)').all().map((column) => column.name));
+      if (!aiRunColumns.has('failure_json')) db.exec("ALTER TABLE ai_runs ADD COLUMN failure_json TEXT NOT NULL DEFAULT '{}'");
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(50,?)').run(new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

@@ -168,12 +168,14 @@ test('审稿提示词检查证据和推理，允许明确的作者评价', () =>
   assert.match(ARTICLE_PROMPTS.review, /关键前提被已核实证据反驳时才要求弱化/);
   assert.match(ARTICLE_PROMPTS.review, /不要用免责声明代替修正/);
   assert.match(ARTICLE_PROMPTS.review, /不要要求正文标注“客观事实\/作者观点”/);
-  assert.match(ARTICLE_PROMPTS.drafting, /主要服务日常使用电脑办公、学习和创作的知识工作者/);
+  assert.match(ARTICLE_PROMPTS.drafting, /以运行时 account_strategy、reader_context 与锁定简报中的 target_reader 为准/);
   assert.match(ARTICLE_PROMPTS.drafting, /在展开分析前尽早交代发生了什么/);
   assert.match(ARTICLE_PROMPTS.drafting, /读者收益不等于行动建议/);
-  assert.match(ARTICLE_PROMPTS.review, /评论与建议是否优先面向日常使用电脑办公、学习和创作的知识工作者/);
+  assert.match(ARTICLE_PROMPTS.review, /同时检查受众和账号一致性：以运行时 account_strategy 与锁定简报中的 target_reader 为准/);
   assert.match(ARTICLE_PROMPTS.review, /支撑核心评论的事件事实、来源归属和必要边界/);
   assert.match(ARTICLE_PROMPTS.drafting, /事实准确、观点清晰/);
+  assert.doesNotMatch(ARTICLE_PROMPTS.drafting, /主要服务日常使用电脑办公、学习和创作的知识工作者/);
+  assert.doesNotMatch(ARTICLE_PROMPTS.review, /评论与建议是否优先面向日常使用电脑办公、学习和创作的知识工作者/);
   assert.match(ARTICLE_PROMPTS.fullEdit, /删除重复的限定和解释段落/);
   assert.match(ARTICLE_PROMPTS.humanize, /去掉生硬、模板化的 AI 表达/);
 });
@@ -221,10 +223,13 @@ test('仅修复规划元话语时要求保留标题、开头和结构', () => {
   assert.match(prompt, /只改对应句子/);
 });
 
-test('发布标题在精修之后只生成一次', () => {
+test('发布标题在精修之后常规只生成一次，硬约束失败时才有限重选一次', () => {
   const source = fs.readFileSync(new URL('../server/features/articles/application/article-pipeline.mjs', import.meta.url), 'utf8');
   const runtime = source.slice(source.indexOf('export async function runArticlePipeline'), source.indexOf('function readJsonIfPresent'));
-  assert.equal([...runtime.matchAll(/await generateTitlePlan\(/g)].length, 1);
+  assert.equal([...runtime.matchAll(/await generateTitlePlan\(/g)].length, 2);
+  assert.match(runtime, /if \(!titlePlan\.titleLint\.pass && repairAttempts > 0\) \{[\s\S]*?await generateTitlePlan\(/);
+  assert.match(runtime, /titleGateFailure/);
+  assert.match(runtime, /evaluateFinalTitleGate\(\{ article: final, title: finalTitle, titlePlan, accountContext, recentTitles: recentTitleWindow \}\)/);
   assert.doesNotMatch(runtime, /purpose: 'article-humanize'/);
   assert.match(runtime, /replaceArticleTitle\(final, titlePlan.selectedTitle\)/);
   assert.doesNotMatch(runtime, /article-seo|article-planning|aiQualityGate\(|aiVoiceQualityGate\(/);

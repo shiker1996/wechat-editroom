@@ -10,6 +10,7 @@ import {
   isAccountContextConfigured as isAccountContextConfiguredModel,
   normalizeAccountPatch,
 } from '../../shared/domain/account-context-model.mjs';
+import { normalizeEditorialPlaybook } from '../../shared/domain/editorial-playbook.mjs';
 import { DEFAULT_TOPIC_SCORING_FORMULA, TOPIC_SCORING_FORMULA_VERSION } from '../../shared/domain/topic-scoring.mjs';
 
 let cached = null;
@@ -63,6 +64,10 @@ export function saveAccountContext(input, options = {}) {
   }
   const patch = normalizeAccountPatch(input);
   const next = { ...existing, ...patch };
+  if (patch.editorialPlaybook === null) delete next.editorialPlaybook;
+  else if (next.editorialPlaybook && typeof next.editorialPlaybook === 'object') {
+    next.editorialPlaybook = normalizeEditorialPlaybook(next.editorialPlaybook, next);
+  }
   const scoring = next.scoring && typeof next.scoring === 'object' && !Array.isArray(next.scoring) ? next.scoring : {};
   if (scoring.formulaVersion !== TOPIC_SCORING_FORMULA_VERSION) {
     next.scoring = { ...scoring, formulaVersion: TOPIC_SCORING_FORMULA_VERSION, formula: DEFAULT_TOPIC_SCORING_FORMULA };

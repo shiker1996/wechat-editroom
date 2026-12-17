@@ -14,6 +14,16 @@ test('批次早报执行标题、自然化、审阅与 SEO 完整阶段',()=>{
   assert.match(source,/03-FINAL\.md/);
   assert.match(source,/callDecisionTool/);
   assert.match(source,/decision\.daily_quality_gate/);
+  assert.match(source,/evaluateFinalTitleGate\(\{ article: final, title, titlePlan, accountContext, recentTitles \}\)/);
+  assert.match(source,/const titleGateFailure = finalTitleGate\.issue/);
+  assert.match(source,/if \(titleGateFailure\) quality = \{ \.\.\.quality, pass: false/);
+  assert.match(source,/writeFile\(titleLintPath, JSON\.stringify\(finalTitleLint/);
+  assert.match(source,/status: quality\.pass \? 'finalized' : 'needs_review'/);
+  assert.match(source,/mergeConfiguredGateIssues\(quality,configuredGate\)/);
+  assert.doesNotMatch(source,/throw new Error\(`早报配置门禁未通过/);
+  assert.match(source,/if\(!configuredGate\.pass\)\{/);
+  assert.match(source,/if\(visualPlanPath\)artifact\(store, batchId, '图表规划'/);
+  assert.match(source,/return \{ workdir, finalPath, title, visibleChars: count,[\s\S]*?publicationReady:quality\.pass \}/);
 });
 
 test('批次早报按主体关系选择全部关联事实卡事件', () => {

@@ -5,7 +5,7 @@ const TEXT_FIELDS = [
   'action', 'affected_group', 'reader_consequence', 'conflict', 'baseline_change', 'thesis', 'target_reader', 'reader_job',
   'evidence_boundary', 'title_promise', 'reader_action', 'article_type', 'writing_stance', 'material_readiness',
   'click_mechanism', 'opening_hook', 'reader_value_type', 'reader_value_placement', 'ending_payoff', 'share_trigger',
-  'freshness_basis',
+  'freshness_basis', 'structure_template_id',
 ];
 
 function text(value) { return String(value ?? '').trim(); }

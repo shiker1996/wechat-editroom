@@ -197,6 +197,20 @@ export function evaluateConfiguredGates(config, { factBase = {}, output = '', vi
   return {pass:!issues.some((item)=>item.level==='error'),issues:issues.filter((item)=>item.level==='error'),warnings:issues.filter((item)=>item.level==='warning')};
 }
 
+/**
+ * 把配置门禁的问题合入已有内容质量结果。配置门禁失败属于可恢复的待审状态：
+ * 保留已生成稿件并给出问题，而不是在保存终稿前抛异常。
+ */
+export function mergeConfiguredGateIssues(quality = {}, configuredGate = {}) {
+  if (!configuredGate || configuredGate.pass !== false) return quality;
+  return {
+    ...quality,
+    pass: false,
+    issues: [...(Array.isArray(quality.issues) ? quality.issues : []), ...(Array.isArray(configuredGate.issues) ? configuredGate.issues : [])],
+    configuredGate: { pass: false, issues: configuredGate.issues || [], warnings: configuredGate.warnings || [] },
+  };
+}
+
 export function configuredRepairAttempts(config, fallback = 1) {
   if (!config?.gates?.repair) return fallback;
   if (config.gates.repair.enabled === false) return 0;

@@ -6,6 +6,7 @@ import { escapeHtml, providerOptions, toast, withLoading } from "../core/ui.js";
 import { loadSkillSelect, loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { consumeAgentEvent } from "../core/agent-events.js";
 import { setMarkdown } from "../core/markdown.js";
+import { jobFailureMessage } from "../core/job-recovery.js";
 // Unified stream contract consumed here: tool.requested, assistant.delta.
 
 let bound = false;
@@ -320,7 +321,7 @@ async function poll(id) {
     const job = await request(`/api/jobs/${id}`);
     status.textContent = job.progress || "教程任务执行中…";
     if (job.status === "running" || job.status === "queued") return false;
-    if (job.status !== "completed") throw new Error(job.error || "教程生成失败");
+    if (job.status !== "completed") throw new Error(jobFailureMessage({ ...job, error: job.error || "教程生成失败" }));
     writingGenerating = false;
     writingCompleted = true;
     updateWritingSteps(3);

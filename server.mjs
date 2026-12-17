@@ -17,6 +17,7 @@ import { ensureStarted } from './plugins/rsshub/collector.mjs';
 import { ModelGateway } from './server/platform/llm/gateway.mjs';
 import { draftArticle } from './server/features/research/llm/tasks.mjs';
 import { AiJobManager } from './server/platform/jobs/ai-job-manager.mjs';
+import { jobFailureContext } from './server/platform/jobs/job-failure-context.mjs';
 import { BATCH_LEVEL_AI_JOB_TYPES, createAiJobHandlers } from './server/features/batches/index.mjs';
 import { createCandidateSelectionService, recordResearchFailure } from './server/features/research/index.mjs';
 import { fetchCandidateSource } from './server/platform/integrations/source-fetcher.mjs';
@@ -149,6 +150,7 @@ const models = new ModelGateway(config, store,(id,provider)=>{
 });
 const aiJobs = new AiJobManager(store, models, config, {
   batchLevelTypes: BATCH_LEVEL_AI_JOB_TYPES,
+  failureContext: (job) => jobFailureContext({ store, job, config }),
   handlers: createAiJobHandlers({ store, gateway: models, config, log: (job, message) => aiJobs.log(job, message), onThinking: (job, delta) => aiJobs.recordThinking(job, delta) }),
   onFailure: ({ job, error }) => {
     if (job.type === 'research' || (job.type === 'auto' && job.phase === 'research')) recordResearchFailure({ store, job, error });
