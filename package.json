@@ -51,6 +51,7 @@
     "dependencies": {
         "@mermaid-js/mermaid-cli": "11.17.0",
         "docx": "^9.16.2",
+        "elkjs": "0.12.2",
         "markdown-it": "^15.0.2",
         "pnpm": "12.14.0",
         "puppeteer": "^25.14.0",
@@ -98,6 +99,7 @@
             "!node_modules/electron-builder/**/*",
             "!node_modules/@electron/**/*",
             "node_modules/@mermaid-js/**/*",
+            "node_modules/elkjs/**/*",
             "node_modules/puppeteer/**/*",
             "node_modules/puppeteer-core/**/*"
         ],

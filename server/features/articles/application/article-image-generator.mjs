@@ -1,3 +1,5 @@
+import { selectDesign, comparison } from './infographic-design.mjs';
+import { routeEntities } from './infographic-routing.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -83,66 +85,6 @@ function fontFamily(kind) {
   return fontStack(kind);
 }
 
-// 文章结构化配图的视觉模板。
-// 这些 HTML 只在本地 Chromium 中作为截图源，最终交付仍然是 PNG；
-// 因此可以使用 grid、伪元素和 CSS 变量来表达版式，不会进入公众号 HTML。
-function articleStructuredCardCss({ dense = false, featureCount = 0 } = {}) {
-  const cardPadding = dense ? 13 : 18;
-  const valueSize = dense ? 28 : 40;
-  const labelSize = dense ? 11 : 12;
-  const timelineGap = dense ? 8 : 12;
-  const timelineTitleSize = dense ? 15 : 18;
-  const featureRows = Math.max(1, featureCount - 1);
-  return `
-    .content-block{display:block;min-width:0;width:100%}
-    .stats-block{background:var(--bg);padding:0}
-    .stats-block .stat-row{display:grid;gap:${dense ? 8 : 10}px;align-items:stretch}
-    .stats-block .stat{min-width:0;padding:${cardPadding}px ${dense ? 14 : 18}px;background:var(--surface);border-top:3px solid var(--ink);border-bottom:1px solid var(--line);text-align:left}
-    .stats-block .stat b{display:block;font-family:var(--heading-family);font-size:${valueSize}px;line-height:1;color:var(--accent);letter-spacing:-.04em;overflow-wrap:anywhere}
-    .stats-block .stat span{display:block;margin-top:8px;color:var(--muted);font-size:${labelSize}px;line-height:1.45;overflow-wrap:anywhere}
-    .stats-feature .stat:first-child{grid-row:span ${featureRows};background:var(--accent);border-color:var(--accent)}
-    .stats-feature .stat:first-child b,.stats-feature .stat:first-child span{color:var(--inverse)}
-    .stats-feature .stat:first-child b{font-size:${dense ? 38 : 54}px}
-    .stats-grid .stat{grid-column:span 2;border-top:1px solid var(--line)}
-    .stats-grid .stat:nth-child(1),.stats-grid .stat:nth-child(2){grid-column:span 3}
-    .stats-grid .stat:nth-child(2){border-top:3px solid var(--accent)}
-    .timeline-block{background:var(--bg);padding:2px 8px 0}
-    .timeline-block:before{content:'PROCESS / ${String(featureCount || 0).padStart(2, '0')}';display:block;margin:0 0 8px -2px;color:var(--accent2);font:10px/1.2 ${fontFamily('sans')};letter-spacing:.13em;transform-origin:left top}
-    .timeline-block .tl{display:grid;margin-left:8px;padding-left:18px;border-left:2px solid var(--accent2)}
-    .timeline-block .tl-node{position:relative;margin:0;padding:0 0 ${timelineGap}px;border:0}
-    .timeline-block .tl-node:last-child{padding-bottom:0}
-    .timeline-block .tl-node:before{content:'';position:absolute;left:-25px;top:2px;width:10px;height:10px;background:var(--bg);border:2px solid var(--accent2);border-radius:50%}
-    .timeline-block .tl-time{display:block;color:var(--accent2);font:700 ${dense ? 10 : 11}px/1.3 ${fontFamily('sans')};letter-spacing:.08em}
-    .timeline-block .tl-node h3{margin:3px 0 0;color:var(--ink);font:700 ${timelineTitleSize}px/1.3 var(--heading-family);overflow-wrap:anywhere}
-    .timeline-block .tl-node p{margin:3px 0 0;color:var(--muted);font-size:${dense ? 10 : 11}px;line-height:1.4;overflow-wrap:anywhere}`;
-}
-
-function timelineHtml({ title, items }, { width, height }, tokens) {
-  const dense = items.length > 5;
-  const rows = items.map((item) => `
-    <div class="tl-node">
-      <span class="tl-time">${escapeHtml(item.label)}</span>
-      <h3>${escapeHtml(item.value)}</h3>
-    </div>`).join('');
-  return pageHtml({ width, height, title, subtitle: '事件时间线', body: `<div class="content-block timeline-block"><div class="tl">${rows}</div></div>` },
-    articleStructuredCardCss({ dense, featureCount: items.length }), tokens);
-}
-
-function datacardHtml({ title, items }, { width, height }, tokens) {
-  const dense = items.length > 4;
-  const feature = items.length <= 4;
-  const cards = items.map((item) => `
-    <div class="stat${feature && item === items[0] ? ' stat-feature' : ''}">
-      <b>${escapeHtml(item.value)}</b>
-      <span>${escapeHtml(item.label)}</span>
-    </div>`).join('');
-  const gridStyle = feature
-    ? `grid-template-columns:${items.length === 2 ? 'repeat(2,minmax(0,1fr))' : '1.25fr .75fr'};grid-template-rows:repeat(${Math.max(1, items.length - 1)},minmax(0,1fr))`
-    : 'grid-template-columns:repeat(6,minmax(0,1fr))';
-  const body = `<div class="content-block stats-block ${feature ? 'stats-feature' : 'stats-grid'}"><div class="stat-row" style="${gridStyle}">${cards}</div></div>`;
-  return pageHtml({ width, height, title, subtitle: '数据速览', body }, articleStructuredCardCss({ dense, featureCount: items.length }), tokens);
-}
-
 export function normalizeErDiagram(spec) {
   if (!Array.isArray(spec?.entities) || spec.entities.length < 2 || spec.entities.length > 6
     || spec.entities.some((entity) => (Array.isArray(entity?.attributes) ? entity.attributes.length : 0) > 4)
@@ -167,98 +109,186 @@ export function normalizeErDiagram(spec) {
   return {kind:'erdiagram',title:String(spec.title||'实体关系图').trim().slice(0,60),entities,relationships,sourceNote:String(spec.sourceNote||'').trim().slice(0,280)};
 }
 
-function erDiagramHtml(spec,{width,height},tokens){
-  const data=normalizeErDiagram(spec),w=width-60,h=height-160,cardW=168,cardH=70;
-  const positions=new Map(data.entities.map((entity,index)=>[entity.id,{x:index%2===0?cardW/2+12:w-cardW/2-12,y:Math.floor(index/2)*86+cardH/2+8}]));
-  const paths=data.relationships.map((edge,index)=>{
-    const a=positions.get(edge.from),b=positions.get(edge.to),mx=(a.x+b.x)/2,my=(a.y+b.y)/2+(index%2?10:-10);
-    return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/><text x="${mx}" y="${my}">${escapeHtml(edge.label)} · ${cardinalityLabel(edge.fromCardinality)}:${cardinalityLabel(edge.toCardinality)}</text>`;
-  }).join('');
-  const boxes=data.entities.map((entity,index)=>{
-    const p=positions.get(entity.id),attrs=entity.attributes.map((item)=>`<div class="attr"><span>${escapeHtml(item.key?`${item.key} · `:'')}${escapeHtml(item.name)}</span><small>${escapeHtml(item.type)}</small></div>`).join('');
-    return `<section class="entity" style="left:${p.x-cardW/2}px;top:${p.y-cardH/2}px"><header>${escapeHtml(entity.name)}</header><div class="attrs">${attrs||'<div class="attr"><span>属性</span></div>'}</div></section>`;
-  }).join('');
-  const body=`<div class="er-canvas"><svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${paths}</svg>${boxes}</div>`;
-  const css=`.er-canvas{position:relative;width:100%;height:${h}px;background-image:radial-gradient(rgba(196,71,58,.12) .7px,transparent .7px);background-size:7px 7px}.er-canvas svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.er-canvas line{stroke:var(--accent);stroke-width:2;stroke-dasharray:5 3}.er-canvas text{font:11px ${fontFamily('sans')};fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}.entity{position:absolute;width:${cardW}px;min-height:${cardH}px;background:rgba(255,250,238,.96);border:2px solid #392e29;border-radius:8px 5px 9px 6px;box-shadow:2px 3px 0 rgba(50,35,25,.2);overflow:hidden}.entity header{padding:5px 8px;background:rgba(180,48,38,.95);color:#fff;font-weight:700;font-size:13px}.attrs{padding:4px 7px}.attr{display:flex;justify-content:space-between;gap:6px;font-size:10px;line-height:1.25}.attr small{color:var(--muted)}.diagram-source{margin-top:4px;color:var(--muted);font-size:9px}`;
-  return pageHtml({width,height,title:data.title,subtitle:'实体关系图 · 基数与键标记',body:`${body}${data.sourceNote?`<div class="diagram-source">${escapeHtml(data.sourceNote)}</div>`:''}`},css,tokens);
+// Layout is derived from validated facts only. Keep values verbatim, including ranges.
+const esc = escapeHtml;
+function timeline({items}, {layout,highlightIndex}) {
+  return `<div class="timeline-block ${layout}"><div class="tl">
+    ${items.map((i,k) => `<div class="tl-node"${k===highlightIndex?' data-focus':''}><span class="tl-time">${esc(i.label)}</span><h3>${esc(i.value)}</h3></div>`).join('')}
+  </div></div>`;
 }
 
-function cardinalityLabel(value){return ({one:'1',zero_or_one:'0..1',many:'N',zero_or_many:'0..N',one_or_many:'1..N'})[value]||value;}
+function datacard({items}, {layout:mode,highlightIndex}) {
+  const bars = mode === 'comparison' ? comparison(items) : null;
+  return `<div class="stats ${mode}">${items.map((i,index) => {
+    const [lo,hi] = bars?.[index] || [];
+    return `<div class="stat"${index===highlightIndex?' data-focus':''}><span>${esc(i.label)}</span><b>${esc(i.value)}</b>
+      ${bars ? `<div class="track" style="--lo:${lo}%;--hi:${hi}%"></div>` : ''}</div>`;
+  }).join('')}</div>`;
+}
 
-function diagramHtml({ title, nodes, edges, sourceNote = '' }, { width, height }, tokens) {
-  const canvasWidth = width - 60;
-  const canvasHeight = 250;
-  const columnWidth = canvasWidth / 4;
-  const positions = new Map();
-  for (let level = 0; level < 4; level += 1) {
-    const group = nodes.filter((node) => node.level === level);
-    group.forEach((node, index) => positions.set(node.id, {
-      x: columnWidth * (level + 0.5),
-      y: group.length === 1 ? canvasHeight / 2 : canvasHeight * (index === 0 ? 0.28 : 0.72),
-    }));
+function mechanism({nodes,edges}, {layout}) {
+  const byId = new Map(nodes.map(n => [n.id,n]));
+  const parents = id => edges.filter(e => e.to === id);
+  // Compute dependency depth so sibling outputs stay aligned even across input levels.
+  const depth = new Map();
+  for (const n of [...nodes].sort((a,b) => a.level-b.level)) {
+    depth.set(n.id, Math.max(0,...parents(n.id).map(e => depth.get(e.from)+1)));
   }
-  const paths = edges.map((edge) => {
-    const from = positions.get(edge.from), to = positions.get(edge.to);
-    const startX = from.x + (to.x > from.x ? 68 : -68), endX = to.x + (to.x > from.x ? -68 : 68);
-    const midX = (startX + endX) / 2;
-    const label = edge.label ? `<text class="edge-label" x="${midX}" y="${(from.y + to.y) / 2 - 8}" text-anchor="middle">${escapeHtml(edge.label)}</text>` : '';
-    return `<path class="edge" d="M ${startX} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${endX} ${to.y}" marker-end="url(#arrow)"/>${label}`;
+  const groups = Array.from({length:Math.max(...depth.values())+1}, (_,d) => nodes.filter(n => depth.get(n.id) === d));
+  const node = n => `<div class="node"${layout==='hub' && edges.filter(e=>e.from===n.id).length>1?' data-focus':''}><strong>${esc(n.label)}</strong>${n.detail ? `<small>${esc(n.detail)}</small>` : ''}</div>`;
+  return groups.map((group,d) => {
+    const prev = groups[d-1];
+    const fork = prev?.length === 1 && group.length <= 3 && group.every(n => parents(n.id).length === 1);
+    const columns = group.length <= 3 && group.every(n => n.label.length <= 14 && !n.detail) ? group.length : 1;
+    const branch = fork && columns > 1;
+    return `<div class="stage ${branch ? 'fork' : ''}" style="--cols:${columns}">
+      ${group.map(n => `<div class="step">${parents(n.id).map(e => {
+        const origin = fork ? '' : esc(byId.get(e.from).label);
+        return `<div class="link">${[origin,esc(e.label || '')].filter(Boolean).join(' · ')}<i>↓</i></div>`;
+      }).join('')}${node(n)}</div>`).join('')}</div>`;
   }).join('');
-  const boxes = nodes.map((node) => {
-    const point = positions.get(node.id);
-    return `<div class="diagram-node" style="left:${point.x}px;top:${point.y}px"><strong>${escapeHtml(node.label)}</strong>${node.detail ? `<span>${escapeHtml(node.detail)}</span>` : ''}</div>`;
-  }).join('');
-  const body = `<div class="diagram-canvas"><svg viewBox="0 0 ${canvasWidth} ${canvasHeight}" aria-hidden="true"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z"/></marker></defs>${paths}</svg>${boxes}</div>`;
-  const css = `.diagram-canvas{position:relative;width:100%;height:${canvasHeight}px}.diagram-canvas svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.diagram-canvas .edge{fill:none;stroke:var(--accent);stroke-width:2}.diagram-canvas marker path{fill:var(--accent)}.diagram-canvas .edge-label{font:11px ${fontFamily('sans')};fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}.diagram-node{position:absolute;transform:translate(-50%,-50%);width:136px;min-height:64px;padding:10px 9px;border:1px solid var(--line);border-top:3px solid var(--accent);background:var(--surface);display:flex;flex-direction:column;justify-content:center;text-align:center}.diagram-node strong{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.diagram-node span{margin-top:3px;color:var(--muted);font-size:10px;line-height:1.25;overflow-wrap:anywhere}`;
-  const footer = sourceNote ? `<div class="diagram-source">${escapeHtml(sourceNote)}</div>` : '';
-  return pageHtml({ width, height, title, subtitle: '机制示意图', body: `${body}${footer}` }, `${css}.diagram-source{margin-top:8px;color:var(--muted);font-size:9px;line-height:1.35;overflow-wrap:anywhere}`, tokens);
 }
 
-function pageHtml({ width, height, title, subtitle, body }, extraCss, tokens) {
-  const colors = tokens.colors;
-  const headingFamily = fontFamily(tokens.typography.headingFamily);
-  const bodyFamily = fontFamily(tokens.typography.family);
-  return `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<style>
-  *{margin:0;padding:0;box-sizing:border-box}
-  :root{--bg:${colors.background};--surface:${colors.surface};--ink:${colors.text};--muted:${colors.muted};--accent:${colors.accent};--accent2:${colors.accentSecondary};--line:${colors.line};--inverse:${colors.inverseText};--border-width:${tokens.shape.borderWidthPx}px;--radius:${tokens.shape.radiusPx}px;--shadow:${tokens.shape.shadow};--component-scale:1;--heading-family:${headingFamily};--body-family:${bodyFamily}}
-  body{font-family:${bodyFamily};background:var(--bg);color:var(--ink)}
-  .page{width:${width}px;height:${height}px;background:var(--bg);padding:28px 30px;display:flex;flex-direction:column}
-  .head{border-left:${Math.max(3, tokens.shape.borderWidthPx + 2)}px solid var(--accent);padding-left:14px;margin-bottom:20px}
-  .title{font-family:${headingFamily};font-size:22px;font-weight:800;color:var(--ink);line-height:1.3;overflow-wrap:anywhere}
-  .subtitle{font-size:${tokens.typography.captionPx}px;color:var(--muted);letter-spacing:2px;margin-top:4px}
-  .content{flex:1;display:flex;flex-direction:column;justify-content:center}
-  ${extraCss}
-</style></head>
-<body><div class="page">
-  <div class="head"><div class="title">${escapeHtml(title)}</div><div class="subtitle">${escapeHtml(subtitle)}</div></div>
-  <div class="content">${body}</div>
-</div></body></html>`;
+function cardinalityLabel(value) {
+  return ({one:'1',zero_or_one:'0..1',many:'N',zero_or_many:'0..N',one_or_many:'1..N'})[value];
 }
 
-export function buildGenerateImageHtml(generate, ratio = '16:9', inputTokens = {}, illustration = null) {
+function entityMap({entities,relationships}, design, network) {
+  const names = new Map(entities.map(e => [e.id,esc(e.name)]));
+  const entity = e => `<div class="entity"><strong>${names.get(e.id)}</strong>
+    ${e.attributes.map(a => `<div class="attr"><b>${esc(a.key)}</b><span>${esc(a.name)}</span><small>${esc(a.type)}</small></div>`).join('')}</div>`;
+  // Separate lanes for each relation avoid crossings, including cycles and parallel edges.
+  const pair = entities.length === 2 && relationships.length === 1;
+  const lanes = relationships.map(r => `<div class="relation">
+    ${pair ? entity(entities.find(e => e.id === r.from)) : `<strong>${names.get(r.from)}</strong>`}
+    <div class="bridge"><span>${esc(r.label)}</span><div class="ends"><b>${cardinalityLabel(r.fromCardinality)}</b><hr><b>${cardinalityLabel(r.toCardinality)}</b></div></div>
+    ${pair ? entity(entities.find(e => e.id === r.to)) : `<strong>${names.get(r.to)}</strong>`}</div>`).join('');
+  return pair ? lanes : (network || lanes) + `<div class="entities">${entities.map(entity).join('')}</div>`;
+}
+function infographic(spec, size, tokens, design, network) {
+  const {colors:c,typography:t,shape:s} = tokens;
+  const render = {timeline,datacard,diagram:mechanism,erdiagram:entityMap}[spec.kind];
+  const source = spec.sourceNote ? `<footer>${esc(spec.sourceNote)}</footer>` : '';
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+  *{box-sizing:border-box;margin:0;min-width:0}
+  :root{--bg:${c.background};--ink:${c.text};--accent:${c.accent};--line:${c.line};--muted:${c.muted};--inverse:${c.inverseText};--heading-family:${fontFamily(t.headingFamily)};--wash:color-mix(in srgb,var(--accent) 8%,var(--bg));--radius:${s.radiusPx}px}
+  .page{width:${size.width}px;min-height:${size.height}px;background:var(--bg);color:var(--ink);padding:34px;display:flex;flex-direction:column;gap:28px;font:24px/1.4 ${fontFamily(t.family)};overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  h1{font-family:var(--heading-family);font-size:36px;line-height:1.3;text-wrap:balance}
+  h1:before{content:"";display:block;width:64px;height:6px;background:var(--accent);margin-bottom:15px}
+  main{margin:auto 0}
+  footer{border-top:1px solid var(--line);padding-top:14px;font-size:22px;color:var(--muted)}
+  .tl-time{color:var(--accent);font-size:25px;font-weight:750}
+  h3{font-size:26px;text-wrap:pretty}
+  .tl-node{position:relative}
+  .tl-node:before{content:"";position:absolute;background:var(--bg);border:4px solid var(--accent);width:12px;height:12px;border-radius:50%}
+  .tl-node:last-child:before{background:var(--accent)}
+  .milestones .tl{display:flex}
+  .milestones .tl-node{flex:1;padding:28px 14px 0 0;border-top:3px solid var(--line)}
+  .milestones .tl-node:before{top:-12px;left:0}
+  .milestones h3{margin-top:12px}
+  .rail .tl-node{display:grid;grid-template-columns:28% 1fr;gap:18px;padding:0 0 24px 30px;border-left:3px solid var(--line);margin-left:10px}
+  .rail .tl-node:last-child{padding-bottom:0;border-color:transparent}
+  .rail .tl-node:before{left:-11px;top:7px}
+  .stats,.entities{display:grid;gap:22px}
+  .stat{display:grid;grid-template-columns:1fr minmax(0,54%);align-items:baseline;gap:6px 16px}
+  .stat b{font-size:32px;text-align:right;line-height:1.25}
+  .track{grid-column:1/-1;height:14px;background:linear-gradient(to right,var(--accent) var(--lo),color-mix(in srgb,var(--accent) 45%,var(--bg)) var(--lo) var(--hi),var(--wash) var(--hi))}
+  .metrics,.entities{grid-template-columns:repeat(2,1fr)}
+  .metrics .stat{display:flex;flex-direction:column;background:var(--wash);padding:20px;border-radius:var(--radius)}
+  .metrics .stat:last-child:nth-child(odd){grid-column:1/-1}
+  .metrics b{font-size:40px;color:var(--accent);text-align:left}
+  .ledger .stat{border-bottom:1px solid var(--line);padding-bottom:10px}
+  .ledger b{font-size:26px}
+  .stage{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:12px;text-align:center;position:relative}
+  .node,.relation>strong{background:var(--wash);border-radius:var(--radius);padding:14px;font-size:26px}
+  .stage:first-child .node{background:var(--ink);color:var(--bg)}
+  .stage:last-child .node{border-bottom:4px solid var(--accent)}
+  .node small{display:block;font-size:23px;margin-top:6px}
+  .link{color:var(--accent);font-size:22px;padding:6px 0}
+  i{display:block;font:700 28px/1.1 sans-serif}
+  .fork{margin-top:18px}
+  .fork:before{content:"";position:absolute;inset:0 calc((100% + 12px)/var(--cols)/2 - 6px) auto;border-top:2px solid var(--accent)}
+  .fork:after{content:"";position:absolute;left:50%;top:-18px;height:18px;border-left:2px solid var(--accent)}
+  .fork .link:before{content:"";display:block;width:2px;height:12px;background:var(--accent);margin:-6px auto 0}
+  .entity{border:2px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .entity strong{display:block;background:var(--wash);padding:14px;font-size:26px}
+  .attr{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;padding:10px;border-top:1px solid var(--line);font-size:22px}
+  .attr b,.ends{color:var(--accent)}
+  .attr small{margin-left:auto;color:var(--muted);font-size:22px}
+  .relation{display:grid;grid-template-columns:1fr 27% 1fr;align-items:center;text-align:center;gap:8px;margin:12px 0}
+  .bridge{font-size:22px}
+  .ends{display:flex;align-items:center;gap:4px}
+  hr{flex:1;border:0;border-top:2px solid currentColor}
+  .entities{margin-top:26px}
+  [data-focus]{background:var(--wash);border-left:7px solid var(--accent);padding:20px}
+  .turning .tl-node{display:grid;grid-template-columns:28% 1fr;gap:18px;padding:18px;border-bottom:1px solid var(--line)}
+  .turning [data-focus] h3{font-size:32px}
+  .turning .tl-node:before{display:none}
+  .alternating .tl{background:linear-gradient(var(--line),var(--line)) center/3px 100% no-repeat}
+  .alternating .tl-node{width:calc(50% + 10px);padding:4px 34px 12px;text-align:right}
+  .alternating .tl-node:before{right:0;top:10px}
+  .alternating .tl-node:nth-child(even){margin-left:calc(50% - 10px);text-align:left}
+  .alternating .tl-node:nth-child(even):before{left:0}
+  .spotlight [data-focus]{order:-1;display:flex;flex-direction:column}
+  .spotlight [data-focus] b{font-size:56px;color:var(--accent);text-align:left}
+  .versus,.folio{grid-template-columns:repeat(2,minmax(0,1fr))}
+  :is(.versus,.folio) .stat{display:flex;flex-direction:column;padding:18px;border-top:4px solid var(--accent)}
+  :is(.versus,.folio) b{font-size:38px;text-align:left}
+  .versus .stat:last-child{background:var(--wash)}
+  .folio{grid-template-columns:1.15fr 1fr}
+  .folio [data-focus]{grid-column:1;grid-row:1/span 3;justify-content:center;background:var(--ink);color:var(--bg);border-left:0}
+  .folio [data-focus] b{font-size:48px}
+  [data-layout="layers"] .node{border-left:8px solid var(--accent);border-radius:0;text-align:left}
+  [data-layout="sequence"]{counter-reset:step}
+  [data-layout="sequence"] .node{counter-increment:step;display:grid;grid-template-columns:70px 1fr;text-align:left}
+  [data-layout="sequence"] .node:before{content:counter(step,decimal-leading-zero);font-size:32px;font-weight:800;grid-row:1/span 2}
+  [data-layout="hub"] .node[data-focus]{background:var(--accent);color:var(--inverse);font-size:30px}
+  </style></head><body><article class="page"><h1>${esc(spec.title || '')}</h1><main data-layout="${design.layout}">${render(spec, design, network)}</main>${source}</article></body></html>`;
+}
+
+
+export function buildGenerateImageHtml(generate, ratio = '16:9', inputTokens = {}, illustration = null, proposal = null) {
+  return renderSpec(generate, ratio, inputTokens, illustration, proposal);
+}
+
+function renderSpec(generate, ratio, inputTokens, illustration, proposal, network = null) {
   const size = RATIO_SIZE[ratio] || { width: 750, height: Math.round(750 * 0.62) };
   const tokens = normalizeTokens(inputTokens);
-  if (generate?.kind === 'timeline') return { html: timelineHtml(generate, size, tokens), ...size };
-  if (generate?.kind === 'datacard') {
-    let html=datacardHtml(generate,size,tokens);
-    if(illustration?.base64){
+  if (['timeline','datacard','diagram','erdiagram'].includes(generate?.kind)) {
+    const spec = generate.kind === 'erdiagram' ? normalizeErDiagram(generate) : generate;
+    const design = selectDesign(generate, proposal);
+    if (!network && ['network','hierarchy'].includes(design.layout)) design.layout = 'lanes';
+    let html = infographic(spec, size, tokens, design, network);
+    if (generate.kind === 'datacard' && illustration?.base64) {
       const mime=String(illustration.mimeType||'image/png');
       const css=`<style>.page{position:relative;background-image:linear-gradient(rgba(255,249,235,.68),rgba(255,249,235,.68)),url(data:${mime};base64,${illustration.base64});background-position:center;background-repeat:no-repeat;background-size:contain}</style>`;
       html=html.replace('</head>',`${css}</head>`);
     }
-    return { html, ...size };
+    return { html, ...size, design };
   }
-  if (generate?.kind === 'diagram') return { html: diagramHtml(generate, size, tokens), ...size };
-  if (generate?.kind === 'erdiagram') return { html: erDiagramHtml(generate,size,tokens), ...size };
   throw new Error(`未知的可生成图片类型：${generate?.kind || '未声明'}`);
 }
 
-export async function generateArticleImage({ workspaceRoot, workdir, slotId, generate, ratio, tokens = null, illustration = null, renderHtmlPages = null }) {
+export async function prepareInfographic(generate, ratio, tokens, illustration, proposal) {
+  let network = null;
+  if (generate.kind === 'erdiagram') {
+    const spec = normalizeErDiagram(generate);
+    const { layout } = selectDesign(generate, proposal);
+    if (['network','hierarchy'].includes(layout)) {
+      try {
+        network = await routeEntities(spec, layout, (RATIO_SIZE[ratio]?.width || 750) - 68);
+      } catch {
+        // Offline packaging or layout failure must not lose relationships.
+      }
+    }
+  }
+  return renderSpec(generate, ratio, tokens || {}, illustration, proposal, network);
+}
+
+export async function generateArticleImage({ workspaceRoot, workdir, slotId, generate, ratio, tokens = null, illustration = null, design:proposal = null, renderHtmlPages = null }) {
   if (!['diagram','erdiagram'].includes(generate?.kind) && !generate?.items?.length) throw new Error('该占位没有可生成的结构化数据');
   const visualTokens = tokens || resolveArticleImageTokens(workdir);
-  const { html, width, height } = buildGenerateImageHtml(generate, ratio, visualTokens, illustration);
+  const { html, width, height, design } = await prepareInfographic(generate, ratio, visualTokens, illustration, proposal);
   const safeName = String(slotId || 'image').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-');
   const imageDir = path.join(workdir, 'images');
   fs.mkdirSync(imageDir, { recursive: true });
@@ -280,7 +310,17 @@ export async function generateArticleImage({ workspaceRoot, workdir, slotId, gen
     if (!images.length || !fs.existsSync(images[0])) throw new Error('配图生成未产出 PNG');
     fs.copyFileSync(images[0], target);
     fs.copyFileSync(tempHtmlPath, htmlPath);
-    return { localPath: target, htmlPath, width, height };
+    // Element screenshots include content beyond the minimum viewport height.
+    const header = Buffer.alloc(24);
+    const fd = fs.openSync(target, 'r');
+    try {
+      fs.readSync(fd, header, 0, header.length, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const actualHeight = header.toString('ascii', 12, 16) === 'IHDR'
+      ? Math.round(header.readUInt32BE(20) / 2) : height;
+    return { localPath: target, htmlPath, design, width, height: actualHeight };
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }

@@ -43,11 +43,11 @@ test('generated structured images use article tokens and adapt card layout to it
     { label:'核心', value:'42%' }, { label:'增长', value:'18%' }, { label:'覆盖', value:'9' },
   ] }, '16:9', { colors:{ background:'#101820', surface:'#1B2733', text:'#FFFFFF', muted:'#A7B4C2', accent:'#FF7A59', line:'#3D5368', inverseText:'#101820' }, shape:{ radiusPx:4, borderWidthPx:2, shadow:'none' }, typography:{ headingFamily:'sans' } });
   assert.match(html, /--bg:#101820/);
-  assert.match(html, /grid-template-columns:1\.25fr \.75fr/);
-  assert.match(html, /class="stat stat-feature"/);
+  assert.match(html, /class="stats metrics"/);
+  assert.doesNotMatch(html, /stat-feature/);
   assert.match(html, /class="stat"/);
   assert.match(html, /--accent:#FF7A59/);
-  assert.match(html, /stats-feature \.stat:first-child/);
+  assert.equal(html.match(/class="stat"/g).length, 3);
   assert.doesNotMatch(html, /d-card|d-value|d-label/);
 });
 
@@ -59,23 +59,23 @@ test('structured image typography preserves the mono heading role', () => {
   assert.match(html, /font-family:var\(--heading-family\)/);
 });
 
-test('timeline image uses the social-card rail component structure', () => {
+test('short timelines use milestones', () => {
   const { html } = buildGenerateImageHtml({ kind:'timeline', title:'演进', items:[
     { label:'2024', value:'开始试点' }, { label:'2025', value:'规模化应用' },
   ] }, '16:9');
-  assert.match(html, /class="content-block timeline-block"/);
+  assert.match(html, /class="timeline-block milestones"/);
   assert.match(html, /class="tl"/);
   assert.match(html, /class="tl-node"/g);
   assert.match(html, /class="tl-time"/g);
   assert.doesNotMatch(html, /class="t-(?:list|row|dot|label|value)"/);
 });
 
-test('dense timeline uses compact typography before the fixed 16:9 canvas clips its last node', () => {
+test('dense timelines grow vertically', () => {
   const { html } = buildGenerateImageHtml({ kind:'timeline', title:'六周演进', items:[
     { label:'第1周', value:'一' }, { label:'第2周', value:'二' }, { label:'第3周', value:'三' },
     { label:'第4周', value:'四' }, { label:'第5周', value:'五' }, { label:'第6周', value:'六' },
   ] }, '16:9');
-  assert.match(html, /timeline-block \.tl-node h3\{margin:3px 0 0;color:var\(--ink\);font:700 15px/);
+  assert.match(html, /class="timeline-block rail"/);
   assert.match(html, /第6周[\s\S]*六/);
 });
 
@@ -118,4 +118,28 @@ test('concurrent article image generation uses isolated screenshot directories',
   } finally {
     fs.rmSync(workdir, { recursive:true, force:true });
   }
+});
+
+test('comparison preserves range endpoints and avoids mixed units', () => {
+  const items = [{label:'甲',value:'500–800元/天'},{label:'乙',value:'1000元/天'}];
+  const render = () => buildGenerateImageHtml({kind:'datacard',items}).html;
+  assert.match(render(), /--lo:50%;--hi:80%/);
+  items[1].value = '10人';
+  assert.doesNotMatch(render(), /class="track"/);
+});
+
+test('outputs at different supplied levels share a fork and preserve evidence', () => {
+  const nodes = ['a','b','c'].map((id,level) => ({id,label:id,level}));
+  const edges = ['b','c'].map(to => ({from:'a',to,label:'<支持>'}));
+  const {html} = buildGenerateImageHtml({kind:'diagram',nodes,edges,sourceNote:'<来源>'});
+  assert.match(html,/stage fork" style="--cols:2/);
+  assert.equal(html.match(/&lt;支持&gt;/g).length,2);
+  assert.match(html,/&lt;来源&gt;/);
+});
+
+test('ER relations retain endpoint order, optional cardinality and keys', () => {
+  const entities = [{id:'b',name:'订单'},{id:'a',name:'用户',attributes:[{name:'编号',key:'PK'}]}];
+  const relationships = [{from:'a',to:'b',label:'创建',toCardinality:'zero_or_many'}];
+  const {html} = buildGenerateImageHtml({kind:'erdiagram',entities,relationships});
+  assert.match(html,/用户.*PK.*编号[\s\S]*创建.*0\.\.N[\s\S]*订单/s);
 });
