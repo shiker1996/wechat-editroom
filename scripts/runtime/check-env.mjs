@@ -1,6 +1,7 @@
 // 启动前环境检测：缺少必须依赖或配置时给出提示并以非零码退出。
 // 硬性问题（阻断启动）标记 [错误]，可选问题（不阻断）标记 [警告]。
 import fs from 'node:fs';
+import { missingStartupDependencies } from './startup-dependencies.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,8 +27,9 @@ if (major < 24) {
 }
 
 // 2. 依赖已安装
-if (!fs.existsSync(path.join(root, 'node_modules', 'markdown-it'))) {
-  errors.push('缺少 node_modules 依赖。请先在项目根目录运行: npm install');
+const missing = missingStartupDependencies(root);
+if (missing.length) {
+  errors.push('缺少启动依赖 ' + missing.join('、') + '。请在 ' + root + ' 运行 npm install 后重新启动。');
 }
 
 // 3. 配置文件（存在时必须为合法 JSON）

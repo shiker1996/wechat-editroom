@@ -1,6 +1,7 @@
 // 首次安装引导：逐项检测 → 给出修复动作 → 用户确认后执行。
 // 幂等可重跑：已完成的项自动跳过；--yes 非交互模式全按默认处理（供 CI/文档引用）。
 import fs from 'node:fs';
+import { missingStartupDependencies } from './startup-dependencies.mjs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
@@ -18,7 +19,7 @@ function configuredRsshubRoot(root) {
 
 // 汇总各项安装状态：done 跳过 / pending 待处理 / optional-missing 可选缺失。
 export function inspectSetup(root) {
-  const hasDeps = fs.existsSync(path.join(root, 'node_modules', 'markdown-it'));
+  const missing = missingStartupDependencies(root);
   const configPath = path.join(root, 'config.local.json');
   const hasConfig = fs.existsSync(configPath);
   const rsshubRoot = configuredRsshubRoot(root);
@@ -27,7 +28,8 @@ export function inspectSetup(root) {
   const rsshubReady = rsshubCloned && fs.existsSync(path.join(rsshubRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'));
   return {
     nodeOk: Number(process.versions.node.split('.')[0]) >= 24,
-    deps: hasDeps ? 'done' : 'pending',
+    missing,
+    deps: !missing.length ? 'done' : 'pending',
     config: hasConfig ? 'done' : 'pending',
     rsshubRoot,
     rsshub: rsshubReady ? 'done' : rsshubCloned ? 'deps-missing' : 'optional-missing',
@@ -50,7 +52,7 @@ async function main() {
 
   // 1. 依赖安装
   if (status.deps === 'pending') {
-    console.log('\n[1/3] 缺少 node_modules 依赖。');
+    console.log('\n[1/3] 缺少启动依赖 ' + status.missing.join('、') + '。');
     if (await confirm('  现在运行 npm install？(Y/n) ')) {
       const r = spawnSync('npm', ['install'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
       if (r.status !== 0) { console.error('[错误] npm install 失败，请手动执行后重跑本向导。'); process.exit(1); }
