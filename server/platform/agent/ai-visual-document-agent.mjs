@@ -1,3 +1,4 @@
+import { nativeModelTurn } from './model-events.mjs';
 import { runSkill } from './harness.mjs';
 import { AgentContractError, normalizeAgentEnvelope, normalizeToolRequest, validateAgentEnvelope } from './tool-protocol.mjs';
 import { parseModelJsonWithRepair } from '../llm/model-json.mjs';
@@ -496,7 +497,7 @@ export async function runAiVisualDocumentAgent({
           setPendingOperation(operation, call.input);
         }
         if (capability === auditCapability) setPendingOperation('audit', call.input);
-        return { nativeTools: true, content: result.content || '', toolCalls: result.toolCalls };
+        return nativeModelTurn(result);
       }
       let parsed = await parseAndValidateVisualEnvelope({ result, history, step, signal, label: 'AI 视觉 Agent' });
       let recoveryAttempts = 0;

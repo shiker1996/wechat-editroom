@@ -1,3 +1,4 @@
+import { usageReport } from '../../jobs/usage-report.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1092,6 +1093,13 @@ export async function handleSystemRoutes(context) {
       candidateId:searchParams.get('candidateId') ? Number(searchParams.get('candidateId')) : null,
       limit:boundedLimit(searchParams,50,500),
     }) });
+    return true;
+  }
+  if (request.method === 'GET' && pathname === '/api/system/usage') {
+    const feedback = store.getLatestContentFeedbackSnapshot();
+    const topic = feedback?.recommendations?.find(item => item.type === 'topic');
+    json(response, 200, { ...usageReport(store.usageRows()),
+      topic: topic ? { text: topic.text, basis: topic.basis, confidence: topic.confidence, end: feedback.metric_window_end } : null });
     return true;
   }
   if (request.method === 'GET' && pathname === '/api/system/log-governance') {

@@ -424,8 +424,8 @@ export class Store {
     return this.repositories.editorial.clearMessages(candidateId);
   }
 
-  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null, reviewAcknowledgement = null }) {
-    return this.repositories.content.saveDocument({ batchId, candidateId, kind, title, content, filePath, status, reviewState, reviewedContentHash, reviewedAt, reviewAcknowledgement });
+  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null, reviewAcknowledgement = null, expectedDocument = null }) {
+    return this.repositories.content.saveDocument({ batchId, candidateId, kind, title, content, filePath, status, reviewState, reviewedContentHash, reviewedAt, reviewAcknowledgement, expectedDocument });
   }
 
   getDocument(batchId, candidateId, kind) {
@@ -468,6 +468,8 @@ export class Store {
   updateModelCall(id, fields) {
     return this.repositories.runtimeAudit.updateModelCall(id, fields);
   }
+
+  usageRows() { return this.repositories.runtimeAudit.usageRows(); }
 
   listModelCalls(limit = 100) {
     return this.repositories.runtimeAudit.listModelCalls(limit);
@@ -518,8 +520,8 @@ export class Store {
     return this.repositories.runtimeAudit.listSkillVersions(skillId);
   }
 
-  createAiRun({ id, batchId, type, provider }) {
-    return this.repositories.aiRuns.create({ id, batchId, type, provider });
+  createAiRun(input) {
+    return this.repositories.aiRuns.create(input);
   }
 
   updateAiRun(id, fields) {

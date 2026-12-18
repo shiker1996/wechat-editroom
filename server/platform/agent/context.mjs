@@ -51,9 +51,15 @@ export function compactAgentHistory(messages,maxChars=120000){
   if(latestTool!==undefined){
     // 原生工具协议会为同一轮生成多个 role:'tool' 消息，必须整组保留，
     // 否则模型只看到最后一个结果，下一轮容易重复调用或丢失依赖。
-    for(let index=latestTool;index>=0&&source[index]?.role==='tool';index-=1)keep.add(index);
-    const previous=latestTool-1;
-    if(previous>=0&&source[previous]?.role==='assistant')keep.add(previous);
+    keep.add(latestTool);
+    // Keep the assistant and every parallel output together, including an older project read.
+    for (const index of [...keep]) {
+      if (source[index]?.role !== 'tool') continue;
+      let start = index;
+      while (start > 0 && source[start - 1]?.role === 'tool') start--;
+      if (source[start - 1]?.role === 'assistant') keep.add(start - 1);
+      for (let i = start; source[i]?.role === 'tool'; i++) keep.add(i);
+    }
   }
   if(firstTool<0){for(let index=Math.max(0,source.length-2);index<source.length;index+=1)keep.add(index);}
   const selected=[...keep].sort((a,b)=>a-b).map((index)=>source[index]);
@@ -67,5 +73,5 @@ export function compactAgentHistory(messages,maxChars=120000){
     remaining-=messageSize(result);
     return result;
   });
-  return [...compacted.slice(0,Math.max(0,compacted.length-1)),notice,compacted[compacted.length-1]].filter(Boolean);
+  return [notice, ...compacted];
 }

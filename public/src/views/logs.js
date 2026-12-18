@@ -1,3 +1,4 @@
+import { bindUsage } from './usage.js';
 import { $, $$ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { poll } from "../core/poll.js";
@@ -1070,6 +1071,7 @@ function startLogsAutoRefresh() {
 }
 export default async function loadLogsView() {
   bindLogs();
+  bindUsage();
   startLogsAutoRefresh();
   loadLogGovernance().catch(() => {});
   return loadLogs(currentLogType);

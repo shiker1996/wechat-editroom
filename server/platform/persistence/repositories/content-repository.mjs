@@ -1,3 +1,4 @@
+import { assertReviewVersion } from '../../../shared/domain/review-version.mjs';
 import crypto from 'node:crypto';
 import { markdownVisibleChars } from '../../../shared/domain/markdown-visible-chars.mjs';
 
@@ -13,7 +14,7 @@ function resolveReviewState({ status, reviewState }) {
 export class ContentRepository {
   constructor(db) { this.db = db; }
 
-  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null, reviewAcknowledgement = null }) {
+  saveDocument({ batchId, candidateId = null, kind, title = '', content = '', filePath = null, status = 'draft', reviewState = null, reviewedContentHash = null, reviewedAt = null, reviewAcknowledgement = null, expectedDocument = null }) {
     const now = new Date().toISOString(); const visibleChars = markdownVisibleChars(content);
     const effectiveReviewState = resolveReviewState({ status, reviewState });
     const effectiveReviewedHash = effectiveReviewState === 'unverified' || effectiveReviewState === 'running' ? '' : (reviewedContentHash || contentHash(content));
@@ -21,6 +22,7 @@ export class ContentRepository {
     this.db.exec('BEGIN IMMEDIATE');
     try {
     const previous = this.getDocument(batchId, candidateId, kind);
+    if (expectedDocument) assertReviewVersion(previous, expectedDocument);
     let acknowledgementJson = '{}';
     if (effectiveReviewState === 'confirmed') {
       let acknowledgement = reviewAcknowledgement && typeof reviewAcknowledgement === 'object' ? reviewAcknowledgement : null;

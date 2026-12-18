@@ -1,3 +1,4 @@
+import { completeTagRequest } from './shared-tag-request.mjs';
 import { isFreshForBatch } from '../index.mjs';
 import { isResearchEligibleHotspot } from '../domain/hotspot-pipeline-scope.mjs';
 import { selectionPrompt } from '../../../platform/skills/skill-prompt.mjs';
@@ -131,12 +132,12 @@ export async function tagBatch({ gateway, store, batchId, provider, limit, hotsp
   // 单批模型调用失败（超时 / 空内容 / 网络中断）不再拖垮整批：先按对侧 thinking 重试一次，
   // 仍失败则抛给上层标记跳过，批次结束后可用「继续打标」补打。
   async function completeChunk(chunk, thinking) {
-    const call = (useThinking) => gateway.complete({ provider, purpose: 'hotspot-tagging', batchId, jsonMode: true,
+    const call = (useThinking) => completeTagRequest(gateway, { provider, purpose: 'hotspot-tagging', batchId, jsonMode: true,
       thinking: useThinking ? true : undefined,
       maxOutputTokens: Math.min(600 + chunk.length * 850, providerConfig.maxOutputTokens), messages: [
         { role: 'system', content: tagSystem, protected: true },
         { role: 'user', content: JSON.stringify(chunk.map(buildTaggingInput)), protected: true },
-      ] });
+      ] }, force, onProgress);
     try {
       return await call(thinking);
     } catch (error) {

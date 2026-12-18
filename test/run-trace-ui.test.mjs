@@ -105,3 +105,11 @@ test('模型调用统一在任务日志查看', () => {
   assert.match(logs, /model_call|model-call|模型调用/);
   assert.match(routes, /listModelCalls\(150\)/);
 });
+
+test('直接进入任务日志就初始化费率，不依赖打开 Run Trace', () => {
+  const ui = read('public/src/views/logs.js');
+  const entry = ui.slice(ui.indexOf('export default async function loadLogsView()'));
+  assert.match(entry, /bindUsage\(\);[\s\S]*return loadLogs/);
+  const version = read('public/src/main.js').match(/logs\.js\?v=[\w-]+/)[0];
+  assert.ok(read('public/src/views/skills.js').includes(version));
+});

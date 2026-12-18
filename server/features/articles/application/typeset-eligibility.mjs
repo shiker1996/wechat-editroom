@@ -26,7 +26,7 @@ export function normalizeDocumentSaveState(kind = 'draft') {
  * 3) 用共享账号标题门禁复验最终标题。
  * 返回结构化 failure，排版入口（内部任务、API、外部提交）都使用同一判断。
  */
-export function evaluateTypesetEligibility({ store, batchId, candidateId = null, documentKind = null, workspaceRoot } = {}) {
+export function evaluateTypesetEligibility({ store, batchId, candidateId = null, documentKind = null, workspaceRoot, persistLint = true } = {}) {
   const daily = documentKind === 'daily-final';
   const kind = daily ? 'daily-final' : 'final';
   const batch = store?.getBatch?.(batchId);
@@ -75,7 +75,7 @@ export function evaluateTypesetEligibility({ store, batchId, candidateId = null,
 
   const titleGate = evaluateDocumentTitleGate({ store, document, workspaceRoot });
   // 把本次复验结果写回与生成阶段相同的 lint 文件，确保后续报告与确认跟随最终正文。
-  try {
+  if (persistLint) try {
     const lintPath = path.join(workdir, titleLintArtifactName(kind));
     fs.mkdirSync(path.dirname(lintPath), { recursive: true });
     fs.writeFileSync(lintPath, `${JSON.stringify(titleGate.titleLint, null, 2)}\n`, 'utf8');

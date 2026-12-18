@@ -1,3 +1,4 @@
+import { assertReviewVersion } from '../../../shared/domain/review-version.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ARTICLE_PROMPTS, ARTICLE_PROMPT_VERSION, ARTICLE_LENGTH_ADJUSTMENT_THRESHOLD, planArticleLengthAdjustment, draftSystemPrompt, articleReaderContext, articlePromptManifest, articleChangedPassages } from './article-prompts.mjs';
@@ -903,6 +904,7 @@ export async function runArticleReview({ gateway, store, batchId, candidateId = 
   const reviewAccountStrategy = formatPlaybookForStage(accountContext, { stage: 'review', articleType: brief.articleType || brief.article_type || '' });
   const reviewDecision = await aiReviewGate({ gateway, store, provider: runtime.provider, batchId, candidateId, article,
     factBase, brief, accountStrategy: reviewAccountStrategy, maxOutputTokens: Math.min(3500, runtime.providerConfig?.maxOutputTokens || 3500) });
+  assertReviewVersion(store.getDocument(batchId, candidateId, documentKind), document);
   const allEvidenceChecks = Array.isArray(reviewDecision.evidence_checks) ? reviewDecision.evidence_checks : [];
   const searchEvidence = allEvidenceChecks.filter((check) => check.auditSource !== 'initial_fact_base_fallback');
   const searchFactBase = { ...factBase, claims: [...(Array.isArray(factBase.claims) ? factBase.claims : []), ...searchEvidence] };
@@ -941,7 +943,7 @@ export async function runArticleReview({ gateway, store, batchId, candidateId = 
   artifact(store, batchId, '阶段执行清单', '00-stage-executions.json', manifestPath, { candidateId, rootRunId, workflowRunId, stageId: 'article-review' });
   const status = isDraft ? 'draft' : needsReview ? 'needs_review' : 'finalized';
   const saved = store.saveDocument({ batchId, candidateId, kind: documentKind, title: extractArticleTitle(article) || document.title,
-    content: article, filePath: document.file_path, status, reviewState: needsReview ? 'needs_review' : 'passed' });
+    expectedDocument: document, content: article, filePath: document.file_path, status, reviewState: needsReview ? 'needs_review' : 'passed' });
   onProgress(needsReview ? '自动审核完成：仍有待编辑处理的问题' : '自动审核完成：当前文稿已通过');
   return { documentId: saved.id, status: saved.status, reviewState: saved.review_state, needsReview,
     issueCount: (reviewDecision.issues?.length || 0) + localIssues.length };

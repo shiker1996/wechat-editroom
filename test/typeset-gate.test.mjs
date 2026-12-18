@@ -125,3 +125,58 @@ test('排版任务启动接口在入队前返回结构化标题门禁失败，�
   assert.equal(response.data.failure.nextAction, 'edit_title');
   assert.equal(response.data.failure.retryable, false);
 });
+
+test('交付检查只读，封面单独更换可沿用排版，正文、清单和 HTML 改动分别提示', async t => {
+  const { recordDelivery, deliveryInputs } = await import('../server/features/articles/application/delivery-check.mjs');
+  const { imageManifestFile } = await import('../server/features/articles/application/image-workflow.mjs');
+  const { deliveryRows } = await import('../public/src/views/delivery-model.js');
+  const { root, store, workdir, document, finalPath } = fixture(t);
+  store.getDocumentById = () => store.getDocument();
+  store.upsertArtifact = () => assert.fail('只读检查不登记产物');
+  const check = () => handleMediaRoutes({ request: { method: 'GET' }, pathname: '/api/documents/11/delivery-check',
+    store, config: { workspaceRoot: root }, path, fs, json: (_, status, body) => { assert.equal(status, 200); return body; } });
+  const before = fs.readdirSync(workdir);
+  assert.equal((await check()).layout, 'missing');
+  assert.deepEqual(fs.readdirSync(workdir), before);
+  const html = path.join(workdir, 'article.ai.html');
+  fs.writeFileSync(html, '<p>正文</p>');
+  assert.equal((await check()).layout, 'unknown');
+  recordDelivery(workdir, deliveryInputs(workdir, hash(document.content)));
+  fs.mkdirSync(path.join(workdir, 'images'), { recursive: true });
+  fs.writeFileSync(path.join(workdir, 'images', 'cover.png'), 'cover');
+  fs.writeFileSync(path.join(workdir, 'images', 'cover-ai-generation.json'), JSON.stringify({ title: document.title }));
+  assert.ok(deliveryRows(await check()).every(row => row.pass));
+  recordDelivery(workdir, { ...deliveryInputs(workdir, hash(document.content)), localSlots: 2 });
+  assert.ok(deliveryRows(await check()).some(row => !row.pass && row.detail.includes('2 处图片占位')));
+  assert.equal(deliveryRows({ stale: true })[0].id, 'reload');
+  fs.writeFileSync(path.join(workdir, 'images', 'cover-ai-generation.json'), JSON.stringify({ title: '另一标题' }));
+  assert.equal((await check()).cover, 'changed');
+  assert.equal((await check()).layout, 'current');
+  const content = document.content + '更新';
+  fs.writeFileSync(finalPath, content);
+  assert.equal(deliveryRows(await check())[0].id, 'save');
+  store.setDocument({ ...document, content, reviewed_content_hash: hash(content) });
+  assert.equal((await check()).layout, 'stale');
+  recordDelivery(workdir, deliveryInputs(workdir, hash(content)));
+  fs.writeFileSync(imageManifestFile(workdir), JSON.stringify({ items: { x: { generated: true } } }));
+  const report = await check();
+  assert.deepEqual(report.images.missing, ['x']);
+  assert.equal(report.layout, 'stale');
+  fs.writeFileSync(html, '<p>改动</p>');
+  assert.equal((await check()).layout, 'changed');
+});
+
+test('内部与外部排版对未审核、过期哈希和标题不合规返回一致的恢复动作', async t => {
+  for (const options of [{ reviewState: 'unverified' }, { reviewedHash: 'old' }, { content: '# 震惊！这个标题违规\n\n正文。' }]) {
+    const { root, batch, store } = fixture(t, options);
+    const responses = [];
+    for (const entry of ['ai','external']) {
+      await handleMediaRoutes({ request: {method:'POST'}, response: {}, pathname: '/api/batches/'+batch.id+'/'+entry+'/typeset',
+        store, config: {workspaceRoot:root}, body:async()=>({ candidateId:1 }),
+        json: (_,status,data)=>responses.push([status,data.failure.reasonCode,data.failure.nextAction]) });
+    }
+    assert.equal(responses.length, 2);
+    assert.equal(responses[0][0], 409);
+    assert.deepEqual(responses[0],responses[1]);
+  }
+});

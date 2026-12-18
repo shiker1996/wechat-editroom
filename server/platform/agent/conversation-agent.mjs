@@ -46,7 +46,7 @@ function nativeToolEnvelope(modelTurn,catalog){
 function nativeHistory(modelTurn,results,callByRequestId){
   const calls=Array.isArray(modelTurn?.toolCalls)?modelTurn.toolCalls:[];
   return [
-    {role:'assistant',content:modelTurn.content?String(modelTurn.content):null,tool_calls:calls.map((call,index)=>({id:String(call.id||`call_${index+1}`),type:'function',function:{name:String(call.name||''),arguments:JSON.stringify(call.input||{})}})),protected:true},
+    {role:'assistant',...(modelTurn.reasoning_content ? { reasoning_content: modelTurn.reasoning_content } : {}),content:modelTurn.content?String(modelTurn.content):null,tool_calls:calls.map((call,index)=>({id:String(call.id||`call_${index+1}`),type:'function',function:{name:String(call.name||''),arguments:JSON.stringify(call.input||{})}})),protected:true},
     ...results.map((result)=>{const call=callByRequestId.get(result.requestId);return {role:'tool',tool_call_id:String(call?.id||result.requestId),name:call?.name?String(call.name):undefined,content:JSON.stringify(result),protected:true};}),
   ];
 }

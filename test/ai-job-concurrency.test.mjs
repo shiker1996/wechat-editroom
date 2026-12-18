@@ -167,3 +167,83 @@ test('排队中的 AI 任务可以取消且不会被调度执行', async () => {
     assert.equal(mgr.get(queued.id).status, 'cancelled');
   } finally { teardown(ctx); }
 });
+
+test('相同输入复用，关注方向、模型、阶段选择或热点范围不同则分别排队', async t => {
+  const ctx = setup();
+  t.after(() => teardown(ctx));
+  const { batch } = makeCandidates(ctx.store, 1);
+  const mgr = ctx.manager(1);
+  const input = { batchId: batch.id, type: 'daily', focuses: [{ dimension: 'who', key: 'A' }] };
+  const first = mgr.start(input);
+  assert.equal(mgr.start({ ...input, focuses: [{ key: 'A', dimension: 'who' }] }).id, first.id);
+  const jobs = [{ focuses: ['B'] }, { provider: 'other' }, { stageSelections: { review: 'custom' } },
+    { type: 'tag', hotspotIds: [1] }, { type: 'tag', hotspotIds: [2] }]
+    .map(change => mgr.start({ ...input, ...change }));
+  assert.equal(new Set(jobs.map(j => j.id)).size, 5);
+  assert.ok(jobs.every(j => j.status === 'queued'));
+  assert.deepEqual(JSON.parse(ctx.store.getAiRun(jobs[0].id).result_json).focuses, ['B']);
+  assert.deepEqual(jobs.at(-1).runOptions.hotspotIds, [2]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(jobs.every(j => j.status === 'completed'));
+});
+
+test('启动写入失败释放并发槽并继续调度，日志只记录定位字段', async t => {
+  const ctx = setup();
+  t.after(() => teardown(ctx));
+  const { batch } = makeCandidates(ctx.store, 1);
+  const mgr = ctx.manager(1);
+  const log = t.mock.method(console, 'error', () => {});
+  const update = ctx.store.updateAiRun.bind(ctx.store);
+  ctx.store.updateAiRun = (id, patch) => {
+    if (id === broken.id && patch.status === 'running') throw Object.assign(new Error('private text'), { code: 'SQLITE_BUSY' });
+    return update(id, patch);
+  };
+  const start = key => mgr.start({ batchId: batch.id, type: 'daily', focuses: [key] });
+  const broken = { id: null };
+  start('first');
+  const second = start('second');
+  broken.id = second.id;
+  const third = start('third');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ctx.store.getAiRun(second.id).status, 'failed');
+  assert.equal(third.status, 'completed');
+  assert.equal(mgr.activeCount, 0);
+  assert.equal(mgr.running.size, 0);
+  assert.deepEqual(log.mock.calls[0].arguments[1], { jobId: second.id, batchId: batch.id, type: 'daily', phase: 'start', code: 'SQLITE_BUSY' });
+});
+
+test('复审期间修改文稿，事务拒绝旧结果并保留新稿，最新版本仍可通过', t => {
+  const ctx = setup();
+  t.after(() => teardown(ctx));
+  const { batch, candidates } = makeCandidates(ctx.store, 1);
+  const save = fields => ctx.store.saveDocument({ batchId: batch.id, candidateId: candidates[0].id,
+    kind: 'final', title: '测试', status: 'needs_review', ...fields });
+  const old = save({ content: 'V1' });
+  const current = save({ content: 'V2' });
+  const review = expectedDocument => save({ expectedDocument, content: expectedDocument.content, status: 'finalized', reviewState: 'passed' });
+  assert.throws(() => review(old), { code: 'REVIEW_DOCUMENT_CHANGED' });
+  assert.deepEqual(ctx.store.getDocumentById(current.id), current);
+  assert.equal(review(current).review_state, 'passed');
+});
+
+test('早报任务失败后，重试界面仍可从批次接口读回原有关注方向', async t => {
+  const { handleTaskRoutes } = await import('../server/platform/http/routes/task-routes.mjs');
+  const ctx = setup();
+  t.after(() => teardown(ctx));
+  const { batch } = makeCandidates(ctx.store, 1);
+  const manager = ctx.manager(1);
+  manager.handlers.set('daily', async () => { throw new Error('模拟早报生成失败'); });
+  const focuses = [{ dimension: 'who', key: 'A' }, { dimension: 'what', key: 'B' }];
+  const job = manager.start({ batchId: batch.id, type: 'daily', focuses });
+  await new Promise(resolve => setImmediate(resolve));
+
+  let result;
+  await handleTaskRoutes({
+    request: { method: 'GET' }, pathname: '/api/batches/' + encodeURIComponent(batch.id) + '/daily',
+    store: ctx.store, batchWorkdir: () => ctx.tempRoot,
+    json: (_, status, data) => { assert.equal(status, 200); result = data; },
+  });
+  const saved = result.jobs.find(item => item.id === job.id);
+  assert.equal(saved.status, 'failed');
+  assert.deepEqual(saved.focuses, focuses);
+});

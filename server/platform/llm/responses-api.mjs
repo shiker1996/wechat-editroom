@@ -17,13 +17,14 @@ function messageContent(message) {
 
 // Responses 的历史不是 Chat Completions 的 assistant.tool_calls/tool 消息，
 // 而是 function_call/function_call_output input item。普通消息仍保持 message item。
-export function wireResponsesInput(messages = [], { nativeTools = false } = {}) {
+export function wireResponsesInput(messages = [], { nativeTools = false, replayReasoning = false } = {}) {
   const output = [];
   const source = Array.isArray(messages) ? messages : [];
-  // DeepSeek Responses requires each function_call to be immediately followed
-  // by its matching function_call_output. History compaction can insert a
-  // system notice between the two, so collect the outputs by call_id first and
-  // emit each call/result pair together at the original assistant turn.
+  // DeepSeek Responses treats consecutive function_call items as the parallel
+  // calls of one step; the first function_call_output ends that step. History
+  // compaction can insert a system notice between a call and its result, so
+  // collect outputs by call_id first and emit them together after all calls of
+  // the original assistant turn.
   const toolOutputs = new Map();
   if (nativeTools) {
     for (const message of source) {
@@ -39,20 +40,34 @@ export function wireResponsesInput(messages = [], { nativeTools = false } = {}) 
   for (const message of source) {
     const { protected: _protected, tool_calls: toolCalls, tool_call_id: toolCallId, ...rest } = message || {};
     if (rest.role === 'tool' && nativeTools && toolCallId) {
-      // Outputs are emitted beside their call below.
+      // Outputs are emitted after every call of their assistant turn below.
       continue;
+    }
+    // One reasoning item belongs to the whole assistant turn, before all call/output pairs.
+    if (replayReasoning && nativeTools && rest.role === 'assistant' &&
+        typeof rest.reasoning_content === 'string' && rest.reasoning_content.length) {
+      output.push({ type: 'reasoning', content: [{ type: 'reasoning_text', text: rest.reasoning_content }] });
     }
     if (rest.role === 'assistant' && nativeTools && Array.isArray(toolCalls) && toolCalls.length) {
       if (String(rest.content ?? '').trim()) output.push({ type: 'message', role: 'assistant', content: messageContent(rest) });
-      for (const call of toolCalls) {
+      // DeepSeek Responses 把以 reasoning 项开头、连续的一组 function_call 当作同一步，
+      // function_call_output 会结束这一步。并行调用必须先输出所有 call、再输出所有
+      // output；交错成 call/output/call/output 时，第二个 call 会被判为缺少 reasoning_text。
+      const pending = toolCalls.map((call, index) => {
         const functionCall = call?.function || call || {};
-        const callId = String(call?.id || call?.call_id || `call_${output.length + 1}`);
-        output.push({
-          type: 'function_call',
-          call_id: callId,
-          name: String(functionCall.name || ''),
-          arguments: typeof functionCall.arguments === 'string' ? functionCall.arguments : JSON.stringify(functionCall.arguments || {}),
-        });
+        const callId = String(call?.id || call?.call_id || `call_${output.length + index + 1}`);
+        return {
+          callId,
+          item: {
+            type: 'function_call',
+            call_id: callId,
+            name: String(functionCall.name || ''),
+            arguments: typeof functionCall.arguments === 'string' ? functionCall.arguments : JSON.stringify(functionCall.arguments || {}),
+          },
+        };
+      });
+      for (const { item } of pending) output.push(item);
+      for (const { callId } of pending) {
         for (const result of toolOutputs.get(callId) || []) {
           output.push({ type: 'function_call_output', call_id: callId, output: String(result.content ?? '') });
           emittedToolOutputs.add(result);
@@ -119,7 +134,9 @@ export function responsesPayload({ provider, messages, maxOutputTokens, temperat
   const responseTools = Array.isArray(tools) ? tools : [];
   const payload = {
     model: provider.model,
-    input: wireResponsesInput(messages, { nativeTools }),
+    input: wireResponsesInput(messages, {
+      nativeTools, replayReasoning: thinking === true && /deepseek/i.test(provider.model),
+    }),
     max_output_tokens: Math.min(maxOutputTokens || provider.maxOutputTokens, provider.maxOutputTokens),
     temperature,
   };

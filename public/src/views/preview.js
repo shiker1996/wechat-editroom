@@ -4,6 +4,7 @@ import { escapeHtml, toast, providerOptions, withLoading } from "../core/ui.js";
 import { state } from "../core/state.js";
 import { MAX_IMAGE_BYTES } from "../core/constants.js";
 import { reindex } from "./artifacts.js";
+import { layoutText } from "./delivery-model.js";
 import { pollJob } from "./batch-drawer.js";
 import { runTypeset } from "./editor.js";
 import { findDocxImageItem } from "./docx-image-resolver.js";
@@ -271,7 +272,9 @@ function candidateArtifacts(candidate) {
   });
 }
 
+let layoutCheck = 0;
 function renderProductionCandidate(candidateId) {
+  const check = ++layoutCheck;
   const pp = state.productionPreview;
   if (!pp) return;
   const candidate = pp.candidates.find((c) => String(c.id) === String(candidateId));
@@ -295,8 +298,18 @@ function renderProductionCandidate(candidateId) {
   if (docxBtn) docxBtn.disabled = !htmlArtifact;
   const status = document.getElementById('typeset-status');
   if (status) {
-    status.classList.toggle('ready', Boolean(htmlArtifact));
-    status.textContent = htmlArtifact ? candidate.candidate_id + ' 的排版 HTML 已就绪，可以直接复制到公众号编辑器。' : (candidate.candidate_id || '当前文章') + ' 尚未生成排版 HTML。';
+    status.classList.remove('ready');
+    status.textContent = htmlArtifact ? '正在核对终稿与排版版本…' : (candidate.candidate_id || '当前文章') + ' 尚未生成排版 HTML。';
+    if (htmlArtifact) request('/api/documents/' + candidate.finalDocumentId + '/delivery-check').then(result => {
+      if (check !== layoutCheck || state.productionPreview !== pp) return;
+      const missing = result.images.missing;
+      status.classList.toggle('ready', result.layout === 'current' && !missing.length && !result.images.localSlots);
+      status.textContent = [result.failure?.message, layoutText[result.layout],
+        result.images.localSlots ? result.images.localSlots + ' 处图片占位需在公众号后台替换' : '',
+        missing.length ? '缺少配图：' + missing.join('、') : ''].filter(Boolean).join(' · ');
+    }).catch(() => {
+      if (check === layoutCheck) status.textContent = '版本核对失败，请刷新后再复制。';
+    });
   }
   const deliveries = artifacts.filter((a) => [candidate.daily?'03-FINAL.md':'09-FINAL.md','article.ai.html'].includes(a.name));
   const dl = document.getElementById('delivery-links');
@@ -306,6 +319,8 @@ function renderProductionCandidate(candidateId) {
 async function loadProductionPreview() {
   const batch = state.batches.find((b) => b.id === state.activeBatchId);
   if (!batch) return;
+  const preferred = state.previewCandidateId;
+  state.previewCandidateId = null;
   const prevId = document.getElementById("typeset-candidate")?.value;
   const [allArtifacts, candidates, documents] = await Promise.all([
     request("/api/artifacts?limit=500"),
@@ -317,12 +332,14 @@ async function loadProductionPreview() {
   const ready = candidates.filter((c) => finalIds.has(c.id));
   const dailyFinal=documents.find((d)=>d.kind==="daily-final"&&d.candidate_row_id==null);
   if(dailyFinal)ready.unshift({id:"daily",candidate_id:"早报",hotspot_title:dailyFinal.title||"批次早报",category:"批次早报",daily:true});
+  for (const item of ready) item.finalDocumentId = item.daily ? dailyFinal.id :
+    documents.find(doc => doc.kind === "final" && doc.candidate_row_id === item.id)?.id;
   const select = document.getElementById("typeset-candidate");
   if (select) {
     select.innerHTML = ready.length
       ? ready.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title)}</option>`).join("")
       : '<option value="">缺少 09-FINAL.md</option>';
-    const selected = ready.find((c) => String(c.id) === String(prevId)) || ready[0] || null;
+    const selected = ready.find((c) => String(c.id) === String(preferred ?? prevId)) || ready[0] || null;
     select.value = selected ? String(selected.id) : "";
     select.disabled = !ready.length;
   }

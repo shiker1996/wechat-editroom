@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { compactMessages, contextBudget, estimateTokens, SUMMARY_SYSTEM_PROMPT } from './context-manager.mjs';
 import { webSearch as tavilySearch, formatSearchResults } from './web-search.mjs';
 import { outputBudgetFor, TRUNCATION_RETRY_SYSTEM_PROMPT } from './output-budget.mjs';
@@ -54,7 +55,7 @@ function attachImages(messages, input, providerName, provider) {
   return [...messages.slice(0,-1),{role:'user',content:parts,[localImageMessage]:true}];
 }
 
-function wireMessages(messages, { nativeTools = false } = {}) {
+function wireMessages(messages, { nativeTools = false, thinking, model } = {}) {
   return messages.map((message = {}) => {
     const { protected: _protected, ...rest } = message;
     if (rest[localImageMessage]) return {role:'user',content:rest.content};
@@ -62,6 +63,8 @@ function wireMessages(messages, { nativeTools = false } = {}) {
     if (rest.role === 'tool' && !rest.tool_call_id) return { role: 'user', content: String(rest.content ?? '') };
     const wired = { ...rest, content: rest.content == null ? null : String(rest.content) };
     if (wired.role !== 'assistant' || !Array.isArray(wired.tool_calls)) delete wired.tool_calls;
+    delete wired.contextCompacted;
+    if (!thinking || !/deepseek/i.test(model) || wired.role !== 'assistant') delete wired.reasoning_content;
     return wired;
   });
 }
@@ -96,7 +99,14 @@ export function thinkingEnabledFor(purpose) {
   return !THINKING_DISABLED_PATTERNS.some((pattern) => pattern.test(key));
 }
 
-function budgetAudit(input,provider,outputBudget,thinking,thinkingReserve){return {...outputBudget,source:Number(input.maxOutputTokens)>0?'caller':(outputBudget.adaptive?'purpose-profile':'default-or-fixed-profile'),thinkingReserve,thinkingEnabled:Boolean(thinking),providerSupportsThinkingToggle:provider.supportsThinkingToggle===true};}
+function inputDigest(input) {
+  if (!input.messages?.length || input.tools?.length || input.webSearch || input.imageInputs?.length || input.images?.length ||
+    input.messages.some(message => typeof message.content !== 'string')) return null;
+  return createHash('sha256').update(JSON.stringify([input.messages, input.temperature,
+    input.jsonMode, input.maxOutputTokens, input.thinking, input.adaptiveOutput])).digest('hex');
+}
+
+function budgetAudit(input,provider,outputBudget,thinking,thinkingReserve){return {...outputBudget,inputDigest:inputDigest(input),source:Number(input.maxOutputTokens)>0?'caller':(outputBudget.adaptive?'purpose-profile':'default-or-fixed-profile'),thinkingReserve,thinkingEnabled:Boolean(thinking),providerSupportsThinkingToggle:provider.supportsThinkingToggle===true};}
 
 // 构造 thinking 相关 payload：开关在 thinking.type，推理强度按 DeepSeek 文档同时发
 // 顶层 reasoning_effort（OpenAI SDK 示例用法）与 thinking 内嵌（接口 schema 用法），
@@ -280,7 +290,7 @@ export class ModelGateway {
     try {
       const modes=jsonMode&&provider.supportsJsonMode===true&&!tools.length?[true,false]:[false];
       for(const useJsonMode of modes) {
-        const payload = { model: provider.model, messages: wireMessages(messages, { nativeTools }), temperature };
+        const payload = { model: provider.model, messages: wireMessages(messages, { nativeTools, thinking, model: provider.model }), temperature };
         payload[provider.maxTokensField || 'max_tokens'] = maxTokens;
         Object.assign(payload, thinkingPayload(thinking, provider));
         if (tools.length) payload.tools = tools;
@@ -305,7 +315,7 @@ export class ModelGateway {
         // content 为空串且 finish_reason=length，应当作截断处理，避免空内容传染下游阶段
         if (finishReason === 'length' && !content.trim() && !toolCalls.length) throw new Error(`${provider.label || providerName} 输出达到上限且未返回内容（推理可能占满输出预算）`);
         if (!content.trim() && !toolCalls.length) throw new Error(`${provider.label || providerName} 未返回文本内容（finish=${finishReason || 'unknown'}，输出为空白）`);
-        // thinking 过程（DeepSeek reasoning_content）：只读不回写 prompt，供编辑室/任务日志展示
+        // thinking 过程（DeepSeek reasoning_content）：原生工具续轮需要原值，不能从截断的审计日志恢复
         const reasoning = data.choices?.[0]?.message?.reasoning_content;
         return { content, reasoning: typeof reasoning === 'string' && reasoning ? reasoning : '', usage: data.usage ?? {}, id: data.id ?? null, finishReason, toolCalls };
       }
@@ -334,7 +344,7 @@ export class ModelGateway {
     try {
       const modes = jsonMode && provider.supportsJsonMode === true && !tools.length ? [true, false] : [false];
       for (const useJsonMode of modes) {
-        const payload = { model: provider.model, messages: wireMessages(messages, { nativeTools }), temperature, stream: true };
+        const payload = { model: provider.model, messages: wireMessages(messages, { nativeTools, thinking, model: provider.model }), temperature, stream: true };
         payload[provider.maxTokensField || 'max_tokens'] = maxTokens;
         Object.assign(payload, thinkingPayload(thinking, provider));
         payload.stream_options = { include_usage: true };

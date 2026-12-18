@@ -902,6 +902,9 @@ GET 返回脱敏后的当前运行设置；PUT 更新受支持的 `.env` 字段�
 ## 批次早报
 
 - `GET /api/batches/:id/daily`：返回当前批次可选的事件事实卡，以及最近保存的批次早报草稿/终稿。
+- `GET /api/documents/:id/delivery-check` 只读检查已保存的 final 或 daily-final，返回 documentId、updatedAt、eligible（排版资格）、failure、images（total、missing、localSlots）、cover 与 layout。排版版本可为 missing、unknown、changed、pending、stale、current。详情见[交付检查契约](docs/workflows/article-delivery-check.md)。
+- `GET /api/system/usage` 只读返回留存调用统计 count、scopes（批次、候选、分阶段用量、已匹配反馈）、sources（近 14 天订阅运行）及 topic（最新账号选题建议）。不返回输入、输出或输入摘要。费率仅由浏览器保存并换算，详见[用量统计契约](docs/workflows/model-usage.md)。
+- AI 后台任务仅在批次、任务类型、模型选择、快照、Skill 选择和运行参数一致时复用排队中或运行中的任务。不同参数返回独立任务 ID。自动复审遇到文稿变更时，任务的 `failure.reasonCode` 为 `REVIEW_DOCUMENT_CHANGED`，请读取最新文稿后重新审核。
 - `POST /api/batches/:id/daily`：启动关系维度早报任务。请求体：`{"provider":"模型配置名","focuses":[{"dimension":"who|what|where","key":"关系键"}]}`；支持跨维度多选，后端对关联事件取并集并去重。
 - 生成的 `daily-draft` / `daily-final` 是无候选 ID 的批次级文稿，可在文章编辑器保存版本，并通过排版接口的 `documentKind:"daily-final"` 进入公众号排版。
 
