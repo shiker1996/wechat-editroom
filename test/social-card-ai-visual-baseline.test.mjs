@@ -6,7 +6,7 @@ import path from 'node:path';
 import { classifySocialCardAiVisualFailure, collectSocialCardAiVisualArtifacts, SOCIAL_CARD_AI_VISUAL_FAILURE_CODES, writeSocialCardAiVisualBaseline } from '../server/features/social-cards/application/social-card-ai-visual-baseline.mjs';
 import { createSocialCardAiVisualStageRecorder, SOCIAL_CARD_AI_VISUAL_STAGE_CONTRACT, writeSocialCardAiVisualSkillManifest } from '../server/features/social-cards/application/social-card-ai-visual-pipeline.mjs';
 import { filterAiVisualGenerationCatalog, shouldUseAiVisualPlanningThinking } from '../server/features/social-cards/application/social-card-ai-visual-agent.mjs';
-import { runAiVisualDocumentAgent } from '../server/platform/agent/ai-visual-document-agent.mjs';
+import { runAiVisualDocumentAgent, recoverCompleteAppend } from '../server/platform/agent/ai-visual-document-agent.mjs';
 import { normalizeToolRequest, validateToolRequest } from '../server/platform/agent/tool-protocol.mjs';
 
 test('AI 视觉 Agent 的工具理由过长时在严格校验前截断', () => {
@@ -99,6 +99,7 @@ test('AI 视觉生成只在首次实际写入前开启 thinking', () => {
 test('AI 视觉分块 JSON 完整时直接写入，不受 content.length 人为门槛影响', async () => {
   const oversizedContent = '<section class="page">P1</section>' + 'x'.repeat(7_001);
   const replies = [
+    JSON.stringify({type:'tool_requests',assistant_note:'重建',requests:[{requestId:'tr_visual_abort_before_header',capability:'cap_filesystem_project_document_write',arguments:{operation:'abort'},reason:'重建文档'}]}),
     JSON.stringify({ type: 'tool_requests', assistant_note: '追加页面', requests: [{ requestId: 'tr_visual_oversized', capability: 'cap_filesystem_project_document_write', arguments: { operation: 'append', content: oversizedContent }, reason: '追加 HTML' }] }),
     JSON.stringify({ type: 'tool_requests', assistant_note: '完成文档', requests: [{ requestId: 'tr_visual_finish', capability: 'cap_filesystem_project_document_write', arguments: { operation: 'finish' }, reason: '结束文档写入' }] }),
     JSON.stringify({ type: 'final', assistantReply: '已完成' }),
@@ -123,6 +124,8 @@ test('AI 视觉分块 JSON 完整时直接写入，不受 content.length 人为�
   const result = await runAiVisualDocumentAgent({
     gateway,
     store: null,
+    entryPoint:'social-card-ai-visual-generation',
+    maxOutputTokens:16384,
     batchId: 'batch-oversized',
     candidateId: 1,
     provider: 'mock',
@@ -140,8 +143,25 @@ test('AI 视觉分块 JSON 完整时直接写入，不受 content.length 人为�
     toolContext: { toolHandlers },
   });
   assert.equal(result.type, 'final');
-  assert.deepEqual(writes.map((item) => item.operation), ['begin', 'append', 'finish']);
+  assert.deepEqual(writes.map((item) => item.operation), ['begin', 'abort', 'begin', 'append', 'finish']);
   assert.equal(writes.some((item) => item.operation === 'append' && !item.content), false);
   assert.equal(writes.find((item) => item.operation === 'append').content, oversizedContent);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
+  assert.match(calls[0].messages.at(-1).content,/首个 append/);
+  assert.match(calls[1].messages.at(-1).content,/首个 append/);
+  for(const call of calls.slice(2)) assert.doesNotMatch(call.messages.at(-1).content,/每次只追加|首个 append/);
+  assert.deepEqual(calls.map(call=>[call.thinking,call.maxOutputTokens]),[[true,8192],[true,8192],[false,5000],[false,5000]]);
+});
+
+test('仅恢复完整 append 的 JSON 外层闭合符，拒绝半截样式',()=>{
+  const content=JSON.stringify({type:'tool_requests',requests:[{capability:'cap_filesystem_project_document_write',arguments:{operation:'append',content:'<style>p{color:red}</style><body>'}}]});
+  assert.equal(recoverCompleteAppend({content:content.slice(0,-4)}).content,content);
+  const original={content:content.slice(0,-4),finishReason:'length'};
+  const recovered=recoverCompleteAppend(original);
+  assert.equal(recovered.finishReason,undefined);
+  assert.equal(original.finishReason,'length');
+  const styleOnly={content:content.replace('<body>','').slice(0,-4),finishReason:'length'};
+  assert.equal(recoverCompleteAppend(styleOnly),styleOnly);
+  const broken=content.slice(0,-19);
+  assert.equal(recoverCompleteAppend({content:broken}).content,broken);
 });

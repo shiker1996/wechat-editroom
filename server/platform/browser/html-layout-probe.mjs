@@ -6,7 +6,7 @@ export function launchLayoutBrowser() {
 }
 
 /** Render a trusted HTML document in Chromium and report element box metrics. */
-export async function probeHtmlLayout({ html, width = 375, height = 667, pageSelector = 'body', selectors = [], selectedPage = null, includeContactSheet = false, includeReadability = false, includeDesignMetrics = false, listItems = [], sharedBrowser = null, capturePage = null } = {}) {
+export async function probeHtmlLayout({ html, width = 375, height = 667, pageSelector = 'body', selectors = [], selectedPage = null, includeContactSheet = false, includeReadability = false, includeDesignMetrics = false, listItems = [], sharedBrowser = null, capturePage = null, afterMeasure = null } = {}) {
   const browser = sharedBrowser || await launchLayoutBrowser();
   let page;
   try {
@@ -67,7 +67,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
             if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) <= 0) { hidden = true; break; }
           }
           if (hidden) continue;
-          if (inspecting && alpha >= 0.05) layoutText.push(text);
+          if (inspecting && alpha >= 0.05) layoutText.push(textNode.textContent);
           const range = document.createRange();
           range.selectNodeContents(textNode);
           let captured = false;
@@ -98,7 +98,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
                 const el = textNode.parentElement;
                 const css = getComputedStyle(el);
                 const svg = el instanceof SVGElement;
-                const role = el.closest('small,footer,figcaption,sup,sub,[data-shared-anchor],.badge,.label,.meta,.caption,.footnote,.page-number') ? 'auxiliary'
+                const role = el.closest('small,footer,figcaption,sup,sub,[data-shared-anchor],.badge,.xhs-tag,.topbar-num,.topbar-sub,.tag,.tags,.chip,.eyebrow,.kicker,.page-footer,.page-header,.label,.meta,.caption,.footnote,.page-number') ? 'auxiliary'
                   : el.closest('p,li,[data-list-item],.step,.list-item,.body-text,.description,.card-body') ? 'body' : 'other';
                 if (role === 'body' && parseFloat(css.fontSize) < 12) {
                   const parts = [];
@@ -124,7 +124,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
         }
         return ({
         page: pageIndex + 1,
-        ...(includeReadability ? {readabilityRuns,canvasOverflow,layoutText:layoutText.join(' '),visibleText:visibleText.join(' '),smallBodySelectors:[...smallBodySelectors]} : {}),
+        ...(includeReadability ? {readabilityRuns,canvasOverflow,layoutText:layoutText.join('').replace(/\s+/g,' ').trim(),visibleText:visibleText.join(' '),smallBodySelectors:[...smallBodySelectors]} : {}),
         pageStyle: (() => {
           const style = getComputedStyle(pageElement);
           const rect = pageElement.getBoundingClientRect();
@@ -443,6 +443,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
       await contactSheet.close();
     }
     if (includeReadability) await measureReadability(page,pageSelector,measurements);
+    if (afterMeasure) await afterMeasure(page);
     return measurements;
   } finally {
     if (sharedBrowser) await page?.close();

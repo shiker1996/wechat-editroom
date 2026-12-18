@@ -219,9 +219,25 @@ function aiVisualStatusHtml(report,stages){
   const review=report?.visualAudit?.modelReview;
   const reviewState={completed:'已完成',disabled:'未启用',failed:'未完成'};
   const reviewText=review?'视觉审稿'+reviewState[review.visual]+(review.reviewedBeforeRepair?'（修复前）':'')+' · '+(review.findings?.length||0)+' 条建议':'';
-  const hints=report?.visualAudit?.advisories?.filter(item=>!['AI_VISUAL_REVIEW','AI_SEMANTIC_REVIEW'].includes(item.code));
-  const reviewDetails=review?.findings?.map(item=>'<small>'+escapeHtml((item.code==='AI_VISUAL_REVIEW'?'视觉建议 · ':'语义建议 · ')+item.message)+'</small>').join('')||'';
-  const detail=[reviewText,hints?.length ? '阅读提示 · '+warningText(hints) : '',report?.screenshots?.issues?.length?report.screenshots.issues.slice(0,4).join('；'):'',report?.deliveryGate?.reason||'',pageWarning].filter(Boolean).join('；');
+  const recheck=review?.recheck;
+  const hints=new Map(),diagnostics=[];
+  for(const item of report?.visualAudit?.advisories||[]){
+    if(!item?.message||['AI_VISUAL_REVIEW','AI_SEMANTIC_REVIEW'].includes(item.code))continue;
+    if(/^(DECORATION_|CHECK_COMPLEX_BACKGROUND|DESIGN_PAGE_MARKER|SHARED_ANCHOR)/.test(item.code)){
+      diagnostics.push(item.message);
+      continue;
+    }
+    const label=/DIVERSITY_LOW|COMPOSITION_REPEATED/.test(item.code)?'构图或背景重复':
+      item.code==='SMALL_TEXT'?(item.role==='body'?'正文字号偏小':'辅助文字偏小'):item.message;
+    if(!hints.has(label))hints.set(label,new Set());
+    if(item.page)hints.get(label).add(item.page);
+  }
+  const hintText=[...hints].map(([label,pages])=>label+(pages.size?'（第 '+[...pages].join('、')+' 页）':'')).join('；');
+  const findings=[...(review?.findings||[]).filter(i=>recheck?.visual!=='completed'||!recheck.pages.includes(i.page)),...(recheck?.findings||[])];
+  const reviewDetails=(recheck?'<small>'+escapeHtml('第 '+recheck.pages.join('、')+' 页视觉复审'+reviewState[recheck.visual]+' · '+recheck.findings.length+' 条建议')+'</small>':'')
+    +findings.map(item=>'<small>'+escapeHtml((item.code==='AI_VISUAL_REVIEW'?'视觉建议 · ':'语义建议 · ')+item.message)+'</small>').join('')
+    +(diagnostics.length?'<details><summary>技术诊断（'+diagnostics.length+'）</summary>'+[...new Set(diagnostics)].map(x=>'<small>'+escapeHtml(x)+'</small>').join('')+'</details>':'');
+  const detail=[reviewText,hintText ? '排版与设计 · '+hintText : '',report?.screenshots?.issues?.length?report.screenshots.issues.slice(0,4).join('；'):'',report?.deliveryGate?.reason||'',pageWarning].filter(Boolean).join('；');
   return `${statusText?`<span>${escapeHtml(statusText)}</span>`:''}${stageText?`<span>${escapeHtml(stageText)}</span>`:''}${detail?`<small>${escapeHtml(detail)}</small>`:''}${reviewDetails}`;
 }
 

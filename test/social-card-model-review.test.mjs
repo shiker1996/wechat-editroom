@@ -77,13 +77,18 @@ test('整组一次视觉审稿，集中修复两轮，最终交付复测后的�
   const calls=[];
   const gateway={complete:async req=>{
     calls.push(req);
+    if(req.imageInputs && calls.length>1) return {content:JSON.stringify({findings:[]})};
     if(req.imageInputs) return {content:JSON.stringify({findings:[{type:'visual',page:3,evidence:'审美偏好',suggestion:'换色',repair:'none'}]})};
     const pages=JSON.parse(req.messages[1].content).pages;
     return {content:JSON.stringify({pages:pages.map(p=>({page:p.page,html:section(p.page,p.page===2 && calls.length===2?'#bbb':'#111')}))})};
   }};
   const result=await runGroupAudit({htmlPath,outputDir:path.join(dir,'output'),gateway,provider:'generator',
     store:{getExtensionSetting:()=>({value:{socialVisionProvider:'vision'}})},stories:[{},{},{}],validateScreenshots:validateAiVisualScreenshotSet});
-  assert.deepEqual(calls.map(i=>i.provider),['vision','generator','generator']);
+  assert.deepEqual(calls.map(i=>i.provider),['vision','generator','generator','vision']);
+  assert.deepEqual(result.audit.modelReview.recheck.pages,[1,2]);
+  assert.equal(result.audit.modelReview.recheck.visual,'completed');
+  assert.deepEqual(result.audit.advisories.filter(i=>i.code==='AI_VISUAL_REVIEW').map(i=>i.page),[3]);
+  assert.equal(JSON.parse(calls.at(-1).messages[1].content).pages.length,2);
   assert.deepEqual(result.audit.history.map(i=>i.pages),[[1,2],[2]]);
   assert.equal(result.audit.browserPasses,3);
   assert.equal(result.audit.valid,true);
@@ -128,4 +133,83 @@ test('两轮修复后仍有溢出时阻止交付',async t=>{
     stories:[{},{}],validateScreenshots:validateAiVisualScreenshotSet});
   assert.equal(recovered.audit.valid,true);
   assert.equal(recovered.audit.history[0].accepted,true);
+});
+
+test('修复页保留既有专属样式，不接受新的样式标签',()=>{
+  const style='<style>.page[data-page="2"] p{color:black}</style>';
+  const html=documentOf(['black','navy']).replace('</section><!-- CARD-PAGE:2',style+'</section><!-- CARD-PAGE:2');
+  const patch={page:2,html:section(2,'black')};
+  assert.ok(applyGroupRepair(html,new Set([2]),[patch]).html.includes(style));
+  assert.throws(()=>applyGroupRepair(html,new Set([2]),[{...patch,html:patch.html.replace('<p',style+'<p')}]));
+});
+
+test('修改页复审只发送该页并恢复原始页码',async t=>{
+  const dir=fixture(t);
+  const file=path.join(dir,'review.png');
+  fs.writeFileSync(file,PNG.sync.write(new PNG({width:1125,height:2001})));
+  const audit={issues:[],advisories:[]};
+  await reviewSocialDelivery({audit,stories:[{},{},{}],visible:['skip','skip','check'],imagePaths:['missing','missing',file],
+    revisionPages:[3],store:{getExtensionSetting:()=>({value:{socialVisionProvider:'vision'}})},
+    gateway:{complete:async req=>{
+      assert.deepEqual(JSON.parse(req.messages[1].content).pages.map(p=>p.visible),['check']);
+      return {content:JSON.stringify({findings:[{page:1,type:'visual',repair:'none',evidence:'样例',suggestion:'调整'}]})};
+    }}});
+  assert.equal(audit.modelReview.findings[0].page,3);
+  assert.match(audit.modelReview.findings[0].message,/第 3 页/);
+});
+
+test('浏览器平衡多行标题并将独立换行的箭头绑定至目标',async t=>{
+  const dir=fixture(t);
+  const htmlPath=path.join(dir,'type.html');
+  const content='<h1 style="width:160px;font:30px/1.2 sans-serif">一二三四五六七八九十元</h1>'+
+    '<div style="display:flex;flex-wrap:wrap;width:140px"><span style="width:100px">开始</span><span>→</span><span>下一个节点</span></div>';
+  fs.writeFileSync(htmlPath,documentOf(['black','navy']).replace('<p style="color:black">正文第1页</p>',content).replace('.page-inner{display:flex}', '.page-inner{display:flex;flex-direction:column}'));
+  const prefix='<style id="keep-me">/* <div> */ .page h1{color:#111}</style>\n';
+  const suffix='<!-- keep-after --><style>.page h1{margin:12px}</style>';
+  fs.writeFileSync(htmlPath,fs.readFileSync(htmlPath,'utf8').replace('<section',prefix+'<section').replace('</section>','</section>'+suffix));
+  const {audit}=await runGroupAudit({htmlPath,outputDir:path.join(dir,'out'),stories:[{},{}],validateScreenshots:validateAiVisualScreenshotSet});
+  assert.ok(fs.readFileSync(htmlPath,'utf8').includes(prefix+'<section'));
+  assert.ok(fs.readFileSync(htmlPath,'utf8').includes('</section>'+suffix));
+  assert.equal(audit.valid,true,JSON.stringify(audit.issues));
+  const html=fs.readFileSync(htmlPath,'utf8');
+  assert.match(html,/text-wrap: balance/);
+  assert.match(html,/white-space: nowrap; gap: inherit;.*→.*下一个节点/);
+});
+
+test('中文标题改善孤字且不新增拆词，保留正常多行段落和辅助字号阈值',async t=>{
+  const dir=fixture(t);
+  const htmlPath=path.join(dir,'words.html');
+  const heading='<h1 class="cover-title" style="width:247px;font-size:36px;font-weight:900;line-height:1.22;letter-spacing:-.01em">离开 Claude Code 后，回来发消息<span class="hl">先看这笔钱</span></h1>';
+  const paragraph='<p style="width:100px;font-size:16px">一二三四五六七八九十</p>';
+  const labels='<span class="xhs-tag" style="font-size:11px">标签</span><span class="topbar-num" style="font-size:9px">02</span><span style="font-size:11px">普通</span>';
+  fs.writeFileSync(htmlPath,documentOf(['black','navy']).replace('<p style="color:black">正文第1页</p>',heading+paragraph+labels).replace('.page-inner{display:flex}', '.page-inner{display:flex;flex-direction:column}'));
+  const {audit}=await runGroupAudit({htmlPath,outputDir:path.join(dir,'out'),stories:[{},{}],validateScreenshots:validateAiVisualScreenshotSet});
+  const html=fs.readFileSync(htmlPath,'utf8');
+  assert.equal(audit.valid,true);
+  assert.ok(html.includes(paragraph));
+  const small=audit.advisories.filter(i=>i.code==='SMALL_TEXT');
+  assert.deepEqual(small.map(i=>[i.role,i.minimumSize]),[['auxiliary',10],['other',12]]);
+  const {launchLayoutBrowser}=await import('../server/platform/browser/html-layout-probe.mjs');
+  const browser=await launchLayoutBrowser();
+  try {
+    const page=await browser.newPage();
+    await page.setContent(html);
+    const lines=await page.evaluate(()=>{
+      const walker=document.createTreeWalker(document.querySelector('h1'),NodeFilter.SHOW_TEXT);
+      const rows={};
+      while(walker.nextNode()){
+        const node=walker.currentNode;
+        for(let i=0;i<node.length;i++){
+          const range=document.createRange();
+          range.setStart(node,i);
+          range.setEnd(node,i+1);
+          const y=Math.round(range.getBoundingClientRect().top);
+          rows[y]=(rows[y]||'')+node.data[i];
+        }
+      }
+      return Object.values(rows);
+    });
+    assert.ok(lines.some(line=>line.includes('消息')),JSON.stringify(lines));
+    assert.ok(lines.at(-1).trim().length>1,JSON.stringify(lines));
+  } finally { await browser.close(); }
 });

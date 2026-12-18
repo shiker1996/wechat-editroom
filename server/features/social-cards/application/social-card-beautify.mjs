@@ -774,7 +774,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   gateway = bindGenerationSnapshot(gateway, skillRuntime.snapshotId);
   provider = skillRuntime.provider;
   const providerId = provider || gateway.config?.defaultProvider || '';
-  const providerMaxOutputTokens = Number(skillRuntime.providerConfig?.maxOutputTokens || skillRuntime.providerConfig?.provider?.maxOutputTokens) || 7000;
+  const providerMaxOutputTokens = Number(skillRuntime.providerConfig?.maxOutputTokens || skillRuntime.providerConfig?.provider?.maxOutputTokens) || 8192;
   const resolvedModel = skillRuntime.providerConfig?.model || skillRuntime.providerConfig?.provider?.model || '';
   const skillManifest = writeSocialCardAiVisualSkillManifest({ workdir, runtime: skillRuntime, bundles: skillRuntime.bundles, catalog });
   const referenceText = visualSkillBundle.files

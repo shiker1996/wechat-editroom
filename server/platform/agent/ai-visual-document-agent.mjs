@@ -161,6 +161,27 @@ export function filterAiVisualGenerationCatalog(catalog = [], documentWriteCapab
   return (Array.isArray(catalog) ? catalog : []).filter((item) => [AI_VISUAL_PROJECT_READ, documentWriteCapability, auditCapability].filter(Boolean).includes(item.capability));
 }
 
+// Only restore missing envelope delimiters. Never guess partial HTML or CSS.
+export function recoverCompleteAppend(result) {
+  if (typeof result?.content !== 'string') return result;
+  for (const suffix of ['','}}]}','}]}',']}','}']) {
+    try {
+      const content = result.content.trimEnd()+suffix;
+      const envelope = JSON.parse(content);
+      const args = envelope.requests?.[0]?.arguments;
+      if (envelope.type==='tool_requests' && envelope.requests.length===1 &&
+          envelope.requests[0].capability===AI_VISUAL_DOCUMENT_WRITE && args?.operation==='append' &&
+          typeof args.content==='string' && args.content.length<=AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS &&
+          /(?:<body\b[^>]*>|<!--\s*CARD-PAGE:\d+:END\s*-->|<\/(?:body|html)>)\s*$/i.test(args.content)) {
+        // Only normalize the local parser input. Keep the gateway response and usage intact.
+        return {...result,content,finishReason:undefined,finish_reason:undefined};
+      }
+      return result;
+    } catch { /* Incomplete payloads use bounded regeneration. */ }
+  }
+  return result;
+}
+
 export function shouldUseAiVisualPlanningThinking({ sourceRead = false, documentStarted = false, planningThinkingUsed = false } = {}) {
   return Boolean(sourceRead && documentStarted && !planningThinkingUsed);
 }
@@ -222,6 +243,7 @@ export async function runAiVisualDocumentAgent({
   let repeatedRepairRecovery = null;
   let repeatedRepairRejections = 0;
   let lastModelResult = null;
+  const social = entryPoint === 'social-card-ai-visual-generation';
   let planningThinkingUsed = false;
 
   const describePendingOperation = (operation, args = {}) => {
@@ -280,15 +302,24 @@ export async function runAiVisualDocumentAgent({
     return `${error?.code || 'MODEL_RESPONSE_INVALID'}：${error?.message || '响应不符合要求'}${issueText}`.slice(0, 900);
   };
 
-  const jsonRecoveryInstruction = (error, attempt, maxAttempts) => `上一条模型响应无法安全解析为完整 JSON。第 ${attempt}/${maxAttempts} 次恢复。具体问题：${describeModelResponseError(error)}。只返回一个完整合法的 cap_filesystem_project_document_write append 工具请求；content 只放尚未写入的更短 HTML/CSS 分块，不超过 ${AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS} 字符；不要返回解释，不要返回完整 HTML。服务端会补齐 resourceId、path、sessionId、assistant_note 和 reason。`;
+  function terminalRecoveryInstruction() {
+    if (!social) return '';
+    if (documentFinished) return '文档已 finish。只返回合法的 final JSON，不再调用工具。';
+    if (Number(getPageCount())>=maxPages) return '页面已齐。只补缺失的文档闭合标签，否则请求 finish，不再追加页面。';
+    return '';
+  }
+  const jsonRecoveryInstruction = (error, attempt, maxAttempts) => terminalRecoveryInstruction() || `上一条模型响应无法安全解析为完整 JSON。第 ${attempt}/${maxAttempts} 次恢复。具体问题：${describeModelResponseError(error)}。只返回一个完整合法的 cap_filesystem_project_document_write append 工具请求；content 只放尚未写入的更短 HTML/CSS 分块，不超过 ${social ? Math.floor(6000/attempt) : AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS} 字符；不要返回解释，不要返回完整 HTML。服务端会补齐 resourceId、path、sessionId、assistant_note 和 reason。`;
 
   const protocolRecoveryInstruction = (parsed, error) => {
+    const terminal = terminalRecoveryInstruction();
+    if (terminal) return terminal;
     const detail = describeModelResponseError(error);
     if (parsed?.type === 'final') return `上一条响应 JSON 语法正确，但 final 信封不符合协议。具体问题：${detail}。只返回完整合法的 {"type":"final","assistantReply":"阶段已完成"}，不要调用工具，不要输出解释。`;
     return `上一条响应 JSON 语法正确，但工具请求信封不符合协议。具体问题：${detail}。只返回一个完整合法的 cap_filesystem_project_document_write append 工具请求；必须保留外层 requestId、capability、arguments.operation 和 append 的 content。assistant_note、reason、resourceId、path、sessionId 可以省略，服务端会自动补齐；不要返回解释。`;
   };
 
   const parseAndValidateVisualEnvelope = async ({ result, history, step, signal, label }) => {
+    if (social) result = recoverCompleteAppend(result);
     const parsed = await parseModelJsonWithRepair(result, {
       store,
       label,
@@ -297,9 +328,10 @@ export async function runAiVisualDocumentAgent({
       maxRepairAttempts: 2,
       repair: async (error, { attempt, maxAttempts }) => {
         onProgress(`AI 视觉 Agent 输出结构异常，第 ${attempt} 次反馈具体错误并缩短分块…`);
-        const recoveryResult = await complete({ history, step, signal, instruction: jsonRecoveryInstruction(error, attempt, maxAttempts) });
+        const recoveryResult = await complete({ history, step, signal, outputMaxTokens: social && error.code==='MODEL_JSON_TRUNCATED' ? Math.min(8192,Math.ceil((result.usage?.completion_tokens || 5000)*1.5)) : AI_VISUAL_AGENT_OUTPUT_MAX_TOKENS,
+          instruction: jsonRecoveryInstruction(error, attempt, maxAttempts) });
         lastModelResult = recoveryResult;
-        return recoveryResult;
+        return social ? recoverCompleteAppend(recoveryResult) : recoveryResult;
       },
     });
     try {
@@ -317,7 +349,7 @@ export async function runAiVisualDocumentAgent({
         repair: async (jsonError, { attempt, maxAttempts }) => {
           const recoveryResult = await complete({ history, step, signal, instruction: jsonRecoveryInstruction(jsonError, attempt, maxAttempts) });
           lastModelResult = recoveryResult;
-          return recoveryResult;
+          return social ? recoverCompleteAppend(recoveryResult) : recoveryResult;
         },
       });
       return validateAgentEnvelope(normalizeAgentEnvelope(correctedParsed), { maxRequests: 1 });
@@ -362,7 +394,11 @@ export async function runAiVisualDocumentAgent({
       }
       if (event?.type === 'tool.completed' && event?.capability === documentWriteCapability) {
         if (pendingOperation === 'begin') documentStarted = true;
-        if (pendingOperation === 'abort') { documentStarted = false; documentFinished = false; }
+        if (pendingOperation === 'abort') {
+          documentStarted = false;
+          documentFinished = false;
+          if (social) planningThinkingUsed = false;
+        }
         if (pendingOperation === 'finish') documentFinished = true;
         if (pendingOperation === 'replace-page') repeatedRepairRejections = 0;
         if (pendingOperation === 'replace-page') onProgress(`AI 视觉 Agent 已提交 ${pendingOperationDetail} 局部修复，准备复审该页…`);
@@ -417,7 +453,9 @@ export async function runAiVisualDocumentAgent({
         }, { maxRequests: 1 });
       }
 
-      const usePlanningThinking = shouldUseAiVisualPlanningThinking({ sourceRead, documentStarted, planningThinkingUsed });
+      const pageCount = Number(getPageCount()) || 0;
+      const canAppendPage = !documentFinished && pageCount<maxPages;
+      const usePlanningThinking = (!social || canAppendPage) && shouldUseAiVisualPlanningThinking({ sourceRead, documentStarted, planningThinkingUsed });
       planningThinkingUsed = true;
       const repeatedRepair = repeatedRepairRecovery;
       repeatedRepairRecovery = null;
@@ -428,13 +466,17 @@ export async function runAiVisualDocumentAgent({
         onProgress(`AI 视觉 Agent ${message}`);
         throw new AgentContractError('AGENT_BUDGET_EXCEEDED', message);
       }
-      const instruction = generationInstruction({ sourceRead, documentStarted, documentFinished, pageCount: Number(getPageCount()) || 0, targetPageCount, minPages, maxPages, outputPath, documentLabel, auditCapability, auditReport: getVisualAuditResult() });
+      const instruction = generationInstruction({ sourceRead, documentStarted, documentFinished, pageCount, targetPageCount, minPages, maxPages, outputPath, documentLabel, auditCapability, auditReport: getVisualAuditResult() });
       const repairRecoveryInstruction = repeatedRepair
         ? `服务端拒绝了第 ${repeatedRepair.page} 页上一条完全相同的 replace-page。本轮禁止原生工具调用。请读取对话里的最新浏览器审计报告，针对报告中的实际坐标或可见性原因实质修改被指出的元素；不能只改空格、注释、requestId 或无关样式。只返回一个严格合法的 tool_requests JSON，调用 ${documentWriteCapability} 的 replace-page，page=${repeatedRepair.page}，content 为该页完整根元素；使用新的 requestId。不要 append、abort、修改其他页或重复已拒绝的页面内容。`
         : '';
       if (repeatedRepair) onProgress(`AI 视觉 Agent 正在用结构化请求重写第 ${repeatedRepair.page} 页，依据审计结果修正实际元素…`);
       const nativeCallEnabled = nativeTools && !repeatedRepair;
-      let result = await complete({ history, step, signal, emit, native: nativeCallEnabled, thinking: usePlanningThinking, instruction: `${instruction}${repairRecoveryInstruction ? `\n\n${repairRecoveryInstruction}` : ''}` });
+      let result = await complete({ history, step, signal, emit, native: nativeCallEnabled, thinking: usePlanningThinking,
+        outputMaxTokens: social && usePlanningThinking ? 8192 : AI_VISUAL_AGENT_OUTPUT_MAX_TOKENS,
+        instruction: (social && canAppendPage ? (usePlanningThinking
+          ? '首个 append 只写文档头、全局视觉变量、公共组件和基础排版，结束于 <body>。不写单页样式。'
+          : '每次只追加未完成的一页，专属 CSS 放在对应 section 内并用 .page[data-page="N"] 限定。不要重写已提交的内容。') : '') + `${instruction}${repairRecoveryInstruction ? `\n\n${repairRecoveryInstruction}` : ''}` });
       lastModelResult = result;
       if (nativeCallEnabled && result?.toolCalls?.length) {
         const call = result.toolCalls[0];
