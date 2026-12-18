@@ -77,11 +77,3 @@ function sortKeys(value) {
   if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, sortKeys(value[k])]));
   return value;
 }
-export function matchesArticleCover(design, cover) {
-  if (!design || !cover?.designScheme?.tokens) return false;
-  const { colors, typography } = design.tokens;
-  const target = cover.designScheme.tokens;
-  const mapping = { page:'background', text:'text', muted:'muted', accent:'accent', accentSecondary:'accentSecondary', inverseText:'inverseText', codeBackground:'codeBackground' };
-  return Object.entries(mapping).every(([a,b]) => typeof colors[b] === 'string' && String(target.colors?.[a]).toLowerCase() === colors[b].toLowerCase())
-    && target.typography?.family === typography.family && target.typography?.headingFamily === typography.heading_family;
-}

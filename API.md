@@ -495,7 +495,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 
 ### POST /api/candidates/:id/visual-design
 
-终稿确认后提交 designScheme（排版 tokens）和 schemeMarkdown（视觉方向说明）。服务端校验并保存；已有方案时须复用当前 tokens。这是外部配图规划、排版提交和封面提交的前置步骤；未保存方案时调用这些外部接口会返回 409，内部流水线仍会按需补建。后续提交使用同一方案。
+终稿确认后提交 designScheme（排版 tokens）和 schemeMarkdown（视觉方向说明）。服务端校验并保存；已有方案时须复用当前 tokens。这是外部配图规划和排版提交的前置步骤；未保存方案时调用这些外部接口会返回 409，内部流水线仍会按需补建。配图规划和排版提交使用同一方案；封面独立生成设计方案，不沿用文章视觉方案。
 
 ### POST /api/candidates/:id/images/plan
 不传 placements 时返回终稿、文章视觉方案 articleDesign 和配图规划 Skill。提交 placements 前须先通过 `/api/candidates/:id/visual-design`（MCP：`jianzi_article_visual_design`）保存视觉方案；本接口只接收 placements，不再接受内联 designScheme 或 schemeMarkdown（传入返回 400）。缺少方案返回 409，已有本地或 CDN 图片时拒绝重规划。
@@ -663,7 +663,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 提交外部 Agent 生成的文章排版 HTML。请求需提供同批次的 `candidateId`、`html` 和 `designScheme`，候选必须已有文章终稿和通过 `jianzi_article_visual_design` 保存的视觉方案，且提交的 tokens 须与方案一致。工作台会拒绝脚本、外部样式资源或结构缺失的 HTML，再运行公众号 HTML 规范化与门禁；成功后保存并登记 `article.ai.html`。
 
 ### POST /api/candidates/:id/cover/external
-提交外部 Agent 生成的封面 HTML。候选必须已有文章终稿和通过 `jianzi_article_visual_design` 保存的视觉方案；请求需提供 `html` 和 `designScheme`，其中配色与字体须与文章方案一致。工作台验证封面 HTML 后渲染为 900×383 PNG，并登记 HTML、图片和交付报告。
+提交外部 Agent 生成的封面 HTML。候选必须已有文章终稿；请求需提供 `html`，可附 `designScheme`。工作台验证封面 HTML 后渲染为 900×383 PNG，并登记 HTML、图片和交付报告。
 
 ### POST /api/candidates/:id/social-cards/external/audit
 提交待审计的图文 HTML 进行浏览器布局审计。故事板须先锁定；请求提供 `html`，可用 `page` 只审计指定页。返回逐页问题和 `valid`，审计未通过时返回 HTTP 422。

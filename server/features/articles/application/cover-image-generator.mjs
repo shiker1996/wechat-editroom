@@ -1,6 +1,5 @@
 // 公众号封面图生成：每次生成文章专属设计方案，经约束校验后由 AI 输出 HTML/CSS，再截图为 900×383 PNG。
 // 设计文档：docs/archive/2026-08-07-cover-image-design.md
-import { ensureArticleDesign, visualBrief } from './article-design.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateCoverDesignScheme } from './cover-design-scheme.mjs';
@@ -37,10 +36,7 @@ export async function runCoverImageJob({ gateway, store, batchId, candidateId, p
   const now = new Date();
   const brand = `${accountContext?.name || ''} · ${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}`;
   onProgress('正在生成并校验本篇封面设计方案…');
-  const articleDesign = await ensureArticleDesign({ gateway, store, provider, batchId, candidateId,
-    workspaceRoot, workdir, markdown:finalDoc.content, onProgress });
-  const designScheme = await generateCoverDesignScheme({ articleDesign:visualBrief(articleDesign), gateway, store, provider, batchId, candidateId, workspaceRoot, workdir, title, summary, brand, log: onProgress });
-  designScheme.articleDesignHash = articleDesign.designHash;
+  const designScheme = await generateCoverDesignScheme({ gateway, store, provider, batchId, candidateId, workspaceRoot, workdir, title, summary, brand, log: onProgress });
   const result = await runAiVisualCoverJob({ workspaceRoot, workdir, gateway, store, batchId, candidateId, title, summary, brand,
     designScheme, provider, rootRunId, workflowRunId, onProgress, onEvent });
   store.upsertArtifact({ batchId, candidateId: candidate?.id ?? null, kind: '封面图', name: 'cover.png', path: result.localPath, size: result.size, modifiedAt: result.modifiedAt });

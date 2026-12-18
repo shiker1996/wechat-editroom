@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { illustrateArticle } from '../server/features/articles/application/article-illustration.mjs';
-import { readArticleDesign, ensureArticleDesign, saveArticleDesign, matchesArticleTypeset, matchesArticleCover } from '../server/features/articles/application/article-design.mjs';
+import { readArticleDesign, ensureArticleDesign, saveArticleDesign, matchesArticleTypeset } from '../server/features/articles/application/article-design.mjs';
 import { buildGenerateImageHtml, managedSpec, resolveArticleImageTokens } from '../server/features/articles/application/article-image-generator.mjs';
 import { applyImagePlan, getImageWorkspace, registerGeneratedSlotImage, saveLocalImage } from '../server/features/articles/application/image-workflow.mjs';
 import { handleMediaRoutes } from '../server/platform/http/routes/media-routes.mjs';
@@ -100,46 +100,6 @@ test('配图规划必须先保存视觉方案，旧的内联方案字段被拒�
   assert.equal((await post({})).data.articleDesign.schemeMarkdown,'数据比较');
 });
 
-test('封面沿用正文主色和标题字型，保留独立横幅字号和布局',async t=>{
-  const {generateCoverDesignScheme}=await import('../server/features/articles/application/cover-design-scheme.mjs');
-  const workdir=fixture(t);
-  const articleDesign=saveArticleDesign(workdir,markdown,{tokens});
-  const payload={schemaVersion:1,semantic:{highlightTerms:[],motifKind:'chart',coreSubject:'数据',coreAction:'对比',narrativeChange:'',emotionalTension:'',primaryFocus:'数据',visualMetaphorCandidates:[]},
-    designScheme:{visualDirection:'印刷风格',tokens:{colors:{},typography:{titlePx:44,titleLineHeight:1.2,eyebrowPx:16,subtitlePx:18,metaPx:14},
-      spacing:{paddingXPx:40,paddingYPx:32,gapPx:16,metaBottomPx:20},shape:{badgeRadiusPx:4}},
-      spec:{layout:'minimal',components:[{type:'canvas',colorRole:'page',texture:'none',gradient:'none'},{type:'title',align:'left'}]}}};
-  const result=await generateCoverDesignScheme({workspaceRoot:process.cwd(),workdir,title:'数据分析',
-    articleDesign:articleDesign.tokens,gateway:{complete:async()=>({content:JSON.stringify(payload)})}});
-  assert.equal(result.designScheme.tokens.colors.accent,tokens.colors.accent);
-  assert.equal(result.designScheme.tokens.typography.headingFamily,'mono');
-  assert.equal(result.designScheme.tokens.typography.titlePx,44);
-  assert.equal(result.designScheme.spec.layout,'minimal');
-  assert.ok(matchesArticleTypeset(articleDesign,tokens));
-  assert.equal(matchesArticleTypeset(articleDesign,{...tokens,colors:{...tokens.colors,accent:'#123456'}}),false);
-  assert.ok(matchesArticleCover(articleDesign,result));
-  const changed=structuredClone(result); changed.designScheme.tokens.colors.accent='#123456';
-  assert.equal(matchesArticleCover(articleDesign,changed),false);
-});
-test('文章配色未通过封面校验时回退到合法独立配色且不触发修复重试',async t=>{
-  const {generateCoverDesignScheme}=await import('../server/features/articles/application/cover-design-scheme.mjs');
-  const workdir=fixture(t);
-  const lowContrast={...tokens,colors:{...tokens.colors,muted:'#bbbbbb'}};
-  const articleDesign=saveArticleDesign(workdir,markdown,{tokens:lowContrast});
-  const payload={schemaVersion:1,semantic:{highlightTerms:[],motifKind:'chart',coreSubject:'数据',coreAction:'对比',narrativeChange:'',emotionalTension:'',primaryFocus:'数据',visualMetaphorCandidates:[]},
-    designScheme:{visualDirection:'印刷风格',tokens:{
-      colors:{page:'#ffffff',text:'#151515',muted:'#555555',accent:'#087368',accentSecondary:'#087368',inverseText:'#ffffff',codeBackground:'#f7f7f7'},
-      typography:{family:'sans',headingFamily:'sans',titlePx:44,titleLineHeight:1.2,eyebrowPx:16,subtitlePx:18,metaPx:14},
-      spacing:{paddingXPx:40,paddingYPx:32,gapPx:16,metaBottomPx:20},shape:{badgeRadiusPx:4}},
-      spec:{layout:'minimal',components:[{type:'canvas',colorRole:'page',texture:'none',gradient:'none'},{type:'title',align:'left'}]}}};
-  let requests=0;
-  const result=await generateCoverDesignScheme({workspaceRoot:process.cwd(),workdir,title:'数据分析',
-    articleDesign:articleDesign.tokens,gateway:{complete:async()=>{requests+=1;return {content:JSON.stringify(payload)};}}});
-  assert.equal(requests,1);
-  assert.equal(result.designScheme.tokens.colors.muted,'#555555');
-  assert.equal(result.designScheme.tokens.typography.headingFamily,'sans');
-  assert.equal(result.audit.valid,true);
-  assert.ok(result.audit.normalizations.some(item=>item.action==='cover-palette'));
-});
 test('外部视觉方案可单独读取，未确认终稿不能提交',async t=>{
   const root=fixture(t);
   const call=method=>handleMediaRoutes({request:{method},pathname:'/api/candidates/1/visual-design',fs,path,root,

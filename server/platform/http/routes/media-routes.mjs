@@ -1,4 +1,4 @@
-import { readArticleDesign, saveArticleDesign, matchesArticleTypeset, matchesArticleCover } from '../../../features/articles/application/article-design.mjs';
+import { readArticleDesign, saveArticleDesign, matchesArticleTypeset } from '../../../features/articles/application/article-design.mjs';
 import { executeCapability } from '../../tools/capability-runtime.mjs';
 import { createStoreExecutionLogger } from '../../tools/execution-log.mjs';
 import { applyImagePlan, clearImagePlan, validateExternalImagePlan, auditExternalArticleLocally, collectCandidateImageSources, createArticleImageAsset, generateArticleImage, registerGeneratedSlotImage, renderCover, validateGeneratedCoverHtml } from '../../../features/articles/index.mjs';
@@ -184,7 +184,7 @@ export async function handleMediaRoutes(context) {
     const markdown = fs.readFileSync(finalPath,'utf8');
     const existing = readArticleDesign(workdir,markdown);
     if (request.method === 'GET') return json(response,200,{candidateId:candidate.id,markdown,articleDesign:existing,
-      instructions:'基于已确认终稿设计方案。提交 designScheme（排版 tokens）和 schemeMarkdown，后续配图、排版、封面复用。'});
+      instructions:'基于已确认终稿设计方案。提交 designScheme（排版 tokens）和 schemeMarkdown，后续配图、排版复用；封面独立设计。'});
     const eligibility = evaluateTypesetEligibility({store,batchId:batch.id,candidateId:candidate.id,workspaceRoot:root,persistLint:false});
     if (!eligibility.eligible) return json(response,409,{error:eligibility.failure.message,failure:eligibility.failure});
     const input = await body(request) || {};
@@ -324,10 +324,6 @@ export async function handleMediaRoutes(context) {
     if (!input.designScheme || typeof input.designScheme !== 'object' || Array.isArray(input.designScheme)) return json(response,422,{error:'必须提交有效的 designScheme'});
     if (Buffer.byteLength(JSON.stringify(input.designScheme)) > 250_000) return json(response,400,{error:'designScheme 不得超过 250 KB'});
     const workdir = articleWorkdir(batch, candidate);
-    const finalPath = path.join(workdir,'09-FINAL.md');
-    const articleDesign = fs.existsSync(finalPath) ? readArticleDesign(workdir,fs.readFileSync(finalPath,'utf8')) : null;
-    if (!articleDesign) return json(response,409,{error:'请先提交文章视觉方案'});
-    if (!matchesArticleCover(articleDesign,input.designScheme)) return json(response,422,{error:'封面配色或字体与文章视觉方案不一致'});
     const schemeCheck = validateExternalCoverDesignScheme({ designScheme:input.designScheme, title:document.title || candidate.hotspot_title || '' });
     if (!schemeCheck.valid) return json(response,422,{error:'封面设计方案未通过契约校验',issues:schemeCheck.issues});
     const issues = validateGeneratedCoverHtml(html, document.title || candidate.hotspot_title || '');
@@ -358,7 +354,7 @@ export async function handleMediaRoutes(context) {
       const gatePath=path.join(imageDir,'cover-ai-delivery-gate.json');
       const reportPath=path.join(imageDir,'cover-ai-generation.json');
       writeUtf8(gatePath,JSON.stringify({schemaVersion:2,gate:{status:'passed'},registered:true,source:'external-agent',checkedAt:new Date().toISOString(),checks:{html:{valid:true,issues:[]},designScheme:visualAudit,image:{valid:true,size:stat.size,width:900,height:383}},artifacts:{html:'ai-cover.html',image:'cover.png',designScheme:'external-cover-design-scheme.json'}},null,2));
-      writeUtf8(reportPath,JSON.stringify({schemaVersion:2,status:'passed',mode:'ai-visual',source:'external-agent',articleDesignHash:articleDesign.designHash,generatedAt:new Date().toISOString(),title:document.title||candidate.hotspot_title||'',designScheme:input.designScheme,visualAudit,artifacts:{html:'ai-cover.html',image:'cover.png',deliveryGate:'cover-ai-delivery-gate.json'}},null,2));
+      writeUtf8(reportPath,JSON.stringify({schemaVersion:2,status:'passed',mode:'ai-visual',source:'external-agent',generatedAt:new Date().toISOString(),title:document.title||candidate.hotspot_title||'',designScheme:input.designScheme,visualAudit,artifacts:{html:'ai-cover.html',image:'cover.png',deliveryGate:'cover-ai-delivery-gate.json'}},null,2));
       const files=[['AI 视觉封面 HTML','ai-cover.html',aiHtmlPath],['封面图','cover.png',coverPath],['AI 视觉运行记录','cover-ai-delivery-gate.json',gatePath],['AI 视觉运行记录','cover-ai-generation.json',reportPath]];
       if(input.designScheme&&typeof input.designScheme==='object')files.push(['封面设计方案','external-cover-design-scheme.json',path.join(imageDir,'external-cover-design-scheme.json')]);
       for (const [kind, name, filePath] of files) {
