@@ -96,11 +96,14 @@ test('Pipeline Harness 网关透传原生工具与模型联网选项', async () 
   };
   const gateway = bindPipelineHarnessGateway({ complete: async (input) => { calls.push(input); return { content: 'ok' }; } }, { store });
   await gateway.complete({ purpose: 'topic-evidence-search', messages: [{ role: 'user', content: '核实' }],
-    tools: [{ type: 'web_search' }], toolChoice: 'auto', webSearch: true, nativeTools: true });
+    tools: [{ type: 'web_search' }], toolChoice: 'auto', webSearch: true });
   assert.deepEqual(calls[0].tools, [{ type: 'web_search' }]);
   assert.equal(calls[0].toolChoice, 'auto');
   assert.equal(calls[0].webSearch, true);
-  assert.equal(calls[0].nativeTools, true);
+  await gateway.complete({ purpose: 'article-agent', messages: [{ role: 'user', content: '读取资料' }],
+    tools: [{ type: 'function', function: { name: 'cap_read' } }], nativeTools: true });
+  assert.equal(calls[1].tools, undefined);
+  assert.equal(calls[1].nativeTools, undefined);
 });
 
 test('Pipeline stage 失败 checkpoint 可从原阶段 Run 重试并建立父子关联', async () => {
