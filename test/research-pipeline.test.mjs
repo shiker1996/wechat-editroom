@@ -443,6 +443,27 @@ test('探索脑暴兼容模型研判候选的 candidate_id，并统一回写 C �
   assert.equal(cards[0].source.candidate_id, 'model:MR-T-001');
 });
 
+test('探索脑暴精确匹配本地 C 编号，不让前一条候选的旧别名抢走结果', async () => {
+  const gateway = { config: { defaultProvider: 'mock', providers: { mock: { maxOutputTokens: 8000 } } }, async complete() {
+    return { content: JSON.stringify({ items: [
+      { candidateId: 'C001', status: 'PASS', angle: 'A 角度', thesis: 'A', hypotheses: [], packaging: {}, bScores: {}, hProfile: {} },
+      { candidateId: 'C002', status: 'NO_ANGLE', angle: '', thesis: '', hypotheses: [], packaging: {}, bScores: {}, hProfile: {} },
+    ] }) };
+  } };
+  // 补证重判时输入仍是上一轮编号（C002/C003），脑暴会把本地编号重排为 C001/C002。
+  // 第一条的旧别名 C002 与第二条的本地编号相同，精确匹配必须优先。
+  const selected = [
+    { candidateId: 'C002', candidate_id: 'model:MR-T-002', title: '猪肉候选' },
+    { candidateId: 'C003', candidate_id: 'model:MR-T-003', title: '娃哈哈候选' },
+  ];
+  const cards = await brainstorm(gateway, { updateModelCall() {} }, selected, [], 'b1', 'mock', () => {}, process.cwd());
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].source.title, '猪肉候选');
+  assert.equal(cards[1].source.title, '娃哈哈候选');
+  assert.equal(cards[0].candidateId, 'C001');
+  assert.equal(cards[1].candidateId, 'C002');
+});
+
 test('探索脑暴只发送候选关联研判依据，不回退到整批上下文', async () => {
   let prompt = '';
   const gateway = { config: { defaultProvider: 'mock', providers: { mock: { maxOutputTokens: 8000 } } }, async complete(input) {
