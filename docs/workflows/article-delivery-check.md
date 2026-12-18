@@ -21,7 +21,7 @@
 
 ## 产物与验证
 
-工作目录 typeset-version.json 记录正文、图片清单与 HTML 的 SHA-256。仅验证文件版本，未检查 CDN 可达性、图像语义或公众号后台替换结果。运行 node --test test/typeset-gate.test.mjs test/typeset-preview-refresh.test.mjs test/editor-autosave.test.mjs。
+工作目录 typeset-version.json 记录正文、图片清单、文章视觉方案与 HTML 的 SHA-256。仅验证文件版本，未检查 CDN 可达性、图像语义或公众号后台替换结果。运行 node --test test/typeset-gate.test.mjs test/typeset-preview-refresh.test.mjs test/editor-autosave.test.mjs。
 
 ## 变更触点
 

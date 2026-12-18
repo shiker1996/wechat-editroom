@@ -14,7 +14,7 @@ function readReport(file) {
 }
 
 export function deliveryInputs(workdir, contentHash) {
-  return { contentHash, images: digest(imageManifestFile(workdir)) };
+  return { contentHash, design: digest(path.join(workdir, 'article-design.json')), images: digest(imageManifestFile(workdir)) };
 }
 
 export function recordDelivery(workdir, inputs) {
@@ -35,6 +35,7 @@ export function checkDelivery({ workdir, document, eligible, failure, contentHas
   const html = digest(path.join(workdir, 'article.ai.html'));
   const layout = !html ? 'missing' : !version.html ? 'unknown'
     : version.html !== html ? 'changed' : !eligible ? 'pending'
+    : version.design !== undefined && version.design !== digest(path.join(workdir,'article-design.json')) ? 'stale'
     : version.contentHash !== contentHash || version.images !== digest(imageManifestFile(workdir)) ? 'stale' : 'current';
   return { documentId: document.id, updatedAt: document.updated_at, eligible,
     failure: failure && { message: failure.message, nextAction: failure.nextAction, reasonCode: failure.reasonCode },

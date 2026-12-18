@@ -757,7 +757,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   let visualPlanPath = null;
   if (!articleGateNeedsEditorialReview(reviewDecision) && visualDecision.policy !== 'off' && visualNeed && !['off', 'auto'].includes(visualNeed)) {
     onProgress('按已确认的配图需求生成视觉内容');
-    const illustrated = await illustrateArticle({ gateway, store, ...modelInput, markdown: final, factBase: JSON.stringify(articleFactAuthorityView(factBase)),
+    const illustrated = await illustrateArticle({ workdir, gateway, store, ...modelInput, markdown: final, factBase: JSON.stringify(articleFactAuthorityView(factBase)),
       workspaceRoot, maxOutputTokens: Math.min(8000, providerConfig.maxOutputTokens || 8000), visualPolicy: visualDecision.policy,
       visualNeed, imageSkillPrompt: stageSkills['article-image-placeholders'].prompt, onProgress });
     const changes = articleChangedPassages(final, illustrated.markdown);

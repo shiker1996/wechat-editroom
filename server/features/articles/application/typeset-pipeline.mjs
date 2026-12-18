@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { buildImagesMarkdown, getImageWorkspace, imageManifestFile, parseImagePlaceholders, registerGeneratedImageAssets, registerGeneratedSlotImage, uploadImageToCdn } from './image-workflow.mjs';
-import { generateArticleImage } from './article-image-generator.mjs';
+import { generateArticleImage, managedSpec, imageVersion } from './article-image-generator.mjs';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { batchArticlesDir, candidateArticleDir } from '../../../platform/core/workspace-paths.mjs';
 import { executeCapability } from '../../../platform/tools/capability-runtime.mjs';
@@ -13,11 +13,10 @@ import { createStoreExecutionLogger } from '../../../platform/tools/execution-lo
 
 // capability-call: cap_diagram_mermaid_render, cap_diagram_echarts_render
 import { bindGenerationSnapshot, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
-import { parseModelJson } from '../../../platform/llm/model-json.mjs';
+import { ensureArticleDesign } from './article-design.mjs';
 import { enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure } from '../../../shared/rendering/typeset-output.mjs';
-import { markdownToHtml, normalizeDesignTokens } from '../../../shared/rendering/markdown-renderer.mjs';
-import { validateTypesetDesignScheme } from './typeset-design-scheme.mjs';
-import { visualDirectionReference } from '../../../shared/themes/visual-direction-catalog.mjs';
+import { markdownToHtml } from '../../../shared/rendering/markdown-renderer.mjs';
+
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
 import { evaluateTypesetEligibility } from './typeset-eligibility.mjs';
 
@@ -39,9 +38,6 @@ function addArtifact(store, batchId, kind, name, filePath, trace = {}) {
   store.upsertArtifact({ batchId, kind, name, path: filePath, size: stat.size, modifiedAt: stat.mtime.toISOString(), rootRunId: trace.rootRunId ?? null, workflowRunId: trace.workflowRunId ?? null, stageId: trace.stageId ?? null });
 }
 
-function parseJson(result, store) {
-  return parseModelJson(result,{store,label:'排版设计'});
-}
 
 const TYPESET_SKILLS = [
   'wechat-article-typeset', 'wechat-md-render', 'magazine-design-advisor',
@@ -121,18 +117,12 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
 
   const providerConfig = typesetRuntime.providerConfig;
   onProgress('排版 2/6：按总契约执行 magazine-design-advisor');
-  const designResult = await gateway.complete({ provider, purpose: 'magazine-design', batchId, candidateId, jsonMode: true,
-    maxOutputTokens: Math.min(3200, providerConfig.maxOutputTokens), messages: [
-      { role: 'system', protected: true, content: `${skills['wechat-article-typeset'].prompt}\n\n## 当前阶段子技能\n${skills['magazine-design-advisor'].prompt}\n\n${visualDirectionReference('article')}\n\n${resolvePrompt('articles.typeset-design-contract').text}` },
-      { role: 'user', protected: true, content: fs.readFileSync(renderedPath, 'utf8').slice(0, 16000) },
-    ] });
-  const design = parseJson(designResult, store);
-  const designCheck = validateTypesetDesignScheme(design.tokens);
-  if (!designCheck.valid) throw new Error(`排版设计方案未通过共享校验：${designCheck.issues.map((item) => `${item.field} ${item.message}`).join('；')}`);
+  const design = await ensureArticleDesign({ workdir, markdown: finalDocument.content, workspaceRoot: skillsWorkspaceRoot,
+    gateway, store, batchId, candidateId, provider, skills, maxOutputTokens: providerConfig.maxOutputTokens, onProgress });
   const schemePath = path.join(workdir, '09-FINAL.design-scheme.md');
   const tokensPath = path.join(workdir, 'magazine-design-tokens.json');
   writeFile(schemePath, design.schemeMarkdown || '# 杂志设计方案\n\n克制、清晰、移动端优先。');
-  const htmlTokens = normalizeDesignTokens(design.tokens);
+  const htmlTokens = design.tokens;
   writeFile(tokensPath, JSON.stringify(htmlTokens, null, 2));
   const chartTokensPath = path.join(workdir, 'chart-design-tokens.json');
   // The article design is the sole visual source for HTML, charts, and generated structured images.
@@ -186,19 +176,31 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   }
   // 普通统计卡/时间线、ER 图与 Mermaid/ECharts 走排版期确定性生成链。
   // 漫画和漫改数据卡需要外部图像工具产物，不能在这里降级成无插画的普通数据卡。
-  const structuredImages = parseImagePlaceholders(fs.readFileSync(chartReadyPath, 'utf8')).filter((item) =>
-    ['timeline','erdiagram'].includes(item.generate?.kind) || (item.generate?.kind === 'datacard' && item.generate?.style !== 'manga'));
-  const savedImages = new Map(getImageWorkspace(workdir).items.map(image => [image.id,image.generation]));
-  for (const item of structuredImages) {
-    const label = item.generate.kind === 'timeline' ? '时间线' : item.generate.kind === 'erdiagram' ? 'ER 图' : '统计卡';
+  const assets = new Map(getImageWorkspace(workdir).items.map(item => [item.id,item]));
+  for (const item of parseImagePlaceholders(fs.readFileSync(chartReadyPath, 'utf8'))) {
+    const saved = assets.get(item.id);
+    const meta = saved?.generation;
+    const spec = managedSpec(saved, item.generate);
+    if (!spec) continue;
+    const label = {timeline:'时间线',erdiagram:'ER 图',datacard:'统计卡',diagram:'机制图'}[spec.kind];
     try {
+      const matched = meta?.imageVersion === imageVersion(spec,item.ratio,articleRenderTokens,meta?.design);
+      const local = saved?.localPath && fs.existsSync(saved.localPath) && fs.statSync(saved.localPath).size > 0;
+      if (matched && (local || (effectiveImageDeliveryMode === 'cdn' && saved.status === 'cdn'))) {
+        onProgress(`排版 3/6：复用同版${label}「${item.content}」`);
+        if (effectiveImageDeliveryMode === 'cdn' && saved.status !== 'cdn' && autoUploadGeneratedImages)
+          await uploadIfConfigured(workdir, item.id, { authorizedExternalWrite:true, allowedCapabilities:typesetRuntime.allowedCapabilities,
+            store,batchId,candidateId,generationSnapshotId:typesetRuntime.snapshotId,skillId:'wechat-article-typeset',rootRunId,workflowRunId,stageId });
+        continue;
+      }
       onProgress(`排版 3/6：${label}「${item.content}」按文章设计方案生成`);
       const generated = await generateArticleImageFn({
-        workspaceRoot, workdir, slotId:item.id, generate:item.generate, ratio:item.ratio,
-        tokens:articleRenderTokens, design:savedImages.get(item.id)?.design,
+        workspaceRoot,workdir,slotId:item.id,generate:spec,ratio:item.ratio,
+        tokens:articleRenderTokens, design:meta?.design,
       });
       registerGeneratedSlotImage(workdir, item.id, generated.localPath, {
-        generation:{...savedImages.get(item.id),design:generated.design},
+        source:saved?.source, copyright:saved?.copyright,
+        generation:{...meta,design:generated.design,imageVersion:generated.imageVersion},
       });
       if (effectiveImageDeliveryMode === 'cdn' && autoUploadGeneratedImages) {
         onProgress(`排版 3/6：${label}「${item.content}」图片已更新，正在上传 CDN`);

@@ -693,3 +693,9 @@
 /* Contrast hierarchy: keep deep tones for the rail, primary actions and active work surfaces only. */
 .rail,.source-compose,.runtime-commandbar,.maintenance-panel,.keyword-cloud,.event-rank,.phone-bar { background:var(--surface-inverse); }
 .source-ledger-panel { border-top-color:var(--ink-strong); }
+
+.article-design{padding:10px 14px;margin:10px 0;border:1px solid var(--line);background:var(--paper);font-size:13px}
+.article-design summary{cursor:pointer;font-weight:600}
+#article-palette{display:inline-flex;gap:4px;vertical-align:middle;margin-left:8px}
+#article-palette i{width:18px;height:18px;border:1px solid var(--line);border-radius:50%}
+#article-design-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;line-height:1.7;margin-top:10px}

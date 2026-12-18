@@ -485,15 +485,24 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 ## 配图
 
 ### GET /api/candidates/:id/images
+返回当前正文的 `articleDesign`（含 tokens、schemeMarkdown、sourceHash、designHash），无有效方案时为 null。早报图片工作区也包含该字段。
 配图工作区数据（占位列表、本地/CDN 状态）
 → 排版预览
 
+### GET /api/candidates/:id/visual-design
+
+读取终稿和当前视觉方案。正文变化时旧方案自动失效。
+
+### POST /api/candidates/:id/visual-design
+
+终稿确认后提交 designScheme（排版 tokens）和 schemeMarkdown（视觉方向说明）。服务端校验并保存；已有方案时须复用当前 tokens。这是外部配图规划和排版提交的前置步骤；未保存方案时调用这些外部接口会返回 409，内部流水线仍会按需补建。配图规划和排版提交使用同一方案；封面独立生成设计方案，不沿用文章视觉方案。
+
 ### POST /api/candidates/:id/images/plan
-不传 placements 时返回终稿与配图规划 Skill；外部 Agent 自行规划后提交 placements 数组，工作台校验并保存。已有本地或 CDN 图片时拒绝重规划。
+不传 placements 时返回终稿、文章视觉方案 articleDesign 和配图规划 Skill。提交 placements 前须先通过 `/api/candidates/:id/visual-design`（MCP：`jianzi_article_visual_design`）保存视觉方案；本接口只接收 placements，不再接受内联 designScheme 或 schemeMarkdown（传入返回 400）。缺少方案返回 409，已有本地或 CDN 图片时拒绝重规划。
 → 排版预览
 
 ### POST /api/candidates/:id/images/run
-启动候选级文章配图流水线任务，正文可包含可选 `provider` 和 `replan`（默认 `true`）。没有已完成本地/CDN 图片时，会清除旧配图占位并重新规划；已有图片时保留现有占位，继续处理缺失项。可配图会先生成，待人工确认项不会阻塞其他图片。返回 Job，使用 `GET /api/jobs/:jobId` 查询进度与结果；再次启动会跳过已就绪图片并重试缺失项。
+启动候选级文章配图流水线任务，正文可包含可选 `provider` 和 `replan`（默认 `true`）。没有已完成本地/CDN 图片时，会清除旧配图占位并重新规划；已有图片时保留现有占位，继续处理缺失项。可配图会先生成，待人工确认项不会阻塞其他图片。返回 Job，使用 `GET /api/jobs/:jobId` 查询进度与结果；再次启动会跳过同版图片并重试缺失项。无匹配方案时先请求 magazine-design；资料图规格、版式、比例或样式变化会触发重绘，人工图片与来源截图保留。
 → 配图预览
 
 ### POST /api/candidates/:id/images/:imageId
@@ -651,7 +660,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 提交 `{ article, factBase?, articleLength?: { min, max } }`，复用文章流程的本地结构、可指定可见字数范围和标题风险检查；未传 `articleLength` 时使用默认范围。返回结果不代表完成事实核验或模型审稿。
 
 ### POST /api/batches/:id/external/typeset
-提交外部 Agent 生成的文章排版 HTML。请求需提供同批次的 `candidateId` 和 `html`，候选必须已有文章终稿。工作台会拒绝脚本、外部样式资源或结构缺失的 HTML，再运行公众号 HTML 规范化与门禁；成功后保存并登记 `article.ai.html`。可附 `designScheme` 作为方案记录。
+提交外部 Agent 生成的文章排版 HTML。请求需提供同批次的 `candidateId`、`html` 和 `designScheme`，候选必须已有文章终稿和通过 `jianzi_article_visual_design` 保存的视觉方案，且提交的 tokens 须与方案一致。工作台会拒绝脚本、外部样式资源或结构缺失的 HTML，再运行公众号 HTML 规范化与门禁；成功后保存并登记 `article.ai.html`。
 
 ### POST /api/candidates/:id/cover/external
 提交外部 Agent 生成的封面 HTML。候选必须已有文章终稿；请求需提供 `html`，可附 `designScheme`。工作台验证封面 HTML 后渲染为 900×383 PNG，并登记 HTML、图片和交付报告。

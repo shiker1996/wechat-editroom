@@ -10,6 +10,7 @@ const known = new Map([
   ['article-brief.md', '锁定简报'],
   ['09-FINAL.md', '文章终稿'],
   ['04-draft.md', '文章初稿'],
+  ['article-design.json', '文章视觉设计方案'],
   ['magazine-design-tokens.json', '杂志设计令牌'],
   ['article.ai.draft.html', '排版 HTML 初稿'],
   ['article.ai.html', '排版 HTML'],

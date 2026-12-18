@@ -215,6 +215,23 @@ function renderImageWorkspace() {
   const data = state.imageWorkspace;
   if (!data) return;
   const localOnly = data.deliveryMode === 'local' || data.cdnConfigured === false;
+  const design = data.articleDesign;
+  const panel = document.getElementById('article-design');
+  if (panel) {
+    panel.hidden = !design;
+    const palette = document.getElementById('article-palette');
+    palette.replaceChildren();
+    document.getElementById('article-design-text').textContent = design?.schemeMarkdown || '';
+    if (design) {
+      const {colors} = design.tokens;
+      for (const [label,color] of [['主色',colors.accent],['辅助色',colors.accentSecondary],['文字',colors.text],['底色',colors.background]]) {
+        const chip = document.createElement('i');
+        chip.style.backgroundColor = color;
+        chip.title = label + ' ' + color;
+        palette.append(chip);
+      }
+    }
+  }
   const status = document.getElementById('image-stage-status');
   const button = document.getElementById('plan-article-images');
   if (button) button.hidden = Boolean(data.daily);

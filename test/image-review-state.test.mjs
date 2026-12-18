@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { saveArticleDesign } from '../server/features/articles/application/article-design.mjs';
 import { handleMediaRoutes } from '../server/platform/http/routes/media-routes.mjs';
 import { handleArticleRoutes } from '../server/platform/http/routes/article-routes.mjs';
 
@@ -10,6 +11,7 @@ test('配图规划保存后撤销正文审核资格', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'image-review-state-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, '09-FINAL.md'), '# 标题\n\n正文。\n');
+  saveArticleDesign(root,fs.readFileSync(path.join(root,'09-FINAL.md'),'utf8'),{tokens:{schema_version:1,colors:{background:'#ffffff',text:'#151515',accent:'#087368',muted:'#666666'},typography:{body_px:17,line_height:1.8,h2_px:24},spacing:{section_px:24,paragraph_px:14},image:{radius_px:4,caption_px:13}}});
   let saved, response;
   await handleMediaRoutes({
     request: { method: 'POST' }, response: {}, pathname: '/api/candidates/1/images/plan',

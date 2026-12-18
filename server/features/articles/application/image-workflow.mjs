@@ -227,9 +227,9 @@ export function validateExternalImagePlan(markdown, placements) {
   return placements;
 }
 
-export async function planImagePlaceholders({ gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '' }) {
+export async function planImagePlaceholders({ articleDesign, gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '' }) {
   const result = await gateway.complete({ provider, purpose:'article-image-plan', batchId, candidateId, jsonMode:true, maxOutputTokens,
-    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}`, protected:true }, { role:'user', content:String(markdown), protected:true }] });
+    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}`, protected:true }, { role:'user', content:(articleDesign ? '视觉方案（仅作构图参考，不作为正文、锚点或事实来源）：'+JSON.stringify(articleDesign)+'\n\n文章终稿：\n' : '')+String(markdown), protected:true }] });
   const parsed=parseModelJson(result,{store,label:'配图规划'});
   return applyImagePlan(markdown, parsed.placements);
 }
@@ -285,7 +285,7 @@ export function registerGeneratedImageAssets(workdir, label, relativeImages = []
     const previous = manifest.items[id] || {};
     const unchanged = previous.contentHash === contentHash;
     manifest.items[id] = {
-      ...previous, generated:true, type:`${label} 图表`, content:`${label} 自动生成图 ${stem}`,
+      ...previous, generated:true, manualOverride:false, type:`${label} 图表`, content:`${label} 自动生成图 ${stem}`,
       position:'正文原图表位置', ratio:'自适应', suggestedSource:'工作台自动生成',
       localPath, relativePath:normalized, originalName:path.basename(localPath), mimeType:'image/png',
       contentHash,
@@ -304,7 +304,7 @@ export function registerGeneratedSlotImage(workdir, id, localPath, metadata = {}
   const item = workspace.items.find((entry) => entry.id === id);
   if (!item) throw new Error('图片占位不存在');
   const manifest = readManifest(workdir);
-  manifest.items[id] = { ...(manifest.items[id] || {}), generated:true, localPath,
+  manifest.items[id] = { ...(manifest.items[id] || {}), generated:true, manualOverride:false, localPath,
     originalName:path.basename(localPath), mimeType:'image/png',
     source:String(metadata.source || '排版阶段确定性生成（正文数据）'), copyright:String(metadata.copyright || '待确认'),
     ...(metadata.generation ? { generation:metadata.generation } : {}),
@@ -325,7 +325,7 @@ export function saveImageMetadata(workdir, id, updates = {}) {
   return getImageWorkspace(workdir).items.find((entry) => entry.id === id);
 }
 
-export function saveLocalImage(workdir, id, input) {
+export function saveLocalImage(workdir, id, input, options = {}) {
   const fileExtension = path.extname(String(input.fileName || '')).slice(1).toLowerCase();
   const mimeType = String(input.mimeType || FILE_EXT_MIME.get(fileExtension) || '').toLowerCase();
   const ext = MIME_EXT.get(mimeType);
@@ -348,9 +348,15 @@ export function saveLocalImage(workdir, id, input) {
   const localPath = path.join(imageDir, `${id.replace(':', '-')}.${ext}`);
   const temp = `${localPath}.tmp`; fs.writeFileSync(temp, bytes); fs.renameSync(temp, localPath);
   const manifest = readManifest(workdir);
+  const generated = options.generated === true;
+  const generation = input.generation && typeof input.generation === 'object' ? input.generation : null;
   manifest.items[id] = { ...(manifest.items[id] || {}), localPath, originalName:path.basename(String(input.fileName || localPath)), mimeType,
     source:String(input.source || manifest.items[id]?.source || '').trim(), copyright:String(input.copyright || manifest.items[id]?.copyright || '').trim(),
-    ...(input.generation && typeof input.generation === 'object' ? { generation:input.generation, generated:true } : {}),
+    // Direct saves are manual replacements even when callers attach generation provenance.
+    // Only the capture/asset creation path explicitly marks its output as generated.
+    ...(generated
+      ? { generated:true, manualOverride:false, ...(generation ? { generation } : {}) }
+      : { generated:false, manualOverride:true, generation:{ ...(generation || {}), mode:'manual' } }),
     url:'', key:'', updatedAt:new Date().toISOString() };
   writeJson(manifestPath(workdir), manifest);
   return getImageWorkspace(workdir).items.find((entry) => entry.id === id);

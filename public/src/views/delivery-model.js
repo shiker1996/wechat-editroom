@@ -1,7 +1,7 @@
 export const layoutText = {
   missing: "尚未生成排版 HTML", unknown: "旧版排版没有版本记录，请核对预览",
   pending: "保留已有排版，待终稿通过审核后再核对",
-  changed: "HTML 已被改动，请核对排版", stale: "正文或配图清单已变化，请重新排版",
+  changed: "HTML 已被改动，请核对排版", stale: "正文、配图清单或视觉方案已变化，请重新排版",
   current: "正文、配图清单和排版版本一致，可复用",
 };
 
