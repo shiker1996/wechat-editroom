@@ -9,6 +9,7 @@ import { loadSkillBundle, resolveSkillFile } from '../../llm/skill-runtime.mjs';
 import { compareExternalCoverDesignToMeasurements, validateExternalCoverDesignScheme } from '../../../features/articles/application/external-cover-visual-contract.mjs';
 import { probeHtmlLayout } from '../../browser/html-layout-probe.mjs';
 import { compareExternalTypesetDesignToMeasurements, validateExternalTypesetDesignScheme } from '../../../features/articles/application/external-typeset-visual-contract.mjs';
+import { checkDelivery, deliveryInputs, recordDelivery } from '../../../features/articles/application/delivery-check.mjs';
 import { evaluateTypesetEligibility, normalizeDocumentSaveState } from '../../../features/articles/application/typeset-eligibility.mjs';
 
 // capability-call: cap_diagram_mermaid_render, cap_diagram_echarts_render
@@ -52,6 +53,15 @@ export async function handleMediaRoutes(context) {
       return legacy;
     }
   };
+  const deliveryMatch = pathname.match(/^\/api\/documents\/(\d+)\/delivery-check$/);
+  if (deliveryMatch && request.method === 'GET') {
+    const doc = store.getDocumentById(Number(deliveryMatch[1]));
+    if (!doc || !['final', 'daily-final'].includes(doc.kind)) return json(response, 404, { error: '请先保存终稿' });
+    const result = evaluateTypesetEligibility({ store, batchId: doc.batch_id, candidateId: doc.candidate_row_id,
+      documentKind: doc.kind, workspaceRoot: config.workspaceRoot, persistLint: false });
+    if (result.document?.id !== doc.id) return json(response, 409, { error: '终稿已变化，请重新载入' });
+    return json(response, 200, checkDelivery(result));
+  }
   const dailyImageMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily\/images$/);
   if (dailyImageMatch && request.method === 'GET') {
     const batch = store.getBatch(decodeURIComponent(dailyImageMatch[1]));
@@ -514,6 +524,7 @@ export async function handleMediaRoutes(context) {
     const workdir = articleWorkdir(batch, candidate);
     const draftPath = path.join(workdir, 'article.ai.draft.html');
     const finalPath = path.join(workdir, 'article.ai.html');
+    const versionInputs = deliveryInputs(workdir, eligibility.contentHash);
     writeUtf8(draftPath, html);
     try {
       const normalizer = loadSkillBundle({ workspaceRoot:root, skillName:'wechat-html-normalizer' });
@@ -533,6 +544,7 @@ export async function handleMediaRoutes(context) {
       }
       await execFileAsync(process.execPath, [checkScript, finalPath], { cwd:root, windowsHide:true, timeout:120_000, maxBuffer:2_000_000 });
       const stat = fs.statSync(finalPath);
+      recordDelivery(workdir, versionInputs);
       store.upsertArtifact({ batchId,candidateId:candidate.id,track:'article',kind:'AI 排版 HTML',name:'article.ai.html',path:finalPath,size:stat.size,modifiedAt:stat.mtime.toISOString() });
       const schemePath=path.join(workdir,'external-typeset-design-scheme.json');
       const schemeFile=writeUtf8(schemePath,JSON.stringify(input.designScheme,null,2));

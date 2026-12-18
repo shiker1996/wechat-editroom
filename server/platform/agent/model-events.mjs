@@ -1,5 +1,14 @@
 import { AgentContractError } from './tool-protocol.mjs';
 
+// Chat Completions requires the original, untruncated value alongside tool_calls.
+export function nativeModelTurn(result) {
+  const turn = { nativeTools: true, content: result.content || '', toolCalls: result.toolCalls };
+  if (result.toolCalls?.length && /deepseek/i.test(result.model || '') && result.reasoning) {
+    turn.reasoning_content = result.reasoning;
+  }
+  return turn;
+}
+
 // Gateway-normalized calls, Chat Completions calls, and Responses function calls
 // all enter the existing native envelope/history path.
 export function normalizeModelTurn(turn) {

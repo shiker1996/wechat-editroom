@@ -117,9 +117,10 @@ test('编辑室通过原生工具读取资料、更新底稿，并用结束工�
   const { root, store, hotspot, candidate } = fixture(t);
   const events = [{ event_id: 'E001', title: '测试事件', hotspots: [{ ...hotspot, sourceDoc: null }] }];
   const sequence = [
-    native('m1', [call('cap_content_url_fetch', { resourceId: `source:${hotspot.id}` }, 'source')]),
+    { ...native('m1', [call('cap_content_url_fetch', { resourceId: `source:${hotspot.id}` }, 'source')], 'deepseek-v4-flash'), reasoning: 'fixture'.repeat(3000) },
       ({ messages, toolChoice }) => {
       assert.notEqual(toolChoice, 'required');
+      assert.equal(messages.find(m => m.tool_calls)?.reasoning_content?.length, 21000);
       assert.ok(messages.some((item) => item.role === 'tool' && item.content.includes('产品实测数据为 42')));
       return native('m2', [call('cap_agent_form_update', { operations: [
         { field: 'angle', op: 'replace', value: '从实测落差切入' },

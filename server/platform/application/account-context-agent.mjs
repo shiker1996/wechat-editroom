@@ -1,3 +1,4 @@
+import { nativeModelTurn } from '../agent/model-events.mjs';
 import { buildConversationToolCatalog, buildNativeToolDefinitions, providerSupportsNativeTools, providerSupportsToolCallStreaming } from '../agent/tool-catalog.mjs';
 import { buildFormUpdateTool, createFormUpdateHandler, normalizeFormState } from '../agent/form-update-tool.mjs';
 import { CONVERSATION_FINISH_CAPABILITY, buildConversationFinishTool, createConversationFinishHandler } from '../agent/conversation-finish-tool.mjs';
@@ -163,7 +164,7 @@ export async function runAccountContextAgentTurn({ gateway, store, registry, pro
       lastResult = providerSupportsToolCallStreaming(gateway, providerName) && typeof gateway.streamComplete === 'function'
         ? await runGateway.streamComplete(input, () => {}, (text) => emit('thinking', { text }))
         : await runGateway.complete(input);
-      return { nativeTools: true, content: lastResult.content || '', toolCalls: lastResult.toolCalls };
+      return nativeModelTurn(lastResult);
     },
   });
   if (run.type !== 'final') return { reply: '我已保留当前草案，请继续回答上一个问题。', draft: profileDraftFromState(formState.value), stage: formState.value.currentStage, updated: originalState !== JSON.stringify(normalizeFormState(formState.value, FORM_FIELDS)), limited: true, agentRunId: run.agentRunId, toolCalls: run.toolCalls };

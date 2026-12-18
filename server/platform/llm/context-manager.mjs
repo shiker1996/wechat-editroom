@@ -6,7 +6,7 @@ function messageText(message) {
 export function estimateTokens(messages) {
   let tokens = 0;
   for (const message of messages) {
-    const text = messageText(message);
+    const text = messageText(message) + (message.reasoning_content || '');
     const cjk = (text.match(/[\u3400-\u9fff]/g) ?? []).length;
     const other = text.length - cjk;
     tokens += Math.ceil(cjk * 0.62 + other * 0.28) + 8;

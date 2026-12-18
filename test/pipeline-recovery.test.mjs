@@ -128,6 +128,8 @@ test('重新审核路径复用共享标题门禁，并写回与文档类型一�
   const source = fs.readFileSync(new URL('../server/features/articles/application/article-pipeline.mjs', import.meta.url), 'utf8');
   const review = source.slice(source.indexOf('export async function runArticleReview'));
   assert.match(review, /evaluateDocumentTitleGate\(\{ store, document: \{ \.\.\.document, content: article \}, workspaceRoot/);
+  assert.match(review, /await aiReviewGate[\s\S]*assertReviewVersion\(store.getDocument[\s\S]*writeFile\(evidencePath/);
+  assert.match(review, /store.saveDocument\(\{[\s\S]*expectedDocument: document/);
   assert.match(review, /titleGate\.issue/);
   assert.match(review, /reviewTitleLintName/);
   assert.match(review, /\['标题策略校验', reviewTitleLintName, titleGate\.titleLint\]/);

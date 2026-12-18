@@ -171,3 +171,39 @@ test('runWithThinkingSink 下禁用 thinking 的用途仍走非流式', async ()
     assert.equal(result.content, 'ok');
   });
 });
+
+test('双工具压缩后保持整组，流式和非流式只向 DeepSeek 思考模式回传完整字段', async () => {
+  const { compactAgentHistory } = await import('../server/platform/agent/context.mjs');
+  const { nativeModelTurn } = await import('../server/platform/agent/model-events.mjs');
+  const reasoning = 'fixture '.repeat(800);
+  const calls = ['x','y'].map(id => ({ id, type:'function', function:{ name:id, arguments:'{}' } }));
+  const turn = nativeModelTurn({ model:'deepseek-v4-flash', reasoning, toolCalls:calls });
+  const messages = compactAgentHistory([{ role:'user', content:'test' },
+    { role:'assistant', content:null, tool_calls:calls, reasoning_content:turn.reasoning_content, protected:true },
+    ...calls.map(c => ({ role:'tool', tool_call_id:c.id, content:'{}', protected:true }))], 1200);
+  assert.deepEqual(messages.slice(-3).map(m => m.role), ['assistant','tool','tool']);
+  const requests = [];
+  await withServer(async (req,res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const data = JSON.parse(body);
+    requests.push(data);
+    if (data.stream) {
+      res.writeHead(200, {'content-type':'text/event-stream'});
+      res.end('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    } else res.end(JSON.stringify({choices:[{message:{content:'ok'},finish_reason:'stop'}]}));
+  }, async port => {
+    const gateway = makeGateway(port,{model:'deepseek-v4-flash'});
+    const input = { purpose:'editorial-room', messages, nativeTools:true, thinking:true,
+      tools:calls.map(c=>({type:'function',function:{name:c.id,parameters:{type:'object'}}})) };
+    await gateway.complete(input);
+    await gateway.streamComplete(input);
+    await gateway.complete({...input,thinking:false});
+    await makeGateway(port,{model:'qwen3'}).complete(input);
+  });
+  assert.equal(requests.length,4);
+  for (const [i,request] of requests.entries()) {
+    assert.equal(request.messages.at(-3).reasoning_content, i < 2 ? reasoning : undefined);
+    assert.deepEqual(request.messages.slice(-2).map(m=>m.tool_call_id),['x','y']);
+  }
+});

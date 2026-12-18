@@ -154,6 +154,7 @@ export function buildArticleReviewIssueReport({ document = {}, artifacts = [], r
   }));
   return {
     documentId: document.id ?? null,
+    updatedAt: document.updated_at,
     status: document.status || 'unknown',
     reviewState,
     reviewPending: !['passed', 'confirmed'].includes(reviewState),

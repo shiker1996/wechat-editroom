@@ -328,7 +328,7 @@ export async function pollJob(id) {
       consoleNode.textContent = output; consoleNode.scrollTop = consoleNode.scrollHeight;
     });
     await refreshPipelineSteps(job).catch(() => {});
-    if (job.status === "running") {
+    if (job.status === "running" || job.status === "queued") {
       state.jobTimer = setTimeout(() => pollJob(id), 1200);
       return;
     }

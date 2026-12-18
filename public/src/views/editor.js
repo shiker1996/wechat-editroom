@@ -6,6 +6,26 @@ import { jobFailureMessage, recoverySummary } from "../core/job-recovery.js";
 import { AUTOSAVE_DELAY_MS } from "../core/constants.js";
 import { lineDiff as documentLineDiff, markdownHeadings as documentMarkdownHeadings, qualityIssues as documentQualityIssues, visibleChars as documentVisibleChars, writingStatistics as documentWritingStatistics } from "./editor-document-model.js";
 
+import { deliveryRows } from "./delivery-model.js";
+
+let deliveryReport = null;
+let deliveryRequest = 0;
+async function refreshDelivery() {
+  const doc = currentDocument;
+  const seq = ++deliveryRequest;
+  deliveryReport = null;
+  if (!doc?.id || editorDirty || selectedDocKind() !== "final") return;
+  try {
+    const report = await request(`/api/documents/${doc.id}/delivery-check`);
+    if (seq !== deliveryRequest || currentDocument !== doc || editorDirty) return;
+    deliveryReport = report.updatedAt && doc.updated_at && report.updatedAt !== doc.updated_at ? { stale: true } : report;
+  } catch (error) {
+    if (seq !== deliveryRequest || currentDocument !== doc) return;
+    deliveryReport = { error: error.message };
+  }
+  renderPreflightSummary(document.getElementById("markdown-editor")?.value || "");
+}
+
 let markdownRenderer;
 let ignoredScrollTarget = null;
 let editorDirty = false;
@@ -449,61 +469,87 @@ function preflightChecks(markdown=document.getElementById("markdown-editor")?.va
   const title=document.getElementById("article-title")?.value.trim()||"";
   const kind=selectedDocKind();
   const reviewState=reviewIssueReport?.reviewState || currentDocument?.review_state || (currentDocument?.status === "needs_review" ? "needs_review" : currentDocument?.status === "finalized" ? "passed" : "unverified");
-  const reviewPending=Boolean(currentDocument)&&!reviewPasses(reviewState);
+  const reviewPending=deliveryReport?.failure?.nextAction==="recheck_review"||editorDirty||!currentDocument||!reviewPasses(reviewState);
   const reviewIssues=reviewIssueReport?.issues||[];
-  const reviewDetail=reviewState === "confirmed"
+  const reviewDetail=reviewIssueReport.error || (deliveryReport?.failure?.nextAction==="recheck_review" && reviewPasses(reviewState) ? deliveryReport.failure.message : "") || (!currentDocument || editorDirty ? "保存当前修改后再审核" : reviewState === "confirmed"
     ? "已手动确认审核建议，不阻塞发布"
     : reviewPending
       ? reviewState === "running" || reviewIssueReport.loading ? "正在执行自动审核…" : reviewState === "needs_review" ? reviewIssues.length ? `发现 ${reviewIssues.length} 项待修订问题：${reviewIssueReport.groups.map((item)=>`${item.label} ${item.count} 项`).join("、")}` : "成稿已生成，但仍有待编辑处理的问题" : reviewIssues.length ? `上次审核有 ${reviewIssues.length} 项建议，当前版本可由编辑确认` : "文稿已保存，尚未重新执行自动审核"
-      : "未有待处理的自动审核问题";
+      : "未有待处理的自动审核问题");
   return [
     {id:"save",label:"保存状态",pass:!editorDirty&&Boolean(currentDocument),detail:!currentDocument?"当前文稿尚未保存":editorDirty?"仍有修改等待保存":"当前内容已安全保存",action:"保存"},
-    {id:"review",label:"自动审核",pass:!reviewPending,detail:reviewDetail,issues:reviewIssues,action:reviewState === "needs_review" ? "编辑" : "重新检查"},
-    {id:"goal",label:"写作目标",pass:stats.chars>=goal,detail:`${stats.chars.toLocaleString("zh-CN")} / ${goal.toLocaleString("zh-CN")} 字`,action:"设置目标"},
-    {id:"quality",label:"内容质量",pass:issues.length===0,detail:issues.length?`有 ${issues.length} 项结构或可读性建议`:"未发现明显质量问题",action:"查看问题"},
+    {id:"review",label:"自动审核",pass:!reviewPending,busy:reviewState==="running",detail:reviewDetail,issues:reviewIssues,action:reviewIssueReport.failure?.nextAction==="fix_config"?"调整配置":reviewIssueReport.failure?.nextAction==="edit_title"?"改标题":reviewIssueReport.failure?.retryable===false||reviewState === "needs_review" ? "编辑" : "重新检查"},
+    {id:"goal",optional:true,label:"写作目标",pass:stats.chars>=goal,detail:`${stats.chars.toLocaleString("zh-CN")} / ${goal.toLocaleString("zh-CN")} 字`,action:"设置目标"},
+    {id:"quality",optional:true,label:"内容质量",pass:issues.length===0,detail:issues.length?`有 ${issues.length} 项结构或可读性建议`:"未发现明显质量问题",action:"查看问题"},
     {id:"final",label:"终稿门禁",pass:kind==="final"&&Boolean(title)&&stats.chars>=articleLengthLimit.min&&stats.chars<=articleLengthLimit.max,detail:kind!=="final"?"当前仍是草稿":!title?"缺少文章标题":stats.chars===0?"正文为空":stats.chars>articleLengthLimit.max?`超过 ${articleLengthLimit.max} 字上限（当前 ${stats.chars} 字）`:stats.chars<articleLengthLimit.min?`不足 ${articleLengthLimit.min} 字下限（当前 ${stats.chars} 字）`:"终稿格式与字数符合要求",action:"检查终稿"},
-  ];
+    ...(kind==="final" && currentDocument?.id && !editorDirty ? deliveryRows(deliveryReport) : []),
+  ].sort((a,b)=>{
+    const rank = item => item.id === "reload" ? -1 : Number(Boolean(item.optional));
+    return rank(a)-rank(b);
+  });
 }
 
 function renderPreflightSummary(markdown) {
   const badge=document.getElementById("preflight-status-count");
   if(!badge)return;
-  const checks=preflightChecks(markdown),pending=checks.filter((item)=>!item.pass).length;
+  const checks=preflightChecks(markdown),pending=checks.filter((item)=>!item.pass&&!item.optional&&!item.busy).length;
   badge.textContent=String(pending);badge.classList.toggle("clear",pending===0);
   if(document.getElementById("preflight-dialog")?.open)renderPreflight();
 }
 
 function renderPreflight() {
-  const checks=preflightChecks(),pending=checks.filter((item)=>!item.pass);
-  document.getElementById("preflight-title").textContent=pending.length?"发布前还有待处理项":"当前文稿已准备就绪";
-  document.getElementById("preflight-summary").textContent=pending.length?`${checks.length-pending.length} 项通过 · ${pending.length} 项待处理`:`${checks.length} 项检查全部通过`;
+  const checks=preflightChecks(),pending=checks.filter(item=>!item.pass&&!item.optional);
+  const advice=checks.filter(item=>item.optional&&!item.pass).length;
+  const next=pending.find(item=>!item.busy);
+  const required=checks.filter(item=>!item.optional).length;
+  document.getElementById("preflight-title").textContent=next ? "下一步 · "+next.label : pending.length ? "正在检查" : "必要检查已通过";
+  document.getElementById("preflight-summary").textContent=`${required-pending.length} / ${required} 项通过 · ${advice} 项建议`;
   document.getElementById("preflight-list").innerHTML=checks.map((item)=>{
     const issueDetails=item.issues?.length?`<span class="preflight-issue-list">${item.issues.map((issue)=>`<span class="preflight-issue"><i>${escapeHtml(issue.label||issue.type||"待处理")}</i><b>${escapeHtml(issue.message)}</b>${issue.repair?`<small>建议：${escapeHtml(issue.repair)}</small>`:""}</span>`).join("")}</span>`:"";
-    return `<button type="button" class="preflight-item ${item.pass?"pass":"pending"}" data-preflight-action="${item.id}" ${item.pass?"disabled":""}><i>${item.pass?"✓":"!"}</i><span><b>${escapeHtml(item.label)}</b><small>${escapeHtml(item.detail)}</small>${issueDetails}</span>${item.pass?"":`<em>${escapeHtml(item.action)} →</em>`}</button>`;
+    return `<button type="button" class="preflight-item ${item.pass?"pass":"pending"}" data-preflight-action="${item.id}" ${item.pass||item.busy?"disabled":""}><i>${item.pass?"✓":item.busy?"…":item.optional?"·":"!"}</i><span><b>${escapeHtml(item.label)}${item.optional?" · 建议":""}</b><small>${escapeHtml(item.detail)}</small>${issueDetails}</span>${item.pass||item.busy?"":`<em>${escapeHtml(item.action)} →</em>`}</button>`;
   }).join("");
   const primary=document.getElementById("preflight-primary");
-  primary.textContent=pending.length?"处理第一项":"完成检查";
-  primary.dataset.preflightAction=pending[0]?.id||"close";
+  primary.textContent=next?.action || "关闭";
+  primary.dataset.preflightAction=next?.id||"close";
   const confirmButton=document.getElementById("preflight-confirm-review");
   if(confirmButton){
-    const canConfirm=Boolean(currentDocument?.id)&&["needs_review","unverified"].includes(reviewIssueReport?.reviewState)&&Boolean(reviewIssueReport?.issues?.length)&&!reviewIssueReport.loading;
+    const canConfirm=!deliveryReport?.stale&&!editorDirty&&Boolean(currentDocument?.id)&&["needs_review","unverified"].includes(reviewIssueReport?.reviewState)&&Boolean(reviewIssueReport?.issues?.length)&&!reviewIssueReport.loading;
     confirmButton.hidden=!canConfirm;
     confirmButton.disabled=!canConfirm;
   }
 }
 
 function openPreflight() {
+  refreshDelivery();
   renderPreflight();
   document.getElementById("preflight-dialog").showModal();
 }
 
 function handlePreflightAction(action) {
   const dialog=document.getElementById("preflight-dialog");
+  if(action==="refresh"){refreshDelivery();renderPreflight();return;}
   if(action==="close"){dialog.close();return;}
   dialog.close();
+  if(action==="reload" || deliveryReport?.stale){
+    if(!editorDirty)loadSelectedDocument().catch(error=>toast(error.message,"error"));
+    else toast("有未保存修改，请先核对正文");
+    return;
+  }
+  if(action==="title"){document.getElementById("article-title")?.focus();return;}
+  if(["cover","layout","images"].includes(action)){
+    const id=currentDocument?.kind==="daily-final"?"daily":currentDocument?.candidate_row_id;
+    if(!id || editorDirty)return toast("请先保存终稿");
+    if(action==="cover")state.coverCandidateId=id;
+    else state.previewCandidateId=id;
+    window.go(action==="cover"?"cover":"preview");
+    return;
+  }
   if(action==="save"){saveDocument().catch((error)=>toast(error.message, "error"));return;}
   if(action==="review"){
     const reviewState=reviewIssueReport?.reviewState || currentDocument?.review_state;
+    if(reviewIssueReport.failure?.nextAction==="fix_config"){window.go("system");return;}
+    if(reviewIssueReport.failure?.nextAction==="edit_title"){document.getElementById("article-title")?.focus();return;}
+    if(reviewIssueReport.failure?.retryable===false){document.getElementById("markdown-editor")?.focus();return;}
     if(reviewState !== "needs_review") runDocumentReview().catch((error)=>toast(error.message, "error"));
     else document.getElementById("markdown-editor")?.focus();
     return;
@@ -511,6 +557,7 @@ function handlePreflightAction(action) {
   if(action==="goal"){openWritingGoal();return;}
   if(action==="quality"){openQualityCheck();return;}
   if(action==="final"){
+    if(editorDirty)return toast("切换终稿前请先保存修改");
     const finalRadio=document.querySelector('input[name="doc-kind"][value="final"]');
     if(finalRadio&&selectedDocKind()!=="final"){finalRadio.checked=true;loadSelectedDocument().catch((error)=>toast(error.message, "error"));}
     else document.getElementById("article-title")?.focus();
@@ -724,6 +771,8 @@ async function loadSelectedDocument() {
     toast(`文稿加载失败，已保留当前内容：${error.message}`, "error");
     return;
   }
+  if(requestId!==reviewIssueRequest)return;
+  deliveryReport=null;
   currentDocument = docResult?.id ? docResult : null;
   const reviewState = currentDocument?.review_state || (currentDocument?.status === "needs_review" ? "needs_review" : currentDocument?.status === "finalized" ? "passed" : "unverified");
   reviewIssueReport = { documentId: currentDocument?.id || null, status: currentDocument?.status || "unknown", reviewState, reviewPending: !reviewPasses(reviewState), needsReview: reviewState === "needs_review", issueCount: 0, issues: [], groups: [], loading: Boolean(currentDocument?.id) };
@@ -741,6 +790,7 @@ async function loadSelectedDocument() {
   clearAutoSave();
   setSaveState("saved",docResult?.updated_at?`已保存 · ${new Date(docResult.updated_at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"})}`:"尚未保存");
   renderPreflightSummary(editor?.value||"");
+  refreshDelivery();
   await loadReviewIssues(currentDocument?.id, requestId);
   lastCandidateValue = daily?"daily":String(candidateId || "");
   lastDocKind = kind;
@@ -883,6 +933,7 @@ async function saveDocument({automatic=false}={}) {
       body: JSON.stringify({ candidateId:daily?null:candidateId, kind:daily?`daily-${kind}`:kind, title, content, status: kind === "final" ? "needs_review" : "draft", reviewState: "unverified" }),
     });
     if(sequence!==saveSequence)return docResult;
+    deliveryReport=null;
     currentDocument=docResult;
     reviewIssueRequest+=1;
     reviewIssueReport={documentId:docResult.id||null,status:docResult.status||"finalized",reviewState:docResult.review_state||"unverified",reviewPending:true,needsReview:false,issueCount:reviewIssueReport.issueCount||0,issues:reviewIssueReport.issues||[],groups:reviewIssueReport.groups||[],loading:false};
@@ -895,6 +946,7 @@ async function saveDocument({automatic=false}={}) {
       editorDirty=true;
       setSaveState("dirty","有新修改 · 即将自动保存");
     }
+    refreshDelivery();
     renderPreflightSummary(content);
     if(!automatic)toast(`已保存 ${docResult.file_path}`);
     return docResult;
@@ -937,9 +989,9 @@ async function runDocumentReview() {
     if (editorDirty) return;
   }
   const provider = document.getElementById("draft-provider")?.value || state.models?.defaultProvider;
-  reviewIssueRequest += 1;
+  const reviewToken = ++reviewIssueRequest;
   // 重新检查期间保留上一轮问题，等新结果返回后再整体替换，避免列表闪空。
-  reviewIssueReport = { ...reviewIssueReport, reviewState: "running", reviewPending: true, needsReview: false, issueCount: reviewIssueReport.issueCount || 0, issues: reviewIssueReport.issues || [], groups: reviewIssueReport.groups || [], loading: true, error: null };
+  reviewIssueReport = { ...reviewIssueReport, reviewState: "running", reviewPending: true, needsReview: false, issueCount: reviewIssueReport.issueCount || 0, issues: reviewIssueReport.issues || [], groups: reviewIssueReport.groups || [], loading: true, error: null, failure: null };
   renderReviewHighlights();
   renderReviewIssuePanel();
   renderPreflightSummary(document.getElementById("markdown-editor")?.value || "");
@@ -950,19 +1002,24 @@ async function runDocumentReview() {
     toast("自动审核任务已启动");
     document.getElementById("production-job-dialog")?.showModal();
     if (result?.id) await pollJob(result.id, async (job) => {
+      if (reviewToken !== reviewIssueRequest) return;
       if (job.status !== "completed") {
-        reviewIssueReport = { ...reviewIssueReport, reviewState: "unverified", reviewPending: true, loading: false };
+        reviewIssueReport = { ...reviewIssueReport, reviewState: "unverified", reviewPending: true, loading: false, error: jobFailureMessage(job), failure: job.failure };
+        refreshDelivery();
         renderPreflightSummary(document.getElementById("markdown-editor")?.value || "");
         return;
       }
       const report = await request(`/api/documents/${currentDocument.id}/review-issues`);
-      currentDocument = { ...currentDocument, status: report.status, review_state: report.reviewState };
+      if (reviewToken !== reviewIssueRequest) return;
+      currentDocument = { ...currentDocument, status: report.status, updated_at: report.updatedAt, review_state: report.reviewState };
       reviewIssueReport = { ...report, loading: false };
+      refreshDelivery();
       renderReviewHighlights();
       renderReviewIssuePanel();
       renderPreflightSummary(document.getElementById("markdown-editor")?.value || "");
     });
   } catch (error) {
+    if (reviewToken !== reviewIssueRequest) return;
     reviewIssueReport = { ...reviewIssueReport, reviewState: "unverified", reviewPending: true, loading: false, error: error.message };
     renderPreflightSummary(document.getElementById("markdown-editor")?.value || "");
     throw error;
@@ -982,6 +1039,7 @@ async function confirmReview() {
     body: JSON.stringify({ acknowledgedIssueFingerprints, note: "编辑人工确认当前审核建议" }),
   });
   currentDocument = confirmed;
+  refreshDelivery();
   const reportAfter = await request(`/api/documents/${currentDocument.id}/review-issues`);
   reviewIssueReport = { ...reportAfter, loading: false, error: null };
   renderReviewHighlights();
@@ -991,7 +1049,7 @@ async function confirmReview() {
 }
 
 async function pollJob(id, onComplete = null) {
-  clearTimeout(state.jobTimer);
+
   try {
     const job = await request(`/api/jobs/${id}`);
     const logs = job.logs ?? [{ at: job.updated_at || new Date().toISOString(), message: job.progress }];
@@ -1000,8 +1058,8 @@ async function pollJob(id, onComplete = null) {
       const node = document.querySelector(sel);
       if (node) { node.textContent = output; node.scrollTop = node.scrollHeight; }
     }
-    if (job.status === "running") {
-      state.jobTimer = setTimeout(() => pollJob(id, onComplete), 1200);
+    if (job.status === "running" || job.status === "queued") {
+      setTimeout(() => pollJob(id, onComplete), 1200);
     } else {
       toast(job.status === "completed" ? (job.type === "article" ? "完整成稿链已完成" : job.type === "article-review" ? "自动审核已完成" : job.type === "typeset" ? "公众号排版 HTML 已完成" : "AI 打标完成") : `任务失败：${jobFailureMessage(job)}`);
       if (job.status === "completed" && job.type === "typeset") {

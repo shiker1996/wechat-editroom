@@ -1,3 +1,4 @@
+import { deliveryInputs, recordDelivery } from './delivery-check.mjs';
 import fs from 'node:fs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import path from 'node:path';
@@ -221,6 +222,7 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   }
   const imageResult = buildImagesMarkdown(workdir, fs.readFileSync(chartReadyPath, 'utf8'), { imageDeliveryMode: effectiveImageDeliveryMode });
   if (effectiveImageDeliveryMode !== 'local' && imageResult.unresolved.length) throw new Error(`配图尚未就绪：${imageResult.unresolved.join('、')}，请先提供图片并上传 CDN`);
+  const versionInputs = deliveryInputs(workdir, eligibility.contentHash);
   const imagesPath = path.join(workdir, '09-FINAL.images.md');
   writeFile(imagesPath, imageResult.content);
   addArtifact(store, batchId, '图片就绪文章', path.basename(imagesPath), imagesPath, { rootRunId, workflowRunId, stageId: 'images' });
@@ -277,6 +279,7 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   let gateResult;
   try { gateResult = JSON.parse(gate.stdout.trim().split(/\r?\n/).at(-1)); } catch { throw new Error(`无法解析排版门禁结果：${gate.stdout}`); }
   if (!gateResult.valid) throw new Error(`排版门禁未通过：${(gateResult.issues || []).join('、')}`);
+  recordDelivery(workdir, { ...versionInputs, localSlots: imageResult.localPlaceholderCount || 0 });
   record('gate', 'wechat-html-check-no-div', finalHtml, 'completed', JSON.stringify(gateResult));
   addArtifact(store, batchId, '门禁后 HTML', path.basename(finalHtml), finalHtml, { rootRunId, workflowRunId, stageId: 'gate' });
 

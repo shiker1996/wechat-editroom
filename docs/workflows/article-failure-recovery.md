@@ -27,6 +27,11 @@
 
 ## 阶段与数据流
 
+- 编辑室等原生工具对话由 [模型轮次适配](../../server/platform/agent/model-events.mjs) 保留 DeepSeek 工具轮的完整 reasoning_content，[历史压缩](../../server/platform/agent/context.mjs) 成组保留工具请求与结果。[网关](../../server/platform/llm/gateway.mjs) 在 DeepSeek Chat Completions 思考模式续轮回传原值。[Responses 转换器](../../server/platform/llm/responses-api.mjs) 在助手文本与工具调用之前插入一个 reasoning 项，content 使用 reasoning_text；同一步的多个 function_call 必须连续输出，随后再连续输出各自的 function_call_output。DeepSeek 以 function_call_output 结束一步，若交错成 call/output/call/output，会把后一个调用判为缺少 reasoning_text 并返回 400。两种协议均覆盖流式和非流式，参见 test/gateway-responses-api.test.mjs。旧检查点若缺失该字段，应重新提交该轮输入，不从截断的审计日志补全。验证见 test/gateway-deepseek-compat.test.mjs 与 test/conversation-agent-editorial.test.mjs。
+
+- 自动复审在模型返回后、写报告前调用 [版本校验](../../server/shared/domain/review-version.mjs)，[文档仓库](../../server/platform/persistence/repositories/content-repository.mjs) 在写事务内再次比对原稿。文稿消失、正文、标题、路径、审核状态或更新时间变化时拒绝旧结果，任务返回 REVIEW_DOCUMENT_CHANGED，重新读取最新文稿后再复审。文件系统与 SQLite 不共享事务。
+- [任务调度器](../../server/platform/jobs/ai-job-manager.mjs) 仅复用同批次、同类型、模型选择、快照、Skill 选择及运行参数一致的排队或运行中任务。参数变化时创建独立任务，沿用批次或候选互斥。启动状态写入失败时释放槽位、尝试记录失败并继续调度。异常日志按 jobId、batchId、type、phase、code 定位。
+
 1. **配置门禁**：`evaluateConfiguredGates()` 返回 `pass=false` 时，早报/教程不再 throw；用 `mergeConfiguredGateIssues()` 合并质量结果（保留原质量 issues，增加 `configuredGate` 明细）。跳过 `illustrateArticle()`，保存正文到最终稿、问题写入 `06-quality-gate.json`/`08-quality-gate.json`，文档状态 `needs_review`，结果 `needsEditorialReview=true`、`publicationReady=false`。前置输入缺失、系统异常仍是失败并由任务失败元数据记录。
 2. **生成标题**：主成稿常规只生成一次；全部候选违反硬约束时有限重选一次（`repairAttempts>0`）。最终以正文 H1 实际标题调用 `evaluateFinalTitleGate()`；违规 issue 进入本地交付问题，不能 `finalized`。
 3. **重新审核**：`runArticleReview()` 在 aiReviewGate 之后调用 `evaluateDocumentTitleGate()`；标题 issue 加入 `localIssues`，并写入 `02/03-title-lint.json`；`needsReview` 时保存为 `needs_review`。同时修正每日文稿复审工作目录为 `articles/<batch>/daily`。

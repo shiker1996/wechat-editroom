@@ -1,3 +1,4 @@
+import { nativeModelTurn } from '../../../../platform/agent/model-events.mjs';
 import { runSkill } from '../../../../platform/agent/harness.mjs';
 import { buildConversationToolCatalog, buildNativeToolDefinitions, providerSupportsNativeTools, providerSupportsToolCallStreaming } from '../../../../platform/agent/tool-catalog.mjs';
 import { deriveAgentEntryCapabilities } from '../../../../platform/agent/entry-capabilities.mjs';
@@ -150,7 +151,7 @@ export async function runEditorialAgentTurn({ gateway, store, registry, candidat
       if (step === 0) { const first = deterministicProjectReadRequest({ resources, note: '正在读取用户明确指定的本地项目材料', reason: '核对作者提供的实际使用材料' }); if (first) return first; }
       const input = { provider, purpose: 'editorial-room', batchId: candidate.batch_id, candidateId, maxOutputTokens: Math.min(3500, providerConfig.maxOutputTokens), jsonMode: false, tools: nativeToolDefinitions, nativeTools: true, webSearch: false, signal: modelSignal, messages: history };
       lastModelResult = nativeTools && providerSupportsToolCallStreaming(gateway, provider) && typeof gateway.streamComplete === 'function' ? await runGateway.streamComplete(input, () => {}, (text) => emit('assistant.thinking', { text })) : await runGateway.complete(input);
-      return { nativeTools: true, content: lastModelResult.content || '', toolCalls: lastModelResult.toolCalls };
+      return nativeModelTurn(lastModelResult);
     } });
   if (agent.type !== 'final') {
     const reply = '本轮已达到资料读取上限，请继续对话以完成编辑决策。';

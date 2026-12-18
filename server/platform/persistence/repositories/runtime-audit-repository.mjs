@@ -73,6 +73,25 @@ export class RuntimeAuditRepository {
       .run(...entries.map(([, value]) => value), id);
   }
 
+  usageRows() {
+    const calls = this.db.prepare(`SELECT id,provider,model,purpose,batch_id,candidate_row_id,
+      prompt_tokens,completion_tokens,estimated_input_tokens,latency_ms,status,stage_id,
+      CASE WHEN json_valid(output_budget_json) THEN json_extract(output_budget_json,'$.inputDigest') END digest
+      FROM model_calls ORDER BY id DESC LIMIT ?`).all(this.governance.modelCallsLimit);
+    const documents = this.db.prepare(`SELECT d.id,d.batch_id,d.candidate_row_id,d.title,
+      w.reads,w.shares,w.follows_after_read,w.published_date
+      FROM documents d LEFT JOIN article_artifact_index a ON d.file_path=a.file_path
+      LEFT JOIN wechat_article_metric_matches m ON m.article_artifact_id=a.id AND m.status IN ('confirmed','auto_confirmed')
+      LEFT JOIN wechat_article_metrics w ON w.id=m.metric_id
+      WHERE d.kind IN ('final','daily-final') ORDER BY w.published_date DESC,w.id DESC`).all();
+    const sources = this.db.prepare(`SELECT source_key,MAX(source_name) AS name,COUNT(*) AS runs,
+      SUM(status='success') AS successes,SUM(status='success' AND item_count=0) AS empty,
+      SUM(item_count) AS items,MAX(ended_at) AS lastRun FROM subscription_runs
+      WHERE julianday(ended_at)>=julianday('now','-14 days') AND status<>'running'
+      GROUP BY source_key ORDER BY successes*1.0/runs,empty DESC,runs DESC`).all();
+    return { calls, documents, sources };
+  }
+
   listModelCalls(limit = 100) { return this.db.prepare('SELECT * FROM model_calls ORDER BY id DESC LIMIT ?').all(limit); }
   listModelCallsForAgentRun(agentRunId, limit = 100) {
     return this.db.prepare('SELECT * FROM model_calls WHERE agent_run_id=? ORDER BY id ASC LIMIT ?')
