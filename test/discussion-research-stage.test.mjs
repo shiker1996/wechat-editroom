@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { screenReaderImpactEvents } from '../server/features/research/application/research/discussion-research-stage.mjs';
 import {
   buildDiscussionResearch,
   buildDiscussionRelationCandidatePairs,
@@ -49,6 +50,27 @@ function baseReport(events) {
     eventHeatRanking: { items: events.map((item) => ({ eventId: item.event_id, rank: item.eventHeatRank, t: item.t, eventValue: item.t, state: 'new_event' })) },
   });
 }
+
+test('初筛按账号画像评估生活场景并兼容旧字段', async () => {
+  let request;
+  const gateway = { complete: async (input) => {
+    request = input;
+    return { content: JSON.stringify({ items: [
+      { event_id: 'E1', account_reader_fit: 5, reader_impact: 5, specificity: 4, conflict_signal: 2,
+        reader_scenario: '家长申请补贴', reader_effect: '资格变化', evidence_basis: '补贴通知' },
+      { event_id: 'E2', daily_work_fit: 4, reader_impact: 4, specificity: 3, work_scenario: '开发者部署',
+        reader_effect: '部署成本变化', evidence_basis: '发布说明' },
+    ] }) };
+  } };
+  const result = await screenReaderImpactEvents({ gateway, events: [event('E1', 1), event('E2', 2)],
+    accountContext: '目标读者：有孩子的家长，关注家庭补贴' });
+  assert.match(JSON.stringify(request.messages), /有孩子的家长/);
+  assert.match(JSON.stringify(request.messages), /account_reader_fit/);
+  assert.equal(result.items[0].eligible, true);
+  assert.equal(result.items[0].reader_scenario, '家长申请补贴');
+  assert.equal(result.items[1].account_reader_fit, 4);
+  assert.equal(result.items[1].reader_scenario, '开发者部署');
+});
 
 test('模型研判输出被转换为事件内信号、事件间关系和候选选题', () => {
   const events = [event('E1', 1), event('E2', 2)];
@@ -181,7 +203,7 @@ Let me compile the report now.
 - 结论：当前结果与此前预期存在落差；预期：此前公开方向；观察：当前动作发生变化；落差：承诺与结果不一致；为什么值得讨论：变化会改变参与方的选择；来源：hotspot:1
 
 ### 利益冲突
-- 结论：收益与成本由不同参与方承担；参与方：用户、公司；争议对象：成本分配；差异：用户承担成本而公司获得收益；为什么值得讨论：责任和收益并不对称；来源：hotspot:1
+- 暂无足够依据
 
 ### 可发散方向
 - 方向：需要判断变化是否具有行业代表性；问题：同类主体是否采取相同动作？；基线：行业通常做法；影响：可能改变用户选择；来源：hotspot:1
@@ -222,6 +244,7 @@ Let me compile the report now.
   assert.ok(result.reports.every((report) => !report.report_markdown.includes('Let me search')));
   assert.ok(result.reportMaterials.every((material) => material.report_markdown.startsWith('# 事件研判报告')));
   assert.ok(result.internalResearch.every((item) => item.status === 'model_reported'));
+  assert.ok(result.internalResearch.every((item) => item.interest_conflicts.length === 0));
   assert.ok(result.relations.length >= 1);
   assert.equal(result.verifiedResearchMaterials.some((item) => item.material_type === 'discussion_report'), true);
 });

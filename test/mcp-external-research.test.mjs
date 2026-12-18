@@ -20,7 +20,8 @@ test('独立 MCP 进程通过 HTTP 领取真实研判阶段', { timeout: 30000 }
   store.addHotspots(batch.id, 'rsshub', [{ id: 'one', title: '公司发布工具',
     url: 'https://example.com/a', publishedAt: new Date().toISOString() }]);
   const hotspot = store.getBatch(batch.id).hotspots[0];
-  store.updateHotspotTags(hotspot.id, { eventKey: '公司|发布|工具', eventParts: { who: '公司', what: '发布工具' }, preScores: { audience: 10 } });
+  store.updateHotspotTags(hotspot.id, { category: '产品与技术动态', marketScope: '国内',
+    eventKey: '公司|发布|工具', eventParts: { who: '公司', what: '发布工具' }, preScores: { audience: 10 } });
   const current = store.getBatch(batch.id);
   const events = resolveStableBatchEvents({ store, workspaceRoot: root, batch: current, hotspots: current.hotspots });
   const dir = path.join(batchTopicsDir(root, current), 'sources');

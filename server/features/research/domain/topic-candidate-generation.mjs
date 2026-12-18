@@ -295,13 +295,21 @@ function readerEntryComplete(candidate) {
   const topic = candidate?.topic_candidate || {};
   return ['target_reader', 'click_reason', 'title_hook', 'reader_payoff'].every((field) => text(topic[field]));
 }
-function readerEntryAnchorPresent(candidate) {
-  const title = text(candidate?.title).toLocaleLowerCase().replace(/[\s“”‘’'"`·、，。！？：；（）()【】\[\]{}<>《》]/g, '');
-  const anchors = text(candidate?.topic_candidate?.title_hook, 100)
-    .split(/[、，,/|和与及]/).map((value) => value.trim().toLocaleLowerCase()
-      .replace(/[\s“”‘’'"`·、，。！？：；（）()【】\[\]{}<>《》]/g, ''))
-    .filter((value) => value.length >= 2);
-  return anchors.some((anchor) => title.includes(anchor));
+export function readerEntryAnchorPresent(candidate) {
+  const normalize = (value) => text(value).normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const title = normalize(candidate?.topic_candidate?.candidate_title || candidate?.title);
+  const anchors = text(candidate?.topic_candidate?.title_hook)
+    .split(/[、，,/|和与及]/).map(normalize).filter((value) => value.length >= 2);
+  return anchors.some((anchor) => {
+    if (title.includes(anchor)) return true;
+    // A longer model-generated hook may include qualifiers omitted from the title.
+    // Require several distinct shared character pairs and a contiguous topic fragment.
+    const pairs = new Set(Array.from({ length: anchor.length - 1 }, (_, index) => anchor.slice(index, index + 2)));
+    const sharedPairs = [...pairs].filter((pair) => title.includes(pair));
+    const hasTopicFragment = Array.from({ length: anchor.length - 2 }, (_, index) => anchor.slice(index, index + 3))
+      .some((fragment) => title.includes(fragment));
+    return sharedPairs.length >= 4 && sharedPairs.length / pairs.size >= 0.3 && hasTopicFragment;
+  });
 }
 function categoryOfCandidate(candidate) {
   return normalizeEditorialCategory(candidate?.selectionCategory || candidate?.editorialCategory || candidate?.editorial_category);

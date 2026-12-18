@@ -128,6 +128,20 @@ function discussionJson(payload) {
   const eventIds = (input.events || []).map((item) => item.event_id).filter(Boolean);
   const sourceId = event.sources?.[0]?.source_id || '';
   const signal = { statement: '固定采集结果具备可追踪的下游验证价值。', question: '采集结果是否真正进入最终产物？', source_ids: sourceId ? [sourceId] : [], writing_angles: ['验证采集到产物的完整链路'], thesis_seeds: ['自动化测试应检查最终交付结果。'] };
+  if (input.phase === 'reader_screening') return {
+    items: (input.events || []).map((item) => ({
+      event_id: item.event_id,
+      account_reader_fit: 5, reader_impact: 5, specificity: 5, conflict_signal: 4,
+      target_reader: '维护内容流水线的开发者',
+      reader_scenario: '验证采集结果是否进入最终产物',
+      reader_effect: '可确认主链路没有断裂',
+      tension_basis: '固定测试夹具',
+      evidence_basis: '固定 RSS 素材与事件卡',
+      recent_fact: '固定测试事件今天发布',
+      candidate_question: '改动后如何确认采集结果仍进入最终产物？',
+      topic_group: 'E2E 固定主题',
+    })),
+  };
   if (String(input.phase || '').includes('topic_generation')) return {
     topic_candidates: [{ candidate_title: '从固定采集到最终产物：如何验证主链路没有断', event_ids: eventIds.length ? [eventIds[0]] : [eventId], core_question: '改动后如何确认采集结果仍然进入最终内容产物？', angle: '用可复现夹具验证真实业务链路', thesis_seed: '端到端测试必须沿着真实数据流检查最终交付。', research_status: 'needs_review', evidence_source_ids: sourceId ? [sourceId] : [], target_reader: '维护内容流水线的开发者', click_reason: '想确认采集结果是否真的进入最终文章', title_hook: '采集到了，为什么文章候选却没出现？', reader_payoff: '可以沿这条固定链路快速定位交付断点', reader_entry_score: 16 }],
     event_coverage: eventIds.map((id) => ({ event_id: id, status: id === eventIds[0] ? 'covered' : 'uncovered', reason: id === eventIds[0] ? '' : '固定测试只选择文章事件' })),

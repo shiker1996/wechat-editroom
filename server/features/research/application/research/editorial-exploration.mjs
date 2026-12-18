@@ -31,7 +31,7 @@ function compactResearchItem(item = {}) {
   };
 }
 
-function researchBasisForCandidate(item = {}) {
+export function researchBasisForCandidate(item = {}) {
   const topic = item.topic_candidate || item.research_context?.topic_candidate || {};
   const context = item.research_context || {};
   const candidateEventIds = new Set([
@@ -133,7 +133,7 @@ export async function brainstorm(gateway, store, selected, account, batchId, pro
   const candidates = selected.map((item, index) => ({
     ...item,
     candidateId: `C${String(index + 1).padStart(3, '0')}`,
-    research_basis: researchBasisForCandidate(item),
+    research_basis: item.research_basis || researchBasisForCandidate(item),
     candidateAliases: [...new Set([item.candidateId, item.candidate_id, item.eventId].map((value) => String(value ?? '').trim()).filter(Boolean))],
   }));
   const compactAccount = account.map((entry) => ({
@@ -142,7 +142,11 @@ export async function brainstorm(gateway, store, selected, account, batchId, pro
   }));
   const candidateForOutput = (raw, group) => {
     const outputId = String(raw?.candidateId || raw?.candidate_id || raw?.id || '').trim();
-    return group.find((item) => item.candidateId === outputId || item.candidateAliases.includes(outputId)) || null;
+    // 本地 C 编号优先；补证重判时旧 C 编号也在 aliases 里，不能让前一条候选的
+    // 旧别名把后一条候选的精确输出抢走（否则证据复核会挂到错误的事件上）。
+    return group.find((item) => item.candidateId === outputId)
+      || group.find((item) => item.candidateAliases.includes(outputId))
+      || null;
   };
   async function processGroup(group, label, retry = false) {
     onProgress(`探索脑暴 ${label}（已完成 ${cards.length}/${selected.length}）`);

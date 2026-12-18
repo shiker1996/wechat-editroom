@@ -1,7 +1,9 @@
 import test from 'node:test';
+import { readerEntryAnchorPresent } from '../server/features/research/domain/topic-candidate-generation.mjs';
+import { evidenceReviewForCard } from '../server/features/research/application/research-pipeline.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { brainstorm, clusterItems, deterministicTimeliness, generateEventCards, isFreshForBatch, isSocialCardCandidate, preselection, resolveScoring, selectDimensionPool, selectArticlePool, selectBriefPool, topicValueForEvent, focusedCategories, scoreCards, researchValueForCandidate, selectSocialCandidates, dimensionSelections, DIMENSION_POOL_ROLES, ensureBatchEventCards, markdownRanked } from '../server/features/research/application/research-pipeline.mjs';
+import { brainstorm, clusterItems, deterministicTimeliness, generateEventCards, isFreshForBatch, isSocialCardCandidate, preselection, resolveScoring, selectDimensionPool, selectArticlePool, selectBriefPool, topicValueForEvent, focusedCategories, scoreCards, researchValueForCandidate, selectSocialCandidates, dimensionSelections, DIMENSION_POOL_ROLES, ensureBatchEventCards, markdownRanked, selectFinalArticleTopics, finalSelectionFailureMessage, reusableEvidenceSupplements } from '../server/features/research/application/research-pipeline.mjs';
 import { classifyContentRoute, isPureProjectEvent } from '../server/features/research/domain/content-routing.mjs';
 import { buildScoreDualRun } from '../scripts/migration/replay-topic-score.mjs';
 
@@ -75,6 +77,48 @@ test('研判复盘期间：完整候选进入选题池，暂不按 F 截断', ()
   assert.match(source, /const DRAFT_FLOOR = 0/);
   assert.match(source, /draftable = breaking[\s\S]*item\.scoreStatus === 'ready'[\s\S]*item\.f >= DRAFT_FLOOR/);
   assert.match(source, /saveAnalyzedCandidates\(batchId,draftable\.map/);
+});
+
+test('证据不足保留待补证原因，明确拒绝需要来源引用', () => {
+  const card = { candidateId: 'C1', source: { title: '事件', event_ids: ['E1'] },
+    materialFitReason: '核心事实待核实', packaging: { materialGaps: '核对原始公告' } };
+  assert.equal(evidenceReviewForCard(card).status, 'needs_evidence');
+  assert.equal(evidenceReviewForCard({ ...card, evidenceDecision: 'REJECTED' }).status, 'needs_evidence');
+  const rejected = evidenceReviewForCard({ ...card, evidenceDecision: 'REJECTED', researchBasisRefs: { evidenceSourceIds: ['S1'] } });
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.missingEvidence, '核对原始公告');
+  assert.deepEqual(rejected.event_ids, ['E1']);
+});
+
+test('补证缓存只复用已取得来源的结果，空结果会在重试时重新搜索', () => {
+  const cached = { key: 'same', items: [
+    { candidateId: 'C1', sources: [{ source_id: 's1' }] },
+    { candidateId: 'C2', sources: [] },
+    { candidateId: 'C3', warnings: ['插件需要先完成配置'] },
+  ] };
+  assert.deepEqual(reusableEvidenceSupplements(cached, 'same').map((item) => item.candidateId), ['C1']);
+  assert.deepEqual(reusableEvidenceSupplements(cached, 'changed'), []);
+  assert.deepEqual(reusableEvidenceSupplements(null, 'same'), []);
+});
+
+test('最终文章选池接受同一热点的简写标题，并报告实际淘汰原因', () => {
+  const candidates = [
+    ['元旦火车票开售遇低温暴雪预警：买得到票是否走得成？', '元旦假期首日火车票今天开售'],
+    ['个人养老金1.2万额度年底清零：是钱作废还是优惠过期？', '个人养老金1.2万额度将清零'],
+    ['春游赏花攻略', '个人养老金1.2万额度将清零'],
+    ['今天开售，如何买到演唱会门票？', '元旦假期首日火车票今天开售'],
+  ].map(([title, hook], index) => ({
+    candidateId: `C${index}`, scoreStatus: 'ready', f: 70,
+    source: { title, event_ids: [`E${index}`], topic_candidate: {
+      candidate_title: title, title_hook: hook, reader_entry_score: 16,
+      target_reader: '相关读者', click_reason: '近期变化', reader_payoff: '明确影响',
+    } },
+  }));
+  assert.deepEqual(candidates.map((card) => readerEntryAnchorPresent(card.source)), [true, true, false, false]);
+  const selection = selectFinalArticleTopics(candidates);
+  assert.deepEqual(selection.selected.map((card) => card.candidateId), ['C0', 'C1']);
+  assert.equal(finalSelectionFailureMessage(selection.all.slice(2)), '没有候选通过最终文章选池：标题与声明的热点锚点匹配不足（2 条）');
+  assert.equal(finalSelectionFailureMessage([{ scoreStatus: 'needs_source_data' }]), '没有候选通过最终文章选池：评分所需来源数据不足（1 条）');
 });
 
 test('手动锁定简报后，低分选题不再被成稿管线二次拦截', () => {
@@ -397,6 +441,27 @@ test('探索脑暴兼容模型研判候选的 candidate_id，并统一回写 C �
   assert.equal(cards.length, 1);
   assert.equal(cards[0].candidateId, 'C001');
   assert.equal(cards[0].source.candidate_id, 'model:MR-T-001');
+});
+
+test('探索脑暴精确匹配本地 C 编号，不让前一条候选的旧别名抢走结果', async () => {
+  const gateway = { config: { defaultProvider: 'mock', providers: { mock: { maxOutputTokens: 8000 } } }, async complete() {
+    return { content: JSON.stringify({ items: [
+      { candidateId: 'C001', status: 'PASS', angle: 'A 角度', thesis: 'A', hypotheses: [], packaging: {}, bScores: {}, hProfile: {} },
+      { candidateId: 'C002', status: 'NO_ANGLE', angle: '', thesis: '', hypotheses: [], packaging: {}, bScores: {}, hProfile: {} },
+    ] }) };
+  } };
+  // 补证重判时输入仍是上一轮编号（C002/C003），脑暴会把本地编号重排为 C001/C002。
+  // 第一条的旧别名 C002 与第二条的本地编号相同，精确匹配必须优先。
+  const selected = [
+    { candidateId: 'C002', candidate_id: 'model:MR-T-002', title: '猪肉候选' },
+    { candidateId: 'C003', candidate_id: 'model:MR-T-003', title: '娃哈哈候选' },
+  ];
+  const cards = await brainstorm(gateway, { updateModelCall() {} }, selected, [], 'b1', 'mock', () => {}, process.cwd());
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].source.title, '猪肉候选');
+  assert.equal(cards[1].source.title, '娃哈哈候选');
+  assert.equal(cards[0].candidateId, 'C001');
+  assert.equal(cards[1].candidateId, 'C002');
 });
 
 test('探索脑暴只发送候选关联研判依据，不回退到整批上下文', async () => {

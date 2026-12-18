@@ -2,10 +2,11 @@ import { dimensionPartsOf } from './hotspot-dimensions.mjs';
 import { EDITORIAL_CATEGORIES, isRepositoryEvent, normalizeEditorialCategory } from './editorial-categories.mjs';
 import { isDirectPracticalProject } from './content-routing.mjs';
 
-export const DISCUSSION_RESEARCH_SCHEMA_VERSION = 9;
+export const DISCUSSION_RESEARCH_SCHEMA_VERSION = 10;
 // 深研范围为国内事件保留主体名额，海外事件按固定比例补充；类别只作标签。
 export const DISCUSSION_RESEARCH_TOP_K_OPTIONS = Object.freeze([5, 8, 10, 15]);
-export const DISCUSSION_RESEARCH_TOP_K = 15;
+export const DISCUSSION_RESEARCH_TOP_K = 8;
+export const DISCUSSION_RESEARCH_SCREEN_LIMIT = 40;
 export const DISCUSSION_RESEARCH_DOMESTIC_SHARE = 2 / 3;
 export const DISCUSSION_RESEARCH_READER_RECALL_LIMIT = 5;
 export const DISCUSSION_RESEARCH_DIRECT_PROJECT_LIMIT = 3;
@@ -19,6 +20,41 @@ const text = (value, max = 240) => String(value ?? '').replace(/\s+/g, ' ').trim
 const list = (value) => Array.isArray(value) ? value : [];
 const idOf = (event) => String(event?.event_id || event?.eventId || '').trim();
 const finite = (value, fallback = null) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+const readerFit = (screen) => finite(screen?.account_reader_fit ?? screen?.daily_work_fit, 0);
+const readerScenario = (screen) => text(screen?.reader_scenario || screen?.work_scenario, 180);
+const GENERIC_TOPIC_KEYWORDS = new Set([
+  '发布', '回应', '公布', '通报', '通知', '调整', '政策', '提醒', '最新', '出行', '安全', '天气', '预警',
+  '热搜', '话题', '新闻', '事件', '市场', '行业', '企业', '公司', '用户', '消费者', '维权', '服务',
+  '价格', '成本', '教育', '家长', '学校', '健康', '医疗', '法院', '判决', '道歉', '赔偿', '纠纷',
+  '官方', '监管', '产品', '平台', '社会', '生活', '工作',
+]);
+const topicKeywordsOf = (entry) => new Set(list(entry.event?.keywords)
+  .map((value) => text(value, 40).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+  .filter((value) => value.length >= 2 && !GENERIC_TOPIC_KEYWORDS.has(value)));
+
+function sameOpportunityTopic(left, right) {
+  const groupOf = (entry) => text(entry.readerScreen?.topic_group, 100).normalize('NFKC').toLowerCase();
+  const leftGroup = groupOf(left);
+  const rightGroup = groupOf(right);
+  if (leftGroup && rightGroup && leftGroup === rightGroup) return true;
+  if (left.editorialCategory !== right.editorialCategory) return false;
+  const rightKeywords = topicKeywordsOf(right);
+  if ([...topicKeywordsOf(left)].some((keyword) => rightKeywords.has(keyword))) return true;
+  const leftParts = dimensionPartsOf(left.event);
+  const rightParts = dimensionPartsOf(right.event);
+  const genericTerms = new Set(['发布', '回应', '公布', '通报', '通知', '调整', '政策', '提醒', '最新']);
+  const termsOf = (parts) => new Set(text(parts.what, 300).split('|').filter((term) => term.length >= 2 && !genericTerms.has(term)));
+  const leftTerms = termsOf(leftParts);
+  const rightTerms = termsOf(rightParts);
+  const overlap = [...leftTerms].filter((term) => rightTerms.has(term)).length;
+  if (!overlap) return false;
+  const leftWho = text(leftParts.who);
+  const rightWho = text(rightParts.who);
+  const sameSubject = leftWho.length >= 3 && rightWho.length >= 3 && (leftWho.includes(rightWho) || rightWho.includes(leftWho));
+  const smallerTermCount = Math.min(leftTerms.size, rightTerms.size);
+  return sameSubject || (overlap >= 2 && overlap / smallerTermCount >= 0.5)
+    || (smallerTermCount <= 3 && overlap / smallerTermCount >= 1 / 3);
+}
 
 function categoryOf(event, heat, categories = DISCUSSION_RESEARCH_CATEGORIES) {
   return normalizeEditorialCategory(heat?.editorialCategory || event?.editorial_category || event?.topic_category || event?.category, {
@@ -335,6 +371,7 @@ function trendRelations(selected) {
 
 export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, topK = DISCUSSION_RESEARCH_TOP_K,
   readerScreening = [], readerRecallLimit = DISCUSSION_RESEARCH_READER_RECALL_LIMIT,
+  selectionMode = 'heat_quota',
   directProjectLimit = DISCUSSION_RESEARCH_DIRECT_PROJECT_LIMIT,
   readerScreeningStatus = 'not_run', freshnessWindowHours = 168, batchId = '', generatedAt = new Date().toISOString(), categories = DISCUSSION_RESEARCH_CATEGORIES } = {}) {
   const heatByEvent = new Map(list(eventHeatRanking.items).map((item) => [String(item.eventId || item.event_id), item]));
@@ -367,11 +404,11 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
   const marketRelevanceEligible = ({ event, heat }) =>
     text(event.market_scope || heat?.marketScope || heat?.market_scope, 20) !== '国外'
       || domesticRelevance({ event, heat }) >= 4;
-  const marketEligible = heatEligible.filter(marketRelevanceEligible);
   const globalHeat = (entry) => finite(entry.heat?.scoreValue ?? entry.heat?.t ?? entry.heat?.eventValue ?? entry.event?.t, 0);
   heatEligible.sort((a, b) => globalHeat(b) - globalHeat(a)
     || finite(a.heat?.globalRank ?? a.heat?.rank, 999999) - finite(b.heat?.globalRank ?? b.heat?.rank, 999999)
     || idOf(a.event).localeCompare(idOf(b.event)));
+  const marketEligible = heatEligible.filter(marketRelevanceEligible);
   const topKLimit = Math.max(0, Number(topK) || DISCUSSION_RESEARCH_TOP_K);
   const domesticHeat = marketEligible.filter(({ event, heat }) => text(event.market_scope || heat?.marketScope || heat?.market_scope, 20) === '国内');
   const foreignHeat = marketEligible.filter(({ event, heat }) => text(event.market_scope || heat?.marketScope || heat?.market_scope, 20) === '国外');
@@ -407,14 +444,14 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
   const readerRecall = marketEligible.filter(({ event }) => !heatSelectedIds.has(idOf(event)))
     .map((entry) => ({ ...entry, readerScreen: screeningByEvent.get(idOf(entry.event)) }))
     .filter(({ readerScreen }) => readerScreen?.eligible === true
-      && finite(readerScreen.daily_work_fit, 0) >= 4
+      && readerFit(readerScreen) >= 4
       && finite(readerScreen.reader_impact, 0) >= 4
       && finite(readerScreen.specificity, 0) >= 3
-      && text(readerScreen.work_scenario, 180)
+      && readerScenario(readerScreen)
       && text(readerScreen.reader_effect, 180)
       && text(readerScreen.evidence_basis, 180))
     .map((entry) => ({ ...entry, recallScore: Number((
-      finite(entry.readerScreen.daily_work_fit, 0) * 0.25
+      readerFit(entry.readerScreen) * 0.25
       + finite(entry.readerScreen.reader_impact, 0) * 0.30
       + finite(entry.readerScreen.specificity, 0) * 0.25
       + finite(entry.readerScreen.conflict_signal, 0) * 0.20
@@ -424,7 +461,35 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
       || idOf(a.event).localeCompare(idOf(b.event)))
     .slice(0, Math.max(0, Number(readerRecallLimit) || 0))
     .map((entry) => ({ ...entry, inclusionType: 'reader_impact_recall' }));
-  const selected = [...heatSelected, ...readerRecall];
+  const opportunityMode = selectionMode === 'opportunity';
+  const globalHeatMode = selectionMode === 'global_heat';
+  const screeningPool = marketEligible.slice(0, DISCUSSION_RESEARCH_SCREEN_LIMIT);
+  const promising = screeningPool.flatMap((entry) => {
+    const readerScreen = screeningByEvent.get(idOf(entry.event));
+    if (!readerScreen || readerFit(readerScreen) < 4 || finite(readerScreen.reader_impact, 0) < 4 || finite(readerScreen.specificity, 0) < 3
+      || !text(readerScreen.evidence_basis) || !text(readerScreen.reader_effect)) return [];
+    if (Object.hasOwn(readerScreen, 'candidate_question')
+      && (!text(readerScreen.candidate_question) || !text(readerScreen.recent_fact))) return [];
+    const readerScore = (readerFit(readerScreen) + finite(readerScreen.reader_impact, 0)
+      + finite(readerScreen.specificity, 0) + finite(readerScreen.conflict_signal, 0)) / 20 * 100;
+    return [{ ...entry, readerScreen, opportunityScore: globalHeat(entry) * 0.8 + readerScore * 0.2, inclusionType: 'reader_opportunity' }];
+  }).sort((a, b) => b.opportunityScore - a.opportunityScore || globalHeat(b) - globalHeat(a) || idOf(a.event).localeCompare(idOf(b.event)));
+  const fallback = screeningPool.filter(({ event }) => !screeningByEvent.has(idOf(event))).slice(0, Math.min(2, topKLimit));
+  const distinctClusters = [];
+  for (const entry of promising) {
+    const cluster = distinctClusters.find((members) => members.some((member) => sameOpportunityTopic(entry, member)));
+    if (cluster) cluster.push(entry);
+    else distinctClusters.push([entry]);
+  }
+  const distinctOpportunities = distinctClusters.map((members) => members[0]);
+  const opportunitySelected = distinctOpportunities.length ? distinctOpportunities.slice(0, topKLimit)
+    : fallback.map((entry) => ({ ...entry, inclusionType: 'global_heat' }));
+  const opportunityIds = new Set(opportunitySelected.map((entry) => idOf(entry.event)));
+  const promisingIds = new Set(promising.map((entry) => idOf(entry.event)));
+  const distinctIds = new Set(distinctOpportunities.map((entry) => idOf(entry.event)));
+  const selected = opportunityMode ? opportunitySelected
+    : globalHeatMode ? marketEligible.slice(0, topKLimit).map((entry) => ({ ...entry, inclusionType: 'global_heat' }))
+    : [...heatSelected, ...readerRecall];
   const repositoryBoards = [...new Map([
     ...list(eventHeatRanking?.rankings?.github_project?.items),
     ...list(eventHeatRanking?.rankings?.repository_projects?.items),
@@ -449,7 +514,7 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
   const includedDirectProjectIds = new Set(distinctDirectProjects.map(({ event }) => idOf(event)));
   const excluded = heatAvailable.filter(({ event, accountAudience, repository, editorialCategory }) =>
     accountAudience === 0 || (repository && !includedDirectProjectIds.has(idOf(event))) || !isBoardCategory(editorialCategory));
-  const scope = selected.map(({ event, heat, editorialCategory, inclusionType, readerScreen, recallScore }, index) => eventScope(
+  const scope = selected.map(({ event, heat, editorialCategory, inclusionType, readerScreen, recallScore, opportunityScore }, index) => eventScope(
     event, heat, finite(heat?.globalRank ?? heat?.rank, index + 1), index + 1,
     finite(heat?.boardRank ?? heat?.board_rank), editorialCategory,
     inclusionType === 'direct_practical_project'
@@ -460,19 +525,27 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
       ? `海外事件补充配额内按热度纳入（海外目标 ${foreignQuota}/${topKLimit}）`
       : inclusionType === 'unscoped_heat_spillover'
       ? '市场范围未标注，名额不足时按热度补入'
-      : `全量读者影响初筛补入；综合分 ${recallScore}/5；工作场景：${text(readerScreen?.work_scenario, 120)}；读者影响：${text(readerScreen?.reader_effect, 120)}`,
+      : inclusionType === 'reader_opportunity'
+      ? `有限范围内初筛发现具体读者影响，综合排序分 ${opportunityScore.toFixed(1)}/100`
+      : inclusionType === 'global_heat'
+      ? '按事件价值 T 进入观察范围或初筛数据不足时的补充研判'
+      : `读者影响初筛补入；综合分 ${recallScore}/5；读者场景：${text(readerScenario(readerScreen), 120)}；读者影响：${text(readerScreen?.reader_effect, 120)}`,
   ));
   scope.forEach((item, index) => {
     item.selection_type = selected[index]?.inclusionType || 'global_heat';
     if (selected[index]?.readerScreen) {
       item.reader_impact_screen = {
-        daily_work_fit: selected[index].readerScreen.daily_work_fit,
+        account_reader_fit: readerFit(selected[index].readerScreen),
         reader_impact: selected[index].readerScreen.reader_impact,
         specificity: selected[index].readerScreen.specificity,
         conflict_signal: selected[index].readerScreen.conflict_signal,
         recall_score: selected[index].recallScore,
+        opportunity_score: selected[index].opportunityScore,
+        recent_fact: selected[index].readerScreen.recent_fact,
+        candidate_question: selected[index].readerScreen.candidate_question,
+        topic_group: selected[index].readerScreen.topic_group,
         target_reader: selected[index].readerScreen.target_reader,
-        work_scenario: selected[index].readerScreen.work_scenario,
+        reader_scenario: readerScenario(selected[index].readerScreen),
         reader_effect: selected[index].readerScreen.reader_effect,
         tension_basis: selected[index].readerScreen.tension_basis,
         evidence_basis: selected[index].readerScreen.evidence_basis,
@@ -489,17 +562,18 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
     mode: 'phase0_scope',
     policy: {
       top_k: topKLimit,
-      selection_policy: 'domestic_two_thirds_foreign_one_third_heat_quota_with_foreign_domestic_relevance_min_4_plus_reader_impact_recall_plus_direct_practical_projects',
+      selection_policy: opportunityMode ? 'bounded_reader_opportunity_with_global_heat' : globalHeatMode ? 'global_heat' : 'domestic_two_thirds_foreign_one_third_heat_quota_with_foreign_domestic_relevance_min_4_plus_reader_impact_recall_plus_direct_practical_projects',
+      ...(opportunityMode ? { screening_limit: DISCUSSION_RESEARCH_SCREEN_LIMIT, screening_pool_count: screeningPool.length, screened_opportunity_count: promising.length, deep_research_limit: topKLimit } : {}),
       foreign_domestic_relevance_minimum: 4,
       foreign_market_relevance_excluded: heatEligible.filter(({ event, heat }) =>
         text(event.market_scope || heat?.marketScope || heat?.market_scope, 20) === '国外' && domesticRelevance({ event, heat }) < 4).length,
-      reader_recall_limit: Math.max(0, Number(readerRecallLimit) || 0),
-      reader_recall_selected: readerRecall.length,
-      domestic_heat_quota: domesticQuota,
-      domestic_heat_selected: domesticSelected.length,
-      foreign_heat_quota: foreignQuota,
-      foreign_heat_selected: foreignSelected.length,
-      unscoped_heat_spillover_selected: otherMarketSelected.length,
+      reader_recall_limit: opportunityMode || globalHeatMode ? 0 : Math.max(0, Number(readerRecallLimit) || 0),
+      reader_recall_selected: opportunityMode || globalHeatMode ? 0 : readerRecall.length,
+      domestic_heat_quota: opportunityMode || globalHeatMode ? null : domesticQuota,
+      domestic_heat_selected: opportunityMode || globalHeatMode ? selected.filter(({ event, heat }) => text(event.market_scope || heat?.marketScope || heat?.market_scope, 20) === '国内').length : domesticSelected.length,
+      foreign_heat_quota: opportunityMode || globalHeatMode ? null : foreignQuota,
+      foreign_heat_selected: opportunityMode || globalHeatMode ? selected.filter(({ event, heat }) => text(event.market_scope || heat?.marketScope || heat?.market_scope, 20) === '国外').length : foreignSelected.length,
+      unscoped_heat_spillover_selected: opportunityMode || globalHeatMode ? 0 : otherMarketSelected.length,
       direct_practical_project_limit: Math.max(0, Number(directProjectLimit) || 0),
       direct_practical_project_selected: distinctDirectProjects.length,
       freshness_window_hours: Math.max(1, Number(freshnessWindowHours) || 168),
@@ -518,8 +592,18 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
       eligible_count: heatEligible.length,
       excluded_count: excluded.length,
       selected_count: selected.length,
-      heat_selected_count: heatSelected.length,
-      reader_recall_selected_count: readerRecall.length,
+      heat_selected_count: opportunityMode || globalHeatMode ? selected.filter((entry) => entry.inclusionType === 'global_heat').length : heatSelected.length,
+      reader_recall_selected_count: opportunityMode || globalHeatMode ? 0 : readerRecall.length,
+      reader_opportunity_selected_count: opportunityMode ? selected.filter((entry) => entry.inclusionType === 'reader_opportunity').length : 0,
+      ...(opportunityMode ? { screening_decisions: screeningPool.map(({ event }) => {
+        const event_id = idOf(event);
+        const status = opportunityIds.has(event_id) ? 'selected'
+          : !screeningByEvent.has(event_id) ? 'screening_missing'
+          : !promisingIds.has(event_id) ? 'opportunity_insufficient'
+          : !distinctIds.has(event_id) ? 'similar_topic_selected'
+          : 'deep_research_budget';
+        return { event_id, status };
+      }) } : {}),
       direct_practical_project_selected_count: distinctDirectProjects.length,
       excluded_account_irrelevant_count: excluded.filter((item) => item.accountAudience === 0).length,
       excluded_repository_project_count: excluded.filter((item) => item.repository).length,
@@ -545,12 +629,14 @@ export function discussionResearchMarkdown(report) {
   const lines = [
     '# 高热事件讨论研判报告',
     '',
-    `模式：${report?.mode || 'phase0_observation'}；范围：国内热度名额 ${report?.policy?.domestic_heat_selected || 0}/${report?.policy?.domestic_heat_quota ?? 0}、海外补充名额 ${report?.policy?.foreign_heat_selected || 0}/${report?.policy?.foreign_heat_quota ?? 0}、读者影响补入 ${report?.scope?.reader_recall_selected_count || 0} 个（上限 ${report?.policy?.reader_recall_limit ?? DISCUSSION_RESEARCH_READER_RECALL_LIMIT}），另补入第一梯队 direct_practical 项目 ${report?.scope?.direct_practical_project_selected_count || 0} 个（上限 ${report?.policy?.direct_practical_project_limit ?? 3}）；未标记的纯项目仍留在图文赛道；本次纳入 ${scope.length} 个事件。`,
+    report?.policy?.selection_policy === 'bounded_reader_opportunity_with_global_heat'
+      ? `范围：从热榜前 ${report.policy.screening_pool_count} 个合格事件初筛，${report.scope.reader_opportunity_selected_count || 0} 个选题机会进入深研，文章事件深研上限 ${report.policy.deep_research_limit}，另补入 ${report.scope.direct_practical_project_selected_count || 0} 个第一梯队项目；本次纳入 ${scope.length} 个事件。`
+      : `模式：${report?.mode || 'phase0_observation'}；范围：国内热度名额 ${report?.policy?.domestic_heat_selected || 0}/${report?.policy?.domestic_heat_quota ?? 0}、海外补充名额 ${report?.policy?.foreign_heat_selected || 0}/${report?.policy?.foreign_heat_quota ?? 0}、读者影响补入 ${report?.scope?.reader_recall_selected_count || 0} 个（上限 ${report?.policy?.reader_recall_limit ?? DISCUSSION_RESEARCH_READER_RECALL_LIMIT}），另补入第一梯队 direct_practical 项目 ${report?.scope?.direct_practical_project_selected_count || 0} 个（上限 ${report?.policy?.direct_practical_project_limit ?? 3}）；未标记的纯项目仍留在图文赛道；本次纳入 ${scope.length} 个事件。`,
     '',
     report?.research_source === 'model'
       ? '本报告由模型按事件逐个联网研判并直接返回 Markdown；程序只负责范围裁剪、调用审计、来源整理、结构索引和去重，研判价值 J 在候选评分阶段计算。'
       : report?.mode === 'phase0_scope'
-        ? '阶段 0 按国内/海外热度配额和读者影响补入冻结研判范围及来源指针；尚未进行事件内或事件间语义研判，页面不会在此阶段展示程序猜出的关系。'
+        ? '阶段 0 冻结筛选后的研判范围及来源指针；尚未进行事件内或事件间语义研判，页面不会在此阶段展示程序猜出的关系。'
         : '本报告只整理已有事件卡、事件维度和时间关系，不改变 T、F、候选池，也不把观察信号直接当作选题命题。',
     '',
     '## 深研范围',

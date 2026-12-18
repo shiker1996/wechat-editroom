@@ -89,6 +89,36 @@ test('Responses 流式事件转换为统一 LLMEvent，工具参数可增量拼�
   }
 });
 
+test('Responses 流式事件保留服务端执行的 web_search_call', async () => {
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end([
+        'event: response.created\ndata: {"type":"response.created","response":{"id":"resp-search"}}\n\n',
+        'event: response.output_item.added\ndata: {"type":"response.output_item.added","item":{"id":"ws_1","type":"web_search_call","status":"in_progress","action":{"type":"search","query":"测试查询"}}}\n\n',
+        'event: response.web_search_call.completed\ndata: {"type":"response.web_search_call.completed","item_id":"ws_1","query":"测试查询"}\n\n',
+        'event: response.output_item.done\ndata: {"type":"response.output_item.done","item":{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"测试查询"}}}\n\n',
+        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"{\\"results\\":[{\\"url\\":\\"https://example.com/a\\"}]}"}\n\n',
+        'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp-search","status":"completed","usage":{"input_tokens":3,"output_tokens":4}}}\n\n',
+      ].join(''));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const model = gateway(server.address().port);
+    const result = await model.streamComplete({ purpose: 'topic-evidence-search', thinking: false, webSearch: true,
+      tools: [{ type: 'web_search' }], toolChoice: 'auto', messages: [{ role: 'user', content: 'hi' }] });
+    assert.deepEqual(result.toolCalls, [{
+      id: 'ws_1', name: 'web_search', input: { type: 'search', query: '测试查询' }, providerExecuted: true,
+    }]);
+    assert.equal(result.content, '{"results":[{"url":"https://example.com/a"}]}');
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('Responses 工具定义与 Chat Completions 工具定义保持协议隔离', () => {
   assert.deepEqual(responsesToolDefinitions([{ type: 'function', function: { name: 'x', parameters: { type: 'object' } } }]), [
     { type: 'function', name: 'x', description: '', parameters: { type: 'object' } },

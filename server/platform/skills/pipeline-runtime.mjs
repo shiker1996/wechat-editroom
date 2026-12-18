@@ -27,10 +27,15 @@ export function bindGenerationSnapshot(gateway, generationSnapshotId) {
  */
 export async function runPipelineStage({ gateway, store, batchId = null, candidateId = null, provider = null,
   purpose, skillId = purpose, entryPoint = 'pipeline', stageId = purpose, input = null, messages = [], imageInputs = null,
-  maxOutputTokens, jsonMode = false, thinking = undefined, temperature = undefined, rootRunId = null, workflowRunId = null, parentRunId = null,
+  maxOutputTokens, jsonMode = false, thinking = undefined, temperature = undefined, tools = [], toolChoice = null,
+  webSearch = false, rootRunId = null, workflowRunId = null, parentRunId = null,
   generationSnapshotId = null, signal = null, definition = null, onRunCreated = null, resumeFrom = null, resumeLeaseMs = null }) {
   if (!purpose || typeof gateway?.complete !== 'function') throw new Error('Pipeline stage 缺少 purpose 或 LLM Gateway');
   const stageDefinition = definition || { id: String(skillId), kind: 'stage-skill', entryPoints: [entryPoint] };
+  // 只透传供应商原生搜索工具。函数型工具由 Agent 自己的工具循环经 streamComplete
+  // 或直连网关处理，不能在这里改变既有 Agent 的协议路径。
+  const webSearchTools = (Array.isArray(tools) ? tools : [])
+    .filter((tool) => ['web_search', 'web_search_2025_08_26'].includes(String(tool?.type || '')));
   return runSkill({
     skillId: String(skillId), entryPoint, input,
     definition: stageDefinition,
@@ -46,6 +51,8 @@ export async function runPipelineStage({ gateway, store, batchId = null, candida
       toolContext: { batchId, candidateId, provider, generationSnapshotId, rootRunId, workflowRunId, stageId, parentRunId },
       executeStage: async ({ agentRunId, signal: stageSignal, context }) => gateway.complete({
         provider, purpose, batchId, candidateId, jsonMode, thinking, temperature, maxOutputTokens, messages, ...(imageInputs ? { imageInputs } : {}),
+        ...(webSearchTools.length ? { tools: webSearchTools, ...(toolChoice ? { toolChoice } : {}) } : {}),
+        ...(webSearch ? { webSearch } : {}),
         agentRunId, agentStep: 0, rootRunId: context.toolContext.rootRunId, workflowRunId: context.toolContext.workflowRunId,
         stageId: context.toolContext.stageId, generationSnapshotId: context.toolContext.generationSnapshotId,
         signal: stageSignal || signal,

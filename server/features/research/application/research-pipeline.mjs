@@ -13,8 +13,10 @@ import { resolveEventShadow } from '../domain/event-resolution-shadow.mjs';
 import { loadShadowHistory } from './event-resolution-shadow-service.mjs';
 import { buildEventHeatRanking } from '../domain/event-heat-ranking.mjs';
 import { loadPreviousEventHeatItems } from './event-heat-ranking-service.mjs';
-import { DISCUSSION_RESEARCH_SCHEMA_VERSION, DISCUSSION_RESEARCH_TOP_K, DISCUSSION_RESEARCH_READER_RECALL_LIMIT, buildDiscussionResearch, discussionResearchMarkdown, resolveDiscussionResearchTopK } from '../domain/discussion-research.mjs';
-import { buildTopicCandidates, selectTopicCandidates, topicCandidatesMarkdown } from '../domain/topic-candidate-generation.mjs';
+import { DISCUSSION_RESEARCH_SCHEMA_VERSION, DISCUSSION_RESEARCH_TOP_K, DISCUSSION_RESEARCH_SCREEN_LIMIT, DISCUSSION_RESEARCH_READER_RECALL_LIMIT, buildDiscussionResearch, discussionResearchMarkdown, resolveDiscussionResearchTopK } from '../domain/discussion-research.mjs';
+import { buildTopicCandidates, selectTopicCandidates, topicCandidatesMarkdown, readerEntryAnchorPresent } from '../domain/topic-candidate-generation.mjs';
+import { humanFinalRejection } from './batch-selection-trace.mjs';
+import { researchTopicEvidence, candidateWithSupplement, nativeTopicSearch } from './research/topic-evidence-research.mjs';
 import { editorialCategoriesFor, isRepositoryEvent, normalizeEditorialCategory } from '../domain/editorial-categories.mjs';
 import { materializeStableEvents } from '../domain/event-resolution-shadow.mjs';
 import { duplicatePenaltyForHeat } from '../domain/event-resolution-policy.mjs';
@@ -568,6 +570,28 @@ export function researchValueForCandidate(card = {}) {
   };
 }
 
+export function evidenceReviewForCard(card) {
+  const source = card.source || {};
+  return {
+    candidateId: card.candidateId,
+    candidate_id: source.candidate_id,
+    event_ids: source.event_ids || [],
+    title: source.title || '',
+    status: card.evidenceDecision === 'REJECTED' && card.researchBasisRefs?.evidenceSourceIds?.length
+      ? 'rejected' : 'needs_evidence',
+    reason: card.materialFitReason || card.evidenceBoundary || '现有研判材料不足以支持核心问题',
+    evidenceBoundary: card.evidenceBoundary || '',
+    missingEvidence: card.packaging?.materialGaps || card.editorQuestion || '',
+    sourceIds: card.researchBasisRefs?.evidenceSourceIds || [],
+  };
+}
+
+export function reusableEvidenceSupplements(cached, key) {
+  if (!cached || cached.key !== key) return [];
+  return (Array.isArray(cached.items) ? cached.items : [])
+    .filter((item) => Array.isArray(item?.sources) && item.sources.length > 0);
+}
+
 export function scoreCards(cards, synthesis, scoring = resolveScoring()) {
   const corrections = new Map((synthesis.items ?? []).map((item) => [item.candidateId,item]));
   const normalized = cards.filter((card) => card.status !== 'NO_ANGLE').map((card) => {
@@ -634,14 +658,28 @@ export function scoreCards(cards, synthesis, scoring = resolveScoring()) {
     .map((item,index) => ({...item,finalRank:index+1}));
 }
 
-function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2, backupLimit = 3 } = {}) {
+export function finalSelectionFailureMessage(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const reasons = item.selection_rejection_reasons?.length
+      ? item.selection_rejection_reasons
+      : [item.scoreStatus !== 'ready' ? `score_status:${item.scoreStatus || 'unknown'}` : 'missing_final_score'];
+    for (const reason of new Set(reasons)) {
+      const label = humanFinalRejection({ selection_rejection_reasons: [reason] });
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+  }
+  const details = [...counts].map(([reason, count]) => `${reason}（${count} 条）`).join('；');
+  return `没有候选通过最终文章选池${details ? `：${details}` : ''}`;
+}
+
+export function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2, backupLimit = 3 } = {}) {
   const listItems = (value) => Array.isArray(value) ? value : [];
-  const clean = (value) => String(value || '').toLocaleLowerCase().replace(/[\s“”‘’'"`·、，。！？：；（）()【】\[\]{}<>《》]/g, '');
   const eligible = [...scored].filter((item) => item.scoreStatus === 'ready' && Number.isFinite(item.f)
     && item.f >= 0 && item.source?.articleEligible !== false
     && Number(item.source?.topic_candidate?.reader_entry_score || 0) >= 12
     && ['target_reader', 'click_reason', 'title_hook', 'reader_payoff'].every((field) => String(item.source?.topic_candidate?.[field] || '').trim())
-    && clean(item.source?.topic_candidate?.candidate_title || item.source?.title).includes(clean(item.source?.topic_candidate?.title_hook)))
+    && readerEntryAnchorPresent(item.source))
     .sort((a, b) => b.f - a.f || String(a.candidateId).localeCompare(String(b.candidateId)));
   const selected = [];
   const used = new Set();
@@ -681,7 +719,7 @@ function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2, backu
       if (item.source?.articleEligible === false) reasons.push('article_route_blocked');
       if (Number(topic.reader_entry_score || 0) < 12) reasons.push('reader_entry_below_threshold');
       if (!['target_reader', 'click_reason', 'title_hook', 'reader_payoff'].every((field) => String(topic[field] || '').trim())) reasons.push('reader_entry_incomplete');
-      if (!clean(topic.candidate_title || item.source?.title).includes(clean(topic.title_hook))) reasons.push('reader_title_anchor_missing');
+      if (String(topic.title_hook || '').trim() && !readerEntryAnchorPresent(item.source)) reasons.push('reader_title_anchor_missing');
       if (!reasons.length) reasons.push('final_quota_or_event_already_assigned');
     }
     return { ...item, source: { ...item.source, poolRole: role }, selection_rejection_reasons: reasons };
@@ -845,18 +883,23 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   const readerImpactScreeningPath = path.join(sourcesDir, "reader-impact-screening.json");
   let readerScreening = resumeSnapshot?.reader_screening || null;
   if (!readerScreening && batch.batch_type !== "breaking") {
-    onProgress("阶段 0.5：对 " + clusters.filter((event) => !isRepositoryEvent(event)).length + " 个文章事件执行轻量读者影响初筛");
+    const screeningScope = buildDiscussionResearch({ events: clusters, eventHeatRanking, topK: DISCUSSION_RESEARCH_SCREEN_LIMIT,
+      selectionMode: 'global_heat', readerRecallLimit: 0, directProjectLimit: 0, categories: editorialCategories });
+    const screeningIds = new Set(screeningScope.scope.items.map((item) => item.event_id));
+    const screeningEvents = clusters.filter((event) => screeningIds.has(event.event_id));
+    onProgress(`阶段 0.5：对热榜中 ${screeningEvents.length} 个合格事件执行轻量选题机会初筛`);
     readerScreening = await screenReaderImpactEvents({
-      gateway, store, events: clusters.filter((event) => !isRepositoryEvent(event)), batchId: batch.id, provider, workspaceRoot,
+      gateway, store, events: screeningEvents, batchId: batch.id, provider, workspaceRoot,
       accountContext: formatAccountContext(getAccountContext({ workspaceRoot })), onProgress,
     });
   }
   if (!readerScreening) readerScreening = { status: batch.batch_type === "breaking" ? "skipped_breaking" : "unavailable", input_count: 0, screened_count: 0, items: [], audit: [] };
-  writeFile(readerImpactScreeningPath, JSON.stringify({ schema_version: 1, generated_at: new Date().toISOString(), batch_id: batch.id, ...readerScreening }, null, 2));
+  writeFile(readerImpactScreeningPath, JSON.stringify({ schema_version: 2, generated_at: new Date().toISOString(), batch_id: batch.id, ...readerScreening }, null, 2));
   const currentDiscussionResearchBase = buildDiscussionResearch({
     events: clusters, eventHeatRanking, batchId: batch.id, topK: discussionResearchTopK,
     readerScreening: readerScreening.items, readerScreeningStatus: readerScreening.status,
     readerRecallLimit: DISCUSSION_RESEARCH_READER_RECALL_LIMIT, freshnessWindowHours: maxAgeHours, categories: editorialCategories,
+    selectionMode: batch.batch_type === 'breaking' ? 'heat_quota' : 'opportunity',
   });
   const discussionResearchBase = resumeSnapshot?.base_report || currentDiscussionResearchBase;
   const topkResearchScopePath = path.join(sourcesDir, 'topk-research-scope.json');
@@ -868,7 +911,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     ...discussionResearchBase.policy,
     ...discussionResearchBase.scope,
   }, null, 2));
-  onProgress(`阶段 0 完成：热度 Top-${discussionResearchTopK} 加读者影响补入 ${discussionResearchBase.scope.reader_recall_selected_count || 0} 条，共 ${discussionResearchBase.scope.selected_count} 个事件进入深研`);
+  onProgress(`阶段 0 完成：${discussionResearchBase.scope.selected_count} 个事件进入深研，其中选题机会初筛通过 ${discussionResearchBase.scope.reader_opportunity_selected_count || 0} 个`);
   const discussionResearchInputPath = path.join(sourcesDir, 'discussion-research-input.json');
   const discussionResearchReportsPath = path.join(sourcesDir, 'discussion-research-reports.md');
   const researchDigestPath = path.join(sourcesDir, 'research-digest.json');
@@ -884,7 +927,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     purpose: 'discussion-research',
     provider,
     phases: discussionResearchModelRequests,
-    note: '每个深研范围事件执行一次完整模型研判交互；范围包含国内约 2/3、海外约 1/3 的热度配额（海外事件国内相关度至少 4 分），最多 5 条全量读者影响补入及 direct_practical 项目。模型在同一次交互中完成事件内和事件外研判并返回 Markdown。程序记录模型输入、原生联网调用和响应审计；正文抓取延迟到编辑室。第 3 阶段关闭联网，只读取研判报告。',
+    note: '常规批次先在有限热榜范围轻量识别选题机会，再在配置预算内择优深研；海外事件国内相关度至少 4 分，direct_practical 项目独立补入。突发专题和历史快照按原范围执行。每个深研事件一次模型交互，围绕主要问题返回精简 Markdown；程序记录模型输入、原生联网调用和响应审计。正文抓取延迟到编辑室，阶段 3 关闭联网。',
   }, null, 2));
   const recordDiscussionResearchModelRequest = (pass, request) => {
     const modelMessages = Array.isArray(request.messages?.messages) ? request.messages.messages : [];
@@ -1005,6 +1048,13 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       max_request_input_tokens: Math.max(0, ...requests.map((request) => Number(request.estimated_input_tokens) || 0)),
     };
   });
+  const screeningResponses = (readerScreening.audit || []).flatMap((chunk) => chunk.responses || []);
+  if (screeningResponses.length) {
+    tokenBudgetStages.unshift({ stage: 'reader_screening', input_profile: 'bounded-reader-opportunity',
+      call_count: screeningResponses.length,
+      prompt_tokens: screeningResponses.reduce((sum, response) => sum + Number(response.usage?.prompt_tokens ?? response.usage?.input_tokens ?? 0), 0),
+      completion_tokens: screeningResponses.reduce((sum, response) => sum + Number(response.usage?.completion_tokens ?? response.usage?.output_tokens ?? 0), 0) });
+  }
   writeFile(tokenBudgetReportPath, JSON.stringify({
     schema_version: 1,
     batch_id: batch.id,
@@ -1136,7 +1186,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   const topicCoveragePath = path.join(sourcesDir, 'topic-candidate-coverage.json');
   const topicCandidateReportPath = path.join(workdir, 'topic-candidate-report.md');
   const topicCoverage = topicResult.coverage || [];
-  writeFile(topicCandidatePath, JSON.stringify({ generated_at: new Date().toISOString(), batch_id: batch.id, policy: { source_scope: 'global-event-heat-top-k-plus-reader-impact-recall', candidate_limit: 30, candidate_selection: 'ai_freshness_answerability_gate_then_angle_scoring', freshness_required: true, answerability_required: true, final_shortlist_stage: 'post-angle-exploration-scoring', t_unchanged: true, final_f_unchanged: true }, coverage: topicCoverage, items: topicCandidatesWithRoles }, null, 2));
+  writeFile(topicCandidatePath, JSON.stringify({ generated_at: new Date().toISOString(), batch_id: batch.id, policy: { source_scope: discussionResearchBase.policy.selection_policy, candidate_limit: 30, candidate_selection: 'ai_freshness_answerability_gate_then_angle_scoring', freshness_required: true, answerability_required: true, final_shortlist_stage: 'post-angle-exploration-scoring', t_unchanged: true, final_f_unchanged: true }, coverage: topicCoverage, items: topicCandidatesWithRoles }, null, 2));
   writeFile(topicPreselectionPath, JSON.stringify({ generated_at: new Date().toISOString(), batch_id: batch.id, selection_summary: topicSelection.summary, core: topicSelection.core, black: topicSelection.black, backup: topicSelection.backup, items: topicCandidatesWithRoles }, null, 2));
   writeFile(topicCoveragePath, JSON.stringify({ schema_version: 2, generated_at: new Date().toISOString(), batch_id: batch.id, event_count: topicCoverage.length, covered_count: topicCoverage.filter((item) => item.status === 'covered').length, uncovered_count: topicCoverage.filter((item) => item.status === 'uncovered').length, unreported_count: topicCoverage.filter((item) => item.status === 'unreported').length, coverage_repair_attempted: Boolean(topicResult.audit?.coverage_repair_attempted), coverage_repair_event_count: topicResult.audit?.coverage_repair_event_count || 0, items: topicCoverage }, null, 2));
   writeFile(topicCandidateReportPath, topicCandidatesMarkdown({ candidates: topicCandidatesWithRoles, selection: topicSelection, coverage: topicCoverage }));
@@ -1211,10 +1261,49 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     : [];
   if (!cards.length && hasBrainstormInputs) throw new Error('探索脑暴没有返回有效候选');
   if (!hasBrainstormInputs && !breaking) onProgress('文章池暂无可研判候选，已跳过探索脑暴；可查看图文池或补充分类证据后重试');
-  const synthesis = cards.length
-    ? (breaking ? breakingSynthesis(cards) : await synthesize(gateway,store,cards,batchId,provider,onProgress,workspaceRoot))
+  const initialReviews = cards.filter((card) => card.status === 'NO_ANGLE');
+  const pending = initialReviews.filter((card) => evidenceReviewForCard(card).status === 'needs_evidence').slice(0, 3);
+  const supplementCachePath = path.join(sourcesDir, 'topic-evidence-supplement-cache.json');
+  const supplementKey = JSON.stringify({ version: 3, provider, candidates: pending.map((card) => [card.candidateId, card.source?.title,
+    card.source?.event_ids, card.packaging?.materialGaps, card.editorQuestion, card.materialFitReason]) });
+  let supplements = [];
+  if (!breaking && pending.length) {
+    let cached;
+    try { cached = JSON.parse(fs.readFileSync(supplementCachePath, 'utf8')); } catch { /* 尚无补证记录 */ }
+    supplements = reusableEvidenceSupplements(cached, supplementKey);
+    const reusedIds = new Set(supplements.map((item) => item.candidateId));
+    const toResearch = pending.filter((card) => !reusedIds.has(card.candidateId));
+    if (toResearch.length) {
+      const fresh = await researchTopicEvidence(toResearch, {
+        workspaceRoot, nativeSearch: provider === 'external' ? undefined : nativeTopicSearch(gateway, provider, batchId),
+      });
+      supplements = [...supplements, ...fresh];
+    }
+    writeFile(supplementCachePath, JSON.stringify({ key: supplementKey, items: supplements }, null, 2));
+  }
+  const supplemented = pending.filter((card) => supplements.find((item) => item.candidateId === card.candidateId)?.sources.length);
+  let reassessed = [];
+  if (supplemented.length) {
+    onProgress(`已取得 ${supplemented.length} 条候选的补充来源，重新核对选题角度`);
+    const inputs = supplemented.map((card) => candidateWithSupplement(card, supplements.find((item) => item.candidateId === card.candidateId)));
+    const results = await brainstorm(gateway, store, inputs, account, batchId, provider, onProgress, workspaceRoot);
+    reassessed = results.map((card) => ({
+      ...card, candidateId: supplemented[Number(card.candidateId.slice(1)) - 1].candidateId,
+    }));
+  }
+  const reassessedIds = new Set(reassessed.map((card) => card.candidateId));
+  const finalCards = [...cards.filter((card) => !reassessedIds.has(card.candidateId)), ...reassessed];
+  const reviewCards = finalCards.filter((card) => card.status === 'NO_ANGLE');
+  const scoreableCards = finalCards.filter((card) => card.status !== 'NO_ANGLE');
+  const evidenceReviews = reviewCards.map(evidenceReviewForCard);
+  writeFile(path.join(sourcesDir, 'topic-evidence-review.json'), JSON.stringify({
+    batch_id: batch.id, generated_at: new Date().toISOString(), items: evidenceReviews, supplement_attempts: supplements,
+  }, null, 2));
+  if (evidenceReviews.length) onProgress(`有 ${evidenceReviews.filter((item) => item.status === 'needs_evidence').length} 条候选待补证，${evidenceReviews.filter((item) => item.status === 'rejected').length} 条明确淘汰，原因已写入选题证据复核记录`);
+  const synthesis = scoreableCards.length
+    ? (breaking ? breakingSynthesis(scoreableCards) : await synthesize(gateway,store,scoreableCards,batch.id,provider,onProgress,workspaceRoot))
     : { items: [], metaNarratives: [], combination: {} };
-  const scored = cards.length ? scoreCards(cards,synthesis,scoring) : [];
+  const scored = scoreableCards.length ? scoreCards(scoreableCards,synthesis,scoring) : [];
   const scoringReplayPath = path.join(sourcesDir, 'topic-scoring-candidates.json');
   writeFile(scoringReplayPath, JSON.stringify({
     schemaVersion: 1,
@@ -1253,7 +1342,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       materialFitReason: item.materialFitReason || '',
     })),
   }, null, 2));
-  if (!scored.length && hasBrainstormInputs) throw new Error('全部候选均为 NO_ANGLE，请检查标注或更换批次');
+  if (!scored.length && hasBrainstormInputs) throw new Error(`暂无可正式评分候选，${evidenceReviews.length} 条已记录证据复核原因，请查看 topic-evidence-review.json`);
   const finalTopicSelection = breaking ? null : selectFinalArticleTopics(scored, { coreLimit: 8, blackLimit: 2, backupLimit: 3 });
   const rankedForOutput = finalTopicSelection?.all || scored;
   const draftPool = finalTopicSelection?.selected || scored;
@@ -1270,7 +1359,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     : draftPool.filter((item) => item.scoreStatus === 'ready' && item.f >= DRAFT_FLOOR);
   const dropped = rankedForOutput.length - draftable.length;
   if (dropped) onProgress(`${dropped} 个候选因状态、文章资格、读者入口门禁或最终名额未进入文章候选池；未入选原因写入候选排名产物`);
-  if (!draftable.length && hasBrainstormInputs) throw new Error('没有可评分候选：请先补齐事件价值 T 和可核验事实');
+  if (!draftable.length && hasBrainstormInputs) throw new Error(finalSelectionFailureMessage(rankedForOutput));
   onProgress('写入临时总榜、编辑议题卡与选题池');
   store.saveEliminationReasons(batchId,ranking);
   writeFile(path.join(workdir,'editorial-agenda.md'),markdownAgenda(rankedForOutput));
@@ -1310,13 +1399,14 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     ['账号上下文快照','account-context-snapshot.md',snapshotPath],['Phase G 语义标注','phase-G-output.json',path.join(sourcesDir,'phase-G-output.json')],
     ['全量事件聚类','event-clusters.json',path.join(sourcesDir,'event-clusters.json')],['事件归并影子结果','event-resolution-shadow.json',shadowPath],
     ['事件归并影子差异','event-resolution-shadow-diff.json',shadowDiffPath],['事件热榜','event-heat-ranking.json',eventHeatPath],['事件事实卡','event-cards.json',eventCardsPath],
-    ['全量读者影响初筛','reader-impact-screening.json',readerImpactScreeningPath],['讨论研判总览','discussion-research.json',discussionResearchPath],['讨论研判模型输入','discussion-research-input.json',discussionResearchInputPath],['Top-K 研判范围','topk-research-scope.json',topkResearchScopePath],
+    ['选题机会初筛','reader-impact-screening.json',readerImpactScreeningPath],['讨论研判总览','discussion-research.json',discussionResearchPath],['讨论研判模型输入','discussion-research-input.json',discussionResearchInputPath],['Top-K 研判范围','topk-research-scope.json',topkResearchScopePath],
     ['单事件模型研判报告','discussion-research-reports.md',discussionResearchReportsPath],['阶段 3 重试快照','discussion-research-stage3-input.json',stage3CheckpointPath],
     ['事件内研判信号','internal-signals.json',internalSignalsPath],['事件间关系','event-relations.json',eventRelationsPath],['研判素材','verified-research-materials.json',verifiedResearchMaterialsPath],
     ['讨论研判报告','discussion-research-report.md',discussionResearchReportPath],
     ['候选选题生成','topic-candidate-generation.json',topicCandidatePath],['候选选题覆盖','topic-candidate-coverage.json',topicCoveragePath],['候选选题预选','topic-preselection-ranking.json',topicPreselectionPath],
     ['候选选题研判报告','topic-candidate-report.md',topicCandidateReportPath],
     ['全量预选排名','preselection-ranking.json',path.join(sourcesDir,'preselection-ranking.json')],
+    ['选题证据复核','topic-evidence-review.json',path.join(sourcesDir, 'topic-evidence-review.json')],
     ['选题评分回放输入','topic-scoring-candidates.json',scoringReplayPath],
     ['早报维度组','brief-pool.json',path.join(sourcesDir,'brief-pool.json')],
     ['图文预选排名','social-card-preselection.json',path.join(sourcesDir,'social-card-preselection.json')],
