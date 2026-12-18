@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { inspectSetup } from '../scripts/runtime/setup.mjs';
 
@@ -14,7 +15,30 @@ test('inspectSetup 只检查依赖、基础配置和 RSSHub，不再要求根 .e
     assert.equal(before.rsshub, 'optional-missing');
     assert.equal('env' in before, false);
 
-    fs.mkdirSync(path.join(dir, 'node_modules', 'markdown-it'), { recursive: true });
+    const install = name => {
+      const folder = path.join(dir, 'node_modules', name);
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'index.js'), '');
+    };
+    for (const name of ['markdown-it', 'puppeteer', 'unzipper']) install(name);
+    assert.equal(inspectSetup(dir).deps, 'pending');
+    assert.deepEqual(inspectSetup(dir).missing, ['pngjs']);
+    const runtime = path.join(dir, 'scripts', 'runtime');
+    fs.mkdirSync(runtime, { recursive: true });
+    for (const file of ['check-env.mjs', 'startup-dependencies.mjs']) {
+      fs.copyFileSync(new URL('../scripts/runtime/' + file, import.meta.url), path.join(runtime, file));
+    }
+    const check = spawnSync(process.execPath, [path.join(runtime, 'check-env.mjs')], { encoding: 'utf8' });
+    assert.equal(check.status, 1);
+    assert.match(check.stderr, /缺少启动依赖 pngjs.*npm install/);
+    const buildDir = path.join(dir, 'scripts', 'build');
+    fs.mkdirSync(buildDir, { recursive: true });
+    const buildFile = path.join(buildDir, 'build.mjs');
+    fs.copyFileSync(new URL('../scripts/build/build.mjs', import.meta.url), buildFile);
+    const build = spawnSync(process.execPath, [buildFile], { encoding: 'utf8' });
+    assert.equal(build.status, 1);
+    assert.match(build.stderr, /缺少启动依赖 pngjs.*npm install/);
+    install('pngjs');
     fs.writeFileSync(path.join(dir, 'config.local.json'), '{}');
     fs.mkdirSync(path.join(dir, 'RSSHub', 'lib'), { recursive: true });
     assert.equal(inspectSetup(dir).rsshub, 'deps-missing');

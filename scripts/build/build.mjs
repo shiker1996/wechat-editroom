@@ -1,9 +1,15 @@
 import fs from "node:fs";
+import { missingStartupDependencies } from "../runtime/startup-dependencies.mjs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const missing = missingStartupDependencies(root);
+if (missing.length) {
+  console.error("缺少启动依赖 " + missing.join("、") + "。请在 " + root + " 运行 npm install 后重新构建。");
+  process.exit(1);
+}
 const publicDir = path.join(root, "public");
 const cssSourceDir = path.join(publicDir, "styles");
 const generatedStyleDir = path.join(publicDir, "assets", "styles");
