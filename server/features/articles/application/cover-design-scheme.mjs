@@ -54,7 +54,8 @@ function issuesFor(raw, id, title, summary, brand, articleDesign) {
       normalizedRaw.designScheme.spec.components = withoutUnverifiableLabels;
     }
   }
-  // Preserve the cover's own sizing and layout. Use the shared palette only when it passes the cover gate.
+  // Preserve the cover's own sizing and layout. Use the shared palette only when it passes the cover gate;
+  // otherwise keep the model's independent cover palette instead of making every retry fail on the shared one.
   if (articleDesign && normalizedRaw?.designScheme?.tokens?.typography) {
     const aligned = structuredClone(normalizedRaw);
     const { colors, typography } = articleDesign;
@@ -64,8 +65,15 @@ function issuesFor(raw, id, title, summary, brand, articleDesign) {
     tokens.typography.family = typography.family;
     tokens.typography.headingFamily = typography.heading_family;
     const shared = validateCoverDesignPayload({payload:aligned,title,summary,brand,id,fillFromArticle:true});
-    normalizations.push({field:'designScheme.tokens',action:'article-palette'});
-    return { ...shared, normalizations };
+    if (!shared.issues.length) {
+      normalizations.push({field:'designScheme.tokens',action:'article-palette'});
+      return { ...shared, normalizations };
+    }
+    const independent = validateCoverDesignPayload({ payload: normalizedRaw, title, summary, brand, id, fillFromArticle: true });
+    if (!independent.issues.length) {
+      normalizations.push({field:'designScheme.tokens',action:'cover-palette',reason:'文章配色和字体未通过封面校验，保留独立封面方案'});
+    }
+    return { ...independent, normalizations };
   }
   const result = validateCoverDesignPayload({ payload: normalizedRaw, title, summary, brand, id, fillFromArticle: true });
   return { ...result, normalizations };

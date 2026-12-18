@@ -206,29 +206,22 @@ export async function handleMediaRoutes(context) {
     const finalPath = path.join(workdir, '09-FINAL.md');
     if (!fs.existsSync(finalPath)) return json(response, 409, { error:'缺少 09-FINAL.md，请先完成成稿链' });
     const input = await body(request) || {};
+    if (Object.hasOwn(input, 'designScheme') || Object.hasOwn(input, 'schemeMarkdown'))
+      return json(response, 400, { error:'配图规划只接收 placements；请先通过 jianzi_article_visual_design 或 /api/candidates/:id/visual-design 保存文章视觉方案' });
     const original = fs.readFileSync(finalPath, 'utf8');
     if (!Object.hasOwn(input, 'placements')) {
       const skill = loadSkillBundle({workspaceRoot:root, skillName:'article-image-placeholders'});
-      return json(response, 200, { candidateId:candidate.id, skill:skill.prompt, markdown:original, articleDesign:readArticleDesign(workdir,original), instructions:'依据 Skill 和终稿提交 placements 数组；空数组表示无需配图。' });
+      return json(response, 200, { candidateId:candidate.id, skill:skill.prompt, markdown:original, articleDesign:readArticleDesign(workdir,original),
+        instructions:'先通过 jianzi_article_visual_design 保存文章视觉方案，再依据 Skill 提交 placements 数组；空数组表示无需配图。' });
     }
     const design = readArticleDesign(workdir,original);
     if (!design) return json(response,409,{error:'请先提交文章视觉方案'});
-    if (input.designScheme && !matchesArticleTypeset(design,input.designScheme))
-      return json(response,422,{error:'配图方案与文章视觉方案不一致'});
     const current = getImageWorkspace(workdir);
     if (current.items.some((item) => item.status === 'local' || item.status === 'cdn')) return json(response, 409, {error:'已有配图，请先处理现有图片后再重新规划'});
     const clean = clearImagePlan(original);
     try { validateExternalImagePlan(clean, input.placements); }
     catch (error) { return json(response, 422, {error:error.message}); }
     const content = applyImagePlan(clean, input.placements);
-    if (Object.hasOwn(input,'designScheme')) {
-      if (Buffer.byteLength(JSON.stringify(input.designScheme)) > 250000 ||
-          (input.schemeMarkdown != null && (typeof input.schemeMarkdown !== 'string' || input.schemeMarkdown.length > 16000)))
-        return json(response,400,{error:'视觉设计方案格式或大小不符合要求'});
-      const check = validateExternalTypesetDesignScheme({ designScheme:input.designScheme });
-      if (!check.valid) return json(response,422,{error:'文章视觉方案未通过校验',issues:check.issues});
-      // The shared design is saved at the visual-design stage.
-    }
     const file = writeUtf8(finalPath, content);
     const existing = store.listDocuments(batch.id).find((item) => item.candidate_row_id === candidate.id && item.kind === 'final');
     store.saveDocument({ batchId:batch.id, candidateId:candidate.id, kind:'final', title:existing?.title || candidate.hotspot_title,

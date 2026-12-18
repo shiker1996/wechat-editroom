@@ -295,7 +295,7 @@ export async function prepareInfographic(generate, ratio, tokens, illustration, 
 
 export function managedSpec(item, generate = item?.generate) {
   const meta = item?.generation;
-  if (meta?.mode === 'manual' || meta?.mode === 'manga-datacard' || meta?.sourceUrl ||
+  if (item?.manualOverride === true || meta?.mode === 'manual' || meta?.mode === 'manga-datacard' || meta?.sourceUrl ||
       (!item?.generated && (item?.localPath || item?.url))) return null;
   const kinds = ['timeline','erdiagram','datacard','diagram'];
   const spec = generate || (item?.generated && kinds.includes(meta?.mode) ? meta.spec : null);

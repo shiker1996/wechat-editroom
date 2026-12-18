@@ -120,7 +120,7 @@ export async function createArticleImageAsset({workspaceRoot,workdir,imageId,des
     if(captured.status!=='ok'||!captured.base64)throw new Error('网页截图没有产生图片');
     source=selected?`${selected.title||captured.title||'选题采集来源'} · ${captured.url}`:captured.url;
     generation={...generation,mode:selected?'auto-source-capture':mode,title:captured.title,sourceUrl:captured.url,renderer:captured.provenance?.fetchMethod||'isolated-browser',...(selected?{selectedSourceId:selected.sourceId||'',selectedSourceTitle:selected.title||'',sourceMatchType:selected.matchType||'agent-source-selection',sourceMatchScore:selected.matchScore}: {})};
-    return saveLocalImage(workdir,imageId,{fileName:`${imageId.replace(':','-')}.png`,mimeType:'image/png',base64:captured.base64,source,copyright:'待确认',generation});
+    return saveLocalImage(workdir,imageId,{fileName:`${imageId.replace(':','-')}.png`,mimeType:'image/png',base64:captured.base64,source,copyright:'待确认',generation},{generated:true});
   }
   if(mode==='manga-datacard'&&slot.visualMode&&slot.visualMode!=='manga_datacard')throw new Error('该占位不是漫改风数据卡，不能使用 manga-datacard 模式');
   if(mode==='erdiagram'&&slot.visualMode&&slot.visualMode!=='er_diagram')throw new Error('该占位不是 ER 图，不能使用 erdiagram 模式');
