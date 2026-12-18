@@ -385,3 +385,13 @@ body.editor-focus #editor-focus-mode{border-color:var(--red);background:var(--re
 .feedback-adjustment-file-status.edited{border-color:var(--yellow);color:var(--editor-feedback-adjustment-file-status-edited-text)}
 .document-review-issue-panel.is-confirmed{border-left-color:var(--success);border-color:color-mix(in srgb,var(--success) 38%,var(--line));background:color-mix(in srgb,var(--success) 5%,var(--paper))}.document-review-issue-panel.is-confirmed .document-review-issues-kicker,.document-review-issue-panel.is-confirmed .document-review-issues-state{color:var(--success)}
 .document-review-issues-actions{display:flex;justify-content:flex-end;margin-top:10px}
+
+.preflight-dialog .preflight-dialog-body{max-height:85vh;overflow-y:auto}
+.preflight-dialog .preflight-item>span{min-width:0;overflow-wrap:anywhere}
+.preflight-dialog .preflight-item:disabled{cursor:default}
+@media(max-width:640px){
+  .preflight-dialog .preflight-list{grid-template-columns:1fr}
+  .preflight-dialog .preflight-dialog-body{padding:16px}
+  .preflight-dialog .preflight-hero{flex-wrap:wrap;gap:6px}
+  .preflight-dialog .modal-actions{flex-wrap:wrap}
+}
