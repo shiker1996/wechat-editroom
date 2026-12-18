@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readArticleDesign } from './article-design.mjs';
 import { selectDesign, comparison } from './infographic-design.mjs';
 import { routeEntities } from './infographic-routing.mjs';
 import fs from 'node:fs';
@@ -51,25 +53,31 @@ function readJson(filePath) {
 
 function normalizeTokens(input = {}) {
   const colors = { ...DEFAULT_TOKENS.colors, ...(input.colors || {}) };
-  const typography = { ...DEFAULT_TOKENS.typography, ...(input.typography || {}) };
-  const shape = { ...DEFAULT_TOKENS.shape, ...(input.shape || {}) };
+  const typography = input.typography || {};
+  const heading = typography.heading_family ?? typography.headingFamily;
+  const shape = input.shape || {};
   return {
     colors: Object.fromEntries(Object.entries(colors).map(([key, value]) => [key, safeHex(value, DEFAULT_TOKENS.colors[key] || DEFAULT_TOKENS.colors.text)])),
     typography: {
       family: ['sans', 'serif', 'song', 'kai', 'hei', 'mono'].includes(typography.family) ? typography.family : 'sans',
-      headingFamily: ['sans', 'serif', 'song', 'kai', 'hei', 'mono'].includes(typography.headingFamily) ? typography.headingFamily : 'serif',
+      headingFamily: ['sans', 'serif', 'song', 'kai', 'hei', 'mono'].includes(heading) ? heading : 'serif',
       bodyPx: safePx(typography.bodyPx ?? typography.body_px, DEFAULT_TOKENS.typography.bodyPx, 12, 24),
       captionPx: safePx(typography.captionPx ?? typography.caption_px, DEFAULT_TOKENS.typography.captionPx, 9, 18),
     },
     shape: {
-      radiusPx: safePx(shape.radiusPx ?? input.image?.radius_px, DEFAULT_TOKENS.shape.radiusPx, 0, 24),
-      borderWidthPx: safePx(shape.borderWidthPx, DEFAULT_TOKENS.shape.borderWidthPx, 0, 4),
+      radiusPx: safePx(shape.radius_px ?? shape.radiusPx ?? input.image?.radius_px, DEFAULT_TOKENS.shape.radiusPx, 0, 24),
+      borderWidthPx: safePx(shape.border_width_px ?? shape.borderWidthPx, DEFAULT_TOKENS.shape.borderWidthPx, 0, 4),
       shadow: safeShadow(shape.shadow),
     },
   };
 }
 
 export function resolveArticleImageTokens(workdir) {
+  const file = ['09-FINAL.md','03-FINAL.md'].map(name => path.join(workdir,name)).find(p => fs.existsSync(p));
+  if (file && fs.existsSync(path.join(workdir,'article-design.json'))) {
+    const design = readArticleDesign(workdir, fs.readFileSync(file,'utf8'));
+    return normalizeTokens(design?.tokens);
+  }
   // Structured images follow the same design tokens as the article and charts.
   const persisted = readJson(path.join(workdir, 'chart-design-tokens.json'))
     || readJson(path.join(workdir, 'magazine-design-tokens.json'))
@@ -172,11 +180,11 @@ function infographic(spec, size, tokens, design, network) {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
   *{box-sizing:border-box;margin:0;min-width:0}
   :root{--bg:${c.background};--ink:${c.text};--accent:${c.accent};--line:${c.line};--muted:${c.muted};--inverse:${c.inverseText};--heading-family:${fontFamily(t.headingFamily)};--wash:color-mix(in srgb,var(--accent) 8%,var(--bg));--radius:${s.radiusPx}px}
-  .page{width:${size.width}px;min-height:${size.height}px;background:var(--bg);color:var(--ink);padding:34px;display:flex;flex-direction:column;gap:28px;font:24px/1.4 ${fontFamily(t.family)};overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .page{width:${size.width}px;min-height:${size.height}px;background:var(--bg);color:var(--ink);padding:34px;display:flex;flex-direction:column;gap:28px;font:${Math.round(t.bodyPx*1.5)}px/1.4 ${fontFamily(t.family)};overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
   h1{font-family:var(--heading-family);font-size:36px;line-height:1.3;text-wrap:balance}
   h1:before{content:"";display:block;width:64px;height:6px;background:var(--accent);margin-bottom:15px}
   main{margin:auto 0}
-  footer{border-top:1px solid var(--line);padding-top:14px;font-size:22px;color:var(--muted)}
+  footer{border-top:1px solid var(--line);padding-top:14px;font-size:${Math.round(t.captionPx*1.65)}px;color:var(--muted)}
   .tl-time{color:var(--accent);font-size:25px;font-weight:750}
   h3{font-size:26px;text-wrap:pretty}
   .tl-node{position:relative}
@@ -194,7 +202,7 @@ function infographic(spec, size, tokens, design, network) {
   .stat b{font-size:32px;text-align:right;line-height:1.25}
   .track{grid-column:1/-1;height:14px;background:linear-gradient(to right,var(--accent) var(--lo),color-mix(in srgb,var(--accent) 45%,var(--bg)) var(--lo) var(--hi),var(--wash) var(--hi))}
   .metrics,.entities{grid-template-columns:repeat(2,1fr)}
-  .metrics .stat{display:flex;flex-direction:column;background:var(--wash);padding:20px;border-radius:var(--radius)}
+  .metrics .stat{border:${s.borderWidthPx}px solid color-mix(in srgb,var(--line) 30%,transparent);display:flex;flex-direction:column;background:var(--wash);padding:20px;border-radius:var(--radius)}
   .metrics .stat:last-child:nth-child(odd){grid-column:1/-1}
   .metrics b{font-size:40px;color:var(--accent);text-align:left}
   .ledger .stat{border-bottom:1px solid var(--line);padding-bottom:10px}
@@ -210,7 +218,7 @@ function infographic(spec, size, tokens, design, network) {
   .fork:before{content:"";position:absolute;inset:0 calc((100% + 12px)/var(--cols)/2 - 6px) auto;border-top:2px solid var(--accent)}
   .fork:after{content:"";position:absolute;left:50%;top:-18px;height:18px;border-left:2px solid var(--accent)}
   .fork .link:before{content:"";display:block;width:2px;height:12px;background:var(--accent);margin:-6px auto 0}
-  .entity{border:2px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .entity{border:${s.borderWidthPx}px solid var(--line);border-radius:var(--radius);overflow:hidden}
   .entity strong{display:block;background:var(--wash);padding:14px;font-size:26px}
   .attr{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;padding:10px;border-top:1px solid var(--line);font-size:22px}
   .attr b,.ends{color:var(--accent)}
@@ -285,6 +293,20 @@ export async function prepareInfographic(generate, ratio, tokens, illustration, 
   return renderSpec(generate, ratio, tokens || {}, illustration, proposal, network);
 }
 
+export function managedSpec(item, generate = item?.generate) {
+  const meta = item?.generation;
+  if (meta?.mode === 'manual' || meta?.mode === 'manga-datacard' || meta?.sourceUrl ||
+      (!item?.generated && (item?.localPath || item?.url))) return null;
+  const kinds = ['timeline','erdiagram','datacard','diagram'];
+  const spec = generate || (item?.generated && kinds.includes(meta?.mode) ? meta.spec : null);
+  return kinds.includes(spec?.kind) && spec.style !== 'manga' ? spec : null;
+}
+
+export function imageVersion(spec, ratio, tokens, design) {
+  const data = [1, spec, ratio, normalizeTokens(tokens), design?.layout, design?.highlightIndex];
+  return createHash('sha256').update(JSON.stringify(data)).digest('hex');
+}
+
 export async function generateArticleImage({ workspaceRoot, workdir, slotId, generate, ratio, tokens = null, illustration = null, design:proposal = null, renderHtmlPages = null }) {
   if (!['diagram','erdiagram'].includes(generate?.kind) && !generate?.items?.length) throw new Error('该占位没有可生成的结构化数据');
   const visualTokens = tokens || resolveArticleImageTokens(workdir);
@@ -320,7 +342,7 @@ export async function generateArticleImage({ workspaceRoot, workdir, slotId, gen
     }
     const actualHeight = header.toString('ascii', 12, 16) === 'IHDR'
       ? Math.round(header.readUInt32BE(20) / 2) : height;
-    return { localPath: target, htmlPath, design, width, height: actualHeight };
+    return { localPath: target, htmlPath, design, imageVersion:imageVersion(generate,ratio,visualTokens,design), width, height: actualHeight };
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }

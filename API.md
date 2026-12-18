@@ -485,15 +485,24 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 ## 配图
 
 ### GET /api/candidates/:id/images
+返回当前正文的 `articleDesign`（含 tokens、schemeMarkdown、sourceHash、designHash），无有效方案时为 null。早报图片工作区也包含该字段。
 配图工作区数据（占位列表、本地/CDN 状态）
 → 排版预览
 
+### GET /api/candidates/:id/visual-design
+
+读取终稿和当前视觉方案。正文变化时旧方案自动失效。
+
+### POST /api/candidates/:id/visual-design
+
+终稿确认后提交 designScheme（排版 tokens）和 schemeMarkdown（视觉方向说明）。服务端校验并保存；已有方案时须复用当前 tokens。配图、排版和封面提交使用同一方案。
+
 ### POST /api/candidates/:id/images/plan
-不传 placements 时返回终稿与配图规划 Skill；外部 Agent 自行规划后提交 placements 数组，工作台校验并保存。已有本地或 CDN 图片时拒绝重规划。
+不传 placements 时返回终稿、文章视觉方案 articleDesign 和配图规划 Skill。提交 placements 时可同时传 designScheme（与外部排版相同的设计 tokens）和 schemeMarkdown（最多 16000 字符）。无效方案返回 422，不传方案时按当前正文复用。已有本地或 CDN 图片时拒绝重规划。
 → 排版预览
 
 ### POST /api/candidates/:id/images/run
-启动候选级文章配图流水线任务，正文可包含可选 `provider` 和 `replan`（默认 `true`）。没有已完成本地/CDN 图片时，会清除旧配图占位并重新规划；已有图片时保留现有占位，继续处理缺失项。可配图会先生成，待人工确认项不会阻塞其他图片。返回 Job，使用 `GET /api/jobs/:jobId` 查询进度与结果；再次启动会跳过已就绪图片并重试缺失项。
+启动候选级文章配图流水线任务，正文可包含可选 `provider` 和 `replan`（默认 `true`）。没有已完成本地/CDN 图片时，会清除旧配图占位并重新规划；已有图片时保留现有占位，继续处理缺失项。可配图会先生成，待人工确认项不会阻塞其他图片。返回 Job，使用 `GET /api/jobs/:jobId` 查询进度与结果；再次启动会跳过同版图片并重试缺失项。无匹配方案时先请求 magazine-design；资料图规格、版式、比例或样式变化会触发重绘，人工图片与来源截图保留。
 → 配图预览
 
 ### POST /api/candidates/:id/images/:imageId

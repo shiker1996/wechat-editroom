@@ -1,7 +1,7 @@
 export const layoutText = {
   missing: "尚未生成排版 HTML", unknown: "旧版排版没有版本记录，请核对预览",
   pending: "保留已有排版，待终稿通过审核后再核对",
-  changed: "HTML 已被改动，请核对排版", stale: "正文或配图清单已变化，请重新排版",
+  changed: "HTML 已被改动，请核对排版", stale: "正文、配图清单或视觉方案已变化，请重新排版",
   current: "正文、配图清单和排版版本一致，可复用",
 };
 
@@ -22,6 +22,6 @@ export function deliveryRows(result) {
   if (images.localSlots) rows.push({ id: "layout", label: "本地图片交付", action: "核对位置",
     detail: images.localSlots + " 处图片占位需在公众号后台替换，或改用 CDN 重新排版" });
   rows.push({ id: "cover", label: "封面", pass: cover === "current", optional: true, action: "看封面",
-    detail: { current: "已有同标题封面，可复用", missing: "尚未制作封面", changed: "标题已变化，请核对封面", unknown: "已有封面，请核对标题" }[cover] });
+    detail: { current: "已有同标题封面，可复用", missing: "尚未制作封面", design_changed: "视觉方案已变化，请核对封面", changed: "标题已变化，请核对封面", unknown: "已有封面，请核对标题" }[cover] });
   return rows;
 }

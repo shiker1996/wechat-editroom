@@ -1,3 +1,4 @@
+import { readArticleDesign } from './article-design.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -14,7 +15,7 @@ function readReport(file) {
 }
 
 export function deliveryInputs(workdir, contentHash) {
-  return { contentHash, images: digest(imageManifestFile(workdir)) };
+  return { contentHash, design: digest(path.join(workdir, 'article-design.json')), images: digest(imageManifestFile(workdir)) };
 }
 
 export function recordDelivery(workdir, inputs) {
@@ -27,14 +28,17 @@ export function checkDelivery({ workdir, document, eligible, failure, contentHas
   const missing = items.filter(item => item.status === 'missing').map(item => item.id);
   const cover = path.join(workdir, 'images', 'cover.png');
   const report = path.join(workdir, 'images', 'cover-ai-generation.json');
-  const coverTitle = readReport(report).title;
+  const {title:coverTitle, articleDesignHash} = readReport(report);
+  const design = readArticleDesign(workdir,document.content);
   const coverState = !fs.existsSync(cover) || !fs.statSync(cover).size ? 'missing'
     : !coverTitle || !fs.existsSync(report) || fs.statSync(report).mtimeMs < fs.statSync(cover).mtimeMs ? 'unknown'
+    : articleDesignHash && articleDesignHash !== design?.designHash ? 'design_changed'
     : coverTitle === document.title ? 'current' : 'changed';
   const version = readReport(path.join(workdir, 'typeset-version.json'));
   const html = digest(path.join(workdir, 'article.ai.html'));
   const layout = !html ? 'missing' : !version.html ? 'unknown'
     : version.html !== html ? 'changed' : !eligible ? 'pending'
+    : version.design !== undefined && version.design !== digest(path.join(workdir,'article-design.json')) ? 'stale'
     : version.contentHash !== contentHash || version.images !== digest(imageManifestFile(workdir)) ? 'stale' : 'current';
   return { documentId: document.id, updatedAt: document.updated_at, eligible,
     failure: failure && { message: failure.message, nextAction: failure.nextAction, reasonCode: failure.reasonCode },

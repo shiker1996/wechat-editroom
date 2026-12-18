@@ -8,6 +8,8 @@
 
 ## 入口与实现
 
+内部生成先按正文复用或补建 [文章视觉方案](../../server/features/articles/application/article-design.mjs)。[封面方案](../../server/features/articles/application/cover-design-scheme.mjs) 接收视觉方向，保留横幅布局和字号，优先使用文章配色和字体，通过封面专属校验后采用。若不合规则检查独立封面方案并在 audit.normalizations 标明。生成报告保存标题和 articleDesignHash，交付检查提示设计变动。外部提交仍以独立封面校验为准，由外部 Agent 参考同篇方案。
+
 | 入口 | 实现位置 | 说明 |
 | --- | --- | --- |
 | 外部 Agent 编排 | `agent-integrations/skills/jianzi-typeset-cover/SKILL.md` | 读取终稿、生成排版与封面；按图像生成工具可用性选择增强分支 |

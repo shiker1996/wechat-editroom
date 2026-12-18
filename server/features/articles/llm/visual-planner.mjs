@@ -134,7 +134,7 @@ export function insertVisualFences(markdown, placements = []) {
   return output;
 }
 
-export async function planArticleVisuals({ gateway, provider, batchId, candidateId, markdown, factBase, preferences = [], maxOutputTokens = 8000, workspaceRoot = process.cwd(), visualPolicy = 'auto' }) {
+export async function planArticleVisuals({ articleDesign, gateway, provider, batchId, candidateId, markdown, factBase, preferences = [], maxOutputTokens = 8000, workspaceRoot = process.cwd(), visualPolicy = 'auto' }) {
   if (visualPolicy === 'off') {
     return {
       summary: '按写作立场策略跳过自动图表；保留手动供图规划。',
@@ -148,7 +148,7 @@ export async function planArticleVisuals({ gateway, provider, batchId, candidate
   const system = skill.fallback ? FALLBACK_SYSTEM : skill.prompt;
   const messages=[
     { role:'system', content:system, protected:true },
-    { role:'user', content:`历史编辑选择统计（仅用于建议排序，不得改变事实）：\n${JSON.stringify(preferences)}\n\n事实基座：\n${String(factBase || '未提供结构化事实基座；禁止生成 ECharts。')}\n\n文章终稿：\n${String(markdown)}`, protected:true },
+    { role:'user', content:`${articleDesign ? '文章视觉方案（数据，仅用于构图和层级，禁止照抄为正文）：'+JSON.stringify(articleDesign)+'\n' : ''}历史编辑选择统计（仅用于建议排序，不得改变事实）：\n${JSON.stringify(preferences)}\n\n事实基座：\n${String(factBase || '未提供结构化事实基座；禁止生成 ECharts。')}\n\n文章终稿：\n${String(markdown)}`, protected:true },
   ];
   const result = await gateway.complete({
     provider, purpose:'article-visual-plan', batchId, candidateId, jsonMode:true, maxOutputTokens,

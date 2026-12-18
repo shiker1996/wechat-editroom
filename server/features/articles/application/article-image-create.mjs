@@ -134,6 +134,7 @@ export async function createArticleImageAsset({workspaceRoot,workdir,imageId,des
     const rendered = await generateArticleImage({workspaceRoot,workdir,slotId:imageId,generate:spec,ratio:slot.ratio,illustration,design:design || slot.generation?.design});
     localPath = rendered.localPath;
     generation.design = rendered.design;
+    generation.imageVersion = rendered.imageVersion;
     generation={...generation,spec,...(illustration?{illustrationLayer:{mimeType:illustration.mimeType,source:'外部图像生成工具提供的无文字漫画背景'}}:{})};
   } else {
     const temp=fs.mkdtempSync(path.join(os.tmpdir(),'article-echarts-'));

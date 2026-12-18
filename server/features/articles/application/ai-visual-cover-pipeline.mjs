@@ -88,6 +88,8 @@ export function writeAiVisualCoverGenerationReport({ workdir, mode = 'ai-visual'
     mode,
     status,
     generatedAt: new Date().toISOString(),
+    title: designScheme?.article?.title || '',
+    articleDesignHash: designScheme?.articleDesignHash || null,
     designScheme: designScheme ? { id: designScheme.id || '', audit: designScheme.audit || null } : null,
     inputs: [...inputs],
     artifacts: { ...artifacts },

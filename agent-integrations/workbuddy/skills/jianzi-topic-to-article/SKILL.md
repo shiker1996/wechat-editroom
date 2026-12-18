@@ -37,7 +37,7 @@ description: 使用见字工作台完成热点采集、选题研判、文章简�
    - 审稿和必要的字数调整完成后，按项目 `title-generator` 与 `prompts/articles/title.md` 的同一规则，并依据 `jianzi_account_profile` 返回的 `editorialPlaybook.titleStrategy`（字段缺失时使用默认标题策略，不继承其他账号画像或样本）生成 6–10 个不同写法的候选并选定一个最终标题：主旨透明、自然包含 1–2 个核心搜索词，不超过账号 `titleStrategy.maxChars` 且严格少于 25 字（按标题可见字符计数）。候选应覆盖适合当前素材的不同标题类型（实用型、场景型、反常识型、观点型、事件型、数据型、故事型、提问型、对比型、清单型），为每个候选记录 pattern、signals、reason 与 evidence_basis；优先类型和可用信号按账号 Playbook 取，不强制四类信号齐全。用近期已发标题检查高度相似候选，避免自我重复。不得用无感数字或空泛冲突标签凑点击，不得夸大正文或使用标题党表达。涉及法律后果、劳动权益或福利资格时核对适用辖区的法律或官方原始材料；证据只支持来源说法时明确归因。最终标题必须由正文和事实材料兑现，将其写入文章唯一 H1；将候选和理由保存在本次写作记录中，不要求随文章正文输出。
    - 写作、审稿和必要的长度调整完成后调用 `jianzi_article_document_save` 保存为 `draft`，再用 `jianzi_article_documents` 回读确认已落库。**编辑判断获用户确认，只代表可以开始写作，不代表用户确认了尚未生成的文章终稿。**保存草稿后明确告知仍是待审稿，并等待用户审阅；用户确认文章内容后，才以 `final` 保存。只有用户明确要求见字内部 AI 成稿时，才调用 `jianzi_article_generate`。
    - 保存 final 后读取文稿 ID。排版前调用 `jianzi_article_review_issues`，向用户展示当前终稿及审核建议。仅在用户明确确认当前版本和全部建议后，使用返回的 contentHash 和问题指纹调用 `jianzi_article_review_confirm`。标题门禁失败时先修改并重新确认。配图规划若改变正文，须再次确认后排版。
-7. 用户确认文章终稿并要求配图时，先用 `jianzi_article_documents` 读回 `final`，再按 `jianzi-typeset-cover` 中的配图流程规划、生成并检查图片。不得对草稿提前配图。配图需要以终稿为锚点，配图完成后再进入排版。
+7. 用户确认文章终稿并要求配图时，先用 `jianzi_article_documents` 读回 `final`，先按 `jianzi-typeset-cover` 调用 `jianzi_article_visual_design` 读取或提交视觉方案，再按该技能的配图流程规划、生成并检查图片。不得对草稿提前配图。配图需要以终稿为锚点，配图完成后再进入排版。
 8. 用户要求排版或封面时，先确认 `final` 已读回；若只有 `draft`，说明工作台需要终稿、当前没有排版/封面产物，并请用户先审阅确认。终稿后的顺序为配图（如要求）→ 排版 → 封面；若用户只要求其中部分阶段，则按请求执行且保留这个先后关系。
 
 ## 面向读者的正文边界

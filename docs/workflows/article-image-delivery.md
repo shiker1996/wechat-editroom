@@ -20,6 +20,10 @@
 
 ## 阶段与数据流
 
+[文章设计服务](../../server/features/articles/application/article-design.mjs) 先按题材生成并校验设计 tokens 与文字方案。成稿链在启用视觉规划时先生成方案，关闭配图时跳过；设计失败允许成稿继续，首次批量配图、排版或封面可补建。设计阶段沿用 magazine-design 调用，命中缓存不再请求。正文去除图位注释后计算摘要；自动插入图表时沿用本次方案并更新摘要。标题、正文变化后不再读取旧方案。单张手动创建不额外请求模型。
+
+配图工作台显示“本文视觉方案”和色板。来源核验优先于题材偏好，选版仅能在当前图表规格允许的布局中选择。外部 Agent 可在提交图位时同时交付 designScheme 和 schemeMarkdown，外部排版校验通过后保存实际 tokens。详见 [配图接口](../../API.md)。
+
 | 阶段 | 输入 | 输出/状态变化 | 实现位置 |
 | --- | --- | --- | --- |
 | 查看 | `candidateId` | 返回配图占位、本地/CDN 状态和 CDN 是否已配置 | `GET /api/candidates/:id/images` |
@@ -29,7 +33,7 @@
 | 来源发现与匹配 | 待配图占位、候选已采集来源、已启用的 web-search 槽位 | 工作台为占位检索公开页面；Agent 只能选输入中的 sourceId。占位若给出与已采集来源完全相同的公开 URL，则确定性优先该来源用于截图，不再让模型改选同媒体的另一篇报道。搜索结果仅作候选，不算已核验事实 | `article-image-pipeline.mjs`、`article-image-agent/SKILL.md`、`capability-slots.mjs` |
 | 来源核验与呈现选择 | 已选公开来源、终稿、搜索摘要 | 网页正文抓取使用已授权的工作区根路径；capture 选择直接相关页面。公开社交帖子可直接作为可截图来源，网页正文抓取失败本身不视为登录限制。datacard 仅可使用终稿数字并要求数字同时出现在重新抓取的来源正文；diagram 可组合 1–3 个来源，并要求每条原文摘录绑定对应来源、逐字出现在重新抓取的正文；不满足时转人工确认。长文来源会优先向规划 Agent 提供与占位相关的段落 | `article-image-pipeline.mjs`、`article-image-create.mjs` |
 | 视觉选版 | 待生成的结构化图、核验后的来源图规格 | 多个可选版式的图合并为一次文本模型请求（visual-plan），仅接受本图允许的布局及有效重点索引。模型失败或无有效建议时本地选版，取消仍中止。跳过截图、漫画及漫改背景。 | [选版阶段](../../server/features/articles/application/article-image-pipeline.mjs)、[版式注册表](../../server/features/articles/application/infographic-design.mjs) |
-| 逐项生成 | 已核验的截图/数据卡/示意图方案，或正文已支持的 ER 结构 | 生成来源页面截图、普通数据卡、机制图或受限 ER 图；排版阶段自动重绘普通时间线/数据卡和 ER 图，保留外部生成的漫画与漫改背景；附来源 URL/核验日期（适用时）；单项失败不阻塞其他图片 | `article-image-pipeline.mjs`、`article-image-create.mjs`、`article-image-generator.mjs`、`typeset-pipeline.mjs` |
+| 逐项生成 | 已核验的截图/数据卡/示意图方案，或正文已支持的 ER 结构 | 生成来源页面截图、普通数据卡、机制图或受限 ER 图；排版阶段按需重绘普通时间线、数据卡、机制图和 ER 图，保留外部生成的漫画与漫改背景；附来源 URL/核验日期（适用时）；单项失败不阻塞其他图片 | `article-image-pipeline.mjs`、`article-image-create.mjs`、`article-image-generator.mjs`、`typeset-pipeline.mjs` |
 | 图像工具后处理（可选） | `visualMode`、结构化 `generate`、当前 Agent 会话可用的图像生成/编辑工具 | `comic` 在工作台检查点标为待外部工具，允许分格漫画使用对白/旁白，外部 Agent 用 `jianzi_article_image_save` 保存生成结果；`manga_datacard` 默认生成无字背景，再由工作台按原规格叠回可编辑数据层；既有数据卡/示意图也可由外部 Agent 按事实分镜生成场景背景，并在 HTML/SVG 中重组精确信息层后保存完整成图；`er_diagram` 不请求生图，按实体、属性、关系和基数确定性渲染。模式和数据规格不匹配时拒绝提交 | `image-workflow.mjs`、`article-image-pipeline.mjs`、`article-image-create.mjs`、MCP 工具、`article-image-placeholders` 与 `article-manga-illustrations` Skills |
 | 外部 Agent 漫画增强（可选） | 已保存的本地图片/源 SVG 或 HTML、当前 Agent 会话可用的图像生成/编辑工具 | 对适合的原创插画、数据卡或封面按事实设计完整漫画场景；数据与关系图先映射到分镜，文字/数据/来源保留为可编辑矢量层并逐张核验。工具不可用或增强失败时原图保留、流程继续。来源截图和证据图片不处理 | `article-manga-illustrations` Skill；发生在 MCP 配图流水线之外 |
 | 等待与恢复 | Job ID、工作区检查点 | 同一流水线再次运行会跳过已有本地/CDN 图片，只重试仍缺失的项；完成后由 UI 刷新配图工作区 | `ai-job-manager.mjs`、`batch-drawer.js`、`article-image-pipeline.json` |
@@ -47,7 +51,7 @@ HTTP 层验证候选、终稿和可生成占位；底层保存流程限制 PNG/J
 - 短时间轴横排，长时间轴纵排。数据卡仅对可解析的同单位非负数值和区间使用零起点比例条，浅色段表示区间，其余使用指标组或列表。
 - 机制图按依赖深度排列，复杂连接在目标上方列出来源。双实体单关系 ER 图直接连接，多关系用 [ELK 分层布局](../../server/features/articles/application/infographic-routing.mjs) 计算实体位置与正交折线，保留端点基数和属性表。超宽、标签碰撞或引擎异常时按行展示。外部生图仅用于增强，布局本身不请求图像模型。
 
-- 工作台和 MCP 批量任务共用选版阶段。结构化图片在清单 generation.design 保存实际布局、重点索引和内容签名。单张创建与直接排版不发起选版请求。排版重绘按内容签名复用方案，签名变化则本地重新选择。来源机制图沿用成图，历史已完成图片不会因模板更新自动重跑。
+- 工作台和 MCP 批量任务共用选版阶段。结构化图片在清单 generation.design 保存实际布局、重点索引和内容签名。单张创建与直接排版不发起选版请求。排版重绘按内容签名复用方案，签名变化则本地重新选择。清单 generation.imageVersion 比对规格、比例、实际样式、布局和重点。来源机制图有已验证的 generation.spec 时可重绘；缺规格的旧图保留。重绘清空旧 CDN 地址，人工换图清除旧生成规格。
 
 ## 入口间差异
 
@@ -60,6 +64,8 @@ HTTP 层验证候选、终稿和可生成占位；底层保存流程限制 PNG/J
 
 ## 产物与验证
 
+- 文章工作目录的 article-design.json 供多阶段复用，排版继续输出原有设计文档和图表 tokens。验证见 test/article-design.test.mjs、test/typeset-pipeline.test.mjs。
+
 - 图片与清单位于候选工作目录；清单为 `image-assets.json`，恢复检查点为 `article-image-pipeline.json`。CDN 上传成功后工具返回图片条目和公开地址。
 - 工具定义/映射：`scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs`；HTTP 实现：`server/platform/http/routes/media-routes.mjs`；视觉模式规划提示：`prompts/articles/image-plan.md`。
 
@@ -68,3 +74,11 @@ HTTP 层验证候选、终稿和可生成占位；底层保存流程限制 PNG/J
 - MCP 工具和 dispatcher：`scripts/agent-integration/tools.mjs`、`agent-integrations/dsh-workbench/shared/tools.mjs`。
 - HTTP 路由、任务处理和图片业务：`server/platform/http/routes/media-routes.mjs`、`server/features/batches/application/ai-job-handlers.mjs`、`server/features/articles/application/article-image-pipeline.mjs`、`server/features/articles/application/image-workflow.mjs`。
 - 外部 Agent 文档副本：`agent-integrations/README.md`、`agent-integrations/skills/jianzi-typeset-cover/SKILL.md`、`agent-integrations/skills/article-manga-illustrations/SKILL.md`、WorkBuddy 技能副本及项目 `.agents/skills` / `.codebuddy/skills` 同步副本。
+
+## 外部 Agent 的视觉方案
+
+终稿确认后，先通过 `jianzi_article_visual_design` 读取终稿和已有方案。缺少方案时，外部 Agent 根据终稿提交排版 tokens 和视觉方向说明。接口复用终稿审核门禁，按正文内容识别方案是否过期。
+
+配图规划、排版提交和封面提交均使用当前方案。排版核对 tokens，封面核对共享配色和字体，横幅构图与字号独立设计。正文修改后重新设计，已有图片保留原有管理规则。配图占位改变正文时需按现有审核流程重新确认。
+
+实现见 [视觉方案](../../server/features/articles/application/article-design.mjs)、[HTTP 入口](../../server/platform/http/routes/media-routes.mjs) 和 [MCP 工具](../../scripts/agent-integration/tools.mjs)。

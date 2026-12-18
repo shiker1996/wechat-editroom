@@ -1,3 +1,4 @@
+import { readArticleDesign, saveArticleDesign, matchesArticleTypeset, matchesArticleCover } from '../../../features/articles/application/article-design.mjs';
 import { executeCapability } from '../../tools/capability-runtime.mjs';
 import { createStoreExecutionLogger } from '../../tools/execution-log.mjs';
 import { applyImagePlan, clearImagePlan, validateExternalImagePlan, auditExternalArticleLocally, collectCandidateImageSources, createArticleImageAsset, generateArticleImage, registerGeneratedSlotImage, renderCover, validateGeneratedCoverHtml } from '../../../features/articles/index.mjs';
@@ -29,7 +30,9 @@ export async function handleMediaRoutes(context) {
   }
   const imageWorkspaceResponse = async (workdir, extras = {}) => {
     const cdn = await getCdnUploadConfiguration();
-    return { ...getImageWorkspace(workdir), ...cdn, deliveryMode:cdn.cdnConfigured === true ? 'cdn' : 'local', ...extras };
+    const finalFile = ['09-FINAL.md','03-FINAL.md'].map(name => path.join(workdir,name)).find(file => fs.existsSync(file));
+    const articleDesign = finalFile ? readArticleDesign(workdir,fs.readFileSync(finalFile,'utf8')) : null;
+    return { ...getImageWorkspace(workdir), articleDesign, ...cdn, deliveryMode:cdn.cdnConfigured === true ? 'cdn' : 'local', ...extras };
   };
   const coverStatus = (coverPath) => {
     const imageDir = path.dirname(coverPath);
@@ -79,7 +82,7 @@ export async function handleMediaRoutes(context) {
     try {
       const input = await body(request);
       const generated = await generateArticleImage({ workspaceRoot:root, workdir, slotId:id, generate:item.generate, ratio:item.ratio, design:item.generation?.design });
-      const updated = registerGeneratedSlotImage(workdir, id, generated.localPath, {generation:{...item.generation,design:generated.design}});
+      const updated = registerGeneratedSlotImage(workdir, id, generated.localPath, {generation:{mode:'structured-data',imageVersion:generated.imageVersion,design:generated.design}});
       const manifestPath = imageManifestFile(workdir); const stat = fs.statSync(manifestPath);
       store.upsertArtifact({ batchId:batch.id, kind:'配图资产清单', name:path.basename(manifestPath), path:manifestPath, size:stat.size, modifiedAt:stat.mtime.toISOString() });
       return json(response, 200, updated);
@@ -170,6 +173,31 @@ export async function handleMediaRoutes(context) {
     if (input.requirePlanned && !getImageWorkspace(workdir).planned) return json(response, 409, {error:'请先提交外部 Agent 配图规划'});
     return json(response, 202, aiJobs.start({batchId:batch.id,candidateId:candidate.id,provider:input.provider||null,type:'article-image-pipeline',replan:input.requirePlanned ? false : input.replan!==false,restartFromStart:input.requirePlanned ? false : input.restartFromStart===true}));
   }
+  const visualDesignMatch = pathname.match(/^\/api\/candidates\/(\d+)\/visual-design$/);
+  if (visualDesignMatch && ['GET','POST'].includes(request.method)) {
+    const candidate = store.getCandidate(Number(visualDesignMatch[1]));
+    if (!candidate) return json(response,404,{error:'候选不存在'});
+    const batch = store.getBatch(candidate.batch_id);
+    const workdir = articleWorkdir(batch,candidate);
+    const finalPath = path.join(workdir,'09-FINAL.md');
+    if (!fs.existsSync(finalPath)) return json(response,409,{error:'请先保存终稿'});
+    const markdown = fs.readFileSync(finalPath,'utf8');
+    const existing = readArticleDesign(workdir,markdown);
+    if (request.method === 'GET') return json(response,200,{candidateId:candidate.id,markdown,articleDesign:existing,
+      instructions:'基于已确认终稿设计方案。提交 designScheme（排版 tokens）和 schemeMarkdown，后续配图、排版、封面复用。'});
+    const eligibility = evaluateTypesetEligibility({store,batchId:batch.id,candidateId:candidate.id,workspaceRoot:root,persistLint:false});
+    if (!eligibility.eligible) return json(response,409,{error:eligibility.failure.message,failure:eligibility.failure});
+    const input = await body(request) || {};
+    if (!input.designScheme || typeof input.schemeMarkdown !== 'string' || !input.schemeMarkdown.trim() ||
+        input.schemeMarkdown.length > 16000 || Buffer.byteLength(JSON.stringify(input.designScheme)) > 250000)
+      return json(response,400,{error:'请提交有效的 designScheme 和 schemeMarkdown'});
+    const check = validateExternalTypesetDesignScheme({designScheme:input.designScheme});
+    if (!check.valid) return json(response,422,{error:'视觉方案未通过校验',issues:check.issues});
+    if (existing && !matchesArticleTypeset(existing,input.designScheme))
+      return json(response,409,{error:'当前正文已有视觉方案，请沿用现有 tokens'});
+    const design = existing || saveArticleDesign(workdir,markdown,{tokens:input.designScheme,schemeMarkdown:input.schemeMarkdown});
+    return json(response,200,{candidateId:candidate.id,articleDesign:design});
+  }
   const imagePlanMatch = pathname.match(/^\/api\/candidates\/(\d+)\/images\/plan$/);
   if (imagePlanMatch && request.method === 'POST') {
     const candidate = store.getCandidate(Number(imagePlanMatch[1]));
@@ -181,14 +209,26 @@ export async function handleMediaRoutes(context) {
     const original = fs.readFileSync(finalPath, 'utf8');
     if (!Object.hasOwn(input, 'placements')) {
       const skill = loadSkillBundle({workspaceRoot:root, skillName:'article-image-placeholders'});
-      return json(response, 200, { candidateId:candidate.id, skill:skill.prompt, markdown:original, instructions:'依据 Skill 和终稿提交 placements 数组；空数组表示无需配图。' });
+      return json(response, 200, { candidateId:candidate.id, skill:skill.prompt, markdown:original, articleDesign:readArticleDesign(workdir,original), instructions:'依据 Skill 和终稿提交 placements 数组；空数组表示无需配图。' });
     }
+    const design = readArticleDesign(workdir,original);
+    if (!design) return json(response,409,{error:'请先提交文章视觉方案'});
+    if (input.designScheme && !matchesArticleTypeset(design,input.designScheme))
+      return json(response,422,{error:'配图方案与文章视觉方案不一致'});
     const current = getImageWorkspace(workdir);
     if (current.items.some((item) => item.status === 'local' || item.status === 'cdn')) return json(response, 409, {error:'已有配图，请先处理现有图片后再重新规划'});
     const clean = clearImagePlan(original);
     try { validateExternalImagePlan(clean, input.placements); }
     catch (error) { return json(response, 422, {error:error.message}); }
     const content = applyImagePlan(clean, input.placements);
+    if (Object.hasOwn(input,'designScheme')) {
+      if (Buffer.byteLength(JSON.stringify(input.designScheme)) > 250000 ||
+          (input.schemeMarkdown != null && (typeof input.schemeMarkdown !== 'string' || input.schemeMarkdown.length > 16000)))
+        return json(response,400,{error:'视觉设计方案格式或大小不符合要求'});
+      const check = validateExternalTypesetDesignScheme({ designScheme:input.designScheme });
+      if (!check.valid) return json(response,422,{error:'文章视觉方案未通过校验',issues:check.issues});
+      // The shared design is saved at the visual-design stage.
+    }
     const file = writeUtf8(finalPath, content);
     const existing = store.listDocuments(batch.id).find((item) => item.candidate_row_id === candidate.id && item.kind === 'final');
     store.saveDocument({ batchId:batch.id, candidateId:candidate.id, kind:'final', title:existing?.title || candidate.hotspot_title,
@@ -244,7 +284,7 @@ export async function handleMediaRoutes(context) {
     try {
       const input = await body(request);
       const generated = await generateArticleImage({ workspaceRoot:root, workdir, slotId:id, generate:item.generate, ratio:item.ratio, design:item.generation?.design });
-      const updated = registerGeneratedSlotImage(workdir, id, generated.localPath, {generation:{...item.generation,design:generated.design}});
+      const updated = registerGeneratedSlotImage(workdir, id, generated.localPath, {generation:{mode:'structured-data',imageVersion:generated.imageVersion,design:generated.design}});
       const manifestPath = imageManifestFile(workdir); const stat = fs.statSync(manifestPath);
       store.upsertArtifact({ batchId:batch.id, kind:'配图资产清单', name:path.basename(manifestPath), path:manifestPath, size:stat.size, modifiedAt:stat.mtime.toISOString() });
       return json(response, 200, updated);
@@ -290,6 +330,11 @@ export async function handleMediaRoutes(context) {
     if (!html || html.length > 2_000_000) return json(response, 400, { error:'html 必须为非空字符串且不超过 2 MB' });
     if (!input.designScheme || typeof input.designScheme !== 'object' || Array.isArray(input.designScheme)) return json(response,422,{error:'必须提交有效的 designScheme'});
     if (Buffer.byteLength(JSON.stringify(input.designScheme)) > 250_000) return json(response,400,{error:'designScheme 不得超过 250 KB'});
+    const workdir = articleWorkdir(batch, candidate);
+    const finalPath = path.join(workdir,'09-FINAL.md');
+    const articleDesign = fs.existsSync(finalPath) ? readArticleDesign(workdir,fs.readFileSync(finalPath,'utf8')) : null;
+    if (!articleDesign) return json(response,409,{error:'请先提交文章视觉方案'});
+    if (!matchesArticleCover(articleDesign,input.designScheme)) return json(response,422,{error:'封面配色或字体与文章视觉方案不一致'});
     const schemeCheck = validateExternalCoverDesignScheme({ designScheme:input.designScheme, title:document.title || candidate.hotspot_title || '' });
     if (!schemeCheck.valid) return json(response,422,{error:'封面设计方案未通过契约校验',issues:schemeCheck.issues});
     const issues = validateGeneratedCoverHtml(html, document.title || candidate.hotspot_title || '');
@@ -300,7 +345,6 @@ export async function handleMediaRoutes(context) {
       visualAudit = compareExternalCoverDesignToMeasurements({ designScheme:input.designScheme, title:document.title || candidate.hotspot_title || '', measurements });
       if (!visualAudit.valid) return json(response,422,{error:'封面 HTML 未兑现设计方案',issues:visualAudit.issues,visualAudit});
     } catch (error) { return json(response,422,{error:`封面视觉方案审计失败：${error.message}`}); }
-    const workdir = articleWorkdir(batch, candidate);
     const imageDir = path.join(workdir, 'images');
     const aiHtmlPath = path.join(imageDir, 'ai-cover.html');
     const htmlPath = path.join(imageDir, 'cover.html');
@@ -321,7 +365,7 @@ export async function handleMediaRoutes(context) {
       const gatePath=path.join(imageDir,'cover-ai-delivery-gate.json');
       const reportPath=path.join(imageDir,'cover-ai-generation.json');
       writeUtf8(gatePath,JSON.stringify({schemaVersion:2,gate:{status:'passed'},registered:true,source:'external-agent',checkedAt:new Date().toISOString(),checks:{html:{valid:true,issues:[]},designScheme:visualAudit,image:{valid:true,size:stat.size,width:900,height:383}},artifacts:{html:'ai-cover.html',image:'cover.png',designScheme:'external-cover-design-scheme.json'}},null,2));
-      writeUtf8(reportPath,JSON.stringify({schemaVersion:2,status:'passed',mode:'ai-visual',source:'external-agent',generatedAt:new Date().toISOString(),title:document.title||candidate.hotspot_title||'',designScheme:input.designScheme,visualAudit,artifacts:{html:'ai-cover.html',image:'cover.png',deliveryGate:'cover-ai-delivery-gate.json'}},null,2));
+      writeUtf8(reportPath,JSON.stringify({schemaVersion:2,status:'passed',mode:'ai-visual',source:'external-agent',articleDesignHash:articleDesign.designHash,generatedAt:new Date().toISOString(),title:document.title||candidate.hotspot_title||'',designScheme:input.designScheme,visualAudit,artifacts:{html:'ai-cover.html',image:'cover.png',deliveryGate:'cover-ai-delivery-gate.json'}},null,2));
       const files=[['AI 视觉封面 HTML','ai-cover.html',aiHtmlPath],['封面图','cover.png',coverPath],['AI 视觉运行记录','cover-ai-delivery-gate.json',gatePath],['AI 视觉运行记录','cover-ai-generation.json',reportPath]];
       if(input.designScheme&&typeof input.designScheme==='object')files.push(['封面设计方案','external-cover-design-scheme.json',path.join(imageDir,'external-cover-design-scheme.json')]);
       for (const [kind, name, filePath] of files) {
@@ -522,6 +566,9 @@ export async function handleMediaRoutes(context) {
     if (/<script\b|<iframe\b|<object\b|<embed\b|\son[a-z]+\s*=|javascript:|<form\b|@import|<link\b/i.test(html)) return json(response, 422, { error:'HTML 含有脚本、嵌入、表单、事件处理器或外部样式资源' });
     if (!htmlPreservesStructure(source.content, html)) return json(response, 422, { error:'HTML 未完整保留终稿中的标题、章节、链接或图片' });
     const workdir = articleWorkdir(batch, candidate);
+    const sharedDesign = readArticleDesign(workdir,source.content);
+    if (!sharedDesign) return json(response,409,{error:'请先提交文章视觉方案'});
+    if (!matchesArticleTypeset(sharedDesign,input.designScheme)) return json(response,422,{error:'排版方案与文章视觉方案不一致'});
     const draftPath = path.join(workdir, 'article.ai.draft.html');
     const finalPath = path.join(workdir, 'article.ai.html');
     const versionInputs = deliveryInputs(workdir, eligibility.contentHash);
@@ -544,7 +591,9 @@ export async function handleMediaRoutes(context) {
       }
       await execFileAsync(process.execPath, [checkScript, finalPath], { cwd:root, windowsHide:true, timeout:120_000, maxBuffer:2_000_000 });
       const stat = fs.statSync(finalPath);
-      recordDelivery(workdir, versionInputs);
+      const previousDesign = readArticleDesign(workdir,source.content);
+      saveArticleDesign(workdir,source.content,{ tokens:input.designScheme, schemeMarkdown:previousDesign?.schemeMarkdown });
+      recordDelivery(workdir, {...versionInputs, design:deliveryInputs(workdir,eligibility.contentHash).design});
       store.upsertArtifact({ batchId,candidateId:candidate.id,track:'article',kind:'AI 排版 HTML',name:'article.ai.html',path:finalPath,size:stat.size,modifiedAt:stat.mtime.toISOString() });
       const schemePath=path.join(workdir,'external-typeset-design-scheme.json');
       const schemeFile=writeUtf8(schemePath,JSON.stringify(input.designScheme,null,2));

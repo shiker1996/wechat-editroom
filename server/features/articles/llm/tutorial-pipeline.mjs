@@ -140,7 +140,7 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
     onProgress(`配置门禁未通过：保留可编辑${label}稿并标记待审，跳过自动配图`);
   } else {
     onProgress(`${label} 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位`);
-    const illustration=await illustrateArticle({
+    const illustration=await illustrateArticle({ workdir,
       gateway,store,provider,batchId,candidateId,markdown:final,factBase:JSON.stringify(fact),
       workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
       imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,

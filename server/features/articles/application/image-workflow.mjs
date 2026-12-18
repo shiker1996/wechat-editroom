@@ -227,9 +227,9 @@ export function validateExternalImagePlan(markdown, placements) {
   return placements;
 }
 
-export async function planImagePlaceholders({ gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '' }) {
+export async function planImagePlaceholders({ articleDesign, gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '' }) {
   const result = await gateway.complete({ provider, purpose:'article-image-plan', batchId, candidateId, jsonMode:true, maxOutputTokens,
-    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}`, protected:true }, { role:'user', content:String(markdown), protected:true }] });
+    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}`, protected:true }, { role:'user', content:(articleDesign ? '视觉方案（仅作构图参考，不作为正文、锚点或事实来源）：'+JSON.stringify(articleDesign)+'\n\n文章终稿：\n' : '')+String(markdown), protected:true }] });
   const parsed=parseModelJson(result,{store,label:'配图规划'});
   return applyImagePlan(markdown, parsed.placements);
 }
@@ -350,7 +350,7 @@ export function saveLocalImage(workdir, id, input) {
   const manifest = readManifest(workdir);
   manifest.items[id] = { ...(manifest.items[id] || {}), localPath, originalName:path.basename(String(input.fileName || localPath)), mimeType,
     source:String(input.source || manifest.items[id]?.source || '').trim(), copyright:String(input.copyright || manifest.items[id]?.copyright || '').trim(),
-    ...(input.generation && typeof input.generation === 'object' ? { generation:input.generation, generated:true } : {}),
+    ...(input.generation && typeof input.generation === 'object' ? { generation:input.generation, generated:true } : { generated:false, generation:{mode:'manual'} }),
     url:'', key:'', updatedAt:new Date().toISOString() };
   writeJson(manifestPath(workdir), manifest);
   return getImageWorkspace(workdir).items.find((entry) => entry.id === id);

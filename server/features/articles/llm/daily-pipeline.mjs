@@ -240,7 +240,7 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
     onProgress('配置门禁未通过：保留可编辑早报并标记待审，跳过自动配图');
   } else {
     onProgress('早报 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位');
-    const illustration=await illustrateArticle({
+    const illustration=await illustrateArticle({ workdir,
       gateway,store,provider,batchId,markdown:final,factBase:JSON.stringify({items:newsItems}),
       workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
       imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,

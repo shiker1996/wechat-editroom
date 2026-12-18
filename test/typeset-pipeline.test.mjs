@@ -341,3 +341,31 @@ test('结构保真检查对含 HTML 特殊字符（引号）的标题不误判',
   assert.match(html, /政策变轨/);
   assert.equal(htmlPreservesStructure(markdown, html), true, '含引号标题渲染后转义，仍应判定结构保留');
 });
+
+test('排版复用前置视觉方案，按新主题重绘已有机制图并保留来源，再次排版跳过同版图片', async t => {
+  const { ensureArticleDesign } = await import('../server/features/articles/application/article-design.mjs');
+  const { imageVersion } = await import('../server/features/articles/application/article-image-generator.mjs');
+  const markdown = '# 测试文章\n\n正文。\n\n<!-- IMG:资料:01 | 内容:机制 | 建议位置:“正文。”段后 | 比例:16:9 | 出处:工作台自动生成 | 版权:无需授权 -->\n';
+  const {root,store,gateway,modelRequests}=createTypesetFixture(t,markdown);
+  const workdir=path.join(root,'articles','2026-07-19-c01');
+  await ensureArticleDesign({workdir,markdown,gateway,store,workspaceRoot:process.cwd(),provider:'fake'});
+  const localPath=path.join(workdir,'diagram.png');
+  fs.writeFileSync(localPath,'previous');
+  const manifest=path.join(workdir,'image-assets.json');
+  const spec={kind:'diagram',nodes:[{id:'a'},{id:'b'}],edges:[{from:'a',to:'b'}]};
+  fs.writeFileSync(manifest,JSON.stringify({version:1,items:{'资料:01':{localPath,generated:true,source:'原始出处',generation:{mode:'diagram',spec}}}}));
+  let draws=0;
+  const run=()=>runTypesetPipeline({gateway,store,batchId:'batch-1',candidateId:1,provider:'fake',
+    workspaceRoot:root,skillsWorkspaceRoot:process.cwd(),draftMode:'deterministic',imageDeliveryMode:'local',
+    generateArticleImageFn:async ({generate,tokens,ratio})=>{
+      draws++;
+      assert.deepEqual(generate,spec);
+      const design={layout:'flow'};
+      return {localPath,design,imageVersion:imageVersion(generate,ratio,tokens,design)};
+    }});
+  await run();
+  await run();
+  assert.equal(draws,1);
+  assert.equal(modelRequests.length,1);
+  assert.equal(JSON.parse(fs.readFileSync(manifest)).items['资料:01'].source,'原始出处');
+});

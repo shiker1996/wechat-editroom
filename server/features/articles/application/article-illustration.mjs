@@ -1,3 +1,4 @@
+import { ensureArticleDesign, visualBrief, saveArticleDesign } from './article-design.mjs';
 import { planArticleVisuals, insertVisualFences } from '../llm/visual-planner.mjs';
 import { planImagePlaceholders } from './image-workflow.mjs';
 
@@ -7,21 +8,32 @@ import { planImagePlaceholders } from './image-workflow.mjs';
 // 没有有效视觉落点时不凭空插入图片占位，避免普通文章被无关配图打断完读。
 export async function illustrateArticle({
   gateway, store, provider, batchId, candidateId = null, markdown, factBase = '',
-  workspaceRoot = process.cwd(), maxOutputTokens = 5000, imageSkillPrompt = '',
+  workdir, workspaceRoot = process.cwd(), maxOutputTokens = 5000, imageSkillPrompt = '',
   visualPolicy = 'auto', visualNeed = 'auto', onProgress = () => {},
 }) {
   let visualPlan = { summary:'', placements:[], rejections:[] };
+  let design;
   let output = String(markdown || '');
   if (visualPolicy === 'off' || visualNeed === 'off') {
     visualPlan = { summary:'本篇没有必须用图解释的内容，按需跳过视觉规划。', placements:[], rejections:[], skipped:true, reason:visualPolicy === 'off' ? 'visual_policy_off' : 'visual_need_off' };
     onProgress('按视觉需求跳过图表与手动供图规划');
   } else try {
+    if (workdir) {
+      try {
+        design = await ensureArticleDesign({gateway, store, provider, batchId, candidateId, workdir,
+          workspaceRoot, markdown: output, maxOutputTokens, onProgress});
+      } catch (error) {
+        onProgress('视觉设计暂不可用，保留成稿并在配图或排版时重新规划：' + error.message);
+      }
+    }
     visualPlan = await planArticleVisuals({
+      articleDesign: visualBrief(design),
       gateway, provider, batchId, candidateId, markdown:output, factBase,
       workspaceRoot, maxOutputTokens, visualPolicy,
     });
     if (visualPlan.placements.length) {
       output = insertVisualFences(output, visualPlan.placements);
+      if (design) saveArticleDesign(workdir, output, design);
       onProgress(`已自动插入 ${visualPlan.placements.length} 张 Mermaid/ECharts 图表`);
     }
   } catch (error) {
@@ -34,6 +46,7 @@ export async function illustrateArticle({
     return { markdown: output, visualPlan };
   }
   output = await planImagePlaceholders({
+    articleDesign: visualBrief(design),
     gateway, store, batchId, candidateId, provider, markdown:output,
     maxOutputTokens:Math.min(5000, maxOutputTokens), skillPrompt:imageSkillPrompt,
   });
