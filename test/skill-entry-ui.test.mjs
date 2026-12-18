@@ -58,9 +58,7 @@ test('批次早报展示最近生成记录，失败可重试、执行中可续�
   assert.match(daily,/data-daily-retry/);
   assert.match(daily,/find\(\(job\)=>job\.status==="running"\)/);
   assert.match(daily,/catch\(error\)\{dailyGenerating=false;setDailyStage\(2\);await refreshJobs\(\);throw error;\}/);
-  // 任务创建时持久化 focuses，重试可从记录恢复选择
-  const manager=fs.readFileSync(new URL('../server/platform/jobs/ai-job-manager.mjs',import.meta.url),'utf8');
-  assert.match(manager,/type==='daily'&&Array\.isArray\(focuses\)&&focuses\.length[\s\S]*?result_json:JSON\.stringify\(\{focuses\}\)/);
+  // 失败任务的关注方向回读由 ai-job-concurrency.test.mjs 验证。
   assert.match(daily,/job\?\.focuses/);
 });
 

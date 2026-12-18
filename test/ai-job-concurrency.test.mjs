@@ -225,3 +225,25 @@ test('复审期间修改文稿，事务拒绝旧结果并保留新稿，最新�
   assert.deepEqual(ctx.store.getDocumentById(current.id), current);
   assert.equal(review(current).review_state, 'passed');
 });
+
+test('早报任务失败后，重试界面仍可从批次接口读回原有关注方向', async t => {
+  const { handleTaskRoutes } = await import('../server/platform/http/routes/task-routes.mjs');
+  const ctx = setup();
+  t.after(() => teardown(ctx));
+  const { batch } = makeCandidates(ctx.store, 1);
+  const manager = ctx.manager(1);
+  manager.handlers.set('daily', async () => { throw new Error('模拟早报生成失败'); });
+  const focuses = [{ dimension: 'who', key: 'A' }, { dimension: 'what', key: 'B' }];
+  const job = manager.start({ batchId: batch.id, type: 'daily', focuses });
+  await new Promise(resolve => setImmediate(resolve));
+
+  let result;
+  await handleTaskRoutes({
+    request: { method: 'GET' }, pathname: '/api/batches/' + encodeURIComponent(batch.id) + '/daily',
+    store: ctx.store, batchWorkdir: () => ctx.tempRoot,
+    json: (_, status, data) => { assert.equal(status, 200); result = data; },
+  });
+  const saved = result.jobs.find(item => item.id === job.id);
+  assert.equal(saved.status, 'failed');
+  assert.deepEqual(saved.focuses, focuses);
+});
