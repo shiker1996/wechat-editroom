@@ -888,7 +888,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     });
   }
   if (!readerScreening) readerScreening = { status: batch.batch_type === "breaking" ? "skipped_breaking" : "unavailable", input_count: 0, screened_count: 0, items: [], audit: [] };
-  writeFile(readerImpactScreeningPath, JSON.stringify({ schema_version: 1, generated_at: new Date().toISOString(), batch_id: batch.id, ...readerScreening }, null, 2));
+  writeFile(readerImpactScreeningPath, JSON.stringify({ schema_version: 2, generated_at: new Date().toISOString(), batch_id: batch.id, ...readerScreening }, null, 2));
   const currentDiscussionResearchBase = buildDiscussionResearch({
     events: clusters, eventHeatRanking, batchId: batch.id, topK: discussionResearchTopK,
     readerScreening: readerScreening.items, readerScreeningStatus: readerScreening.status,

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { screenReaderImpactEvents } from '../server/features/research/application/research/discussion-research-stage.mjs';
 import {
   buildDiscussionResearch,
   buildDiscussionRelationCandidatePairs,
@@ -49,6 +50,27 @@ function baseReport(events) {
     eventHeatRanking: { items: events.map((item) => ({ eventId: item.event_id, rank: item.eventHeatRank, t: item.t, eventValue: item.t, state: 'new_event' })) },
   });
 }
+
+test('初筛按账号画像评估生活场景并兼容旧字段', async () => {
+  let request;
+  const gateway = { complete: async (input) => {
+    request = input;
+    return { content: JSON.stringify({ items: [
+      { event_id: 'E1', account_reader_fit: 5, reader_impact: 5, specificity: 4, conflict_signal: 2,
+        reader_scenario: '家长申请补贴', reader_effect: '资格变化', evidence_basis: '补贴通知' },
+      { event_id: 'E2', daily_work_fit: 4, reader_impact: 4, specificity: 3, work_scenario: '开发者部署',
+        reader_effect: '部署成本变化', evidence_basis: '发布说明' },
+    ] }) };
+  } };
+  const result = await screenReaderImpactEvents({ gateway, events: [event('E1', 1), event('E2', 2)],
+    accountContext: '目标读者：有孩子的家长，关注家庭补贴' });
+  assert.match(JSON.stringify(request.messages), /有孩子的家长/);
+  assert.match(JSON.stringify(request.messages), /account_reader_fit/);
+  assert.equal(result.items[0].eligible, true);
+  assert.equal(result.items[0].reader_scenario, '家长申请补贴');
+  assert.equal(result.items[1].account_reader_fit, 4);
+  assert.equal(result.items[1].reader_scenario, '开发者部署');
+});
 
 test('模型研判输出被转换为事件内信号、事件间关系和候选选题', () => {
   const events = [event('E1', 1), event('E2', 2)];

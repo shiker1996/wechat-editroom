@@ -2,7 +2,7 @@ import { dimensionPartsOf } from './hotspot-dimensions.mjs';
 import { EDITORIAL_CATEGORIES, isRepositoryEvent, normalizeEditorialCategory } from './editorial-categories.mjs';
 import { isDirectPracticalProject } from './content-routing.mjs';
 
-export const DISCUSSION_RESEARCH_SCHEMA_VERSION = 9;
+export const DISCUSSION_RESEARCH_SCHEMA_VERSION = 10;
 // 深研范围为国内事件保留主体名额，海外事件按固定比例补充；类别只作标签。
 export const DISCUSSION_RESEARCH_TOP_K_OPTIONS = Object.freeze([5, 8, 10, 15]);
 export const DISCUSSION_RESEARCH_TOP_K = 8;
@@ -20,6 +20,8 @@ const text = (value, max = 240) => String(value ?? '').replace(/\s+/g, ' ').trim
 const list = (value) => Array.isArray(value) ? value : [];
 const idOf = (event) => String(event?.event_id || event?.eventId || '').trim();
 const finite = (value, fallback = null) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+const readerFit = (screen) => finite(screen?.account_reader_fit ?? screen?.daily_work_fit, 0);
+const readerScenario = (screen) => text(screen?.reader_scenario || screen?.work_scenario, 180);
 
 function sameOpportunityTopic(left, right) {
   const groupOf = (entry) => text(entry.readerScreen?.topic_group, 100).normalize('NFKC').toLowerCase();
@@ -431,14 +433,14 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
   const readerRecall = marketEligible.filter(({ event }) => !heatSelectedIds.has(idOf(event)))
     .map((entry) => ({ ...entry, readerScreen: screeningByEvent.get(idOf(entry.event)) }))
     .filter(({ readerScreen }) => readerScreen?.eligible === true
-      && finite(readerScreen.daily_work_fit, 0) >= 4
+      && readerFit(readerScreen) >= 4
       && finite(readerScreen.reader_impact, 0) >= 4
       && finite(readerScreen.specificity, 0) >= 3
-      && text(readerScreen.work_scenario, 180)
+      && readerScenario(readerScreen)
       && text(readerScreen.reader_effect, 180)
       && text(readerScreen.evidence_basis, 180))
     .map((entry) => ({ ...entry, recallScore: Number((
-      finite(entry.readerScreen.daily_work_fit, 0) * 0.25
+      readerFit(entry.readerScreen) * 0.25
       + finite(entry.readerScreen.reader_impact, 0) * 0.30
       + finite(entry.readerScreen.specificity, 0) * 0.25
       + finite(entry.readerScreen.conflict_signal, 0) * 0.20
@@ -453,11 +455,11 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
   const screeningPool = marketEligible.slice(0, DISCUSSION_RESEARCH_SCREEN_LIMIT);
   const promising = screeningPool.flatMap((entry) => {
     const readerScreen = screeningByEvent.get(idOf(entry.event));
-    if (!readerScreen || finite(readerScreen.reader_impact, 0) < 4 || finite(readerScreen.specificity, 0) < 3
+    if (!readerScreen || readerFit(readerScreen) < 4 || finite(readerScreen.reader_impact, 0) < 4 || finite(readerScreen.specificity, 0) < 3
       || !text(readerScreen.evidence_basis) || !text(readerScreen.reader_effect)) return [];
     if (Object.hasOwn(readerScreen, 'candidate_question')
       && (!text(readerScreen.candidate_question) || !text(readerScreen.recent_fact))) return [];
-    const readerScore = (finite(readerScreen.daily_work_fit, 0) + finite(readerScreen.reader_impact, 0)
+    const readerScore = (readerFit(readerScreen) + finite(readerScreen.reader_impact, 0)
       + finite(readerScreen.specificity, 0) + finite(readerScreen.conflict_signal, 0)) / 20 * 100;
     return [{ ...entry, readerScreen, opportunityScore: globalHeat(entry) * 0.8 + readerScore * 0.2, inclusionType: 'reader_opportunity' }];
   }).sort((a, b) => b.opportunityScore - a.opportunityScore || globalHeat(b) - globalHeat(a) || idOf(a.event).localeCompare(idOf(b.event)));
@@ -513,13 +515,13 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
       ? `有限范围内初筛发现具体读者影响，综合排序分 ${opportunityScore.toFixed(1)}/100`
       : inclusionType === 'global_heat'
       ? '按事件价值 T 进入观察范围或初筛数据不足时的补充研判'
-      : `全量读者影响初筛补入；综合分 ${recallScore}/5；工作场景：${text(readerScreen?.work_scenario, 120)}；读者影响：${text(readerScreen?.reader_effect, 120)}`,
+      : `读者影响初筛补入；综合分 ${recallScore}/5；读者场景：${text(readerScenario(readerScreen), 120)}；读者影响：${text(readerScreen?.reader_effect, 120)}`,
   ));
   scope.forEach((item, index) => {
     item.selection_type = selected[index]?.inclusionType || 'global_heat';
     if (selected[index]?.readerScreen) {
       item.reader_impact_screen = {
-        daily_work_fit: selected[index].readerScreen.daily_work_fit,
+        account_reader_fit: readerFit(selected[index].readerScreen),
         reader_impact: selected[index].readerScreen.reader_impact,
         specificity: selected[index].readerScreen.specificity,
         conflict_signal: selected[index].readerScreen.conflict_signal,
@@ -529,7 +531,7 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
         candidate_question: selected[index].readerScreen.candidate_question,
         topic_group: selected[index].readerScreen.topic_group,
         target_reader: selected[index].readerScreen.target_reader,
-        work_scenario: selected[index].readerScreen.work_scenario,
+        reader_scenario: readerScenario(selected[index].readerScreen),
         reader_effect: selected[index].readerScreen.reader_effect,
         tension_basis: selected[index].readerScreen.tension_basis,
         evidence_basis: selected[index].readerScreen.evidence_basis,

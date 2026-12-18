@@ -39,7 +39,7 @@ test('阶段0按全局热度选 Top-K，并保留 T 不变策略', () => {
   assert.equal(report.topic_candidates.length, 0);
 });
 
-test('全量读者影响初筛可把贴近日常工作且有具体后果的事件补入热度 Top-K', () => {
+test('读者影响初筛可把符合账号读者需求的生活事件补入热度 Top-K', () => {
   const events = [
     event('E1', 1, { who: 'A', object: '产品', actionType: '发布' }),
     event('E2', 2, { who: 'B', object: '产品', actionType: '回应' }),
@@ -51,15 +51,28 @@ test('全量读者影响初筛可把贴近日常工作且有具体后果的事�
     readerRecallLimit: 1,
     readerScreeningStatus: 'completed',
     readerScreening: [{
-      event_id: 'E3', eligible: true, daily_work_fit: 5, reader_impact: 5, specificity: 4, conflict_signal: 3,
-      target_reader: '开发者', work_scenario: '团队部署流程调整', reader_effect: '增加上线前的核验成本', evidence_basis: '事件卡记录部署流程变化',
+      event_id: 'E3', eligible: true, account_reader_fit: 5, reader_impact: 5, specificity: 4, conflict_signal: 3,
+      target_reader: '家长', reader_scenario: '家长办理入学手续', reader_effect: '需要准备新的材料', evidence_basis: '事件卡记录入学流程变化',
     }],
     eventHeatRanking: { items: events.map((item) => ({ eventId: item.event_id, rank: item.eventHeatRank, t: item.t, eventValue: item.t, state: 'new_event' })) },
   });
   assert.deepEqual(report.scope.items.map((item) => item.event_id), ['E1', 'E2', 'E3']);
   assert.equal(report.scope.items[2].selection_type, 'reader_impact_recall');
-  assert.equal(report.scope.items[2].reader_impact_screen.work_scenario, '团队部署流程调整');
+  assert.equal(report.scope.items[2].reader_impact_screen.reader_scenario, '家长办理入学手续');
   assert.equal(report.policy.reader_screening_status, 'completed');
+});
+
+test('账号读者相关度不足时不因工作贴合度高而入选', () => {
+  const events = [event('E1', 1, { who: 'A', object: '政策', actionType: '调整' }),
+    event('E2', 2, { who: 'B', object: '工具', actionType: '发布' })];
+  const eventHeatRanking = { items: events.map((item) => ({ eventId: item.event_id, eventValue: item.t, state: 'new_event' })) };
+  const readerScreening = [
+    { event_id: 'E1', account_reader_fit: 5, reader_scenario: '家长申请补贴', reader_impact: 5, specificity: 4, conflict_signal: 2, evidence_basis: '补贴通知', reader_effect: '资格变化' },
+    { event_id: 'E2', account_reader_fit: 1, daily_work_fit: 5, reader_impact: 5, specificity: 5, conflict_signal: 5, evidence_basis: '发布公告', reader_effect: '开发流程变化' },
+  ];
+  const report = buildDiscussionResearch({ events, eventHeatRanking, readerScreening, selectionMode: 'opportunity', directProjectLimit: 0 });
+  assert.deepEqual(report.scope.items.map((item) => item.event_id), ['E1']);
+  assert.equal(report.scope.items[0].reader_impact_screen.account_reader_fit, 5);
 });
 
 test('常规批次仅初筛前40个合格事件，再择优深研并去掉重复事实', () => {
@@ -73,7 +86,7 @@ test('常规批次仅初筛前40个合格事件，再择优深研并去掉重复
   assert.equal(screening.scope.items[0].event_id, 'E2');
   assert.equal(screening.scope.items.at(-1).event_id, 'E41');
   const readerScreening = events.map((item, index) => ({ event_id: item.event_id,
-    daily_work_fit: 5, reader_impact: index === 2 ? 2 : 5, specificity: 5, conflict_signal: 4,
+    account_reader_fit: 5, reader_impact: index === 2 ? 2 : 5, specificity: 5, conflict_signal: 4,
     evidence_basis: '事件卡来源', reader_effect: '具体读者成本变化',
     recent_fact: '今天有新进展', candidate_question: index === 3 ? '' : '读者成本如何改变？',
     topic_group: index === 1 || index === 4 ? '同一事实' : `话题${index}`,
