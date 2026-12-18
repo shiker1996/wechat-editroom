@@ -23,7 +23,7 @@ export async function researchTopicEvidence(cards, { workspaceRoot, executeSlot 
     if (!title || !gap) { record.warnings.push('缺少具体核验问题'); continue; }
     try {
       const context = { workspaceRoot, allowedCapabilities: ['cap_content_web_search', 'cap_content_url_fetch'],
-        consumerId: 'topic-evidence-research' };
+        allowedRoots: [workspaceRoot], consumerId: 'topic-evidence-research' };
       let search;
       if (nativeSearch) {
         try { search = await nativeSearch(query); }
@@ -52,7 +52,7 @@ export async function researchTopicEvidence(cards, { workspaceRoot, executeSlot 
           const page = await executeSlot('web-page', { targetUrl: url, title: text(hit.title), root: workspaceRoot }, context);
           const content = text(page?.data?.content || page?.data?.text, 5000);
           if (page?.status !== 'ok' || !content) {
-            record.warnings.push(`正文读取失败：${url}`);
+            record.warnings.push(`正文读取失败：${url}${page?.error?.message ? `（${text(page.error.message, 160)}）` : ''}`);
             continue;
           }
           record.sources.push({ source_id: `supplement:${card.candidateId}:${record.sources.length + 1}`,

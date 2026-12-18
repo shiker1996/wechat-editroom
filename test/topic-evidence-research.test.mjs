@@ -4,12 +4,14 @@ import { researchTopicEvidence, candidateWithSupplement, nativeTopicSearch } fro
 
 test('定向搜索读取正文并限制次数，补充来源交给脑暴', async () => {
   const calls = [];
+  const pageContexts = [];
   const cards = Array.from({ length: 4 }, (_, index) => ({
     candidateId: `C00${index + 1}`, source: { title: `事件${index}`, research_basis: { evidence_source_ids: ['old'] } },
     packaging: { materialGaps: '核实公告中的金额' },
   }));
-  const results = await researchTopicEvidence(cards, { workspaceRoot: '.', executeSlot: async (slot, input) => {
+  const results = await researchTopicEvidence(cards, { workspaceRoot: '.', executeSlot: async (slot, input, context) => {
     calls.push({ slot, input });
+    if (slot === 'web-page') pageContexts.push(context);
     if (slot === 'web-search') return { status: 'ok', data: { results: [
       { url: 'https://example.com/a', title: '公告' }, { url: 'https://example.com/a' },
       { url: 'https://example.com/b' }, { url: 'https://example.com/c' },
@@ -20,6 +22,8 @@ test('定向搜索读取正文并限制次数，补充来源交给脑暴', async
   assert.equal(calls.filter((call) => call.slot === 'web-search').length, 3);
   assert.equal(calls.filter((call) => call.slot === 'web-page').length, 6);
   assert.equal(results[0].sources[0].evidence_level, 'full_text');
+  assert.equal(pageContexts.length, 6);
+  assert.ok(pageContexts.every((context) => context.allowedRoots?.includes('.')));
   const input = candidateWithSupplement(cards[0], results[0]);
   assert.equal(input.research_basis.supplemental_sources.length, 2);
   assert.equal(input.research_basis.evidence_source_ids[0], 'old');
@@ -31,8 +35,9 @@ test('搜索失败保留待补证记录，读取失败不提升证据等级', as
   assert.equal(failed[0].status, 'needs_evidence');
   assert.equal(failed[0].sources.length, 0);
   const noPage = await researchTopicEvidence(cards, { executeSlot: async (slot) => slot === 'web-search'
-    ? { status: 'ok', data: { results: [{ url: 'https://example.com' }] } } : { status: 'error' } });
+    ? { status: 'ok', data: { results: [{ url: 'https://example.com' }] } } : { status: 'error', error: { message: '读取被拒绝' } } });
   assert.equal(noPage[0].sources.length, 0);
+  assert.match(noPage[0].warnings[0], /读取被拒绝/);
 });
 
 test('优先使用模型实际联网结果并读取正文', async () => {
