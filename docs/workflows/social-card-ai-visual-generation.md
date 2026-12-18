@@ -24,10 +24,10 @@
 | --- | --- | --- | --- |
 | 视觉范式选择 | 已通过门禁的故事板 | 按当前故事板推荐 3 个页面结构范式和自由结构；用户选择后将范式 ID 与故事板 SHA-256 指纹写入 `card_editorial_sessions.visual_paradigm_json`。故事板变更会使选择过期；范式只约束页面组织和允许版式，不定义视觉审美 | `social-card-routes.mjs`、`social-card-visual-paradigms.mjs`、`social-editor.js` |
 | 视觉方案 | 标题、渠道、内容类型、故事板页职责/标题/导语/布局意图、已选范式 | 先比较 2–3 个基于本篇对象、读者痛点、叙事和证据的视觉概念，再选定具体 art direction；生成并校验统一 schema v5。范式约束版式；方案推导视觉方向、调色板、字阶、构图、视觉语言、系列锚点和逐页设计。`palette.text` 表示卡片/内容表面上的正文色，只校验它与 `palette.surface` 的对比度；画布背景上的标题需按实际背景单独保证可读性。整组页序每页最多一个稳定显示位置；重复页序作为 warning 回送 Agent 自动修正一次，未修正时不阻断方案生成。其他装饰意图可选；构图/背景多样性作为设计建议，不因数量不足阻断方案生成。schema 校验失败时，将 issues 和允许字段回送 Agent，最多自动修复 3 轮；若仅重复输出冗余的页级 `title`，清除该非契约字段后复核，再保存方案产物。输出 `social-design-scheme.json/.md` | `social-card-design-scheme.mjs`、`social-card-design-scheme-contract.mjs`、`visual-direction-catalog.mjs` |
-| 生成 | 冻结输入、方案与配文 | 写入完整 HTML。内部 finish 时检查页数、页序与每页唯一边界。生成 Agent 不调用浏览器或修复工具 | `social-card-beautify.mjs` |
-| 浏览器审计 | 整份 HTML | 单个 Chromium 实例测量整组并直接生成三倍 PNG。统一校验页数、尺寸、解码、空白及重复页。程序批量试修一次并复测，拒绝文字变化和新增阻断项 | `social-card-group-audit.mjs`、`social-card-css-repair.mjs` |
+| 生成 | 冻结输入、方案与配文 | 内部首次规划保留思考，公共 CSS 预算 8192 token，后续单页 5000，均受服务配置上限约束。只补全已完整 append 的 JSON 尾部分隔符，其余截断缩小分块重试。单页样式限定页码。内部 finish 时检查页数、页序与每页唯一边界。生成 Agent 不调用浏览器或修复工具 | `social-card-beautify.mjs` |
+| 浏览器审计 | 整份 HTML | 单个 Chromium 实例测量整组并直接生成三倍 PNG。统一校验页数、尺寸、解码、空白及重复页。内部只替换锚点内的页面根元素，保留前后兄弟节点。按行检测末行孤字、短产品名、数字单位和中文标题词边界，仅采纳减少问题且不引入新断词的文本候选，绑定换行箭头，程序批量试修一次并复测，拒绝文字变化和新增阻断项 | `social-card-group-audit.mjs`、`social-card-css-repair.mjs` |
 | 视觉审稿 | 可用截图、展示字段、设计方案与浏览器问题 | 按配置一次性核对设计、阅读和语义。调用失败保留浏览器结果，不发纯文本审稿请求 | `social-card-model-review.mjs` |
-| 集中修复与交付 | 浏览器阻断项和明确的事实、图表或阅读障碍 | 内部最多两轮，每轮一次请求处理所有目标页。只接受目标页，整组复测，未修改页像素须相同。第二轮不重复处理已修的视觉建议。最终校验使用最近一次接受的 HTML、截图及浏览器报告，仍有阻断项则不登记 | `social-card-group-audit.mjs`、`social-card-beautify.mjs` |
+| 集中修复与交付 | 浏览器阻断项和明确的事实、图表或阅读障碍 | 内部最多两轮，每轮一次请求处理所有目标页。只接受目标页，整组复测，未修改页像素须相同。第二轮不重复处理已修的视觉建议。初审成功、模型修复被接受且浏览器通过时，仅对改页再集中复审一次，按原页码记录 modelReview.recheck。结果作为建议，不启动新修复。最终 advisories 保留未改页初审建议并以成功复审覆盖改页，失败保留初审记录。编辑器合并字号和构图提示，折叠技术诊断。最终校验使用最近一次接受的 HTML、截图及浏览器报告，仍有阻断项则不登记 | `social-card-group-audit.mjs`、`social-card-beautify.mjs` |
 
 ## 构图和阅读质量
 
@@ -62,3 +62,7 @@
 - 程序审计：`server/features/social-cards/application/social-card-visual-audit.mjs`、`server/features/social-cards/application/social-card-design-conformance.mjs`、`server/platform/browser/html-layout-probe.mjs`。
 - Agent 指令：`server/platform/agent/ai-visual-document-agent.mjs`、`agent-integrations/dsh-workbench/lib/client.js`。
 - 技能与当前流程：`skills/social-card-ai-visual-generator/SKILL.md`、`agent-integrations/skills/jianzi-social-cards/SKILL.md`、`agent-integrations/workbuddy/skills/jianzi-social-cards/SKILL.md`、`docs/workflows/social-card-ai-visual-generation.md`。
+
+### 文字审计口径
+
+内部和外部浏览器审计对正文、普通文字、辅助信息分别在低于 14、12、10px 时提示。标签、页码、栏目标识（含 .xhs-tag、.tag、.topbar-num 和 .topbar-sub）按辅助信息处理。正文不足 12px 时另行尝试程序修复。排版比较按 DOM 顺序拼接原始文本节点并合并连续空白，避免内联标签人为插入空格。

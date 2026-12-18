@@ -88,7 +88,7 @@ export function auditSocialCardHtmlGroup({ htmlPath, expectedPageCount = 0 } = {
   }
 }
 
-export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 667, tolerancePx = 2, page: selectedPage = null, pageRoles = [], listPageItemCounts = [], minimumContentUtilization = 0.6, minimumListItemHeight = 32, designScheme = null, storyboardPages = [], expectedParadigmId = '', requireDesignScheme = false, includeContactSheet = false, sharedBrowser = null, capturePage = null } = {}) {
+export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 667, tolerancePx = 2, page: selectedPage = null, pageRoles = [], listPageItemCounts = [], minimumContentUtilization = 0.6, minimumListItemHeight = 32, designScheme = null, storyboardPages = [], expectedParadigmId = '', requireDesignScheme = false, includeContactSheet = false, sharedBrowser = null, capturePage = null, afterMeasure = null } = {}) {
   const result = {
     valid: false,
     status: 'error',
@@ -113,7 +113,7 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       pageSelector: '.page',
       selectors: AUDIT_SELECTORS,
       selectedPage,
-      includeContactSheet, sharedBrowser, capturePage,
+      includeContactSheet, sharedBrowser, capturePage, afterMeasure,
       includeReadability:true,
       listItems,
     });

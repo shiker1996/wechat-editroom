@@ -32,7 +32,7 @@ function systemResources(config){
       ? {enum:['deterministic'],enumNames:['程序化，不调用模型'],default:'deterministic'}
       : {enum:enumValues,enumNames}),
   ]));
-  routingProperties.socialVisionProvider = string('图文视觉审稿（含语义核对，发送整组缩略图和展示文案）',{
+  routingProperties.socialVisionProvider = string('图文视觉审稿（含语义核对，发送整组缩略图和展示文案，内部修复后仅复审修改页）',{
     enum:['','inherit',...enumValues.slice(1)],enumNames:['关闭视觉审稿','继承图文生成模型',...enumNames.slice(1)],
   });
   return [

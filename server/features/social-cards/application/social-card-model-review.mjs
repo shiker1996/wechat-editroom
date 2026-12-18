@@ -58,7 +58,7 @@ export function visualReviewProvider(store,generationProvider) {
   return selected === 'inherit' ? generationProvider : selected;
 }
 
-export async function reviewSocialDelivery({gateway,store,provider,batchId,candidateId,stories,visible,imagePaths,audit,designScheme}) {
+export async function reviewSocialDelivery({gateway,store,provider,batchId,candidateId,stories,visible,imagePaths,audit,designScheme,revisionPages}) {
   const target = visualReviewProvider(store,provider);
   const review = {visual:target ? 'failed' : 'disabled',findings:[]};
   audit.modelReview = review;
@@ -69,18 +69,22 @@ export async function reviewSocialDelivery({gateway,store,provider,batchId,candi
       page:i+1,story:displayStrings(story).join(' '),visible:visible[i],
       design:designScheme?.pages?.[i],issues:diagnostics(audit.issues || [],i+1),
     }));
-    const content = JSON.stringify({direction:designScheme?.visualDirection,pages});
+    const selected = revisionPages || pages.map(p=>p.page);
+    const content = JSON.stringify({direction:designScheme?.visualDirection,pages:selected.map((n,i)=>({...pages[n-1],page:i+1}))});
     review.reason = 'input-unavailable';
-    if (!pages.length || pages.length>24 || imagePaths.length!==pages.length || content.length>48000) return;
-    const imageInputs = reviewSheets(imagePaths);
+    if (!selected.length || selected.length>24 || imagePaths.length!==pages.length || content.length>48000) return;
+    const imageInputs = reviewSheets(selected.map(n=>imagePaths[n-1]));
     review.reason = 'request-failed';
     const result = await gateway.complete({
       provider:target,batchId,candidateId,thinking:false,temperature:0.1,maxOutputTokens:1800,
       purpose:'social-card-vision-review',imageInputs,
-      messages:[{role:'system',content:semantic+visual+output},{role:'user',content}],
+      messages:[{role:'system',content:semantic+visual+output+(revisionPages ? "只复审所附修改页。按本次图片顺序从 1 编号，忽略图内页码，不评价全组节奏。" : "")},{role:'user',content}],
     });
     review.reason = 'invalid-response';
-    review.findings = findingsOf(result,pages.length);
+    review.findings = findingsOf(result,selected.length).map(item=>{
+      const page = selected[item.page-1];
+      return {...item,page,message:item.message.replace(/^第 [0-9]+ 页/,'第 '+page+' 页')};
+    });
     review.visual = 'completed';
     delete review.reason;
     review.model = result.model;

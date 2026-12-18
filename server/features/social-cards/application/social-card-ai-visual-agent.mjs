@@ -25,6 +25,7 @@ export {
 export async function runSocialCardAiVisualGenerationAgent(options = {}) {
   return runAiVisualDocumentAgent({
     ...options,
+    maxOutputTokens: options.maxOutputTokens ?? 8192,
     // 两条生成路径共用同一视觉方案页序：拆分或合并要先回到故事板阶段处理。
     pageCountTolerance: 0,
     auditCapability: '',
