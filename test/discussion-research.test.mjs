@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDiscussionResearch, buildTopicCandidates, DISCUSSION_RESEARCH_TOP_K, DISCUSSION_RESEARCH_TOP_K_OPTIONS, resolveDiscussionResearchTopK } from '../server/features/research/index.mjs';
 
-test('讨论研判 Top-K 默认值为15且只允许配置5、8、10、15', () => {
-  assert.equal(DISCUSSION_RESEARCH_TOP_K, 15);
+test('讨论研判 Top-K 默认值为8且只允许配置5、8、10、15', () => {
+  assert.equal(DISCUSSION_RESEARCH_TOP_K, 8);
   assert.deepEqual(DISCUSSION_RESEARCH_TOP_K_OPTIONS, [5, 8, 10, 15]);
   assert.equal(resolveDiscussionResearchTopK(5), 5);
   assert.equal(resolveDiscussionResearchTopK('10'), 10);
-  assert.equal(resolveDiscussionResearchTopK(6), 15);
+  assert.equal(resolveDiscussionResearchTopK(6), 8);
 });
 
 function event(id, rank, parts, card = {}) {
@@ -60,6 +60,35 @@ test('全量读者影响初筛可把贴近日常工作且有具体后果的事�
   assert.equal(report.scope.items[2].selection_type, 'reader_impact_recall');
   assert.equal(report.scope.items[2].reader_impact_screen.work_scenario, '团队部署流程调整');
   assert.equal(report.policy.reader_screening_status, 'completed');
+});
+
+test('常规批次仅初筛前40个合格事件，再择优深研并去掉重复事实', () => {
+  const events = Array.from({ length: 45 }, (_, index) => ({
+    ...event(`E${index + 1}`, 1, { who: `主体${index + 1}`, object: `对象${index + 1}`, actionType: '发布' }),
+    market_scope: index === 0 ? '国外' : '国内', china_relevance_score: index === 0 ? 1 : 8,
+  }));
+  const eventHeatRanking = { items: events.map((item, index) => ({ eventId: item.event_id, eventValue: 100 - index, rank: index + 1, state: 'new_event' })) };
+  const screening = buildDiscussionResearch({ events, eventHeatRanking, topK: 40, selectionMode: 'global_heat', directProjectLimit: 0 });
+  assert.equal(screening.scope.items.length, 40);
+  assert.equal(screening.scope.items[0].event_id, 'E2');
+  assert.equal(screening.scope.items.at(-1).event_id, 'E41');
+  const readerScreening = events.map((item, index) => ({ event_id: item.event_id,
+    daily_work_fit: 5, reader_impact: index === 2 ? 2 : 5, specificity: 5, conflict_signal: 4,
+    evidence_basis: '事件卡来源', reader_effect: '具体读者成本变化',
+    recent_fact: '今天有新进展', candidate_question: index === 3 ? '' : '读者成本如何改变？',
+    topic_group: index === 1 || index === 4 ? '同一事实' : `话题${index}`,
+  }));
+  const selected = buildDiscussionResearch({ events, eventHeatRanking, readerScreening, selectionMode: 'opportunity', topK: 5, directProjectLimit: 0 });
+  assert.deepEqual(selected.scope.items.map((item) => item.event_id), ['E2', 'E6', 'E7', 'E8', 'E9']);
+  assert.equal(selected.policy.domestic_heat_quota, null);
+  assert.equal(selected.policy.foreign_heat_quota, null);
+  assert.equal(selected.scope.reader_recall_selected_count, 0);
+  assert.equal(selected.scope.reader_opportunity_selected_count, 5);
+  assert.equal(selected.scope.items[0].reader_impact_screen.candidate_question, '读者成本如何改变？');
+  const failed = buildDiscussionResearch({ events, eventHeatRanking, selectionMode: 'opportunity', topK: 5, directProjectLimit: 0 });
+  assert.deepEqual(failed.scope.items.map((item) => item.event_id), ['E2', 'E3']);
+  const none = buildDiscussionResearch({ events, eventHeatRanking, readerScreening: readerScreening.map((item) => ({ ...item, reader_impact: 0 })), selectionMode: 'opportunity', topK: 5, directProjectLimit: 0 });
+  assert.equal(none.scope.selected_count, 0);
 });
 
 test('阶段0的讨论研判Top-K排除纯项目，其他题材跨分类按全局热度排序', () => {

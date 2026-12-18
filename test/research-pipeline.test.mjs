@@ -1,7 +1,9 @@
 import test from 'node:test';
+import { readerEntryAnchorPresent } from '../server/features/research/domain/topic-candidate-generation.mjs';
+import { evidenceReviewForCard } from '../server/features/research/application/research-pipeline.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { brainstorm, clusterItems, deterministicTimeliness, generateEventCards, isFreshForBatch, isSocialCardCandidate, preselection, resolveScoring, selectDimensionPool, selectArticlePool, selectBriefPool, topicValueForEvent, focusedCategories, scoreCards, researchValueForCandidate, selectSocialCandidates, dimensionSelections, DIMENSION_POOL_ROLES, ensureBatchEventCards, markdownRanked } from '../server/features/research/application/research-pipeline.mjs';
+import { brainstorm, clusterItems, deterministicTimeliness, generateEventCards, isFreshForBatch, isSocialCardCandidate, preselection, resolveScoring, selectDimensionPool, selectArticlePool, selectBriefPool, topicValueForEvent, focusedCategories, scoreCards, researchValueForCandidate, selectSocialCandidates, dimensionSelections, DIMENSION_POOL_ROLES, ensureBatchEventCards, markdownRanked, selectFinalArticleTopics, finalSelectionFailureMessage } from '../server/features/research/application/research-pipeline.mjs';
 import { classifyContentRoute, isPureProjectEvent } from '../server/features/research/domain/content-routing.mjs';
 import { buildScoreDualRun } from '../scripts/migration/replay-topic-score.mjs';
 
@@ -75,6 +77,37 @@ test('研判复盘期间：完整候选进入选题池，暂不按 F 截断', ()
   assert.match(source, /const DRAFT_FLOOR = 0/);
   assert.match(source, /draftable = breaking[\s\S]*item\.scoreStatus === 'ready'[\s\S]*item\.f >= DRAFT_FLOOR/);
   assert.match(source, /saveAnalyzedCandidates\(batchId,draftable\.map/);
+});
+
+test('证据不足保留待补证原因，明确拒绝需要来源引用', () => {
+  const card = { candidateId: 'C1', source: { title: '事件', event_ids: ['E1'] },
+    materialFitReason: '核心事实待核实', packaging: { materialGaps: '核对原始公告' } };
+  assert.equal(evidenceReviewForCard(card).status, 'needs_evidence');
+  assert.equal(evidenceReviewForCard({ ...card, evidenceDecision: 'REJECTED' }).status, 'needs_evidence');
+  const rejected = evidenceReviewForCard({ ...card, evidenceDecision: 'REJECTED', researchBasisRefs: { evidenceSourceIds: ['S1'] } });
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.missingEvidence, '核对原始公告');
+  assert.deepEqual(rejected.event_ids, ['E1']);
+});
+
+test('最终文章选池接受同一热点的简写标题，并报告实际淘汰原因', () => {
+  const candidates = [
+    ['元旦火车票开售遇低温暴雪预警：买得到票是否走得成？', '元旦假期首日火车票今天开售'],
+    ['个人养老金1.2万额度年底清零：是钱作废还是优惠过期？', '个人养老金1.2万额度将清零'],
+    ['春游赏花攻略', '个人养老金1.2万额度将清零'],
+    ['今天开售，如何买到演唱会门票？', '元旦假期首日火车票今天开售'],
+  ].map(([title, hook], index) => ({
+    candidateId: `C${index}`, scoreStatus: 'ready', f: 70,
+    source: { title, event_ids: [`E${index}`], topic_candidate: {
+      candidate_title: title, title_hook: hook, reader_entry_score: 16,
+      target_reader: '相关读者', click_reason: '近期变化', reader_payoff: '明确影响',
+    } },
+  }));
+  assert.deepEqual(candidates.map((card) => readerEntryAnchorPresent(card.source)), [true, true, false, false]);
+  const selection = selectFinalArticleTopics(candidates);
+  assert.deepEqual(selection.selected.map((card) => card.candidateId), ['C0', 'C1']);
+  assert.equal(finalSelectionFailureMessage(selection.all.slice(2)), '没有候选通过最终文章选池：标题与声明的热点锚点匹配不足（2 条）');
+  assert.equal(finalSelectionFailureMessage([{ scoreStatus: 'needs_source_data' }]), '没有候选通过最终文章选池：评分所需来源数据不足（1 条）');
 });
 
 test('手动锁定简报后，低分选题不再被成稿管线二次拦截', () => {

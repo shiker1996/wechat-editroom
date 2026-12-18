@@ -66,3 +66,6 @@ description: 热点探索编辑。对已入池候选生成临时探索卡（角�
 ### v1.0.0 变更
 
 - 从 `server/features/research/application/research-pipeline.mjs` 的 `BRAINSTORM_SYSTEM` 内联常量原样提取为技能，代码保留同名 fallback
+
+
+证据判断补充规则：检查核心事实是否有可追溯来源、来源是否直接支持核心问题，以及角度能否收窄到已有依据。摘要来源可支持限定范围的讨论，关键细节未核实时明确标注。无法形成有依据的角度且存在可补充的来源时，返回 NO_ANGLE、evidenceDecision=NEEDS_EVIDENCE，在 packaging.materialGaps 写明需核实的具体事实和优先查找的来源。仅当核心事实已被可靠来源否定，或问题与材料明确矛盾且无法收窄时，使用 evidenceDecision=REJECTED 并写明依据。可评分候选使用 evidenceDecision=READY。每条 JSON 对象增加 evidenceDecision 字段。

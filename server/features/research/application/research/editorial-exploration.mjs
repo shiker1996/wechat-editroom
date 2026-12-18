@@ -31,7 +31,7 @@ function compactResearchItem(item = {}) {
   };
 }
 
-function researchBasisForCandidate(item = {}) {
+export function researchBasisForCandidate(item = {}) {
   const topic = item.topic_candidate || item.research_context?.topic_candidate || {};
   const context = item.research_context || {};
   const candidateEventIds = new Set([
@@ -133,7 +133,7 @@ export async function brainstorm(gateway, store, selected, account, batchId, pro
   const candidates = selected.map((item, index) => ({
     ...item,
     candidateId: `C${String(index + 1).padStart(3, '0')}`,
-    research_basis: researchBasisForCandidate(item),
+    research_basis: item.research_basis || researchBasisForCandidate(item),
     candidateAliases: [...new Set([item.candidateId, item.candidate_id, item.eventId].map((value) => String(value ?? '').trim()).filter(Boolean))],
   }));
   const compactAccount = account.map((entry) => ({

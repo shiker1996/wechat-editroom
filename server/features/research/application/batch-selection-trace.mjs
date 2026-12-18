@@ -35,19 +35,21 @@ function candidateHotspotIds(candidate = {}) {
   ].map(Number).filter(Number.isFinite))];
 }
 
-function humanFinalRejection(item = {}) {
+export function humanFinalRejection(item = {}) {
   const reasons = list(item.selection_rejection_reasons).map((value) => typeof value === 'string' ? value : value?.code).filter(Boolean);
   const labels = {
     article_route_blocked: '项目文章路线资格未通过',
     reader_entry_below_threshold: '读者入口评分低于门槛',
     reader_entry_incomplete: '目标读者、点击理由、标题入口或读者回报不完整',
-    reader_title_anchor_missing: '标题没有包含声明的热点锚点',
+    reader_title_anchor_missing: '标题与声明的热点锚点匹配不足',
     final_quota_or_event_already_assigned: '最终名额已满或关联事件已有候选',
     score_status: '评分状态未就绪',
     missing_final_score: '缺少最终 F 分',
   };
   return reasons.map((reason) => {
     if (labels[reason]) return labels[reason];
+    if (reason === 'score_status:needs_source_data') return '评分所需来源数据不足';
+    if (reason === 'score_status:article_route_blocked') return '文章路线资格未通过';
     if (reason.startsWith('score_status:')) return `评分未就绪：${reason.slice('score_status:'.length)}`;
     return reason;
   }).join('；');
@@ -64,9 +66,12 @@ export function buildBatchSelectionTrace({ batch, workdir, hotspots = [], articl
   const heat = readArtifact(workdir, 'event-heat-ranking.json', {});
   const preselection = readArtifact(workdir, 'preselection-ranking.json', { items: [] });
   const discussion = readArtifact(workdir, 'discussion-research.json', {});
+  const researchScope = readArtifact(workdir, 'topk-research-scope.json', {});
   const coverage = readArtifact(workdir, 'topic-candidate-coverage.json', { items: [] });
   const generated = readArtifact(workdir, 'topic-candidate-generation.json', { items: [] });
   const finalRanking = readArtifact(workdir, 'topic-preselection-ranking.json', { items: [] });
+  const evidenceReview = readArtifact(workdir, 'topic-evidence-review.json', { items: [] });
+  const evidenceReviewByEvent = new Map(list(evidenceReview.items).flatMap((item) => list(item.event_ids).map((eventId) => [id(eventId), item])));
   const socialRanking = readArtifact(workdir, 'social-card-ranking.json', { items: [] });
 
   const eventByHotspot = new Map();
@@ -85,7 +90,10 @@ export function buildBatchSelectionTrace({ batch, workdir, hotspots = [], articl
   for (const board of Object.values(heat.rankings || {})) addHeatItems(board?.items);
   for (const board of Object.values(heat.categoryRankings || {})) addHeatItems(board?.items);
   const preselectionByEvent = new Map(list(preselection.items).map((item) => [id(item.eventId || item.event_id), item]));
-  const scopeByEvent = new Map(list(discussion.scope?.items).map((item) => [id(item.event_id || item.eventId), item]));
+  const scopeByEvent = new Map(list(discussion.scope?.items ?? researchScope.items).map((item) => [id(item.event_id || item.eventId), item]));
+  const opportunityMode = (discussion.policy?.selection_policy ?? researchScope.selection_policy) === 'bounded_reader_opportunity_with_global_heat';
+  const screeningDecisions = new Map(list(discussion.scope?.screening_decisions ?? researchScope.screening_decisions).map((item) => [id(item.event_id), item.status]));
+  const screeningReasons = { screening_missing: '轻量选题初筛结果缺失', opportunity_insufficient: '初筛未发现足够明确且有材料支撑的选题机会', similar_topic_selected: '同类事实已由更高优先级事件承担研判', deep_research_budget: '选题机会排序未进入本批深研预算' };
   const coverageByEvent = new Map(list(coverage.items).map((item) => [id(item.event_id || item.eventId), item]));
   const articleItems = list(finalRanking.items);
   const socialByHotspot = new Map(list(socialRanking.items).map((item) => [Number(item.hotspotId ?? item.hotspot_id), item]).filter(([hotspotId]) => Number.isFinite(hotspotId)));
@@ -136,7 +144,7 @@ export function buildBatchSelectionTrace({ batch, workdir, hotspots = [], articl
             ? '纯项目默认留在图文赛道'
             : event.tags?.preScores?.audience === 0
               ? '账号受众相关度为 0'
-              : '未进入热度 Top-K 或读者影响补入名额'
+              : opportunityMode ? screeningReasons[screeningDecisions.get(eventId)] || '未进入有限热榜初筛范围' : '未进入热度 Top-K 或读者影响补入名额'
           : ''), scopeItem ? { selectionType: scopeItem.selection_type, scopeRank: scopeItem.selection_rank } : { eventId }));
       if (!scopeItem) articleTerminal = articleStages.at(-1).reason;
 
@@ -150,19 +158,22 @@ export function buildBatchSelectionTrace({ batch, workdir, hotspots = [], articl
       else if (scopeItem && !topicItems.length) articleTerminal = coverageItem?.reason || '研判范围已覆盖，但没有生成可评分候选';
 
       const scoredItem = scoredItems[0];
+      const review = evidenceReviewByEvent.get(eventId);
       const finalCandidate = articleTrackByHotspot.get(hotspotId);
       const finalRole = scoredItem?.source?.poolRole || scoredItem?.poolRole || '';
       const rejection = humanFinalRejection(scoredItem);
       const scoreClaimsSelected = Boolean(scoredItem && finalRole && finalRole !== '未入选');
       articleStages.push(makeStage('角度评分与最终入池', finalCandidate ? 'passed'
         : scoreClaimsSelected ? 'unreported'
-          : scoredItem ? 'blocked' : 'not_reached',
+          : scoredItem || review ? 'blocked' : 'not_reached',
       finalCandidate ? '' : scoreClaimsSelected
         ? '评分产物标记为入选，但未匹配到持久化文章候选，状态待核对'
-        : rejection || (scoredItem ? '未通过最终文章选池' : topicItems.length ? '候选未进入角度评分产物' : '没有可评分候选'),
+        : review ? `${review.status === 'rejected' ? '证据复核淘汰' : '待补证'}：${review.reason}${review.missingEvidence ? `；${review.missingEvidence}` : ''}`
+          : rejection || (scoredItem ? '未通过最终文章选池' : topicItems.length ? '候选未进入角度评分产物' : '没有可评分候选'),
       finalCandidate ? { candidateId: finalCandidate.candidate_id, poolRole: finalCandidate.track_pool_role || finalCandidate.pool_role }
         : scoredItem ? { candidateId: scoredItem.candidateId || scoredItem.candidate_id, poolRole: finalRole } : {}));
       if (finalCandidate) articleTerminal = '';
+      else if (review) articleTerminal = `${review.status === 'rejected' ? '证据复核淘汰' : '待补证'}：${review.reason}`;
       else if (scoredItem) articleTerminal = rejection || '未通过最终文章选池';
       else if (topicItems.length) articleTerminal = '候选已生成，但没有进入角度评分产物';
     }
