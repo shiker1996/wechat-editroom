@@ -271,6 +271,7 @@ export async function* responsesEvents(response, { turnId = nextTurnId() } = {})
   const textBlockId = `${turnId}:text`;
   const reasoningBlockId = `${turnId}:reasoning`;
   const toolStates = new Map();
+  const webSearchInput = (item = {}) => item.action || item.input || {};
   const emit = (type, payload = {}) => createLlmEvent(type, { turnId, seq: ++sequence, ...payload });
   yield emit('turn-start');
   for await (const frame of readResponsesSseFrames(response)) {
@@ -297,11 +298,22 @@ export async function* responsesEvents(response, { turnId = nextTurnId() } = {})
       const item = data.item || {};
       if (item.type === 'function_call') {
         const callId = String(item.call_id || item.id || `${turnId}:call:${toolStates.size}`);
-        toolStates.set(String(item.id || callId), { callId, name: String(item.name || ''), arguments: String(item.arguments || ''), started: false });
+        toolStates.set(String(item.id || callId), { callId, name: String(item.name || ''), arguments: String(item.arguments || ''), started: false, providerExecuted: false });
+      } else if (item.type === 'web_search_call') {
+        const callId = String(item.id || `${turnId}:web_search:${toolStates.size}`);
+        toolStates.set(callId, { callId, name: 'web_search', input: webSearchInput(item), arguments: '', started: false,
+          providerExecuted: true, status: item.status || null });
       }
+    } else if (eventType.startsWith('response.web_search_call.')) {
+      const key = String(data.item_id || data.id || data.call_id || `${turnId}:web_search:${data.output_index ?? 0}`);
+      const state = toolStates.get(key) || { callId: key, name: 'web_search', input: {}, arguments: '', started: false, providerExecuted: true };
+      if (data.action) state.input = data.action;
+      else if (data.query && !state.input?.query) state.input = { ...(state.input || {}), query: data.query };
+      state.status = eventType.slice('response.web_search_call.'.length) || state.status;
+      toolStates.set(key, state);
     } else if (eventType === 'response.function_call_arguments.delta') {
       const key = String(data.item_id || data.output_index || data.call_id || '0');
-      const state = toolStates.get(key) || { callId: String(data.call_id || `${turnId}:call:${key}`), name: String(data.name || ''), arguments: '', started: false };
+      const state = toolStates.get(key) || { callId: String(data.call_id || `${turnId}:call:${key}`), name: String(data.name || ''), arguments: '', started: false, providerExecuted: false };
       if (data.call_id) state.callId = String(data.call_id);
       if (data.name) state.name = String(data.name);
       if (!state.started) { state.started = true; yield emit('tool-input-start', { callId: state.callId, name: state.name }); }
@@ -312,11 +324,17 @@ export async function* responsesEvents(response, { turnId = nextTurnId() } = {})
       const item = data.item || {};
       if (item.type === 'function_call') {
         const key = String(item.id || item.call_id || data.output_index || toolStates.size);
-        const state = toolStates.get(key) || { callId: String(item.call_id || item.id), name: String(item.name || ''), arguments: '', started: false };
+        const state = toolStates.get(key) || { callId: String(item.call_id || item.id), name: String(item.name || ''), arguments: '', started: false, providerExecuted: false };
         state.callId = String(item.call_id || state.callId);
         state.name = String(item.name || state.name);
         state.arguments = String(item.arguments ?? state.arguments);
         if (!state.started) { state.started = true; yield emit('tool-input-start', { callId: state.callId, name: state.name }); }
+        toolStates.set(key, state);
+      } else if (item.type === 'web_search_call') {
+        const key = String(item.id || `${turnId}:web_search:${data.output_index ?? toolStates.size}`);
+        const state = toolStates.get(key) || { callId: key, name: 'web_search', input: {}, arguments: '', started: false, providerExecuted: true };
+        state.input = webSearchInput(item);
+        state.status = item.status || state.status;
         toolStates.set(key, state);
       }
     } else if (eventType === 'response.completed') {
@@ -332,6 +350,10 @@ export async function* responsesEvents(response, { turnId = nextTurnId() } = {})
   if (textStarted) yield emit('text-end', { blockId: textBlockId });
   if (reasoningStarted) yield emit('reasoning-end', { blockId: reasoningBlockId });
   for (const state of toolStates.values()) {
+    if (state.providerExecuted) {
+      yield emit('tool-call', { callId: state.callId, name: state.name, input: state.input || {}, providerExecuted: true });
+      continue;
+    }
     yield emit('tool-input-end', { callId: state.callId, name: state.name });
     try { yield emit('tool-call', { callId: state.callId, name: state.name, input: parseToolArguments(state.arguments), providerExecuted: false }); }
     catch (error) { yield emit('tool-error', { callId: state.callId, name: state.name, code: 'INVALID_TOOL_ARGUMENTS', message: `工具参数不是合法 JSON：${error.message}`, retryable: true }); }

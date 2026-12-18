@@ -586,6 +586,12 @@ export function evidenceReviewForCard(card) {
   };
 }
 
+export function reusableEvidenceSupplements(cached, key) {
+  if (!cached || cached.key !== key) return [];
+  return (Array.isArray(cached.items) ? cached.items : [])
+    .filter((item) => Array.isArray(item?.sources) && item.sources.length > 0);
+}
+
 export function scoreCards(cards, synthesis, scoring = resolveScoring()) {
   const corrections = new Map((synthesis.items ?? []).map((item) => [item.candidateId,item]));
   const normalized = cards.filter((card) => card.status !== 'NO_ANGLE').map((card) => {
@@ -1264,9 +1270,15 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   if (!breaking && pending.length) {
     let cached;
     try { cached = JSON.parse(fs.readFileSync(supplementCachePath, 'utf8')); } catch { /* 尚无补证记录 */ }
-    supplements = cached?.key === supplementKey ? cached.items : await researchTopicEvidence(pending, {
-      workspaceRoot, nativeSearch: provider === 'external' ? undefined : nativeTopicSearch(gateway, provider, batchId),
-    });
+    supplements = reusableEvidenceSupplements(cached, supplementKey);
+    const reusedIds = new Set(supplements.map((item) => item.candidateId));
+    const toResearch = pending.filter((card) => !reusedIds.has(card.candidateId));
+    if (toResearch.length) {
+      const fresh = await researchTopicEvidence(toResearch, {
+        workspaceRoot, nativeSearch: provider === 'external' ? undefined : nativeTopicSearch(gateway, provider, batchId),
+      });
+      supplements = [...supplements, ...fresh];
+    }
     writeFile(supplementCachePath, JSON.stringify({ key: supplementKey, items: supplements }, null, 2));
   }
   const supplemented = pending.filter((card) => supplements.find((item) => item.candidateId === card.candidateId)?.sources.length);

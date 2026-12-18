@@ -505,18 +505,18 @@ export class ModelGateway {
       try {
         result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(context.messages,input,providerName,provider),
           maxOutputTokens: outputBudget.initial + thinkingReserve, temperature: input.temperature, jsonMode: input.jsonMode, thinking, signal:input.signal,
-          tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true }, { streamThinking });
+          tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true, webSearch }, { streamThinking });
       } catch (error) {
         // thinking 开启时推理可能吃光 max_tokens 导致内容为空（finish=length）：回落无思考重试一次
         if (thinking && /未返回流式文本内容/.test(String(error.message || ''))) {
           result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(context.messages,input,providerName,provider),
             maxOutputTokens: outputBudget.initial, temperature: input.temperature, jsonMode: input.jsonMode, thinking: false, signal:input.signal,
-            tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true }, { streamThinking: false });
+            tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true, webSearch }, { streamThinking: false });
         } else if (!streamThinking && input.tools?.length && error.code === 'INVALID_TOOL_ARGUMENTS') {
           result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey,
             messages: [{ role: 'system', protected: true, content: TOOL_ARGUMENT_RETRY_PROMPT }, ...context.messages],
             maxOutputTokens: outputBudget.initial + thinkingReserve, temperature: input.temperature, jsonMode: input.jsonMode, thinking, signal:input.signal,
-            tools: input.tools, toolChoice, nativeTools: input.nativeTools === true }, { streamThinking: false });
+            tools: input.tools, toolChoice, nativeTools: input.nativeTools === true, webSearch }, { streamThinking: false });
         } else {
           throw error;
         }
@@ -525,7 +525,7 @@ export class ModelGateway {
         fallbackAttemptUsage = result.usage;
         result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(context.messages,input,providerName,provider),
           maxOutputTokens: outputBudget.initial, temperature: input.temperature, jsonMode: input.jsonMode, thinking: false, signal:input.signal,
-          tools: input.tools || [], nativeTools: input.nativeTools === true }, { streamThinking: false });
+          tools: input.tools || [], nativeTools: input.nativeTools === true, webSearch }, { streamThinking: false });
       }
       let attempts = 1;
       let firstAttemptUsage = null;
@@ -553,7 +553,7 @@ export class ModelGateway {
         context = retryContext;
         result = await this.rawCompleteMaybeStream({ providerName, provider, apiKey, messages: attachImages(retryContext.messages,input,providerName,provider),
           maxOutputTokens: outputBudget.retry + thinkingReserve, temperature: input.temperature, jsonMode: input.jsonMode, thinking, signal:input.signal,
-          tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true }, { streamThinking });
+          tools: input.tools || [], toolChoice, nativeTools: input.nativeTools === true, webSearch }, { streamThinking });
       }
       const promptTokens = Number(result.usage.prompt_tokens || 0) + Number(firstAttemptUsage?.prompt_tokens || 0) + Number(fallbackAttemptUsage?.prompt_tokens || 0);
       const completionTokens = Number(result.usage.completion_tokens || 0) + Number(firstAttemptUsage?.completion_tokens || 0) + Number(fallbackAttemptUsage?.completion_tokens || 0);

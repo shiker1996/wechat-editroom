@@ -77,3 +77,28 @@ test('模型搜索触发外部阶段挂起时继续传播状态', async () => {
     executeSlot: async () => { throw new Error('不应调用插件'); },
   }), error);
 });
+
+test('未配置原生搜索的模型跳过模型调用，直接交给插件回退', async () => {
+  let calls = 0;
+  const gateway = {
+    resolveForInput: () => ({ provider: { protocol: 'chat_completions' } }),
+    complete: async () => { calls += 1; return { content: '{"results":[]}' }; },
+  };
+  const result = await nativeTopicSearch(gateway, 'test', 'batch')('查询');
+  assert.equal(result.status, 'error');
+  assert.match(result.error.message, /原生联网搜索/);
+  assert.equal(calls, 0);
+});
+
+test('Chat Completions 供应商开启联网参数时不要求 web_search toolCall', async () => {
+  let request;
+  const gateway = {
+    resolveForInput: () => ({ provider: { protocol: 'chat_completions', webSearchConfig: { payloadKey: 'enable_search', payloadValue: true } } }),
+    complete: async (input) => { request = input; return { content: '{"results":[{"title":"公告","url":"https://example.com/a"}]}' }; },
+  };
+  const result = await nativeTopicSearch(gateway, 'test', 'batch')('查询');
+  assert.equal(result.status, 'ok');
+  assert.equal(result.data.results.length, 1);
+  assert.equal(request.webSearch, true);
+  assert.equal(request.tools, undefined);
+});

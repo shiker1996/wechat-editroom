@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runSkill } from '../server/platform/agent/harness.mjs';
 import { runConversationAgent } from '../server/platform/agent/conversation-agent.mjs';
 import { AGENT_EVENT_PROTOCOL, agentEvent } from '../server/platform/agent/events.mjs';
-import { runPipelineStage } from '../server/platform/skills/pipeline-runtime.mjs';
+import { bindPipelineHarnessGateway, runPipelineStage } from '../server/platform/skills/pipeline-runtime.mjs';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('./fixtures/harness-replay.json', import.meta.url), 'utf8'));
 const catalog = [{ capability: 'cap_fixture_read', inputSchema: { type: 'object' } }];
@@ -85,6 +85,22 @@ test('Pipeline stage 通过 Harness 建立可追踪 Run 并关联模型调用', 
   assert.equal(runs[0].workflowRunId, 'workflow-1');
   assert.equal(calls[0].agentRunId, runs[0].id);
   assert.equal(calls[0].stageId, 'drafting');
+});
+
+test('Pipeline Harness 网关透传原生工具与模型联网选项', async () => {
+  const calls = [];
+  const store = {
+    startAgentRun: (run) => run, appendAgentRunEvent: () => {}, saveAgentStep: () => {},
+    finishAgentRun: () => {}, saveAgentCheckpoint: () => {}, getLatestAgentCheckpoint: () => null,
+    claimAgentResume: () => true, releaseAgentResume: () => {},
+  };
+  const gateway = bindPipelineHarnessGateway({ complete: async (input) => { calls.push(input); return { content: 'ok' }; } }, { store });
+  await gateway.complete({ purpose: 'topic-evidence-search', messages: [{ role: 'user', content: '核实' }],
+    tools: [{ type: 'web_search' }], toolChoice: 'auto', webSearch: true, nativeTools: true });
+  assert.deepEqual(calls[0].tools, [{ type: 'web_search' }]);
+  assert.equal(calls[0].toolChoice, 'auto');
+  assert.equal(calls[0].webSearch, true);
+  assert.equal(calls[0].nativeTools, true);
 });
 
 test('Pipeline stage 失败 checkpoint 可从原阶段 Run 重试并建立父子关联', async () => {

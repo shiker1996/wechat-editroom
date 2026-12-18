@@ -3,7 +3,7 @@ import { readerEntryAnchorPresent } from '../server/features/research/domain/top
 import { evidenceReviewForCard } from '../server/features/research/application/research-pipeline.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { brainstorm, clusterItems, deterministicTimeliness, generateEventCards, isFreshForBatch, isSocialCardCandidate, preselection, resolveScoring, selectDimensionPool, selectArticlePool, selectBriefPool, topicValueForEvent, focusedCategories, scoreCards, researchValueForCandidate, selectSocialCandidates, dimensionSelections, DIMENSION_POOL_ROLES, ensureBatchEventCards, markdownRanked, selectFinalArticleTopics, finalSelectionFailureMessage } from '../server/features/research/application/research-pipeline.mjs';
+import { brainstorm, clusterItems, deterministicTimeliness, generateEventCards, isFreshForBatch, isSocialCardCandidate, preselection, resolveScoring, selectDimensionPool, selectArticlePool, selectBriefPool, topicValueForEvent, focusedCategories, scoreCards, researchValueForCandidate, selectSocialCandidates, dimensionSelections, DIMENSION_POOL_ROLES, ensureBatchEventCards, markdownRanked, selectFinalArticleTopics, finalSelectionFailureMessage, reusableEvidenceSupplements } from '../server/features/research/application/research-pipeline.mjs';
 import { classifyContentRoute, isPureProjectEvent } from '../server/features/research/domain/content-routing.mjs';
 import { buildScoreDualRun } from '../scripts/migration/replay-topic-score.mjs';
 
@@ -88,6 +88,17 @@ test('证据不足保留待补证原因，明确拒绝需要来源引用', () =>
   assert.equal(rejected.status, 'rejected');
   assert.equal(rejected.missingEvidence, '核对原始公告');
   assert.deepEqual(rejected.event_ids, ['E1']);
+});
+
+test('补证缓存只复用已取得来源的结果，空结果会在重试时重新搜索', () => {
+  const cached = { key: 'same', items: [
+    { candidateId: 'C1', sources: [{ source_id: 's1' }] },
+    { candidateId: 'C2', sources: [] },
+    { candidateId: 'C3', warnings: ['插件需要先完成配置'] },
+  ] };
+  assert.deepEqual(reusableEvidenceSupplements(cached, 'same').map((item) => item.candidateId), ['C1']);
+  assert.deepEqual(reusableEvidenceSupplements(cached, 'changed'), []);
+  assert.deepEqual(reusableEvidenceSupplements(null, 'same'), []);
 });
 
 test('最终文章选池接受同一热点的简写标题，并报告实际淘汰原因', () => {

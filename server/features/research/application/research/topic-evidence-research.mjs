@@ -74,18 +74,35 @@ export async function researchTopicEvidence(cards, { workspaceRoot, executeSlot 
   return results;
 }
 
+function nativeSearchMode(gateway, provider, batchId) {
+  // 测试替身不一定实现 resolveForInput；仍按 Responses 内置工具验证 toolCalls。
+  if (typeof gateway?.resolveForInput !== 'function') return { protocol: 'responses', viaPayload: false };
+  const resolved = gateway.resolveForInput({ provider, batchId, purpose: 'topic-evidence-search', stageId: 'topic-evidence-search' });
+  const providerConfig = resolved?.provider || {};
+  const protocol = providerConfig.protocol || 'chat_completions';
+  if (protocol === 'responses') return { protocol, viaPayload: false };
+  if (providerConfig.webSearchConfig?.payloadKey) return { protocol, viaPayload: true };
+  return { protocol, unsupported: true };
+}
+
 export function nativeTopicSearch(gateway, provider, batchId) {
   return async (query) => {
+    let mode;
+    try { mode = nativeSearchMode(gateway, provider, batchId); }
+    catch (error) { return { status: 'error', error: { message: `原生联网搜索不可用：${error.message}` } }; }
+    if (mode.unsupported) {
+      return { status: 'error', error: { message: '当前模型未配置原生联网搜索' } };
+    }
     const result = await gateway.complete({
       provider, batchId, purpose: 'topic-evidence-search', stageId: 'topic-evidence-search',
-      tools: [{ type: 'web_search' }], toolChoice: 'auto', jsonMode: false,
-      maxOutputTokens: 1800,
+      ...(mode.viaPayload ? { webSearch: true } : { tools: [{ type: 'web_search' }], toolChoice: 'auto' }),
+      jsonMode: false, maxOutputTokens: 1800,
       messages: [
         { role: 'system', content: '使用联网搜索查找直接支持待核事实的官方公告或原始资料。返回 JSON 对象 {"results":[{"title":"","url":"","snippet":""}]}。只列搜索实际返回的公开网页地址。没有结果返回空数组。' },
         { role: 'user', content: query },
       ],
     });
-    if (!result.toolCalls?.some((call) => call.name === 'web_search' && call.providerExecuted === true)) {
+    if (!mode.viaPayload && !result.toolCalls?.some((call) => call.name === 'web_search' && call.providerExecuted === true)) {
       return { status: 'error', error: { message: '模型未执行联网搜索' } };
     }
     try {

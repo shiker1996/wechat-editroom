@@ -22,13 +22,24 @@ const idOf = (event) => String(event?.event_id || event?.eventId || '').trim();
 const finite = (value, fallback = null) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const readerFit = (screen) => finite(screen?.account_reader_fit ?? screen?.daily_work_fit, 0);
 const readerScenario = (screen) => text(screen?.reader_scenario || screen?.work_scenario, 180);
+const GENERIC_TOPIC_KEYWORDS = new Set([
+  '发布', '回应', '公布', '通报', '通知', '调整', '政策', '提醒', '最新', '出行', '安全', '天气', '预警',
+  '热搜', '话题', '新闻', '事件', '市场', '行业', '企业', '公司', '用户', '消费者', '维权', '服务',
+  '价格', '成本', '教育', '家长', '学校', '健康', '医疗', '法院', '判决', '道歉', '赔偿', '纠纷',
+  '官方', '监管', '产品', '平台', '社会', '生活', '工作',
+]);
+const topicKeywordsOf = (entry) => new Set(list(entry.event?.keywords)
+  .map((value) => text(value, 40).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+  .filter((value) => value.length >= 2 && !GENERIC_TOPIC_KEYWORDS.has(value)));
 
 function sameOpportunityTopic(left, right) {
   const groupOf = (entry) => text(entry.readerScreen?.topic_group, 100).normalize('NFKC').toLowerCase();
   const leftGroup = groupOf(left);
   const rightGroup = groupOf(right);
-  if (leftGroup && rightGroup) return leftGroup === rightGroup;
+  if (leftGroup && rightGroup && leftGroup === rightGroup) return true;
   if (left.editorialCategory !== right.editorialCategory) return false;
+  const rightKeywords = topicKeywordsOf(right);
+  if ([...topicKeywordsOf(left)].some((keyword) => rightKeywords.has(keyword))) return true;
   const leftParts = dimensionPartsOf(left.event);
   const rightParts = dimensionPartsOf(right.event);
   const genericTerms = new Set(['发布', '回应', '公布', '通报', '通知', '调整', '政策', '提醒', '最新']);
@@ -464,10 +475,13 @@ export function buildDiscussionResearch({ events = [], eventHeatRanking = {}, to
     return [{ ...entry, readerScreen, opportunityScore: globalHeat(entry) * 0.8 + readerScore * 0.2, inclusionType: 'reader_opportunity' }];
   }).sort((a, b) => b.opportunityScore - a.opportunityScore || globalHeat(b) - globalHeat(a) || idOf(a.event).localeCompare(idOf(b.event)));
   const fallback = screeningPool.filter(({ event }) => !screeningByEvent.has(idOf(event))).slice(0, Math.min(2, topKLimit));
-  const distinctOpportunities = [];
+  const distinctClusters = [];
   for (const entry of promising) {
-    if (!distinctOpportunities.some((selected) => sameOpportunityTopic(entry, selected))) distinctOpportunities.push(entry);
+    const cluster = distinctClusters.find((members) => members.some((member) => sameOpportunityTopic(entry, member)));
+    if (cluster) cluster.push(entry);
+    else distinctClusters.push([entry]);
   }
+  const distinctOpportunities = distinctClusters.map((members) => members[0]);
   const opportunitySelected = distinctOpportunities.length ? distinctOpportunities.slice(0, topKLimit)
     : fallback.map((entry) => ({ ...entry, inclusionType: 'global_heat' }));
   const opportunityIds = new Set(opportunitySelected.map((entry) => idOf(entry.event)));

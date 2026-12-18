@@ -104,6 +104,28 @@ test('常规批次仅初筛前40个合格事件，再择优深研并去掉重复
   assert.equal(none.scope.selected_count, 0);
 });
 
+test('模型给出不同 topic_group 时仍按事件关键词传递归并同一事实', () => {
+  const events = [
+    { ...event('W1', 1, { who: '气象部门', object: '暴雪预警', actionType: '发布' }), keywords: ['暴雪', '出行'] },
+    { ...event('W2', 2, { who: '江苏省气象部门', object: '大暴雪预警', actionType: '发布' }), keywords: ['暴雪', '降温'] },
+    { ...event('W3', 3, { who: '南方地区', object: '降温', actionType: '发布' }), keywords: ['降温'] },
+    { ...event('W4', 4, { who: '个人养老金机构', object: '个人养老金', actionType: '政策' }), keywords: ['个人养老金'] },
+  ];
+  const eventHeatRanking = { items: events.map((item, index) => ({ eventId: item.event_id, eventValue: 100 - index, rank: index + 1, state: 'new_event' })) };
+  const readerScreening = events.map((item, index) => ({
+    event_id: item.event_id, account_reader_fit: 5, reader_impact: 5, specificity: 5, conflict_signal: 4,
+    evidence_basis: '事件卡来源', reader_effect: '具体读者影响', recent_fact: '今天有新进展', candidate_question: '读者如何应对？',
+    topic_group: ['全国寒潮预警', '江苏暴雪升级', '南方降温', '个人养老金'][index],
+  }));
+  const report = buildDiscussionResearch({ events, eventHeatRanking, readerScreening, selectionMode: 'opportunity', topK: 3, directProjectLimit: 0 });
+  assert.deepEqual(report.scope.items.map((item) => item.event_id), ['W1', 'W4']);
+  const decisions = new Map(report.scope.screening_decisions.map((item) => [item.event_id, item.status]));
+  assert.equal(decisions.get('W1'), 'selected');
+  assert.equal(decisions.get('W2'), 'similar_topic_selected');
+  assert.equal(decisions.get('W3'), 'similar_topic_selected');
+  assert.equal(decisions.get('W4'), 'selected');
+});
+
 test('阶段0的讨论研判Top-K排除纯项目，其他题材跨分类按全局热度排序', () => {
   const project = { ...event('P1', 1, { who: '作者A', object: '项目', actionType: '发布' }), classification: { contentClass: 'github_project' } };
   project.articles = [{ ...project.articles[0], source: 'github', url: 'https://github.com/example/project' }];
