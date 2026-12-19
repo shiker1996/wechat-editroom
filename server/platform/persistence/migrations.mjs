@@ -1,8 +1,24 @@
+import { migrateLive, migrateLiveV2, migrateLiveV3 } from './live-schema.mjs';
+import { migrateTrackedEvents } from './tracked-event-schema.mjs';
+import { migrateOpportunities } from './opportunity-schema.mjs';
+import { migrateOpportunityExecution } from './opportunity-execution-schema.mjs';
+import { migrateOpportunitySearchBudget } from './opportunity-search-schema.mjs';
+import { migrateMaterialLibrary } from './material-library-schema.mjs';
+import { migrateMaterialBinding } from './material-binding-schema.mjs';
+import { migrateShortPosts } from './short-post-schema.mjs';
+import { migrateShortPostRights } from './short-post-rights-schema.mjs';
+import { migrateShortPostGeneration } from './short-post-generation-schema.mjs';
+import { migrateShortPostGenerationConstraint } from './short-post-generation-constraint-schema.mjs';
+import { migrateShortPostGenerationTaskSnapshot } from './short-post-generation-task-snapshot-schema.mjs';
+import { migrateShortPostGenerationSendConfirmation } from './short-post-generation-send-confirmation-schema.mjs';
+import { migrateContentHub } from './content-hub-schema.mjs';
+import { migrateEventWorkspaces, migrateEventWorkspaceOrigins } from './event-workspace-schema.mjs';
+import { migrateBatchBackfillTimes } from './batch-backfill-repair.mjs';
 import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 50;
+export const WORKBENCH_SCHEMA_VERSION = 70;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -921,6 +937,25 @@ export function runDatabaseMigrations(db, migrateSchema) {
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=51').get()) migrateLive(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=52').get()) migrateLiveV2(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=53').get()) migrateLiveV3(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=54').get()) migrateTrackedEvents(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=55').get()) migrateOpportunities(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=56').get()) migrateOpportunityExecution(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=57').get()) migrateOpportunitySearchBudget(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=58').get()) migrateMaterialLibrary(db);
+  if (arguments.length < 2 && (!db.prepare('SELECT 1 FROM schema_migrations WHERE version=59').get() || !db.prepare('SELECT 1 FROM schema_migrations WHERE version=60').get())) migrateMaterialBinding(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=61').get()) migrateShortPosts(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=62').get()) migrateShortPostRights(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=63').get()) migrateShortPostGeneration(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=64').get()) migrateShortPostGenerationConstraint(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=65').get()) migrateShortPostGenerationTaskSnapshot(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=66').get()) migrateShortPostGenerationSendConfirmation(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=67').get()) migrateContentHub(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=68').get()) migrateEventWorkspaces(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=69').get()) migrateEventWorkspaceOrigins(db);
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=70').get()) migrateBatchBackfillTimes(db);
   const violations = db.prepare('PRAGMA foreign_key_check').all();
   if (violations.length) throw new Error(`数据库迁移后存在 ${violations.length} 项外键完整性错误`);
 }

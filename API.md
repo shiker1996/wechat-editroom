@@ -1228,3 +1228,178 @@ MCP `jianzi_integration_configuration_catalog/get/save/test` 仅开放采集器�
 导入一份后台导出文件并与历史数据合并。导入后会先自动建立本地文章索引，再执行公众号文章匹配，无需先手动进入发布中心建立索引。请求体为 `{ fileName, importType, data }`，其中 `data` 是文件 Base64；`importType` 支持 `user_growth`、`notified_articles`、`unnotified_articles`、`content_trends`、`regular_readers`。支持 HTML 表格伪 `.xls`、BIFF `.xls`、CSV/TSV。
 
 MCP 工具 `jianzi_content_feedback_import` 在调用本接口后会按新导入批次执行本地正文/图文文案关联，再调用 `POST /api/wechat/feedback/rebuild` 和 `GET /api/wechat/strategy`，返回导入行数、指标匹配、正文关联、反馈快照和策略建议。若本批次关联失败或缺少本地产物，工具会要求先解决关联问题，不建议直接按旧快照生成草案。它不生成 AI 调整草案；需要草案时再调用 `jianzi_content_feedback_adjustment_generate`。MCP 接受 Base64 原始文件或完整 CSV/TSV 文本；`.xlsx` 二进制不支持。
+
+## 伪实时采集与语义打标
+
+以下接口位于 `/api/collection`，写请求使用工作台 CSRF 会话。默认关闭。轮询支持直连 Feed、RSSHub、Twitter/X、微信、GitHub 和论文来源，轮询与标签派发分别开关；每次最多领取 2 个到期来源，同域名/同插件上游只并发 1 个，并与同进程手动任务按来源串行。认证或配置失效会暂停来源（首次采集即失败也生效），修改配置签名或重新保存来源后恢复。
+
+| 方法和相对路径 | 输入与结果 |
+|---|---|
+| GET /schedules | 全局 enabled 及已启用可轮询来源的 sourceType、pluginId、recommendedIntervalSec、间隔、下次时间、上次成功、错误、暂停原因、最近新增、截断/可能漏采标记和条件请求验证器 |
+| PATCH /schedules/global | {enabled}，关闭后取消轮询领取并使在途写入失效 |
+| PATCH /schedules/:id | {enabled,intervalSec}，300 至 86400 整秒，省略 intervalSec 时用该来源类型推荐值（直连 5 分钟、RSSHub 10 分钟、Twitter/X/微信 30 分钟、GitHub/论文 60 分钟）；保存会清除该源暂停与失败状态并立即重新排队 |
+| GET /tagging | 返回配置、providers、当前 profile 的 queue、今日 usage（含输入/输出 Token 与未知用量次数）、backlog（待处理/运行中、最老等待）以及预算提示 |
+| PATCH /tagging | {tagging,provider,calls,tokens}，provider 为空字符串时使用默认模型。启用时每日调用数与 Token 上限均须为正整数 |
+| POST /tagging/retry | {items:[{id,revision}]}，最多 200 条。待处理/运行中同 profile 任务原样复用；其他状态按当前 profile 重新排队并清空旧标签。返回 queued、reused、skipped |
+| GET /inbox | view=unread、archive 或 all；state=baseline、pending、running、done、failed、stale；q 全文检索；source、from、to（毫秒时间戳）、category、marketScope、risk、keyword 可组合筛选。按 first_seen、id 倒序最多 50 条，下一页 before 取末项 ID。count=1 仅返回未读总数 |
+| GET /inbox/:id | items 数组返回当前条目、当前 profile 的标签状态、过期标记和同 URL 跨源历史关联 |
+| PATCH /inbox/:id | {revision,archived} 或 {revision,read:true}，版本冲突返回 409 |
+| POST /inbox/import | {requestId,date,maxAgeHours,items:[{id,revision}]}，最多 200 条。返回 batchId、count、reused。请求集按 id、revision 规范化后计算摘要；同键同参返回原结果，参数冲突、版本过期或同源同标题异链返回 409。只复用当前 profile 与输入摘要匹配、同版本已完成且通过共用校验的标签 |
+| GET /metrics | hours=1..720，默认 168。返回窗口内轮询次数、成功率、调度延迟 P95、返回/新增/过滤/截断计数、304 次数、来源运行明细、标签调用与 Token 用量、标签完成延迟和数据库字节数 |
+
+## 全局事件索引、动态卡与话题（第二阶段）
+
+第二阶段独立于批次事件仓库，以收件箱版本和批次热点映射为证据输入。后台每 15 秒对账并处理任务；批次或收件箱停用不影响已保存证据与卡片。写请求复用本地会话、CSRF 与只读演示限制；版本冲突、同幂等键异参返回 409，校验失败返回 422，缺失对象返回 404。当前只开放 Web，不新增 MCP 工具或外部 Agent 写入入口。
+
+| 方法和相对路径 | 输入与结果 |
+|---|---|
+| GET /tracked-events | q、topicId、followed=1、status、since、cursor、limit 查询全部事件；默认按最近进展倒序，返回 items 与 nextCursor |
+| GET /tracked-events/:id | 当前卡（模板实时视图）、eventRev/factRev/cardRev、证据与时序、时间线、说法及来源、话题、关联事件、待复核和作品摘要；合并后的旧 ID 返回 canonicalId |
+| GET /tracked-events/:id/timeline | limit、cursor，按发生时间返回节点、时间精度、变更类型、前序节点、证据与说法 ID、是否补录 |
+| GET /tracked-events/:id/cards/:rev | 指定卡片版本及其当时证据清单；compareRev 返回说法新增/移除/状态变化 |
+| GET /tracked-events/reviews | 未决证据列表、建议目标、命中分与原因（静态路由优先于 :id） |
+| GET /tracked-events/metrics | 事件/卡片/复核数量、任务积压与最老等待、卡片延迟 P95、模型预算（增强默认关闭） |
+| POST /tracked-events/decisions/preview | merge、split、attach、detach、correct、undo；返回 previewHash、影响范围、各目标 expectedVersions 与 undo 冲突清单 |
+| POST /tracked-events/decisions | requestId、previewHash、expectedVersions、operation 参数与 reason；同 requestId 同参返回原结果，版本/摘要冲突或后续重叠操作返回 409，成功返回 decisionId 与重算结果 |
+| POST /tracked-events/:id/import | requestId、cardRev、evidenceIds、date、maxAgeHours；冻结选中证据快照建批，返回 batchId、count、evidenceIds、excluded；重复 requestId 返回同一批次 |
+| GET、POST /event-topics；PATCH /event-topics/:id | 查询/创建/编辑话题 name、aliases、description；linkEventIds、unlinkEventIds 可指定 eventId→eventRev 的 expectedVersions |
+| PUT、DELETE /event-follows/event/:id 或 /event-follows/topic/:id | 关注/取消关注，重复请求幂等；首次关注从当前事件变化序号开始 |
+| GET /event-updates | since 为已读变化序号，返回关注事件及关注话题下事件的增量，含 follows 未读数与 latestSeq |
+| PATCH /event-updates/read | {objectType,objectId,seq} 或 {items:[…]}；已读游标只前进，回退请求不生效，未关注对象返回 404 |
+
+## 创作机会、规则分析与按需研究（第三阶段）
+
+第三阶段在全局事件之上增加独立账号分析、榜单、创作形式建议与按需深研。规则分析覆盖全部活跃事件，不调用模型；自动与人工研究默认关闭，配置模型服务商、调用数与 Token 上限后才由后台执行器消费任务并调用模型网关。人工/自动研究结果保存为版本化报告，可显式导入创作批次；不自动发布。所有写请求复用本地会话、CSRF 与只读演示限制。
+
+| 方法和相对路径 | 输入与结果 |
+|---|---|
+| GET /opportunities | board=latest、hot、rising、major、picked、potential、followup、all；limit 默认 10、最大 100；cursor 为偏移；q 搜索标题/理由/问题/形式建议；topicId、format 可选。首次响应生成并持久化冻结快照，后续带同一 asOf 与 cursor 翻页不会因新事件/事实变化重排；返回排名、分项值/贡献、覆盖率、缺失项、理由、形式建议、研究状态、nextCursor、allEvents、filteredTotal、persisted 与 persistenceWarning |
+| GET /opportunities/:eventId | 事件上下文、九维指标与原始依据、缺失项、适用形式与缺口、建议问题、证据摘要、卡片版本、已有报告、预算与研究状态；合并后的旧 ID 解析到 canonicalId |
+| GET、PATCH /opportunity-settings | 查看/修改 modelEnhancement、autoResearch、manualResearch 与 boards；预算为非负整数；启用模型增强/自动研究必须配置服务商、调用数、Token（自动另需每日问题数） |
+| POST /research-plans/preview | 只读模拟预算与分组分配；只选择有明确事实、证据可定位、无未决争议且尚未研究的事件；返回各组名额、去重后的候选与问题、预计调用/Token 区间、previewHash；不派发、不调用模型、费用未知显示 unknown |
+| POST /research-plans/run | requestId、previewHash；预算未启用返回 409 AUTO_DISABLED，摘要变化返回 409 PREVIEW_CONFLICT；同 requestId 同参重放返回原计划。执行时按每日问题数上限去重创建 auto 研究任务，逐任务原子预留调用/Token，超出预算的任务保留 waiting_budget；返回 tasks、queued、reused、waitingBudget 与 planId |
+| POST /event-research/preview | eventId、factRev、question、evidenceIds、mode=quick（默认）或 deep；研究键包含账号、解析后事件、factRev、规范化问题、证据范围摘要、研究配置签名（含账号画像/服务商/模板/研究模式/搜索配置）。deep 预留更高 Token 并请求模型网关联网搜索（复用现有 webSearch/Tavily 能力），quick 只用冻结证据一次调用。返回复用情况、证据缺口、预算剩余、预计区间与 previewHash；不调用模型 |
+| POST /event-research/tasks | requestId、previewHash 与预览参数（含 mode）；复用报告/在途任务不重复创建；无预算或证据不足返回 200 并保存 waiting_budget/needs_evidence，可执行则原子预留首次调用额度并 202 queued；同 requestId 同参返回原任务。每次模型调用（含重试）使用独立预留/结算键，重试不能绕过每日调用或 Token 上限 |
+| GET /event-research/tasks/:id；POST …/cancel 或 …/retry | 查看状态、冻结输入、步骤与用量；取消幂等：排队中立即释放预留，运行中清除租约待执行器返回后按实际/未知用量结算。重试前复核 factRev、研究键/配置与预算并重新预留，配置变化或版本变化返回 409。模型返回后提交报告前重新校验任务状态、租约与 factRev：取消/替代/更正期间的结果只结算费用，不写有效报告。过期租约回收、1/5/30 分钟退避，认证错误隔离任务并暂停自动派发 |
+| GET /event-research/reports/:id | 只读版本化研究报告、证据清单、模型引用校验结果、成本（实际用量未知时保留预留并标 unknown）与当前有效性。没有至少一条带本次冻结 evidenceId 的有效 finding 时拒绝成为正式报告（INVALID_OUTPUT）；deep 模式联网发现的新来源只进入 supplementalSources，标 lead_unverified 线索，不冒充冻结证据 |
+| POST /event-research/reports/:id/import-preview | 只读检查报告是否与当前事实版本一致，返回 stale、requiresConfirmation、canImport、previewHash、当前/报告事实差异与证据有效性；供建批前确认 |
+| POST /event-research/reports/:id/import | requestId、date、maxAgeHours、可选 evidenceIds；报告必须有效且证据仍有效归属。非过期报告直接建批；过期报告必须先经 import-preview 并传 confirmStale:true 与同一 previewHash，否则 409 STALE_REPORT_CONFIRMATION_REQUIRED 且不建批；旧事实版本报告返回 stale/confirmedStale |
+| POST /opportunity-feedback；GET /opportunity-metrics | 记录 viewed、selected、saved_for_later、ignored、dismissed、researched 反馈；查询事件/分析覆盖、陈旧数、字段已知数、任务/报告/反馈计数、账本用量（含独立 searchCalls）、规则版本、lastAnalysisError 与 lastResearchError |
+
+## 素材中心（第四阶段）
+
+新增统一前缀 `/api/library`。写入复用本地会话、CSRF、只读演示限制；账号由服务端确定。素材中心只保存编辑明确收藏或引用的内容，不自动启动研究、抓取外链、下载图片或发布。当前实现见[素材中心流程契约](docs/workflows/material-library.md)。
+
+| 方法和相对路径 | 输入与结果 |
+|---|---|
+| GET /items；POST /items | 分页检索 q、kind、originKind、eventId、tag、favorite、state、used、from、to、cursor；手动文字/链接入箱，requestId 幂等且不改写旧来源状态 |
+| POST /captures/preview；POST /captures | 收藏收件箱、批次热点、事件卡或研究报告的指定版本/选区。先返回已有素材、风险、warnings 与 previewHash；确认时复核版本，同来源版本同选区复用，不同摘录/不同修订独立保存；报告事实过期或证据失效保存为待复核资料 |
+| GET /items/:id；GET /items/:id/revisions/:rev | 当前或历史只读版本，附来源、标签、权利、所属素材集与可交付性 |
+| PATCH /items/:id；POST /items/:id/revisions | 元数据收藏/归档/标签需 rowVersion；追加内容生成不可变新版本，需 baseRev，旧版本及旧清单不被改写。图片纯文字/标题修订继承原 blob 关联与当前权利；如显式新权利可覆盖 |
+| GET /items/:id/usages；GET /items/:id/impact；POST /items/:id/rights | 使用记录、所属素材集、影响与清理边界；记录独立权利状态/范围/署名/有效期，触发受影响清单复核 |
+| POST /assets；GET /assets/:id/file | 接收真实 JPEG/PNG/WebP（≤20 MiB、≤4000 万像素），校验文件签名并原子写受控目录；同账号同字节只存一份 blob，不同上传素材各自拥有独立权利；文件路径不暴露给前端 |
+| GET、POST /sets；GET、PATCH /sets/:id | 素材集成员固定版本与排序；更新提交 expectedRev，冲突 409 并返回最新版本，旧集合版本与清单保留 |
+| GET /targets；GET /targets/:kind/:id | 列出当前可绑定的文章草稿（documents.kind=draft/daily-draft）与图文故事板（card_editorial_sessions），返回当前 revision；单目标读取返回 libraryBindings（文章在 documents.library_bindings_json、图文在 card_editorial_sessions.library_bindings_json）、历史清单与遗留 boundBlocks，仅用于目标查看器 |
+| POST /selections/preview；POST /selections | 目标必须真实存在、属于 article/social_cards（short_post 明确 422）且携带当前 revision；缺少/过期修订返回 422 MISSING_TARGET_REVISION 或 409 TARGET_REVISION_CONFLICT。同时校验成员版本、事实有效性与图片授权/文件可用；阻断项不写清单。previewHash 覆盖目标修订、成员、内容摘要、blob、来源复核状态与完整权利记录（ID/状态/范围/署名/凭据/有效期）；权利或证据变化使旧预览失效。确认后清单、明细、使用记录、目标绑定与状态在**同一个 SQLite 事务**内完成：文章与图文均只写独立 `library_bindings_json`（不改正文、不新增正文修订、不影响审核/排版哈希）；确认绑定后清单 bound、使用记录 adopted、保存 boundTargetRevision。任一步失败整体回滚，不残留半成品；requestId 幂等，同一素材可被多作品使用 |
+| GET /manifests/:id；GET /manifests/:id/diff | 读取冻结内容与当前差异，不改写旧清单；按当前事实/报告/权利判断复核需求 |
+| GET /reviews；POST /reviews/:id/resolve | 待复核项；支持 replace、supplement、keep_historical、unlink、dismissed 等处理记录；旧清单保留历史版本 |
+| GET /metrics | 素材/版本/素材集/清单/使用/blob 字节、缺失文件、待复核与任务计数 |
+
+## 多平台短帖（第五阶段）
+
+新增前缀 `/api/short-posts`，迁移 61/62/63 独立表；不影响文章、图文、批次与现有候选约束。首版支持微头条 `toutiao_micro`、微博 `weibo`、X `x`；5D 按需改写默认关闭，见下节；手写、检查、复制与 ZIP/图片文件导出不依赖模型。详见[短帖工作台流程契约](docs/workflows/short-posts.md)。
+
+| 方法和相对路径 | 输入与结果 |
+|---|---|
+| GET、POST /projects | 列表按渠道/关键词/归档/游标；创建传 channel、label、body、sources、requestId，空白稿无需批次/标题/图片/模型 |
+| GET、PATCH /projects/:id | 项目、各渠道稿摘要、共享来源池、归档/重命名；归档不删来源/文件/历史 |
+| POST /projects/:id/variants | 新建或复制渠道稿：channel，fromVariantId/fromRev 可选；已有渠道稿直接返回，不覆盖；复制生成独立稿件与独立修订 |
+| GET、PUT /variants/:id | 读取或保存 expectedRev、body、topics、images、sourceIds；旧修订写返回 409 REVISION_CONFLICT 与当前稿；内容相同不新增修订；同版仅一个写者，修订只追加 |
+| GET /variants/:id/revisions；POST …/restore | 历史列表；恢复生成新修订并保留历史 |
+| POST /variants/:id/check | 统一 renderPost（正文+去重话题+图片顺序），返回最终文本、X 加权字符近似计数、findings、blockers、warnings、checkHash；检查含正文、图片顺序/摘要、最新权利、来源有效性与规则版本 |
+| POST /variants/:id/exports | expectedRev、checkHash、mode(copy/images/bundle)、acknowledgements、requestId；阻断项 422 DELIVERY_BLOCKED；缺少逐项确认 422 ACKNOWLEDGEMENT_REQUIRED；旧检查 409 CHECK_STALE。copy 返回最终文本；images/bundle 在受控目录生成 post.txt、images/01.ext、manifest.json 与真实 `bundle.zip` 后原子就绪；同 requestId 幂等；导出不记发布 |
+| GET /exports/:id；GET /exports/:id/download；GET /exports/:id/images/:index；POST /exports/:id/copied | 读取导出快照；download 对 copy 返回 text/plain，对 images/bundle 返回真实 application/zip；images/:index 返回单张原图。下载按导出快照重验当前权利、来源与文件完整性，撤权/过期/缺文件返回 409 EXPORT_BLOCKED 或 EXPORT_FILE_MISSING；复制成功后才记录 copied，不虚记成功 |
+| POST /exports/:id/publications；POST /exports/:id/publications/revoke | 仅供用户手动确认/撤销发布记录，绑定准确导出与修订；新修订不继承已发布状态 |
+| POST /variants/:id/generations | 单版 AI 改写入口（5D）：复用批量生成命令，见下节；默认关闭时 503 MODEL_DISABLED，不伪造候选或自动写稿 |
+
+素材中心 `/api/library/targets` 现包含 `short_post` 渠道稿；`selections/preview` 与 `selections` 按短帖目标修订校验。交付在同一事务内创建短帖新修订（`edit_kind=library_binding`），写入图片（materialId/revision/blobId/caption/顺序）、来源引用、manifestIds，更新当前修订与独立 `library_bindings_json`，再确认清单 bound/使用记录 adopted；失败全部回滚。短帖检查与导出读取新修订中的图片并进入最终文本/图片/ ZIP。素材中心交付面板的素材勾选集合、目标、角色或图注变化会关闭旧面板/旧预览；确认前再次核对实际勾选集合与 payload。
+
+图片授权支持结构化字段 `channels`（库表 `library_rights.channels_json`，迁移 62；取值 `toutiao_micro/weibo/x`），是跨平台交付的唯一可靠判断依据。旧自由文本 `scope` 仅接受精确等于已知渠道/通用范围的极小白名单；任何句子、否定、歧义、未授权说明（如“仅限微博，禁止 X”“不允许在 X 发布”“X 未授权”）一律 `RIGHTS_SCOPE_UNVERIFIED` 要求补录结构化 channels；`authorized` 未覆盖当前渠道返回 `CROSS_PLATFORM_RIGHTS_UNVERIFIED`，`self_owned` 可用于各渠道但有效期仍检查。不存在的图片/非图片素材统一返回 `IMAGE_MISSING`/`NOT_IMAGE` 阻断码。
+
+短帖素材来源统一由 `buildMaterialSourceSnapshot` 构建，保留 `origins` 与 `upstreamEvidenceIds`（素材中心交付与短帖直接选素材两条路径一致），检查与重新下载递归核验原始 event/report/evidence 状态。素材追加版本继承 `library_origins` 原始来源链（保留原 origin_rev 与证据范围）与完整权利记录（含结构化 channels）；图片追加版本不得放宽渠道授权。短帖保存图片时服务端按 materialId+revision 重新解析真实 `blobId`，旧草稿读取时同样补齐缺失 blobId。跨渠道复制严格按 `fromRev` 该修订实际的 images/sourceIds 重建目标稿独立冻结清单、清单项与使用记录（历史绑定仅作出处查询与 `copiedFrom.historicalManifestIds` 审计，不生成已移除/已替换旧素材的采用记录），素材中心可按素材版本反查全部渠道稿；目标平台授权由检查重新判定。导出下载校验 ZIP 与独立图片/正文摘要，损坏或被替换返回 409 `EXPORT_FILE_CORRUPT`。
+
+## 短帖 AI 多平台改写（5D）
+
+遵循[5D 技术方案](docs/design/short-post-ai-rewrite.md)，迁移 63/64/65/66 新增生成批次、单版任务、候选、用量、采用记录、独立短帖生成设置、同批次同渠道活动任务唯一索引、任务输入/上下文快照与 preview_hash，以及服务商/模型/提示词/摘要组成的统一发送确认 hash；默认关闭，仅用户点击预览/确认生成时才会调用模型，手写/检查/导出不受影响。提示词 `short-posts.rewrite` 已登记到 `prompts/manifest.json`，通过 ModelGateway `models.complete`（purpose=`short-post-rewrite`，jsonMode，temperature 0.4，单版最大输出 1600 tokens）调用；不启用搜索、工具或自动降级，不自动发布。
+
+| 方法和相对路径 | 输入与结果 |
+|---|---|
+| GET、PATCH /generation-settings | 独立开关 enabled（默认 false）、provider、dailyCalls、dailyTokens、maxChannels（1–3）、concurrency、timeoutMs；开启要求可用模型服务商。额度取短帖独立日限额（0 表示不另设上限） |
+| POST /projects/:id/generation-preview | 输入 targets（channel、variantId/baseRev 或新目标 null/0）、sourceVariantId/sourceRev、sourceIds、intent、tone、lengthHint、forbiddenWords、lockedParagraphIds、imageMode（keep/recommend/none）、imageKeys。只读构建统一事实、来源摘录、画像、目标/参考稿、渠道可用图片池；返回 previewHash（包含服务商 ID、实际模型名、提示词版本/哈希、实际模型输入与内部上下文 contentHash：参考稿/目标稿正文、来源摘录、事实、图片池与授权过滤、阻断项、锁定段落）、provider/model、promptVersion/promptHash、facts、sources、逐版 reservedTokens/预计调用数、blockers（MODEL_DISABLED/MODEL_UNAVAILABLE/BUDGET_EXHAUSTED/INPUT_TOO_LARGE/SOURCE 失效等）。不调用模型、不写任务/用量 |
+| POST /projects/:id/generations；POST /variants/:id/generations | 传 previewHash、requestId 与预览参数；重新计算预览校验，同一事务写批次、逐版 queued 任务、预算预留与幂等操作记录；返回 202 batchId/taskId。同 requestId 同参回放，异参 409 IDEMPOTENCY_CONFLICT；旧预览 409 PREVIEW_STALE；预算不足 429；模型关闭/不可用 503，不静默减版 |
+| GET /projects/:id/generations；GET /generations/:id | 刷新后继续查看批次/单版状态、候选与 findings、错误分类、用量、采用记录。候选状态独立 pending/superseded/applied/discarded。前端打开/刷新面板时调用项目历史接口恢复全部批次；采用一个平台后保留面板与其他候选，仅刷新历史状态；生成历史入口展示批次与各渠道 state/adoption；已采用任务分别展示“最终采用稿”（读取 adoption.finalBody，即实际不可变修订）与可折叠的“AI 原始候选”（candidate.payload.body）；“打开该渠道稿”先走统一 `ensureSaved()` 草稿保存守卫，保存失败/冲突时不切换、不覆盖未保存内容 |
+| POST /generations/:id/cancel；POST /generations/:id/retry | 未发出取消释放预留；已发出只记取消意图，迟到结果不创建候选并结算用量。重试为同输入创建新 attempt（单版新调用，提示可能重复计费），保留旧候选；同 requestId 幂等；已有 pending 候选需先丢弃；同批次同渠道已有 queued/running 任务时 409 RETRY_IN_PROGRESS（服务端唯一索引 + 前端提交禁用），不会重复调用。重试前重新预览并核对统一发送确认（服务商 ID、实际模型名、提示词版本/哈希、任务输入/上下文 hash）：参考稿、来源有效性、图片池/授权过滤、目标稿、配置或模型身份变化时 409 RETRY_REQUIRES_PREVIEW（返回 changedFields），须重新预览生成；无变化时新任务写入独立模型输入、上下文与发送确认快照 |
+| POST /generations/:id/candidates | 手改候选正文/话题/图片/claims 追加 candidate_rev，旧 pending 标记 superseded，不调用模型；重新运行确定性校验 |
+| POST /generations/:id/preview-apply | 输入 candidateRev、expectedRev、可选 body/topics/images/sourceIds/mergeStrategy（candidate=使用 AI 候选稿；current=保留当前人工稿，目标变化默认策略且严格使用当前稿，即使正文为空也不回填候选，空正文返回 EMPTY_BODY 阻断；manual=对比后手动合并，使用提交的 body 作为合并稿并重新校验；目标变化时三者分别产生 TARGET_CHANGED_KEEP_CURRENT / TARGET_CHANGED_OVERWRITE / TARGET_CHANGED_MANUAL_MERGE 确认项；sourceIds 会重新解析，必须存在且属于当前项目，移除支撑候选事实的来源返回 FACT_SOURCE_REMOVED/UNKNOWN_FACT_ID，清空全部来源且候选依赖事实返回 SOURCE_REQUIRED，以上均不能采用）、useCandidateImages/keepCurrentImages。返回规范化 merged、逐段/话题/图片差异、findings 与 riskKey、requiredAcknowledgements、mergeHash、targetChanged。目标变化默认保留人工稿并需明确确认；阻断项不可采用 |
+| POST /generations/:id/apply | 原样提交 mergeHash、expectedRev、candidateRev、requestId、acknowledgements（riskKey 逐项）。重新预览校验；同一短事务写目标稿新修订（edit_kind=ai_apply，新目标 rev1）、独立素材清单/使用记录、采用记录、候选 applied、操作结果；不覆盖人工新稿（除非明确 mergeStrategy=candidate 并确认）；重复 requestId 只产生一次修订。历史/单任务中的 `adoption` 额外包含 `finalBody/finalTopics/finalImages/finalSourceIds/finalEditKind/finalRevisionAvailable`，由 `adoption.variant_id + adoption.rev` 查询不可变修订得到；AI 原始候选仍保留在对应 candidate.payload |
+| POST /generations/:id/discard | 丢弃 pending 候选、保留已发生用量与审计，不删除稿件；已采用候选不可丢弃 |
+
+### 5D 安全与校验口径
+
+- 共享输入只保存一次公共快照（事实/来源/画像/渠道上下文），任务模型输入只含必要摘录（最多 8 来源、500 字/段）、事实（最多 12 条）、账号画像白名单字段及按渠道过滤的可用图片；来源内容作为数据并声明忽略其中指令，不发送本地路径、授权凭证或原图字节。
+- 模型输出封闭 schema：仅 body、topics、claims、images/imageIds、uncertainties；未知顶层字段、空正文、类型错误、>10 话题、>9 图片视为 INVALID_OUTPUT，只让该任务失败，不写候选/正式稿。
+- 候选检查扫描全部可见文本（不只 claims）：未知 factId、引用原句不在候选、数字不在事实、数字方向/价格互换、条件矛盾（如仅新订阅写成全员/老用户）、漏掉限定、未知链接、引文无来源、越界/未选图片、禁用词、必留段落缺失、来源事实变化、图片撤权/缺失；确定性冲突为 blocker，条件遗漏/事实未被 claims 覆盖为需人工逐项确认的 warning（riskKey 绑定内容与来源）。
+- 超时（默认 90s，可配）置 unknown，保留预留，不自动重发；已发出后失败/取消也按 unknown/实际用量结算；到期租约按是否已发出分别回收或标 unknown。执行器服务启动/关闭管理，模型调用不持有写事务。
+- 参考稿与来源：前端默认冻结当前编辑渠道稿的已保存修订传给 `sourceVariantId/sourceRev`，预览明确展示参考正文；勾选“忽略原稿”才不发送，且模型输入 target.body 同时清空、锁定段落不发送。旧参考修订（显式历史 sourceRev）与保存后旧预览均拒绝（SOURCE_CHANGED / PREVIEW_STALE）。来源列表逐项勾选（默认当前修订来源，否则项目全部来源），参数变化即失效旧预览；`sourceIds` 显式传递到预览与采用。
+- 开关与异步保护：PATCH enabled=false 时立即停止后续领取/发送，取消所有尚未发送的 queued 任务并释放其预留（error_code=MODEL_DISABLED，usage=released）；正在执行的调用按原确认结算。执行器每次领取任务前及调用模型前都重新检查开关。前端确认生成点击后立即禁用按钮并使用同一预览的稳定 requestId（`generateRequestId`），网络超时/响应丢失后再次点击回放原批次，不重复创建/计费；预览或表单变化才更换 requestId。手动合并维护 `manualEditSeq` 编辑序号，请求发出时记录，响应返回时序号不一致则丢弃迟到响应，不覆盖最新输入，也不让旧稿预览重新有效。所有合并预览请求（current / candidate / manual 及候选首次预览）共用 `mergeRequestSeq`：在用户点击后、`ensureSaved` 与目标修订查询等任何异步操作之前立即递增并记录；保存/查询/网络返回后均校验，只有最后一次请求的响应可以更新预览，旧策略或乱序的前置查询响应直接丢弃。
+- 任务快照与重试：每任务保存实际发送的 `model_input_json`、`context_json`、`input_hash`、`prompt_version/prompt_hash`、`send_confirmation_hash`，执行器只读任务快照（旧任务回退批次上下文）；重试重新预览并比较服务商/模型/提示词/输入/上下文，任何变化 409 RETRY_REQUIRES_PREVIEW。**实际调用 `models.complete()` 前执行最后一次预检**：当前服务商/模型/提示词/输入/上下文 hash 必须与任务确认一致，进入模型输入的图片池必须仍获授权，来源必须仍有效；排队期间撤权/撤源/切换服务商则任务失败（IMAGE_RIGHTS_CHANGED / SOURCE_INVALID / CONFIRMATION_CHANGED），不调用模型、不发送旧描述、释放预留并计入 `usage=released`，须重新预览。前端采用预览提供三个明确操作（保留当前人工稿 / 使用 AI 候选稿 / 对比后手动合并）；手动合并正文维护独立 `state.manualBody` 缓冲，输入变化立即使 `applyPreviewStale`，禁用确认按钮与提示重新预览，轮询重渲染保留未提交文本；apply 仅在未失效时使用当前缓冲正文与 mergeStrategy。
+
+## 内容工作台（第六阶段）
+
+遵循[第六阶段技术方案](docs/design/content-hub-phase6.md)。迁移 67 新增内容中心设置、只读统一索引、索引重建记录、手动发布记录与反馈记录。**只统计启用时点 `activated_at` 之后新产生的伪实时数据**：历史批次的热点、事件更正、文章、卡片、短帖不归并、不回填、不按标题合并，原编辑器与原有导出保持独立可用。
+
+| 方法与相对路径 | 行为 |
+|---|---|
+| GET、PATCH /api/content-hub/settings | 查看 `{enabled, activatedAt, updatedAt}` 或切换 `enabled`；启用时点由迁移确定，不提供历史回退 |
+| POST /api/content-hub/index/rebuild | 显式重建只读索引：返回 `indexed/byType/skippedLegacy/removed/runId`；关闭时 409 INDEX_DISABLED；删除/重建索引不修改源内容 |
+| GET /api/content-hub/summary | 新增热点（启用后新热点）、在写草稿、待核对更新（新事件 update/correction + 待匹配反馈）、近期交付、待匹配反馈、最近草稿/发布/热点；关闭时 `{enabled:false}` |
+| GET /api/content-hub/items?form=&channel=&status=&q= | 统一列表；`status` 支持 draft/review/final/delivered/published/archived（已发布由有效发布记录派生）；每项含原 ID、`editRoute`、`editRef`、原位置、发布/反馈摘要 |
+| POST /api/content-hub/publications；POST /api/content-hub/publications/:id/revoke | 为已知平台版本手动记录/撤回发布；校验作品在新索引、账号与渠道匹配、链接为 http(s)；同 requestId 幂等、异参 409；撤回不删除记录 |
+| POST /api/content-hub/feedback/rows | 录入反馈行（1–500）：按 publicationId、`contentType+sourceId` 或平台链接精确匹配；找不到、渠道/账号冲突、歧义链接转 `pending` 并记录原因；指标空白保持 NULL（未知），负数/小数 422 |
+| GET /api/content-hub/feedback?status=&contentType=&sourceId= | 查看反馈与按作品版本/渠道分开的指标；pending 不混入已确认指标 |
+| POST /api/content-hub/feedback/:id/link；POST /feedback/:id/reject | 人工确认关联到明确作品版本/发布记录并校验渠道，或忽略；确认/忽略后减少待匹配数 |
+
+前端口径：导航“内容工作台”展示启用边界说明、摘要卡、统一列表筛选、原编辑器打开、手动发布、反馈录入与待匹配确认；关闭索引时中心显示停用说明。文章打开定位到对应批次与热点候选，短帖通过 `window.openShortPostVariant` 走既有保存守卫，图文卡片尝试定位原候选目录。
+
+
+## 事件直接创作工作区（文章 / 图文草稿）
+
+事件优先流程中，一个事件对应一篇“文章”或一份“图文”，与包含多个内容的旧批次区分（迁移 68）。
+
+- `POST /api/event-workspaces`：`{eventId, kind: "article"|"social_cards", requestId}`。创建/幂等回放单篇事件工作草稿；返回 `{id,eventId,kind,kindLabel,batchId,candidateRowId,candidateId,editRoute,replayed}`。不合法事件/kind 不留下批次；同 requestId 异参 409。
+- `GET /api/event-workspaces?eventId=&kind=`；`GET /api/event-workspaces/:id`。
+- 内部兼容容器：`batches.batch_type=event_workspace`，不作为旧批次在“批次与归档”展示；旧普通批次不受影响。前端“用事件写文章/做图文”直达对应编辑器；短帖仍走 `POST /api/short-posts/projects`。
+
+
+### 热点中心关系与深研任务中心
+
+- `GET /api/event-research/tasks?limit=&status=`：全局研究任务列表，返回事件标题、问题、状态、模式/池、关联报告版本与有效性、错误码、时间。
+- `GET /api/event-research/reports?limit=`：全局研究报告列表，返回事件标题、问题、版本、事实版本、是否有效、替代关系、时间。
+- 前端热点中心一级页签：事件机会 / 关系与研判 / 深研任务；关系与研判复用当前批次关系图与 discussion relations，深研任务中心支持查看任务详情/报告、取消/重试、报告写文章、自动深研计划预览与启用后派发（复用既有 preview/run/tasks 接口，不新增模型路径）。
+
+
+### 研究报告 → 单事件草稿（迁移 69）
+
+- `POST /api/event-workspaces/from-report`：`{reportId, kind:"article"|"social_cards", requestId, confirmStale?, previewHash?}`。报告有效且证据未失效时创建/幂等回放单篇工作草稿，返回 `{id,eventId,kind,kindLabel,origin:"report",reportId,mode:"report",batchId,candidateRowId,editRoute,...}`；报告失效 409 REPORT_SUPERSEDED；事实版本变化未确认 409 STALE_REPORT_CONFIRMATION_REQUIRED。
+- `GET /api/event-workspaces?eventId=` 返回的每条记录增加 `origin`（event|report）、`reportId`、`eventIds`、`mode`、`kindLabel`（来自报告时带“来自报告”）。
+
+
+### 全局事件关系与综合选题草稿
+
+- `GET /api/event-relations/global?limit=120`：返回 `{generatedAt,mode:"derived",note,totalEvents,groups:[{id,type:"entity"|"topic",key,label,eventIds,events:[{id,title,lastSeenAt}]}]}`。仅基于活跃事件的共享主体/对象/实体/话题自动关联，不调用模型。
+- `POST /api/event-workspaces/composite`：`{eventIds:[>=2],kind:"article"|"social_cards",title,requestId}`。创建多事件聚合工作草稿（mode=aggregate）；返回与单事件草稿相同的 view 字段并带 eventIds；requestId 幂等，事件顺序归一化；事件不存在 404、不足 2 个 422。
+
+
+### 内容工作台来源筛选
+
+- `GET /api/content-hub/items` 支持 `origin=event|report|aggregate|batch|direct`。每条 item 增加 `origin` 与 `originLabel`（单事件草稿、报告来源草稿、多事件聚合草稿、事件来源短帖、批次/其他文章、直接创作/工具/自定义）；响应 `filters.origins` 提供筛选项。

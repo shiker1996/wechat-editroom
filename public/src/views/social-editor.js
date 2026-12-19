@@ -429,6 +429,22 @@ async function confirmDiscardStoryboardEdits(){
 export async function openSocialEditor(id) {
   selectedId=Number(id); const data=await request(`/api/candidates/${selectedId}/card-editorial`);
   selectedContentType=data.contentType||'repository';
+  const libraryBindingsPanel=document.getElementById('social-library-bindings');
+  if(libraryBindingsPanel){
+    const bindings=Array.isArray(data.libraryBindings)?data.libraryBindings:[];
+    libraryBindingsPanel.innerHTML=''; libraryBindingsPanel.hidden=bindings.length===0;
+    if(bindings.length){
+      const title=document.createElement('b'); title.textContent='素材中心引用（内部追溯，不进入故事板页面内容）'; libraryBindingsPanel.append(title);
+      bindings.forEach((binding)=>{
+        const row=document.createElement('div'); row.className='library-binding-row';
+        const meta=document.createElement('small'); meta.textContent=`清单 ${binding.manifestId} · ${(binding.items||[]).length} 项素材 · 绑定时间 ${binding.boundAt||'—'}`; row.append(meta);
+        (binding.items||[]).forEach((item)=>{
+          const line=document.createElement('span'); line.textContent=`#${item.materialId} rev ${item.revision} · ${item.role}${item.caption?' · 图注：'+item.caption:''}`; row.append(line);
+        });
+        libraryBindingsPanel.append(row);
+      });
+    }
+  }
   selectedChannelMode=data.channelMode||'wechat';
   selectedCompositionMode=data.editorial?.composition_mode||'template';
   document.getElementById("social-editor-empty").hidden=true; document.getElementById("social-editor-fields").hidden=false;

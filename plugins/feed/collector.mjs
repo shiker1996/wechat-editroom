@@ -32,16 +32,27 @@ async function assertPublicFeedUrl(value) {
   return url;
 }
 
-export async function fetchDirectFeed(value, timeoutMs = 60000) {
+function validatorsFromResponse(response, previous = null) {
+  const etag = response?.headers?.get?.('etag') || '';
+  const lastModified = response?.headers?.get?.('last-modified') || '';
+  if (response?.status === 304) return { etag: etag || previous?.etag || '', lastModified: lastModified || previous?.lastModified || '' };
+  return { etag, lastModified };
+}
+
+export async function fetchDirectFeed(value, timeoutMs = 60000, options = {}) {
   let url = await assertPublicFeedUrl(value);
   const deadline = Date.now() + Math.max(1000, Number(timeoutMs) || 60000);
+  const conditional = {};
+  if (options.validators?.etag) conditional['if-none-match'] = options.validators.etag;
+  if (options.validators?.lastModified) conditional['if-modified-since'] = options.validators.lastModified;
   for (let redirect = 0; redirect <= 4; redirect += 1) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 1000) throw new Error('TIMEOUT: RSS/Atom 请求超过总时间预算');
     const attemptTimeoutMs = Math.max(1000, Math.floor((remainingMs - 250) / 2));
     const response = await fetchWithBoundedRetry(url, {
       redirect: 'manual',
-      headers: { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.5', 'user-agent': 'WriteAssistant/1.0 RSS Reader' },
+      headers: { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.5', 'user-agent': 'WriteAssistant/1.0 RSS Reader', ...conditional },
+      ...(options.signal ? { signal: options.signal } : {}),
     }, { timeoutMs: attemptTimeoutMs });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location');
@@ -49,12 +60,15 @@ export async function fetchDirectFeed(value, timeoutMs = 60000) {
       url = await assertPublicFeedUrl(new URL(location, url).href);
       continue;
     }
+    if (response.status === 304) {
+      return { url: url.href, title: url.hostname, items: [], duplicateCount: 0, droppedCount: 0, notModified: true, validators: validatorsFromResponse(response, options.validators) };
+    }
     if (!response.ok) throw new Error(`订阅源返回 HTTP ${response.status}`);
     if (Number(response.headers.get('content-length') || 0) > 12_000_000) throw new Error('订阅源超过 12 MB 安全上限');
     const xml = await response.text();
     if (xml.length > 12_000_000) throw new Error('订阅源超过 12 MB 安全上限');
     const parsed = parseFeedDocument(xml, url.href);
-    return { url: url.href, title: feedDocumentTitle(xml, url.hostname), ...parsed };
+    return { url: url.href, title: feedDocumentTitle(xml, url.hostname), ...parsed, notModified: false, validators: validatorsFromResponse(response) };
   }
   throw new Error('订阅源重定向次数过多');
 }
@@ -64,13 +78,22 @@ export async function testFeedSubscription(value) {
   return { ok: true, title: feed.title, itemCount: feed.items.length, duplicateCount: feed.duplicateCount, droppedCount: feed.droppedCount, url: feed.url };
 }
 
-export async function collectFeed(source, config = {}, onProgress = () => {}, onSourceResult = () => {}) {
+export async function collectFeedDetailed(source, config = {}, onProgress = () => {}, onSourceResult = () => {}, options = {}) {
   const url = source.url; const startedAt = new Date().toISOString(); const started = Date.now();
   let sourceName = source.label || url;
   try {
     onProgress(`正在读取直连 RSS ${sourceName}`);
-    const feed = await fetchDirectFeed(url); sourceName = source.label || feed.title;
-    const filtered = filterRecentItems(feed.items.slice(0, 30), config);
+    const feed = await fetchDirectFeed(url, 60000, { validators: options.validators, signal: options.signal }); sourceName = source.label || feed.title || sourceName;
+    if (feed.notModified) {
+      onSourceResult({ sourceGroup: 'rsshub', sourceType: 'direct', sourceKey: `direct:${url}`, sourceName, status: 'success', itemCount: 0, durationMs: Date.now() - started, startedAt, endedAt: new Date().toISOString() });
+      return { items: [], provenance: { fetchMethod: 'feed', notModified: true, validators: feed.validators, totalItems: 0, returnedItems: 0, truncated: false, filtered: 0 } };
+    }
+    const totalItems = feed.items.length;
+    const windowed = feed.items.slice(0, 30);
+    // 收件箱增量采集保留窗口内的全部条目（含迟到文章），由待处理区按首次发现展示；批量采集仍沿用时效过滤。
+    const filtered = options.liveInbox
+      ? { kept: windowed, stale: [], undated: windowed.filter((item) => !Number.isFinite(Date.parse(item.publishedAt ?? ''))) }
+      : filterRecentItems(windowed, config);
     if (filtered.stale.length) onProgress(`${sourceName} 已忽略 ${filtered.stale.length} 条过期内容`);
     if (filtered.undated.length) onProgress(`${sourceName} 有 ${filtered.undated.length} 条缺少有效发布时间`);
     if (!filtered.kept.length) onProgress(`${sourceName} 本次没有可用的新条目`);
@@ -79,9 +102,13 @@ export async function collectFeed(source, config = {}, onProgress = () => {}, on
     const sourceKey = `direct:${url}`;
     const items = filtered.kept.map((item) => ({ ...item, route: url, feedLabel: sourceName, sourceKey, sourceType: 'direct', sourceName }));
     onSourceResult({ sourceGroup: 'rsshub', sourceType: 'direct', sourceKey, sourceName, status: 'success', itemCount: items.length, durationMs: Date.now() - started, startedAt, endedAt: new Date().toISOString() });
-    return items;
+    return { items, provenance: { fetchMethod: 'feed', notModified: false, validators: feed.validators, totalItems, returnedItems: items.length, truncated: totalItems > 30, filtered: filtered.stale.length + (feed.duplicateCount || 0) + (feed.droppedCount || 0) } };
   } catch (error) {
     onSourceResult({ sourceGroup: 'rsshub', sourceType: 'direct', sourceKey: `direct:${url}`, sourceName, status: 'failed', itemCount: 0, durationMs: Date.now() - started, error: error.message, startedAt, endedAt: new Date().toISOString() });
     throw error;
   }
+}
+
+export async function collectFeed(source, config = {}, onProgress = () => {}, onSourceResult = () => {}, options = {}) {
+  return (await collectFeedDetailed(source, config, onProgress, onSourceResult, options)).items;
 }

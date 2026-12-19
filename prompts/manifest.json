@@ -538,6 +538,17 @@
       "output": {
         "format": "json"
       }
+    },
+    {
+      "id": "short-posts.rewrite",
+      "version": 1,
+      "file": "short-posts/rewrite.md",
+      "purpose": "short-post-rewrite",
+      "variables": [],
+      "components": [],
+      "output": {
+        "format": "json"
+      }
     }
   ]
 }

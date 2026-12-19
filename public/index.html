@@ -17,28 +17,35 @@
     </div>
     <nav id="nav">
       <details class="nav-group" data-nav-group="today" open>
-          <summary title="今日工作" aria-label="今日工作"><span class="nav-icon" data-icon="工" aria-hidden="true"></span><b>今日工作</b><small>总览 · 批次 · 日历</small></summary>
+          <summary title="今日工作" aria-label="今日工作"><span class="nav-icon" data-icon="工" aria-hidden="true"></span><b>今日工作</b><small>热点 · 内容 · 创作</small></summary>
         <div class="nav-group-items">
-          <button class="nav-item active" aria-label="工作台总览" data-view="dashboard" aria-current="page"><span class="nav-icon" data-icon="总" aria-hidden="true"></span><span class="nav-label">工作台总览</span></button>
+          <button class="nav-item active" aria-label="热点中心" data-view="overview" aria-current="page"><span class="nav-icon" data-icon="热" aria-hidden="true"></span><span class="nav-label">热点中心</span></button>
+          <button class="nav-item" aria-label="内容工作台" data-view="content-hub"><span class="nav-icon" data-icon="容" aria-hidden="true"></span><span class="nav-label">内容工作台</span></button>
+          <button class="nav-item" aria-label="短帖创作" data-view="short-posts"><span class="nav-icon" data-icon="帖" aria-hidden="true"></span><span class="nav-label">短帖创作</span></button>
+          <button class="nav-item" aria-label="素材中心" data-view="material-center"><span class="nav-icon" data-icon="库" aria-hidden="true"></span><span class="nav-label">素材中心</span></button>
+        </div>
+      </details>
+      <details class="nav-group" data-nav-group="batch-archive">
+          <summary title="批次与归档" aria-label="批次与归档"><span class="nav-icon" data-icon="档" aria-hidden="true"></span><b>批次与归档</b><small>兼容入口 · 旧数据不归并</small></summary>
+        <div class="nav-group-items">
           <button class="nav-item" aria-label="批次管理" data-view="batches"><span class="nav-icon" data-icon="批" aria-hidden="true"></span><span class="nav-label">批次管理</span></button>
           <button class="nav-item" aria-label="内容日历" data-view="calendar"><span class="nav-icon" data-icon="历" aria-hidden="true"></span><span class="nav-label">内容日历</span></button>
+          <button class="nav-item" aria-label="热点档案" data-view="hotspots"><span class="nav-icon" data-icon="档" aria-hidden="true"></span><span class="nav-label">热点档案</span></button>
         </div>
       </details>
       <details class="nav-group" data-nav-group="collection">
           <summary title="采集" aria-label="采集"><span class="nav-icon" data-icon="采" aria-hidden="true"></span><b>采集</b><small>来源 · 热点 · 运行</small></summary>
         <div class="nav-group-items">
-          <button class="nav-item" aria-label="热点全景" data-view="overview"><span class="nav-icon" data-icon="全" aria-hidden="true"></span><span class="nav-label">热点全景</span></button>
           <button class="nav-item" aria-label="采集源" data-view="sources"><span class="nav-icon" data-icon="源" aria-hidden="true"></span><span class="nav-label">采集源</span></button>
-          <button class="nav-item" aria-label="热点档案" data-view="hotspots"><span class="nav-icon" data-icon="档" aria-hidden="true"></span><span class="nav-label">热点档案</span></button>
         </div>
       </details>
       <details class="nav-group" data-nav-group="article-production">
-          <summary title="文章生产" aria-label="文章生产"><span class="nav-icon" data-icon="文" aria-hidden="true"></span><b>文章生产</b><small>选题 · 素材 · 编辑</small></summary>
+          <summary title="深度文章（批次）" aria-label="深度文章（批次）"><span class="nav-icon" data-icon="文" aria-hidden="true"></span><b>深度文章（批次）</b><small>由事件建批后进入</small></summary>
         <div class="nav-group-items">
-          <button class="nav-item" aria-label="文章选题池" data-view="topics"><span class="nav-icon" data-icon="题" aria-hidden="true"></span><span class="nav-label">文章选题池</span></button>
-          <button class="nav-item" aria-label="素材入箱" data-view="material-inbox"><span class="nav-icon" data-icon="素" aria-hidden="true"></span><span class="nav-label">素材入箱</span></button>
-          <button class="nav-item" aria-label="热点事件" data-view="editorial"><span class="nav-icon" data-icon="事" aria-hidden="true"></span><span class="nav-label">热点事件</span></button>
-          <button class="nav-item" aria-label="批次早报" data-view="daily"><span class="nav-icon" data-icon="早" aria-hidden="true"></span><span class="nav-label">批次早报</span></button>
+          <button class="nav-item" aria-label="文章候选池（批次）" data-view="topics"><span class="nav-icon" data-icon="题" aria-hidden="true"></span><span class="nav-label">文章候选池（批次）</span></button>
+<button class="nav-item" aria-label="素材入箱" data-view="material-inbox"><span class="nav-icon" data-icon="素" aria-hidden="true"></span><span class="nav-label">素材入箱</span></button>
+          <button class="nav-item" aria-label="批次选题研判" data-view="editorial"><span class="nav-icon" data-icon="事" aria-hidden="true"></span><span class="nav-label">批次选题研判</span></button>
+          <button class="nav-item" aria-label="批次早报（多事件聚合）" data-view="daily"><span class="nav-icon" data-icon="早" aria-hidden="true"></span><span class="nav-label">批次早报（多事件聚合）</span></button>
           <button class="nav-item" aria-label="自主写作" data-view="tutorial"><span class="nav-icon" data-icon="写" aria-hidden="true"></span><span class="nav-label">自主写作</span></button>
           <button class="nav-item" aria-label="文章编辑器" data-view="editor"><span class="nav-icon" data-icon="编" aria-hidden="true"></span><span class="nav-label">文章编辑器</span></button>
           <button class="nav-item" aria-label="公众号排版" data-view="preview"><span class="nav-icon" data-icon="排" aria-hidden="true"></span><span class="nav-label">公众号排版</span></button>
@@ -87,10 +94,10 @@
     <header class="topbar">
       <div class="topbar-heading"><div><span class="eyebrow">编辑工作台</span><h1 id="page-title">工作台总览</h1><span class="desktop-context" id="desktop-context"><i></i><span id="desktop-context-label">本机工作区</span></span></div></div>
       <div class="top-actions">
-        <select id="batch-switcher" class="batch-switcher" aria-label="当前批次"><option value="">选择批次</option></select>
+        <select id="batch-switcher" class="batch-switcher" aria-label="当前批次（旧批次）" title="仅旧批次页面显示：当前批次（旧批次）"><option value="">选择批次</option></select>
         <time id="clock"></time>
         <div id="first-run-progress" class="first-run-progress" hidden></div>
-        <button class="primary-button" id="new-batch-button" data-icon="＋">新建今日批次</button>
+        <button class="primary-button" id="new-batch-button" data-icon="＋" hidden title="旧批次入口；事件优先流程不需要先建批次">新建采集批次</button>
         <details class="theme-quick-picker" id="theme-quick-picker">
           <summary id="theme-quick-picker-trigger" aria-label="选择工作台配色" title="选择工作台配色"><span class="theme-cycle-icon" aria-hidden="true"></span></summary>
           <div class="theme-quick-menu" role="group" aria-label="工作台配色">
@@ -111,7 +118,7 @@
       </div>
     </header>
 
-    <section class="view active" id="view-dashboard">
+    <section class="view" id="view-dashboard">
       <section class="home-primary reveal" aria-labelledby="dashboard-heading">
         <div class="home-primary-head"><div><span class="kicker">TODAY'S WORKSPACE</span><time id="today-label"></time></div><span class="home-save-state"><i></i>本机工作区</span></div>
         <div class="home-primary-body">
@@ -164,8 +171,12 @@
       </div>
     </section>
 
-    <section class="view" id="view-overview">
-      <div class="section-intro"><div><span class="kicker">HOTSPOT ATLAS · SEMANTIC EDITION</span></div><p>用打标后的事件语义观察媒体覆盖结构、国内关联和议题集中度；来源数与报道数分开计算，不把跨平台热度相加。</p></div>
+    <section class="view active" id="view-overview">
+      <div class="section-intro"><div><span class="kicker">HOTSPOT CENTER · EVENT FIRST</span><h3>热点中心</h3></div><p>以事件为主线：先看多榜单发现机会，再看时间线与证据，可直接创建短帖、指定深研或跟进；批次只是后台生产与兼容入口。</p></div>
+      <div class="hotspot-flow-strip" aria-label="热点中心流程"><span><b>01</b> 发现事件（多榜单）</span><i>→</i><span><b>02</b> 看事实 / 时间线 / 机会</span><i>→</i><span><b>03</b> 快速短帖 / 图文 / 文章 / 按需深研</span><i>→</i><span><b>04</b> 关注与创作记录</span></div>
+      <div id="opportunities-panel"></div>
+      <details class="hotspot-advanced" id="hotspot-advanced">
+        <summary>事件关系图与研判关系（高级视图）</summary>
       <section class="atlas-stage-empty" id="atlas-stage-empty" hidden>
         <span class="kicker">NO EVENT DATA</span>
         <h3>当前批次还没有可分析的事件</h3>
@@ -203,6 +214,7 @@
           </section>
         </section>
       </section>
+      </details>
     </section>
 
     <section class="view" id="view-topics">
@@ -211,7 +223,7 @@
         <section class="candidate-board">
           <div class="workspace-head"><div><span class="kicker">ARTICLE SHORTLIST</span><h3>文章候选</h3></div><span class="panel-count" id="candidate-count">0 条</span></div>
           <div class="scope-tabs" id="article-type-tabs" aria-label="文章类型筛选"><button type="button" class="active" data-article-type="all">全部</button><button type="button" data-article-type="hotspot">热点事件</button><button type="button" data-article-type="independent">自主写作</button></div>
-          <div class="topic-pool-hint">选题请在「<a href="#overview">热点全景</a>」中操作：每个事件归纳卡片底部有「创建综合选题」按钮，可一键将整个事件簇入池。</div>
+      <div class="topic-pool-hint">已进入旧批次流程：选题可通过「<a href="#overview">热点中心 → 关系与研判</a>」用相关事件创建综合选题，或在事件详情加入多事件聚合/综合选题后回到这里。</div>
           <details class="score-guide"><summary>评分怎么看？</summary><div><span><b>事件热度 T</b>事件语义价值与平台影响（最多 10 分），并看进展、来源扩散和时效；没有平台计数时沿用基础评分</span><span><b>研判价值 J</b>事件内反常/利益冲突/发散，以及事件间前后/回应/对比/趋势关系</span><span><b>文章化质量 A</b>模型判断这个命题能否写成有传播力、有信息增量的文章</span><span><b>竞争扣分 C</b>同题饱和与事件重复造成的扣分</span><span><b>最终选题分 F</b>综合排序依据，低于 55 默认隐藏</span></div><small>当前公式：A = H × 60% + B × 25% + P × 15%；F = A × 55% + T × 25% + J × 20% − C。H/B/P 仅作为 A 的内部拆分。</small></details>
           <div id="candidate-list" class="candidate-list"></div>
         </section>
@@ -317,7 +329,22 @@
       </form>
     </section>
 
-    <section class="view" id="view-material-inbox">
+<section class="view" id="view-content-hub">
+  <div class="panel-head"><div><span class="kicker">CONTENT HUB · PHASE 6</span><h3>内容工作台</h3><small>仅汇总启用后新产生的伪实时内容；历史批次热点与文章不做归并、不回填。统一索引只读，关闭后原编辑器仍可独立使用。</small></div><div class="mate-head"><button class="ghost-button" type="button" id="hub-refresh">刷新</button><button class="ghost-button" type="button" id="hub-rebuild">重建索引</button><button class="ghost-button" type="button" id="hub-toggle">停用索引</button></div></div>
+  <div id="content-hub-panel" class="content-hub-panel"><p class="story-meta">加载内容工作台…</p></div>
+</section>
+
+<section class="view" id="view-short-posts">
+  <div class="panel-head"><div><span class="kicker">SHORT POST STUDIO · PHASE 5</span><h3>多平台短帖</h3><small>微头条、微博、X 各版独立编辑、检查与导出；零图片、零模型也可起稿。图片与素材绑定请从素材中心交付到短帖渠道稿。</small></div><div class="mate-head"><button class="ghost-button" type="button" id="short-post-refresh">刷新列表</button></div></div>
+  <div id="short-post-panel" class="short-post-panel"><p class="story-meta">加载短帖工作台…</p></div>
+</section>
+
+<section class="view" id="view-material-center">
+  <div class="panel-head"><div><span class="kicker">MATERIAL LIBRARY · PHASE 4</span><h3>素材中心</h3><small>统一收藏收件箱、事件卡、研究报告、文字、链接与本地图片；版本、权利、素材集、交付清单与复核分开记录。</small></div><div class="mate-head"><button class="ghost-button" type="button" id="library-refresh">刷新</button></div></div>
+  <div id="library-center-panel" class="library-center-panel"><p class="story-meta">加载素材中心…</p></div>
+</section>
+
+<section class="view" id="view-material-inbox">
       <div class="section-intro material-inbox-intro"><div><span class="kicker">MATERIAL INBOX · ACTIVE WRITING</span></div><div class="material-inbox-intro-copy"><p>把会话、阅读、生活和项目里的真实片段先放进来。这里不急着生成文章，先保留证据、判断和下一步追问。</p><div class="section-intro-actions"><button type="button" class="primary-button" data-open-quick-material>＋ 快速记一条</button></div></div></div>
       <div class="material-flow-strip" aria-label="素材处理流程"><span><b>01</b> 先记录</span><i>→</i><span><b>02</b> 再判断</span><i>→</i><span><b>03</b> 选择素材写作</span><small>保留原话，再进入自主写作成文链</small></div>
       <div class="material-inbox-layout">
@@ -411,6 +438,7 @@
     </section>
 
     <section class="view" id="view-social-editor">
+      <div id="social-library-bindings" class="library-bindings-panel" hidden></div>
       <div class="section-intro"><div><span class="kicker">SOCIAL CARD STUDIO</span></div><div class="section-intro-actions"><button type="button" class="outline-button" id="create-repository-social" hidden>添加仓库图文</button><button type="button" class="outline-button" id="create-custom-social" hidden>创建自定义图文</button></div></div>
       <div id="repository-social-panel" class="repository-quickadd" hidden>
         <span class="kicker">REPOSITORY</span>
@@ -461,7 +489,7 @@
           <button type="button" class="candidate-tab-arrow next" id="social-tabs-next" aria-label="向右查看更多图文候选">›</button>
         </div>
         <div id="social-editor-form" class="social-editor-form">
-          <div id="social-editor-empty" class="empty-state">当前批次没有对应图文候选。<a href="#overview">前往热点全景添加选题</a></div>
+      <div id="social-editor-empty" class="empty-state">当前批次没有对应图文候选。<a href="#overview">前往热点中心 → 关系与研判添加选题</a></div>
           <div id="social-editor-fields" class="social-studio-workspace" hidden>
             <div class="similar-hint" id="similar-social-cards" hidden></div>
             <header class="social-editor-title social-project-hero"><div class="social-project-index"><span id="social-editor-code" class="kicker"></span><small>当前图文项目</small></div><div class="social-project-copy"><h3 id="social-editor-title"></h3><a id="social-repository-link" target="_blank" rel="noreferrer"></a></div><ol class="social-flow-indicator" aria-label="图文创作流程"><li><b>01</b><span>核对事实</span></li><li><b>02</b><span>规划故事板</span></li><li><b>03</b><span>生成与交付</span></li></ol></header>
@@ -1086,6 +1114,7 @@
             <button type="button" class="source-filter-clear" id="source-filter-clear" hidden>清除筛选</button>
             <output class="source-filter-count" id="source-filter-count" aria-live="polite"></output>
           </div>
+          <details id="live-collection"><summary>热点收件箱</summary></details>
           <div class="subscription-list" id="subscription-list"><div class="empty-state">正在读取订阅配置…</div></div>
         </section>
       </div>
@@ -1177,7 +1206,7 @@
   <dialog id="preflight-dialog" class="modal preflight-dialog"><div class="preflight-dialog-body"><div class="modal-head"><div><span class="kicker">PUBLISH READINESS</span><h2>生产进度与交付检查</h2></div><button type="button" class="close-button" data-close-preflight aria-label="关闭">×</button></div><div class="preflight-hero"><b id="preflight-title">正在检查当前文稿</b><span id="preflight-summary" role="status"></span></div><div id="preflight-list" class="preflight-list"></div><p class="fine-print">建议项不影响排版。修改正文后需重新审核，已有图片和封面会保留。交付前请预览图片和链接。</p><div class="modal-actions"><button type="button" class="outline-button" id="preflight-confirm-review" hidden>确认建议，允许发布</button><button type="button" class="ghost-button" data-close-preflight>稍后处理</button><button type="button" class="ink-button" id="preflight-primary">查看待处理项</button></div></div></dialog>
   <dialog id="quality-dialog" class="modal quality-dialog"><div class="quality-dialog-body"><div class="modal-head"><div><span class="kicker">QUALITY REVIEW</span><h2>文稿质量检查</h2></div><button type="button" class="close-button" data-close-quality aria-label="关闭">×</button></div><p id="quality-summary" class="quality-summary"></p><div id="quality-issue-list" class="quality-issue-list"></div><div class="modal-actions"><button type="button" class="ink-button" data-close-quality>完成检查</button></div></div></dialog>
   <dialog id="first-run-dialog" class="modal first-run-dialog"><div class="first-run-shell"><aside class="first-run-rail"><div class="first-run-brand"><span class="run-mark">字</span><div><b>见字工作台</b><small>FIRST RUN GUIDE</small></div></div><p class="first-run-rail-intro">用几分钟完成本机配置，然后交付第一篇文章和第一组图文。</p><div id="first-run-steps" class="first-run-steps"></div><div class="first-run-rail-foot"><span>本地优先</span><span>可随时重开</span></div></aside><section class="first-run-content"><div class="first-run-head"><div><span class="kicker">WELCOME TO JIANZI</span><h2>第一次使用，从这里开始</h2></div><button type="button" class="close-button" data-first-run-later aria-label="稍后处理">×</button></div><div id="first-run-body" class="first-run-body"></div><div class="first-run-foot"><button type="button" class="ghost-button" data-first-run-later>稍后处理</button><div><button type="button" class="outline-button" data-first-run-back hidden>上一步</button><button type="button" class="primary-button" id="first-run-next" data-first-run-next>下一步</button></div></div></section></div></dialog>
-  <dialog id="desktop-shortcuts-dialog" class="modal desktop-shortcuts-dialog"><div class="desktop-shortcuts-body"><div class="modal-head"><div><span class="kicker">DESKTOP WORKFLOW</span><h2>桌面快捷操作</h2><p class="modal-form-intro">常用动作可以直接通过键盘或窗口菜单完成。</p></div><button type="button" class="close-button" data-close-shortcuts aria-label="关闭快捷键说明">×</button></div><div class="shortcut-list"><div><span>工作台总览</span><kbd>Ctrl</kbd><b>＋</b><kbd>1</kbd></div><div><span>批次管理</span><kbd>Ctrl</kbd><b>＋</b><kbd>2</kbd></div><div><span>采集源</span><kbd>Ctrl</kbd><b>＋</b><kbd>3</kbd></div><div><span>文章编辑器</span><kbd>Ctrl</kbd><b>＋</b><kbd>4</kbd></div><div><span>新建今日批次</span><kbd>Ctrl</kbd><b>＋</b><kbd>N</kbd></div><div><span>快速记素材</span><kbd>Ctrl</kbd><b>＋</b><kbd>Shift</kbd><b>＋</b><kbd>M</kbd></div><div><span>收起 / 展开侧栏</span><kbd>Ctrl</kbd><b>＋</b><kbd>B</kbd></div><div><span>显示本说明</span><kbd>Ctrl</kbd><b>＋</b><kbd>/</kbd></div></div></div></dialog>
+  <dialog id="desktop-shortcuts-dialog" class="modal desktop-shortcuts-dialog"><div class="desktop-shortcuts-body"><div class="modal-head"><div><span class="kicker">DESKTOP WORKFLOW</span><h2>桌面快捷操作</h2><p class="modal-form-intro">常用动作可以直接通过键盘或窗口菜单完成。</p></div><button type="button" class="close-button" data-close-shortcuts aria-label="关闭快捷键说明">×</button></div><div class="shortcut-list"><div><span>工作台总览</span><kbd>Ctrl</kbd><b>＋</b><kbd>1</kbd></div><div><span>批次管理</span><kbd>Ctrl</kbd><b>＋</b><kbd>2</kbd></div><div><span>采集源</span><kbd>Ctrl</kbd><b>＋</b><kbd>3</kbd></div><div><span>文章编辑器</span><kbd>Ctrl</kbd><b>＋</b><kbd>4</kbd></div><div><span>新建采集批次（旧批次）</span><kbd>Ctrl</kbd><b>＋</b><kbd>N</kbd></div><div><span>快速记素材</span><kbd>Ctrl</kbd><b>＋</b><kbd>Shift</kbd><b>＋</b><kbd>M</kbd></div><div><span>收起 / 展开侧栏</span><kbd>Ctrl</kbd><b>＋</b><kbd>B</kbd></div><div><span>显示本说明</span><kbd>Ctrl</kbd><b>＋</b><kbd>/</kbd></div></div></div></dialog>
   <dialog id="command-palette-dialog" class="modal command-palette-dialog" aria-labelledby="command-palette-title"><div class="command-palette-body"><div class="command-palette-head"><div><span class="kicker">COMMAND PALETTE</span><h2 id="command-palette-title">跳转或执行操作</h2></div><kbd>Esc</kbd></div><input id="command-palette-input" class="command-palette-input" type="search" autocomplete="off" placeholder="搜索工作区、操作或快捷键…" aria-label="搜索命令"><div id="command-palette-list" class="command-palette-list" role="listbox" aria-label="可用命令"></div><p class="command-palette-hint"><span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>Enter</kbd>执行</span><span><kbd>Esc</kbd>关闭</span></p></div></dialog>
   <div class="adjustment-code-popover" id="feedback-adjustment-code-dialog" role="dialog" aria-hidden="true" hidden>
     <div class="adjustment-code-popover-head"><div><span class="material-mark">EDIT DRAFT LINE</span><strong id="feedback-adjustment-code-title">编辑草案代码行</strong></div><button type="button" class="ghost-button" data-feedback-adjustment-editor-close aria-label="关闭">✕</button></div>
@@ -1187,6 +1216,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261101-cover-ai-visual-only-1"></script>
+<script type="module" src="/src/main.js?v=20261219-event-first-26"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@ import { getAccountContext } from '../../../platform/application/account-context
 import { editorialCategoryConfigFor } from '../domain/editorial-categories.mjs';
 import { normalizeMarketScope } from '../domain/hotspot-clustering.mjs';
 
-function accountAwareTagPrompt({ basePrompt, workspaceRoot }) {
+export function accountAwareTagPrompt({ basePrompt, workspaceRoot }) {
   const context = getAccountContext({ workspaceRoot });
   const accountContext = formatAccountContext(context);
   const categories = editorialCategoryConfigFor(context);
@@ -72,6 +72,33 @@ export function deriveEventKey(tag) {
   const parts = normalizeEventParts(tag?.eventParts);
   if (parts) return `${parts.who}|${parts.what}`;
   return String(tag?.eventKey || '').trim();
+}
+
+// 批次打标与收件箱打标共用的输出校验与规范化。无效返回 null，调用方按缺失项重试。
+export function normalizeTagResult(tag, categorySignature) {
+  if (!tag || typeof tag !== 'object' || Array.isArray(tag)) return null;
+  const category = String(tag.category ?? '').trim();
+  const marketScope = normalizeMarketScope(tag.marketScope);
+  const eventParts = normalizeEventParts(tag.eventParts);
+  const eventKey = eventParts ? `${eventParts.who}|${eventParts.what}` : String(tag.eventKey || '').trim();
+  const preScores = tag.preScores;
+  if (!['国内', '国外'].includes(marketScope) || !eventKey || !preScores || typeof preScores !== 'object' || Array.isArray(preScores)) return null;
+  const keywords = Array.isArray(tag.keywords)
+    ? [...new Set(tag.keywords.map((item) => String(item ?? '').trim()).filter(Boolean))].slice(0, 12)
+    : [];
+  const entities = Array.isArray(tag.entities)
+    ? [...new Set(tag.entities.map((item) => String(item ?? '').trim()).filter(Boolean))].slice(0, 12)
+    : [];
+  return {
+    ...tag,
+    ...(category ? { category } : {}),
+    marketScope,
+    eventKey,
+    eventParts,
+    keywords,
+    entities,
+    editorialCategorySignature: categorySignature,
+  };
 }
 
 export function buildTaggingInput({ id, source, source_group, source_type, source_name, title, url, published_at, raw_json }) {
@@ -187,25 +214,10 @@ export async function tagBatch({ gateway, store, batchId, provider, limit, hotsp
     const returnedIds=new Set();
     for (const tag of Array.isArray(parsed.items)?parsed.items:[]) {
       if (!chunk.some((item) => item.id === Number(tag.id))) continue;
-      const marketScope = normalizeMarketScope(tag.marketScope);
-      const eventParts = normalizeEventParts(tag.eventParts);
-      const eventKey = eventParts ? `${eventParts.who}|${eventParts.what}` : String(tag.eventKey || '').trim();
-      if(!['国内','国外'].includes(marketScope)||!eventKey||!tag.preScores||typeof tag.preScores!=='object')continue;
+      const normalized = normalizeTagResult(tag, categorySignature);
+      if (!normalized) continue;
       returnedIds.add(Number(tag.id));
-      store.updateHotspotTags(Number(tag.id), {
-        ...tag,
-        marketScope,
-        editorialCategorySignature: categorySignature,
-        eventKey,
-        eventParts,
-        keywords: tag.keywords,
-        globalException: tag.globalException,
-        preScores: tag.preScores,
-        credibleScoop: tag.credibleScoop,
-        saturationPenalty: tag.saturationPenalty,
-        duplicatePenalty: tag.duplicatePenalty,
-        blackHorseSignals: tag.blackHorseSignals,
-      });
+      store.updateHotspotTags(Number(tag.id), normalized);
       updatedIds.add(Number(tag.id));
     }
     const missing=chunk.filter((item)=>!returnedIds.has(item.id));

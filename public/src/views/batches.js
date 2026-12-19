@@ -21,7 +21,9 @@ function renderBatchRow(batch) {
 
 function renderBatchList() {
   const query=$("#batch-search")?.value.trim().toLocaleLowerCase("zh-CN")||"";
-  const filtered=state.batches.filter((batch)=>{
+  // 事件直接创作产生的内部工作草稿（batch_type=event_workspace）不是旧“多内容批次”，不在批次与归档中展示。
+  const visibleBatches = state.batches.filter((batch) => batch.batch_type !== 'event_workspace');
+  const filtered=visibleBatches.filter((batch)=>{
     const lifecycle=batch.lifecycle_status||"active";
     const matchesStatus=lifecycleFilter==="all"||lifecycle===lifecycleFilter;
     const haystack=`${batch.title||""} ${batch.note||""} ${batch.batch_date||""}`.toLocaleLowerCase("zh-CN");
@@ -42,7 +44,7 @@ function renderBatchList() {
     </section>`;
   }).join(""):'<div class="empty-state">没有符合条件的批次。</div>';
   const count=$("#batch-result-count");
-  if(count)count.textContent=`${filtered.length} / ${state.batches.length} 个批次`;
+  if(count)count.textContent=`${filtered.length} / ${visibleBatches.length} 个旧批次`;
 }
 
 function bindBatchFilters() {

@@ -240,7 +240,7 @@ function renderCandidates(candidates, track = activeTrack()) {
         </article>`;
         return card;
       }).join("")
-    : `<div class="empty-state">${track === "article" ? "暂无文章候选。在热点全景创建选题后会进入这里。" : "暂无图文候选。完成事件研判后，达到 G_social 入池线的候选会自动进入这里。"}</div>`;
+    : `<div class="empty-state">${track === "article" ? "暂无文章候选。可在热点中心“关系与研判”用相关事件创建综合选题，或在事件详情加入多事件聚合/综合选题后进入这里。" : "暂无图文候选。完成事件研判后，达到 G_social 入池线的候选会自动进入这里。"}</div>`;
 }
 
 // 文章/图文预选排行榜共用的展开收起：状态用 class 表达，按钮同步 aria-expanded

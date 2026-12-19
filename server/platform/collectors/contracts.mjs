@@ -18,8 +18,9 @@ export function validateCollectorManifest(manifest){
 
 export function validateSourceConfiguration(manifest,value){return validateConfigurationValue(manifest.collector.sourceConfigSchema,value,'sourceConfig');}
 
-export function collectorFailure(code,message,{retryable=false,action=''}={}){
-  return {status:'error',error:{code:COLLECTOR_ERROR_CODES.includes(code)?code:'OUTPUT_INVALID',message:String(message||'采集失败'),retryable:Boolean(retryable),...(action?{action}:{})}};
+export function collectorFailure(code,message,{retryable=false,action='',retryAfterMs=null}={}){
+  const wait=Number(retryAfterMs);
+  return {status:'error',error:{code:COLLECTOR_ERROR_CODES.includes(code)?code:'OUTPUT_INVALID',message:String(message||'采集失败'),retryable:Boolean(retryable),...(action?{action}:{}),...(Number.isFinite(wait)&&wait>0?{retryAfterMs:wait}:{})}};
 }
 
 const MAX_RAW_LENGTH=100000;

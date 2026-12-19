@@ -129,7 +129,7 @@ async function loadEditorialRoom(selectedId) {
   }
   else {
     if (loading) loading.hidden = true;
-    if (empty) empty.innerHTML = '当前批次还没有文章候选。<a href="#overview">前往热点全景创建选题</a>';
+    if (empty) empty.innerHTML = '当前批次还没有文章候选。<a href="#overview">前往热点中心 → 关系与研判创建综合选题</a>';
     if (empty) empty.hidden = false;
     if (fields) fields.hidden = true;
   }

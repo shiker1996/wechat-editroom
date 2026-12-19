@@ -44,6 +44,16 @@
 
 ## 设计方案（design/）
 
+- [多平台内容创作工作台升级路线](./design/content-workbench-roadmap.md)（阶段 5 实施中）汇总六阶段路线与验收要求。
+- [5D 技术方案 · 短帖 AI 多平台改写](./design/short-post-ai-rewrite.md)（待评审）涵盖事实核对、渠道候选稿、人工改稿保护与模型用量。
+- [第三阶段技术方案](./design/creation-opportunities.md)（待评审）轻量分析、创作机会榜单与按需深研。
+- [第二阶段技术方案](./design/continuous-events.md)（待评审）跨批次事件、动态事件卡、长期话题与可撤销纠错。
+- [伪实时采集技术方案](./design/near-real-time-collection.md)（阶段 A/B 已实现，C 试运行与 D 真实上游验收待完成）涵盖按源轮询、增量去重、异步语义打标与批次导入。
+- [第二阶段技术方案：跨批次事件、动态事件卡与长期话题](./design/continuous-events.md)（核心链路已实施）与[全局事件索引流程契约](./workflows/tracked-events.md)。
+- [第三阶段技术方案：轻量分析、创作机会与按需深研](./design/creation-opportunities.md)（规则榜单 + 人工/自动研究执行与报告建批已实施，默认关闭）与[创作机会流程契约](./workflows/opportunities.md)。
+- [第四阶段技术方案：统一热点与素材中心](./design/material-center.md)（核心素材库、素材集、图片授权与冻结清单已实施）与[素材中心流程契约](./workflows/material-library.md)。
+- [第五阶段技术方案：多平台短帖创作工作台](./design/short-post-workbench.md)（手写、独立渠道版、来源/图片授权检查、文本与文件导出、手动发布记录、默认关闭的 5D 按需 AI 多平台改写已实施）与[短帖工作台流程契约](./workflows/short-posts.md)、[5D 专项方案](./design/short-post-ai-rewrite.md)。
+
 现行机制的权威描述与待评审方案，集中在 [design/](./design/)：
 
 | 文档 | 内容 |

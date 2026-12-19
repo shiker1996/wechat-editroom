@@ -18,6 +18,10 @@ import { ExtensionSettingRepository } from '../persistence/repositories/extensio
 import { CollectionSourceRepository } from '../persistence/repositories/collection-source-repository.mjs';
 import { EventResolutionRepository } from '../persistence/repositories/event-resolution-repository.mjs';
 import { EventResolutionReviewRepository } from '../persistence/repositories/event-resolution-review-repository.mjs';
+import { TrackedEventRepository } from '../persistence/repositories/tracked-event-repository.mjs';
+import { OpportunityRepository } from '../persistence/repositories/opportunity-repository.mjs';
+import { LibraryRepository } from '../persistence/repositories/library-repository.mjs';
+import { ShortPostRepository } from '../persistence/repositories/short-post-repository.mjs';
 import { AgentRunRepository } from '../persistence/repositories/agent-run-repository.mjs';
 import { ContentPlanningRepository } from '../persistence/repositories/content-planning-repository.mjs';
 import { MaterialRepository } from '../persistence/repositories/material-repository.mjs';
@@ -61,6 +65,10 @@ export class Store {
       collectionSources: new CollectionSourceRepository(this.db),
       eventResolution: new EventResolutionRepository(this.db),
       eventResolutionReview: new EventResolutionReviewRepository(this.db),
+      trackedEvents: new TrackedEventRepository(this.db),
+opportunities: new OpportunityRepository(this.db),
+      library: new LibraryRepository(this.db),
+      shortPosts: new ShortPostRepository(this.db),
       agentRuns: new AgentRunRepository(this.db),
       socialTemplateMetrics: null,
       contentPlanning,
@@ -309,7 +317,16 @@ export class Store {
   setHotspotResearchEligible(id, eligible) { return this.repositories.hotspots.setResearchEligible(id, eligible); }
 
   updateHotspotTags(id, tags) {
-    return this.repositories.hotspots.updateTags(id, tags);
+    const result = this.repositories.hotspots.updateTags(id, tags);
+    try {
+      // 补标/重打完成后的旧批次热点立即登记事件索引任务；收件箱导入热点由 batch_mapping 路径处理，不重复建证。
+      const row = this.db.prepare(
+        `SELECT h.batch_id FROM hotspots h WHERE h.id=?
+           AND NOT EXISTS (SELECT 1 FROM collection_import_items ci WHERE ci.hotspot=h.id)`,
+      ).get(id);
+      if (row) this.repositories.trackedEvents?.enqueueJob('hotspot_evidence', `batch:${row.batch_id}:${id}`, { batchId: row.batch_id, hotspotId: Number(id) });
+    } catch {}
+    return result;
   }
 
   getBatchOverview(batchId) {

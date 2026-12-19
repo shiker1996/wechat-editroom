@@ -273,7 +273,8 @@ export async function handleSocialCardRoutes(context) {
       }
     } catch { /* Missing facts leave the plan without asset candidates. */ }
     const visualPlanning={readingPlan:editorialPlan(cardPlan,material),visualBrief};
-    return json(response,200,{visualPlanning,candidate,editorial,facts,score,contentType,channelMode,eventAnalysis,gate,structureState,layoutReport,reflowState,contentPlanAdjustments,factIndex,visualParadigmSelection:paradigmSelection,visualParadigms:rankSocialCardVisualParadigms(cardPlan,{selectedId:paradigmSelection.id}),layoutDecisions:describeCardLayouts(cardPlan,{layoutStyle:editorial.layout_style,compositionMode:editorial.composition_mode,channelMode})});
+    let libraryBindings=[]; try{libraryBindings=JSON.parse(editorial.library_bindings_json||'[]');}catch{}
+    return json(response,200,{visualPlanning,candidate,editorial,libraryBindings,facts,score,contentType,channelMode,eventAnalysis,gate,structureState,layoutReport,reflowState,contentPlanAdjustments,factIndex,visualParadigmSelection:paradigmSelection,visualParadigms:rankSocialCardVisualParadigms(cardPlan,{selectedId:paradigmSelection.id}),layoutDecisions:describeCardLayouts(cardPlan,{layoutStyle:editorial.layout_style,compositionMode:editorial.composition_mode,channelMode})});
   }
   if(cardPageLayoutMatch&&request.method==='PUT'){
     const candidate=store.getCandidate(Number(cardPageLayoutMatch[1]));if(!candidate)return json(response,404,{error:'候选不存在'});

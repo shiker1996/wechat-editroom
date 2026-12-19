@@ -1,3 +1,4 @@
+import {mountLive} from './live-collection.js';
 import { $, $$ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { escapeHtml, toast, confirmAction } from "../core/ui.js";
@@ -157,6 +158,8 @@ function renderSubscriptions() {
 }
 async function loadSubscriptions() {
   const [plugins, sources] = await Promise.all([request("/api/collector-plugins"), request("/api/collection-sources")]);
+  const live=document.getElementById('live-collection');
+  if(live) mountLive(live).catch(error=>{live.textContent=error.message});
   state.collectorPlugins = plugins.items || []; state.collectionSources = sources.items || [];
   const creatable = state.collectorPlugins.filter((item) => item.available && (item.builtin ? CREATABLE_PLUGINS.has(item.id) : true));
   const ordinary = creatable.filter((item) => !WEB_PLUGINS.has(item.id));

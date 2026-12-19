@@ -4,6 +4,8 @@ import { request } from "../core/http.js";
 import { GRAPH_ZOOM_STEP } from "../core/constants.js";
 import { escapeHtml, toast, withLoading, confirmAction, debounce } from "../core/ui.js";
 import { dimensionLabels, dimensionRoles } from "../core/dimensions.js";
+import { mountTrackedEvents } from "./tracked-events.js";
+import { mountOpportunities } from "./opportunities.js";
 
 let bound = false;
 const HOTLIST_DISPLAY_LIMIT = 50;
@@ -610,6 +612,11 @@ function openEventDetail(eventId) {
 
 function renderAtlasMode() {
   const mode = state.atlasMode || "hotlist";
+  document.querySelectorAll("[data-atlas-mode]").forEach((button) => {
+    const active = button.dataset.atlasMode === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
   document.querySelectorAll("[data-atlas-mode-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.atlasModePanel !== mode;
   });
@@ -739,5 +746,8 @@ async function createCompositeFromDimension(batchId, nodeId, tracks = ['article'
 
 export default async function loadAtlasView() {
   bindAtlas();
-  return loadAtlas();
+  const result = await loadAtlas();
+  await mountOpportunities(document.getElementById('opportunities-panel')).catch(() => {});
+  await mountTrackedEvents(document.getElementById('tracked-events-panel')).catch(() => {});
+  return result;
 }

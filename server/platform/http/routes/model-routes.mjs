@@ -3,6 +3,13 @@ import { deleteModelProvider, saveModelProvider } from '../../integrations/model
 export async function handleModelRoutes(context) {
   const { request, response, pathname, root, config, store, models, body, json } = context;
 
+  // 轻量服务商列表：只返回自动/人工深研下拉需要的字段，不携带模型调用日志或凭据。
+  if (request.method === 'GET' && pathname === '/api/model-providers') {
+    const listed = models.listProviders();
+    const providers = (listed.providers || []).map((provider) => ({ name: provider.name, label: provider.label || provider.name, model: provider.model || '', enabled: Boolean(provider.enabled), configured: Boolean(provider.configured), supportsJsonMode: Boolean(provider.supportsJsonMode), supportsWebSearch: Boolean(provider.supportsWebSearch) }));
+    json(response, 200, { defaultProvider: listed.defaultProvider || '', providers });
+    return true;
+  }
   if (request.method === 'GET' && pathname === '/api/models') {
     json(response, 200, { ...models.listProviders(), calls: store.listModelCalls(150) });
     return true;

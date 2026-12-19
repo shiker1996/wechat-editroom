@@ -11,6 +11,22 @@ import { backup as backupSqlite, DatabaseSync } from 'node:sqlite';
 import { configureStoreServices, Store } from './server/platform/core/store.mjs';
 import { loadConfig } from './server/platform/core/config.mjs';
 import { isInsideRoots } from './server/platform/artifacts/artifact-indexer.mjs';
+import { LiveCollection } from './server/features/collection/application/live.mjs';
+import { TrackedEventService } from './server/features/research/application/tracked-event-service.mjs';
+import { handleTrackedEventRoutes } from './server/platform/http/routes/tracked-event-routes.mjs';
+import { OpportunityService } from './server/features/research/application/opportunity-service.mjs';
+import { createResearchWorker } from './server/features/research/application/research-worker.mjs';
+import { LibraryService } from './server/features/materials/application/library-service.mjs';
+import { ShortPostService } from './server/features/short-posts/application/short-post-service.mjs';
+import { ShortPostGenerationService } from './server/features/short-posts/application/generation-service.mjs';
+import { ContentHubService } from './server/features/content-hub/application/content-hub-service.mjs';
+import { EventWorkspaceService } from './server/features/research/application/event-workspace-service.mjs';
+import { handleOpportunityRoutes } from './server/platform/http/routes/opportunity-routes.mjs';
+import { handleLibraryRoutes } from './server/platform/http/routes/library-routes.mjs';
+import { handleShortPostRoutes } from './server/platform/http/routes/short-post-routes.mjs';
+import { handleShortPostGenerationRoutes } from './server/platform/http/routes/short-post-generation-routes.mjs';
+import { handleContentHubRoutes } from './server/platform/http/routes/content-hub-routes.mjs';
+import { handleEventWorkspaceRoutes } from './server/platform/http/routes/event-workspace-routes.mjs';
 import { CollectionJobManager } from './server/features/collection/index.mjs';
 import { createMaterialService } from './server/features/materials/index.mjs';
 import { ensureStarted } from './plugins/rsshub/collector.mjs';
@@ -106,7 +122,8 @@ if (!fs.existsSync(appearanceThemePath) && fs.existsSync(legacyAppearanceThemePa
 const productionSnapshotPath = path.join(dataRoot, 'demo-production.db');
 if (demoProduction) await refreshProductionDemoSnapshot(path.join(dataRoot, 'workbench.db'), productionSnapshotPath);
 const instanceLock=acquireInstanceLock(runtimePaths.workspaceRoot,{name:demoProduction?'demo-production':demo?'demo':'workbench'});
-const store = new Store(path.join(dataRoot, demoProduction ? 'demo-production.db' : demo ? 'demo.db' : 'workbench.db'), {
+const databasePath = path.join(dataRoot, demoProduction ? 'demo-production.db' : demo ? 'demo.db' : 'workbench.db');
+const store = new Store(databasePath, {
   preferredBatchId: demoProductionBatchId,
   referenceDate: demoProductionBatchId?.slice(0, 10) || null,
   materialServiceFactory: ({ repository }) => createMaterialService({ repository }),
@@ -148,6 +165,15 @@ const models = new ModelGateway(config, store,(id,provider)=>{
   const connectionState=extensionConfigurationService.resolve({extensionType:'model-connection',extensionId:connectionId,manifest:modelConnectionManifest(connectionId,connection)});
   return {...modelState,configured:modelState.configured&&connectionState.configured,values:{...connectionState.values,...modelState.values,apiKey:connectionState.values?.apiKey}};
 });
+const live = new LiveCollection(store,config,models);
+const trackedEvents = new TrackedEventService({ store, config });
+const opportunities = new OpportunityService({ store, config, trackedEvents, models });
+const researchWorker = createResearchWorker(databasePath, config.workspaceRoot, error => { opportunities.lastAnalysisError = error; });
+const library = new LibraryService({ store, trackedEvents, opportunities, config });
+const shortPosts = new ShortPostService({ store, library, trackedEvents, opportunities, config });
+const shortPostGenerations = new ShortPostGenerationService({ store, shortPosts, library, models, config });
+const contentHub = new ContentHubService({ store, shortPosts, config });
+const eventWorkspaces = new EventWorkspaceService({ store, trackedEvents, opportunities });
 const aiJobs = new AiJobManager(store, models, config, {
   batchLevelTypes: BATCH_LEVEL_AI_JOB_TYPES,
   failureContext: (job) => jobFailureContext({ store, job, config }),
@@ -461,6 +487,17 @@ async function api(request, response, url) {
   if (request.method === 'GET' && pathname === '/api/overview') {
     return json(response, 200, store.overview());
   }
+  if (pathname.startsWith('/api/collection/') && live.matches(pathname)) {
+    try { return json(response,200,live.route(request.method,pathname,searchParams,request.method==='GET'?{}:await body(request))); }
+    catch(e){ return json(response,e.status||400,{error:e.message}); }
+  }
+  if (await handleTrackedEventRoutes({ request, response, pathname, searchParams, json, body, trackedEvents })) return;
+  if (await handleLibraryRoutes({ request, response, pathname, searchParams, json, body, library })) return;
+  if (await handleEventWorkspaceRoutes({ request, response, pathname, searchParams, json, body, eventWorkspaces, store })) return;
+  if (await handleContentHubRoutes({ request, response, pathname, searchParams, json, body, contentHub })) return;
+  if (await handleShortPostGenerationRoutes({ request, response, pathname, searchParams, json, body, generations: shortPostGenerations })) return;
+  if (await handleShortPostRoutes({ request, response, pathname, searchParams, json, body, shortPosts })) return;
+  if (await handleOpportunityRoutes({ request, response, pathname, searchParams, json, body, opportunities, reads: researchWorker })) return;
   if (await handleModelRoutes({ request, response, pathname, root, config, store, models, body, json })) return;
   if (await handleMaterialRoutes({ request, response, pathname, searchParams, store, json, body, root })) return;
   if (await handleContentFeedbackRoutes({ request, response, pathname, searchParams, store, artifactRoots, json, body, root, models })) return;
@@ -537,7 +574,9 @@ server.on('error', async (error) => {
   process.exitCode = 1;
 });
 
+server.on('close',()=>{ live.stop(); trackedEvents.stop(); opportunities.stop(); shortPostGenerations.stop(); researchWorker.close(); });
 server.listen(config.port, '127.0.0.1', () => {
+  if (!demo && !demoProduction) { live.start(); trackedEvents.start(15000, researchWorker.maintain); opportunities.start(15000, researchWorker.refresh); shortPostGenerations.start(); }
   console.log(`公众号工作台已启动：http://127.0.0.1:${config.port}`);
   if (demoProduction) console.log('生产数据预览：已复制 workbench.db 到独立快照 data/demo-production.db，HTTP 接口为只读。');
   else if (demo) console.log('演示模式：使用独立演示库 data/demo.db，无模型服务商也可浏览各视图。');

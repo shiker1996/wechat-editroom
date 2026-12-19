@@ -15,7 +15,7 @@ const viewModules = {
   system: "./views/system.js", account: "./views/account.js", skills: "./views/skills.js", sources: "./views/subscriptions.js",
   logs: "./views/logs.js?v=20261218-usage-entry-1",
   calendar: "./views/calendar.js",
-  "material-inbox": "./views/material-inbox.js", "wechat-review-prep": "./views/wechat-review-prep.js", "wechat-review": "./views/wechat-review.js", "content-feedback": "./views/content-feedback.js",
+  "material-inbox": "./views/material-inbox.js", "material-center": "./views/library-center.js", "short-posts": "./views/short-posts.js", "content-hub": "./views/content-hub.js", "wechat-review-prep": "./views/wechat-review-prep.js", "wechat-review": "./views/wechat-review.js", "content-feedback": "./views/content-feedback.js",
 };
 
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
@@ -31,7 +31,8 @@ const styleModules = {
 };
 const styleOrder = ["social", "topics", "editor", "system", "office"];
 const viewStyles = {
-  overview: ["topics"],
+  // 热点中心的机会面板、事件卡与详情样式在 system.css；必须随 overview 一起加载，否则从其他页导航过来有样式、直接刷新会丢失。
+  overview: ["topics", "system"],
   topics: ["topics"],
   "social-topics": ["topics", "social"],
   "social-editor": ["topics", "social", "editor", "system"],
@@ -45,6 +46,9 @@ const viewStyles = {
   cover: ["editor", "system"],
   calendar: ["topics", "editor"],
   "material-inbox": ["editor"],
+  "material-center": ["editor", "system"],
+  "short-posts": ["editor", "system"],
+  "content-hub": ["editor", "system"],
   publication: ["editor"],
   "wechat-review-prep": ["editor"],
   "wechat-review": ["topics", "editor"],
@@ -102,14 +106,14 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20260911-batch-naming-account-profile-1";
+const moduleVersion = "20261219-event-first-26";
 
 const titles = {
-  dashboard: "工作台总览", batches: "批次管理", overview: "热点全景",
-  topics: "文章选题池", daily: "批次早报", tutorial: "自主写作", "social-topics": "图文选题池", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点事件创作", editor: "文章编辑器",
+  dashboard: "工作台总览（旧版）", batches: "批次与归档", overview: "热点中心",
+  topics: "文章候选池（批次）", daily: "批次早报（多事件聚合）", tutorial: "自主写作", "social-topics": "图文选题池", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "批次选题研判", editor: "文章编辑器",
   preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
-  logs: "任务日志", calendar: "内容日历", "material-inbox": "素材入箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
+  logs: "任务日志", calendar: "内容日历", "material-inbox": "素材入箱", "material-center": "素材中心", "short-posts": "短帖创作", "content-hub": "内容工作台", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
 };
 
 async function go(route) {
@@ -117,8 +121,9 @@ async function go(route) {
   exitImmersiveChats();
   const rawRoute = String(route || "");
   const rawView = rawRoute.split("/")[0];
-  const view = rawView === "models" ? "logs" : rawView;
-  const normalizedRoute = rawView === "models" ? "logs" : rawRoute;
+  // 旧“工作台总览”不再单独展示：统一收敛到新的内容工作台（旧 dashboard 数据仍留在数据库/旧入口，不做归并）。
+  const view = rawView === "models" ? "logs" : rawView === "dashboard" ? "content-hub" : rawView;
+  const normalizedRoute = rawView === "models" ? "logs" : rawView === "dashboard" ? "content-hub" : rawRoute;
   if (!(view in titles)) return;
   const navigationId = ++navigationSequence;
   window.desktopBridge?.trace?.({ stage: "route-start", id: navigationId, route: normalizedRoute, view });
@@ -131,8 +136,12 @@ async function go(route) {
   if(view!=="editor")document.body.classList.remove("editor-focus");
   const previousView = document.querySelector(".nav-item.active,.nav-utility.active")?.dataset.view;
   const isViewChange = previousView !== view;
+  // 批次是旧深度文章/批次归档上下文：只在这些页面显示批次切换与“新建采集批次”；事件优先页面不再出现全局批次控件。
+  const showBatchContext = ["batches","topics","daily","tutorial","social-topics","social-editor","social-custom","social-event","editorial","editor","preview","cover"].includes(view);
   const bs = document.getElementById("batch-switcher");
-  if (bs) bs.classList.toggle("visible", ["dashboard","overview","topics","daily","tutorial","social-topics","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
+  if (bs) bs.classList.toggle("visible", showBatchContext);
+  const newBatchBtn = document.getElementById("new-batch-button");
+  if (newBatchBtn) newBatchBtn.hidden = !showBatchContext;
   let activeNavItem = null;
   $$(".nav-item").forEach((item) => {
     const active = item.dataset.view === view;
@@ -248,7 +257,7 @@ const commandPaletteItems = [
   { id: "editor", label: "文章编辑器", group: "工作区", shortcut: "Ctrl 4", keywords: "写作 文章 编辑" },
   { id: "logs", label: "任务日志", group: "工作区", keywords: "运行 日志" },
   { id: "system", label: "运行与配置", group: "设置", keywords: "模型 配置 环境" },
-  { id: "new-batch", label: "新建今日批次", group: "操作", shortcut: "Ctrl N", keywords: "创建 批次" },
+  { id: "new-batch", label: "新建采集批次（旧批次）", group: "操作", shortcut: "Ctrl N", keywords: "创建 批次" },
   { id: "quick-material", label: "快速记素材", group: "操作", shortcut: "Ctrl ⇧ M", keywords: "素材 记录" },
   { id: "onboarding", label: "首次使用说明", group: "帮助", keywords: "向导 帮助 入门" },
   { id: "toggle-rail", label: "收起 / 展开侧栏", group: "视图", shortcut: "Ctrl B", keywords: "布局 sidebar" },
@@ -332,7 +341,7 @@ async function runDesktopCommand(command) {
   if (command === "toggle-rail") return toggleRail();
   if (command === "shortcuts") return showDesktopShortcuts();
   if (command === "onboarding") return openFirstRunWizard({ force: true });
-  if (command === "new-batch") return document.getElementById("new-batch-button")?.click();
+    if (command === "new-batch") { const button = document.getElementById("new-batch-button"); if (button && !button.hidden) return button.click(); toast("当前是事件优先视图；旧批次入口在“批次与归档”或“批次早报”", "info"); return; }
   if (command === "quick-material") return document.getElementById("quick-material-button")?.click();
 }
 
@@ -445,13 +454,13 @@ function bindGlobal() {
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && /^[1-4]$/.test(event.key)) {
       event.preventDefault();
-      const routes = { "1": "dashboard", "2": "batches", "3": "sources", "4": "editor" };
+  const routes = { "1": "overview", "2": "batches", "3": "sources", "4": "editor" };
       void go(routes[event.key]);
       return;
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "n") {
       event.preventDefault();
-      document.getElementById("new-batch-button")?.click();
+      { const button = document.getElementById("new-batch-button"); if (button && !button.hidden) button.click(); else toast("当前是事件优先视图；旧批次入口在“批次与归档”或“批次早报”", "info"); }
       return;
     }
     if (event.key !== "Escape") return;
@@ -561,7 +570,7 @@ async function onReady() {
   // 首屏视图激活：切导航/视图样式、设置标题、加载 ESM 视图（go 内部已处理 batch-switcher 显隐）
   const route = location.hash.slice(1);
   const view = route.split("/")[0];
-  const current = view === "models" ? "logs" : (view in titles ? route : "dashboard");
+  const current = view === "models" ? "logs" : (view in titles ? route : "overview");
   // 批次切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求
   if (current !== "dashboard") {
     try { await loadOverview(); } catch (error) { toast("工作台加载失败：" + error.message, "error"); }

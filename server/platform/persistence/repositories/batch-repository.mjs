@@ -13,7 +13,7 @@ export class BatchRepository {
 
   create({ date, title, note = '', batchType = 'regular', requestedTracks = ['article'] }) {
     const now = new Date().toISOString();
-    this.db.exec('BEGIN IMMEDIATE');
+    this.db.exec('SAVEPOINT add_batch');
     try {
       const dailySequence = this.reserveDailySequence(date);
       const safeTitle = String(title ?? '').trim();
@@ -25,13 +25,13 @@ export class BatchRepository {
         const id=`${date}-${crypto.randomBytes(5).toString('hex')}`;
         try{
           insert.run(id,date,finalTitle,batchType,JSON.stringify(requestedTracks),note,dailySequence,now,now);
-          this.db.exec('COMMIT');
+          this.db.exec('RELEASE add_batch');
           return id;
         }catch(error){if(!String(error.message).includes('UNIQUE'))throw error;}
       }
       throw new Error('批次 ID 生成冲突，请重试');
     } catch (error) {
-      this.db.exec('ROLLBACK');
+      this.db.exec('ROLLBACK TO add_batch; RELEASE add_batch');
       throw error;
     }
   }
