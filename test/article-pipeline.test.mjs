@@ -56,6 +56,27 @@ test('审稿正文不再承载 result 标记，门禁结论通过独立 decision
   assert.deepEqual(calls[0].tools,[ARTICLE_REVIEW_GATE_TOOL]);
 });
 
+test('审稿门禁 JSON 在上限处截断时自动用更大预算重试，不把任务直接判失败', async () => {
+  const calls = [];
+  const gateway = {
+    config: { defaultProvider: 'mock', providers: { mock: { supportsNativeTools: false, maxOutputTokens: 16384 } } },
+    async complete(input) {
+      calls.push(input);
+      if (calls.length === 1) return { callId: 51, content: '{"pass":false,"issues":[{"type":"事实错误","message":"引用待核对"}', finishReason: 'length' };
+      return { callId: 52, content: '{"pass":false,"issues":[{"type":"事实错误","message":"引用待核对"}],"evidence_checks":[]}', finishReason: 'stop' };
+    },
+  };
+  const store = { repositories: { extensionSettings: { get() { return null; } } }, updateModelCall() {} };
+  const result = await aiReviewGate({ gateway, store, provider: 'mock', batchId: 'b1', candidateId: 'c1', article: '# 标题\n\n正文', factBase: { claims: [] }, systemPrompt: '审稿门禁', maxOutputTokens: 3500 });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].maxOutputTokens, 3500);
+  assert.equal(calls[1].maxOutputTokens, 7000);
+  assert.match(calls[1].messages.at(-1).content, /压缩重复措辞/);
+  assert.equal(result.pass, false);
+  assert.equal(result.issues.length, 1);
+  assert.deepEqual(result.evidence_checks, []);
+});
+
 test('终稿统一字数目标默认1600且可接受范围为1300–1800个可见字符', () => {
   assert.deepEqual(ARTICLE_LENGTH_RANGE,{min:1300,max:1800,targetVisibleChars:1600});
   assert.deepEqual(articleLengthStatus(`# 标题\n\n${'字'.repeat(1166)}`),{count:1166,valid:false,shortfall:134,overflow:0});

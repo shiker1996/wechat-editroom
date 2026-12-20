@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import path from 'node:path';
-import { parseModelJson } from '../../../platform/llm/model-json.mjs';
+import { completeJsonWithRetry } from '../../../platform/llm/model-json.mjs';
 import crypto from 'node:crypto';
 import { executeCapability } from '../../../platform/tools/capability-runtime.mjs';
 
@@ -228,9 +228,10 @@ export function validateExternalImagePlan(markdown, placements) {
 }
 
 export async function planImagePlaceholders({ articleDesign, gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '' }) {
-  const result = await gateway.complete({ provider, purpose:'article-image-plan', batchId, candidateId, jsonMode:true, maxOutputTokens,
-    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}`, protected:true }, { role:'user', content:(articleDesign ? '视觉方案（仅作构图参考，不作为正文、锚点或事实来源）：'+JSON.stringify(articleDesign)+'\n\n文章终稿：\n' : '')+String(markdown), protected:true }] });
-  const parsed=parseModelJson(result,{store,label:'配图规划'});
+  const parsed=await completeJsonWithRetry({ gateway, store, label:'配图规划', request:{
+    provider, purpose:'article-image-plan', batchId, candidateId, jsonMode:true, maxOutputTokens,
+    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}`, protected:true }, { role:'user', content:(articleDesign ? '视觉方案（仅作构图参考，不作为正文、锚点或事实来源）：'+JSON.stringify(articleDesign)+'\n\n文章终稿：\n' : '')+String(markdown), protected:true }],
+  }});
   return applyImagePlan(markdown, parsed.placements);
 }
 

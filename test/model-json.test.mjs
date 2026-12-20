@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MODEL_JSON_ERROR_CODES, locateJsonValue, parseModelJson, parseModelJsonWithRepair } from '../server/platform/llm/model-json.mjs';
+import { MODEL_JSON_ERROR_CODES, locateJsonValue, parseModelJson, parseModelJsonWithRepair, completeJsonWithRetry } from '../server/platform/llm/model-json.mjs';
 import { repairJsonSyntaxOnly } from '../server/platform/llm/model-json-repair.mjs';
 
 test('统一 JSON 解析剥离围栏并定位说明文字中的主对象',()=>{assert.deepEqual(parseModelJson({content:'说明如下：\n```json\n{"ok":true,"text":"} 不结束"}\n```'}),{ok:true,text:'} 不结束'});assert.equal(locateJsonValue('prefix [1,2] suffix').text,'[1,2]');});
@@ -16,4 +16,67 @@ test('AI 视觉分块请求缺 assistant_note 和 reason 但只缺尾部括号�
 test('JSON 尾部字段缺失或字符串截断时不执行程序修复',()=>{
   assert.equal(repairJsonSyntaxOnly('{"type":"tool_requests","assistant_note":"写入","requests":[{"requestId":"tr_1","capability":"cap_filesystem_project_document_write","arguments":{}}]'), null);
   assert.equal(repairJsonSyntaxOnly('{"type":"tool_requests","assistant_note":"写入","requests":[{"requestId":"tr_1","capability":"cap_filesystem_project_document_write","arguments":{"content":"<style>') , null);
+});
+
+test('结构化输出撞上长度上限时自动扩大预算并重试一次，保留完整字段', async () => {
+  const calls = [];
+  const gateway = {
+    config: { defaultProvider: 'mock', providers: { mock: { maxOutputTokens: 16384 } } },
+    async complete(input) {
+      calls.push(input);
+      if (calls.length === 1) return { callId: 1, content: '{"pass":false,"issues":[', finishReason: 'length' };
+      return { callId: 2, content: '{"pass":false,"issues":[{"type":"fact","message":"需核对来源"}],"evidence_checks":[]}', finishReason: 'stop' };
+    },
+  };
+  const parsed = await completeJsonWithRetry({ gateway, store: { updateModelCall() {} }, label: '审稿', request: {
+    provider: 'mock', purpose: 'article-review-gate', jsonMode: true, maxOutputTokens: 3500,
+    messages: [{ role: 'user', content: '审稿' }],
+  } });
+  assert.equal(parsed.pass, false);
+  assert.equal(parsed.issues[0].message, '需核对来源');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].maxOutputTokens, 3500);
+  assert.equal(calls[1].maxOutputTokens, 7000);
+  assert.match(calls[1].messages.at(-1).content, /压缩重复措辞/);
+});
+
+test('模型返回多余闭合括号等非法 JSON 时同预算重试一次而不是报成内容失败', async () => {
+  const calls = [];
+  const gateway = {
+    config: { defaultProvider: 'mock', providers: { mock: { maxOutputTokens: 16384 } } },
+    async complete(input) {
+      calls.push(input);
+      if (calls.length === 1) return { callId: 1, content: '{"placements":[{"type":"资料","generate":{}}}]}', finishReason: 'stop' };
+      return { callId: 2, content: '{"placements":[]}', finishReason: 'stop' };
+    },
+  };
+  const parsed = await completeJsonWithRetry({ gateway, store: { updateModelCall() {} }, label: '配图规划', request: {
+    provider: 'mock', purpose: 'article-image-plan', jsonMode: true, maxOutputTokens: 5000,
+    messages: [{ role: 'user', content: '规划' }],
+  } });
+  assert.deepEqual(parsed, { placements: [] });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].maxOutputTokens, 5000);
+  assert.match(calls[1].messages.at(-1).content, /JSON 结构不合法/);
+});
+
+test('JSON 修复重试次数有限，非解析错误不自动重试', async () => {
+  const calls = [];
+  const gateway = {
+    config: { defaultProvider: 'mock', providers: { mock: { maxOutputTokens: 16384 } } },
+    async complete(input) {
+      calls.push(input);
+      if (input.messages[0].content === 'network') throw new Error('连接中断');
+      return { content: '不是 JSON', finishReason: 'stop' };
+    },
+  };
+  await assert.rejects(() => completeJsonWithRetry({ gateway, store: { updateModelCall() {} }, label: '测试', request: {
+    provider: 'mock', purpose: 'article-review-gate', jsonMode: true, maxOutputTokens: 3500, messages: [{ role: 'user', content: 'bad' }],
+  } }), (error) => error.code === MODEL_JSON_ERROR_CODES.INVALID);
+  assert.equal(calls.length, 2);
+  calls.length = 0;
+  await assert.rejects(() => completeJsonWithRetry({ gateway, store: { updateModelCall() {} }, label: '测试', request: {
+    provider: 'mock', purpose: 'article-review-gate', jsonMode: true, maxOutputTokens: 3500, messages: [{ role: 'user', content: 'network' }],
+  } }), /连接中断/);
+  assert.equal(calls.length, 1);
 });
