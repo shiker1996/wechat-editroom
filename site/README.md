@@ -17,6 +17,8 @@
 
 站点展示教程视频和工作台界面快照。截图不是实时页面；界面有变化时，应重新录制相关截图、同步更新 `site/index.html` 中的录制日期与说明，并审阅后再部署。避免展示已移除或已过时的操作项。
 
+轮播缩略图使用 `site/assets/thumbs/*.jpg`（480×270）。替换 `site/assets/ui-*.png` 截图时，请同步更新对应缩略图，避免列表仍显示旧界面。
+
 仓库中的 `.github/workflows/vercel-deploy.yml` 可在配置 Vercel Secrets 后自动部署 `site/`。
 
 ## Windows 桌面版发布

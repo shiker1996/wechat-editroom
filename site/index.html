@@ -3,9 +3,25 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="见字：从热点到文章交付的本地 AI 公众号编辑工作台。可通过 WorkBuddy 等外部 Agent 调用本地 MCP 与内容工作流。">
+    <meta name="description" content="见字：本地优先的公众号编辑工作台。把找热点、研判、写稿、审稿、排版和交付放进同一条可回看的工作流。">
     <meta name="theme-color" content="#101b2d">
     <title>见字｜从热点开始写一篇文章</title>
+    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+    <link rel="canonical" href="https://wechat-newsroom-guide.vercel.app/">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="zh_CN">
+    <meta property="og:site_name" content="见字">
+    <meta property="og:title" content="见字｜从热点开始写一篇文章">
+    <meta property="og:description" content="本地优先的公众号编辑工作台：找热点、研判、写稿、审稿、排版，到文章、封面与图文交付。">
+    <meta property="og:url" content="https://wechat-newsroom-guide.vercel.app/">
+    <meta property="og:image" content="https://wechat-newsroom-guide.vercel.app/assets/og-cover.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="见字公众号编辑工作台：一篇文章，从热点开始。">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="见字｜从热点开始写一篇文章">
+    <meta name="twitter:description" content="本地优先的公众号编辑工作台：找热点、研判、写稿、审稿、排版，到文章、封面与图文交付。">
+    <meta name="twitter:image" content="https://wechat-newsroom-guide.vercel.app/assets/og-cover.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Noto+Serif+SC:wght@500;600;700;900&display=swap" rel="stylesheet">
@@ -19,43 +35,47 @@
         <span><b>见字</b><small>WECHAT EDITROOM</small></span>
       </a>
       <nav class="nav" aria-label="主导航">
-        <a href="#how">怎么工作</a>
         <a href="#screenshots">界面快照</a>
         <a href="#desktop">桌面版</a>
+        <a href="#how">怎么工作</a>
         <a href="#agents">Agent 接入</a>
         <a href="#tutorial">快速上手</a>
         <a href="#feedback">问题反馈</a>
       </nav>
-      <a class="top-cta" href="https://github.com/shiker1996/wechat-editroom" target="_blank" rel="noreferrer">查看源码 <span>↗</span></a>
+      <div class="topbar-actions">
+        <a class="top-cta" href="https://github.com/shiker1996/wechat-editroom" target="_blank" rel="noreferrer">查看源码 <span>↗</span></a>
+        <details class="mobile-nav">
+          <summary aria-label="打开导航菜单"><span class="mobile-nav-icon" aria-hidden="true"></span></summary>
+          <nav class="mobile-nav-panel" aria-label="移动端主导航">
+            <a href="#screenshots">界面快照</a>
+            <a href="#desktop">桌面版</a>
+            <a href="#how">怎么工作</a>
+            <a href="#agents">Agent 接入</a>
+            <a href="#tutorial">快速上手</a>
+            <a href="#feedback">问题反馈</a>
+            <a class="mobile-nav-download" href="https://github.com/shiker1996/wechat-editroom/releases/latest" target="_blank" rel="noreferrer">下载 Windows 桌面版 <span>↗</span></a>
+            <a href="https://github.com/shiker1996/wechat-editroom" target="_blank" rel="noreferrer">查看源码 <span>↗</span></a>
+          </nav>
+        </details>
+      </div>
     </header>
 
     <main id="top">
       <section class="hero section-wrap">
         <div class="hero-copy reveal">
-          <p class="eyebrow"><span class="eyebrow-dot"></span> LOCAL-FIRST CONTENT WORKBENCH</p>
-          <h1>一篇文章，<em>从热点开始。</em></h1>
-          <p class="hero-lede">见字把“找题、研判、写稿、审稿、排版、交付”收进一条可以回头检查的本地 AI 工作流。</p>
-          <div class="entry-paths" aria-label="选择使用方式">
-            <a class="entry-path entry-path-desktop" href="https://github.com/shiker1996/wechat-editroom/releases/latest" target="_blank" rel="noreferrer">
-              <span class="entry-path-index">01 / STANDALONE</span>
-              <strong>独立运行见字</strong>
-              <span>下载安装包，选择本地或 Codex Runtime</span>
-              <b>下载 Windows 桌面版 <i>↗</i></b>
-            </a>
-            <a class="entry-path entry-path-agent" href="#agents">
-              <span class="entry-path-index">02 / EXTERNAL AGENT</span>
-              <strong>连接外部 Agent</strong>
-              <span>通过本机 MCP 与 Skills 调用工作流</span>
-              <b>查看接入方式 <i>→</i></b>
-            </a>
-          </div>
+          <h1>一篇文章，<br><em>从热点开始。</em></h1>
+          <p class="hero-lede">见字把“找题、研判、写稿、审稿、排版、交付”收进一条可以回头检查的本地优先工作流。</p>
           <div class="hero-actions">
-            <a class="text-link" href="#how">先了解工作流 <span>↓</span></a>
-            <a class="text-link" href="#screenshots">浏览界面快照 <span>→</span></a>
+            <a class="hero-download" href="https://github.com/shiker1996/wechat-editroom/releases/latest" target="_blank" rel="noreferrer">下载 Windows 桌面版 <span>↗</span></a>
+            <a class="hero-agent-link" href="#agents"><small>更习惯用 Agent？</small><b>连接外部 Agent <span>→</span></b></a>
           </div>
-          <div class="hero-note"><span class="note-line"></span> 外部 Agent 使用当前会话模型，无需另外配置见字模型。</div>
+          <div class="hero-explore">
+            <a class="text-link" href="#screenshots">先看真实界面 <span>↓</span></a>
+            <p class="hero-note">本地优先，不是完全离线：稿件与素材留在本机；模型使用你配置的服务，外部 Agent 则沿用当前会话模型。</p>
+          </div>
         </div>
-        <div class="hero-visual reveal reveal-delay-1" aria-label="内容生产流水线示意图">
+        <div class="hero-visual reveal reveal-delay-1" role="img" aria-label="编辑工作流示意：热点、事实与判断进入同一张工作台，再进入写作与交付。">
+          <span class="diagram-label">工作流示意</span>
           <div class="orb orb-one"></div><div class="orb orb-two"></div>
           <div class="hero-card card-back"><span>04</span><b>交付</b><small>ARTICLE / SOCIAL / VISUAL</small></div>
           <div class="hero-card card-mid"><span>03</span><b>成稿</b><small>FACTS → DRAFT → REVIEW</small></div>
@@ -72,17 +92,34 @@
         </div>
       </section>
 
-      <section class="ticker" aria-label="产品定位">
-        <div class="ticker-track"><span>从信息源开始</span><i>✦</i><span>保留编辑判断</span><i>✦</i><span>每一步都可追溯</span><i>✦</i><span>从信息源开始</span><i>✦</i><span>保留编辑判断</span><i>✦</i><span>每一步都可追溯</span></div>
+
+      <section class="screenshots-section section-wrap" id="screenshots">
+        <div class="section-intro reveal"><div><p class="eyebrow">01 / THE WORKBENCH</p><h2>先看真实界面，<br><span>再决定怎么开始。</span></h2></div><div class="section-side-note"><p>这里提供教程视频和总览、热点全景、热点事件创作、文章编辑器的界面快照。</p><small>教程与界面快照录制于 2026-09-11；界面持续更新，图片仅作流程示意，请以当前版本为准。</small><button class="text-link carousel-static-link" type="button" data-carousel-target="1">直接看工作台快照 <span>→</span></button></div></div>
+        <div class="interface-carousel reveal reveal-delay-1" data-carousel role="region" aria-roledescription="carousel" aria-label="见字工作流视频与工作台界面快照">
+          <div class="carousel-stage">
+            <button class="carousel-arrow carousel-prev" type="button" aria-label="上一张截图">←</button>
+            <figure class="carousel-slide">
+              <div class="carousel-image-wrap"><div id="carousel-media" class="carousel-media"><a class="video-facade" href="https://www.bilibili.com/video/BV1KjYj6GEJU/" target="_blank" rel="noopener noreferrer" aria-label="播放完整工作流教程视频（在哔哩哔哩打开）"><img src="./assets/ui-demo-cover.png" alt="见字工作台教程视频封面" width="1280" height="720" decoding="async"><span class="video-facade-label">点击播放教程视频 <small>09:47 · 哔哩哔哩</small></span></a></div></div>
+              <figcaption class="carousel-caption" aria-live="polite"><div><span class="carousel-kicker" id="carousel-kicker">01 / FULL WORKFLOW</span><b id="carousel-title">完整工作流教程视频</b><p id="carousel-description">从总览到热点、选题、编辑和公众号排版，直接看完一条真实链路</p></div><span class="carousel-hint">← / → 切换内容</span></figcaption>
+            </figure>
+            <button class="carousel-arrow carousel-next" type="button" aria-label="下一张截图">→</button>
+          </div>
+          <div class="carousel-controls">
+            <div class="carousel-dots" role="group" aria-label="选择轮播项"></div>
+            <div class="carousel-counter"><span id="carousel-current">01</span><i></i><span id="carousel-total">05</span></div>
+          </div>
+          <div class="carousel-thumbs" role="group" aria-label="选择截图页面"></div>
+        </div>
       </section>
 
+
       <section class="desktop-section section-wrap" id="desktop">
-        <div class="desktop-copy reveal"><p class="eyebrow">05 / DESKTOP APP</p><h2>现在也可以，<br><span>像一个真正的工作台。</span></h2><p>见字已经提供 Windows 10/11 x64 安装包。它保留本地优先的数据和工作流，同时增加原生菜单、快捷键、可选运行数据目录与独立窗口体验。</p><div class="desktop-actions"><a class="button button-dark" href="https://github.com/shiker1996/wechat-editroom/releases/latest" target="_blank" rel="noreferrer">下载最新安装包 <span>↗</span></a><a class="text-link" href="https://github.com/shiker1996/wechat-editroom/releases" target="_blank" rel="noreferrer">查看版本记录 <span>→</span></a></div></div>
+        <div class="desktop-copy reveal"><p class="eyebrow">02 / DESKTOP APP</p><h2>现在也可以，<br><span>像一个真正的工作台。</span></h2><p>见字已经提供 Windows 10/11 x64 安装包。它保留本地优先的数据和工作流，同时增加原生菜单、快捷键、可选运行数据目录与独立窗口体验。</p><div class="desktop-actions"><a class="button button-dark" href="https://github.com/shiker1996/wechat-editroom/releases/latest" target="_blank" rel="noreferrer">下载最新安装包 <span>↗</span></a><a class="text-link" href="https://github.com/shiker1996/wechat-editroom/releases" target="_blank" rel="noreferrer">查看版本记录 <span>→</span></a></div></div>
         <div class="desktop-panel reveal reveal-delay-1"><div class="desktop-panel-head"><span class="live-dot"></span><b>WINDOWS RELEASE</b><small>GITHUB ACTIONS</small></div><div class="desktop-release-row"><strong>见字工作台</strong><span>Windows 10 / 11 · x64</span><em>可安装</em></div><div class="desktop-feature-grid"><div><b>本地优先</b><span>文章、图片、日志保存在本机</span></div><div><b>数据目录可选</b><span>首次安装可放到非系统盘</span></div><div><b>按需启用</b><span>RSSHub 依赖仅在需要时安装</span></div><div><b>自动发布</b><span>版本通过 GitHub Actions 构建</span></div></div><small class="desktop-panel-note">安装包发布到 GitHub Releases，教程站点只负责提供入口。</small></div>
       </section>
 
       <section class="section-wrap how" id="how">
-        <div class="section-intro reveal"><p class="eyebrow">01 / THE EDITORIAL LOOP</p><h2>不是多一个工具，<br><span>是少一点来回复制。</span></h2></div>
+        <div class="section-intro reveal"><div><p class="eyebrow">03 / THE EDITORIAL LOOP</p><h2>不是多一个工具，<br><span>是少一点来回复制。</span></h2></div></div>
         <div class="flow-grid">
           <article class="flow-card reveal"><span class="flow-index">01</span><div class="flow-icon">⌁</div><h3>采集与聚类</h3><p>RSS、网页、Reddit、GitHub 热点进入同一张工作台，重复消息先合并成事件。</p><small>COLLECT → RESOLVE</small></article>
           <article class="flow-card featured reveal reveal-delay-1"><span class="flow-index">02</span><div class="flow-icon">◒</div><h3>研判与选题</h3><p>把事实、受众、风险和写作角度拆开，形成可比较、可复盘的候选选题。</p><small>EVENT → BRIEF</small></article>
@@ -92,7 +129,7 @@
 
       <section class="agent-section section-wrap" id="agents">
         <div class="section-intro reveal">
-          <div><p class="eyebrow">03 / EXTERNAL AGENTS</p><h2>把见字工作流，<br><span>带进你的 Agent。</span></h2></div>
+          <div><p class="eyebrow">04 / EXTERNAL AGENTS</p><h2>把见字工作流，<br><span>带进你的 Agent。</span></h2></div>
           <p class="agent-intro-copy">外部 Agent 使用自己的会话模型，通过本机 MCP 调用见字的采集、研判和产物能力。见字负责保存文章与视觉产物，并执行相应校验和归档。</p>
         </div>
         <div class="agent-grid">
@@ -116,7 +153,7 @@
       </section>
 
       <section class="section-wrap tutorial" id="tutorial">
-        <div class="section-intro reveal"><p class="eyebrow">04 / QUICK START</p><h2>选择一种执行方式，<br><span>走通从热点到交付的路径。</span></h2></div>
+        <div class="section-intro reveal"><div><p class="eyebrow">05 / QUICK START</p><h2>选择一种执行方式，<br><span>走通从热点</span><wbr><span>到交付的路径。</span></h2></div></div>
         <div class="tutorial-layout">
           <div class="steps reveal">
             <div class="tutorial-prereq"><span>运行方式</span><strong>Windows 桌面版或本地源码</strong><span>外部 Agent 接入使用项目源码与本机 MCP；源码运行需要 Node.js 24+</span></div>
@@ -125,25 +162,6 @@
             <article class="step"><span>03</span><div><h3>从批次走到内容交付</h3><p>配置采集源并测试，然后完成采集、研判和编辑决策。文章由 Agent 写作并审稿；排版、封面和图文产物可提交工作台校验、渲染并归档，完成后从产物入口查看。</p></div></article>
           </div>
           <div class="tutorial-aside reveal reveal-delay-1"><span class="output-kicker">WHAT YOU CAN DELIVER</span><p>从一个候选，走到一组可继续编辑和发布的内容。</p><ul><li>公众号文章与排版 HTML</li><li>AI 视觉封面</li><li>事件、工具或自定义图文</li></ul><small>产物保存在见字工作台，可从对应入口预览、检查与下载。</small></div>
-        </div>
-      </section>
-
-      <section class="screenshots-section section-wrap" id="screenshots">
-        <div class="section-intro reveal"><div><p class="eyebrow">05 / THE WORKBENCH</p><h2>工作流之外，<br><span>再看看工作台长什么样。</span></h2></div><div class="section-side-note"><p>这里提供教程视频和总览、热点、编辑会、文章编辑器的界面快照。</p><small>教程与界面快照录制于 2026-09-11。封面、排版等界面后续已有调整，图片仅作流程示意，请以当前版本为准。</small><button class="text-link carousel-static-link" type="button" data-carousel-target="1">浏览界面快照 <span>→</span></button></div></div>
-        <div class="interface-carousel reveal reveal-delay-1" data-carousel aria-roledescription="carousel" aria-label="见字工作流视频与工作台界面快照">
-          <div class="carousel-stage">
-            <button class="carousel-arrow carousel-prev" type="button" aria-label="上一张截图">←</button>
-            <figure class="carousel-slide" aria-live="polite">
-              <div class="carousel-image-wrap"><div id="carousel-media" class="carousel-media"><iframe src="https://player.bilibili.com/player.html?isOutside=true&amp;aid=117250979792750&amp;bvid=BV1KjYj6GEJU&amp;cid=41783987390&amp;p=1" scrolling="no" frameborder="0" allow="fullscreen" allowfullscreen="true" title="见字工作台教程视频"></iframe></div></div>
-              <figcaption class="carousel-caption"><div><span class="carousel-kicker" id="carousel-kicker">01 / FULL WORKFLOW</span><b id="carousel-title">完整工作流教程视频</b><p id="carousel-description">从总览到热点、选题、编辑和公众号排版，直接看完一条真实链路</p></div><span class="carousel-hint">← / → 切换页面</span></figcaption>
-            </figure>
-            <button class="carousel-arrow carousel-next" type="button" aria-label="下一张截图">→</button>
-          </div>
-          <div class="carousel-controls">
-            <div class="carousel-dots" role="tablist" aria-label="截图页码"></div>
-            <div class="carousel-counter"><span id="carousel-current">01</span><i></i><span id="carousel-total">05</span></div>
-          </div>
-          <div class="carousel-thumbs" role="tablist" aria-label="选择截图页面"></div>
         </div>
       </section>
 
