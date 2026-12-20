@@ -6,7 +6,7 @@ import { buildArticleBriefView, articleFactAuthorityView } from './article-pipel
 import { illustrateArticle } from './article-illustration.mjs';
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
 import { normalizeDistributionLane } from '../../../shared/domain/distribution-strategy.mjs';
-import { parseModelJson } from '../../../platform/llm/model-json.mjs';
+import { parseModelJson, completeJsonWithRetry } from '../../../platform/llm/model-json.mjs';
 import { evaluateEditorialReadiness } from '../domain/editorial-readiness.mjs';
 import { normalizeMaterialBrief, parseMaterialBrief } from '../../../shared/domain/material-brief.mjs';
 import { deriveWritingStance, stanceOverlay, citationPolicyForStance, visualPolicyForStance } from '../../../shared/domain/writing-stance.mjs';
@@ -73,9 +73,10 @@ async function generateTitlePlan({ gateway, store, provider, batchId, candidateI
     { role: 'system', content: systemPrompt, protected: true },
     { role: 'user', content: JSON.stringify(payload), protected: true },
   ];
-  const fallback = async () => {
-    return parseJsonResult(await gateway.complete({ provider, purpose, batchId, candidateId, jsonMode: true, webSearch: true, maxOutputTokens, messages }), store);
-  };
+  const fallback = async () => completeJsonWithRetry({
+    gateway, store, label: '文章流水线',
+    request: { provider, purpose, batchId, candidateId, jsonMode: true, webSearch: true, maxOutputTokens, messages },
+  });
   const decision = await callDecisionTool({
     gateway,
     provider,
@@ -310,7 +311,8 @@ export async function aiQualityGate({gateway,store,provider,batchId,candidateId,
     {role:'system',protected:true,content:systemPrompt},
     {role:'user',protected:true,content:`作者采用的研判拓展点：${JSON.stringify(researchPoints)}\n\n作者明确不采用的方向：${JSON.stringify(rejectedAngles)}\n\n判定口径：事实基座和主张登记是核验起点，使用联网搜索核验标题与关键主张，并把真实找到的来源和结果写入 evidence_checks 或具体 issue。事实状态记录在核验结果中；有来源的报道准确归属即可。作者观点可以基于事实提出解释和因果判断，只有关键事实前提被已核实材料直接反驳或明确证伪时才建议弱化；未核实、缺少直接因果证据或存在其他解释本身不构成反证。不要要求正文增加“这是判断”“不代表官方说法”等自我说明。第一人称判断或阅读行为不等于亲测；只有声称本人测试、部署、使用并得到结果且没有已确认实践证据时，才按未经核实的亲测处理。\n\n${publicationCompliancePrompt({factBase,claimRegister:publicationClaimRegister,scan:publicationScan,writingStance,citationPolicy})}\n\n待检查文章：\n${article}`},
   ];
-  const fallback=async()=>parseJsonResult(await gateway.complete({provider,purpose,batchId,candidateId,jsonMode:true,webSearch:true,maxOutputTokens,messages}),store);
+  const fallback=async()=>completeJsonWithRetry({ gateway, store, label:'文章流水线',
+    request:{provider,purpose,batchId,candidateId,jsonMode:true,webSearch:true,maxOutputTokens,messages} });
   const toolMessages=[
     { ...messages[0], content:`${messages[0].content}\n\n必须主动使用联网搜索核验关键主张；搜索不可用或找不到直接依据时，在 evidence_checks 中记录 unverified。若提供 decision.article_quality_gate 工具，必须调用一次并返回 pass、issues、evidence_checks。` },
     messages[1],
@@ -337,7 +339,8 @@ export async function aiReviewGate({gateway,store,provider,batchId,candidateId,a
     {role:'system',protected:true,content:systemPrompt},
     {role:'user',protected:true,content:JSON.stringify({brief:buildArticleBriefView({...brief,adoptedResearchPoints:brief.adoptedResearchPoints||brief.adopted_research_points||researchPoints,rejectedAngles:brief.rejectedAngles||brief.rejected_angles||rejectedAngles}),evidence:articleFactAuthorityView(factBase),article,...(accountStrategy?{account_strategy:accountStrategy}:{}),...(scope?{recheck:scope}:{})})},
   ];
-  const fallback=async()=>parseJsonResult(await gateway.complete({provider,purpose,batchId,candidateId,thinking:false,jsonMode:true,webSearch:true,maxOutputTokens,messages}),store);
+  const fallback=async()=>completeJsonWithRetry({ gateway, store, label:'文章流水线',
+    request:{provider,purpose,batchId,candidateId,thinking:false,jsonMode:true,webSearch:true,maxOutputTokens,messages} });
   const toolMessages=[
     {...messages[0],content:`${messages[0].content}\n\n必须主动使用联网搜索核验影响标题、核心判断和读者行动的事实。若搜索不可用或未找到直接来源，在 evidence_checks 中如实记录 unverified 与原因；不得按模型记忆补造来源。必须调用 decision.article_review_gate 一次，写入 pass、issues 和 evidence_checks；每个 evidence_check 的 sources 只能使用本次搜索实际返回的 URL。`},
     messages[1],

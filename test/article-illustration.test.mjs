@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { insertVisualFences } from '../server/features/articles/llm/visual-planner.mjs';
 import { illustrateArticle } from '../server/features/articles/application/article-illustration.mjs';
+import { planImagePlaceholders } from '../server/features/articles/application/image-workflow.mjs';
 
 test('insertVisualFences inserts fence at end of the matching section', () => {
   const markdown = '# 标题\n\n## 流程\n\n第一段。\n\n第二段。\n\n## 数据\n\n数据正文。\n';
@@ -55,4 +56,24 @@ test('illustrateArticle skips image placeholders when visual planning has no val
   assert.ok(warnings.some((m)=>/没有有效视觉落点/.test(m)));
   assert.equal(result.markdown.includes('IMAGE-PLAN:none'), false);
   assert.equal(result.visualPlan.imagePlaceholdersSkipped, true);
+});
+
+test('配图规划返回多余闭合括号时自动重试并产出占位', async () => {
+  const calls = [];
+  const gateway = { complete: async (input) => {
+    calls.push(input);
+    if (calls.length === 1) return { callId: 7, content: '{"placements":[{"type":"资料","generate":{}}}]}', finishReason: 'stop' };
+    return { callId: 8, content: '{"placements":[]}', finishReason: 'stop' };
+  } };
+  const updated = [];
+  const store = { updateModelCall(id, value) { updated.push({ id, value }); } };
+  const planned = await planImagePlaceholders({
+    gateway, store, provider: 'mock', batchId: 'b', candidateId: 1,
+    markdown: '# 标题\n\n正文。\n', maxOutputTokens: 5000,
+  });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].messages.at(-1).content, /JSON 结构不合法/);
+  assert.match(planned, /IMAGE-PLAN:none/);
+  assert.equal(updated[0].id, 7);
+  assert.equal(updated[0].value.status, 'invalid_output');
 });

@@ -29,7 +29,7 @@
 | 查看 | `candidateId` | 返回配图占位、本地/CDN 状态和 CDN 是否已配置 | `GET /api/candidates/:id/images` |
 | 启动 | `candidateId`、可选 provider、可选 `restartFromStart` | 要求已有 `09-FINAL.md`；创建候选级异步任务。默认续跑缺失项；显式从占位重跑时先归档旧图片、清单和检查点 | `POST /api/candidates/:id/images/run` |
 | 外部规划 | 终稿和配图 Skill；外部 Agent 提交 placements | 工作台校验并保存占位；已有图片时拒绝重规划；外部流水线要求已规划并保留方案 | `media-routes.mjs`、`image-workflow.mjs` |
-| 工作台规划 | 终稿 Markdown、`replan`、`restartFromStart` | 工作台模型按需规划；显式重跑时归档旧图片与检查点 | `article-image-pipeline.mjs` |
+| 工作台规划 | 终稿 Markdown、`replan`、`restartFromStart` | 工作台模型按需规划；`planImagePlaceholders` 经 `completeJsonWithRetry()` 解析 placements，模型返回非法/未闭合 JSON 时同预算或扩预算自动重试一次（最多重试一次，记录首次 `invalid_output`）；显式重跑时归档旧图片与检查点 | `article-image-pipeline.mjs`、`image-workflow.mjs`、`model-json.mjs` |
 | 来源发现与匹配 | 待配图占位、候选已采集来源、已启用的 web-search 槽位 | 工作台为占位检索公开页面；Agent 只能选输入中的 sourceId。占位若给出与已采集来源完全相同的公开 URL，则确定性优先该来源用于截图，不再让模型改选同媒体的另一篇报道。搜索结果仅作候选，不算已核验事实 | `article-image-pipeline.mjs`、`article-image-agent/SKILL.md`、`capability-slots.mjs` |
 | 来源核验与呈现选择 | 已选公开来源、终稿、搜索摘要 | 网页正文抓取使用已授权的工作区根路径；capture 选择直接相关页面。公开社交帖子可直接作为可截图来源，网页正文抓取失败本身不视为登录限制。datacard 仅可使用终稿数字并要求数字同时出现在重新抓取的来源正文；diagram 可组合 1–3 个来源，并要求每条原文摘录绑定对应来源、逐字出现在重新抓取的正文；不满足时转人工确认。长文来源会优先向规划 Agent 提供与占位相关的段落 | `article-image-pipeline.mjs`、`article-image-create.mjs` |
 | 视觉选版 | 待生成的结构化图、核验后的来源图规格 | 多个可选版式的图合并为一次文本模型请求（visual-plan），仅接受本图允许的布局及有效重点索引。模型失败或无有效建议时本地选版，取消仍中止。跳过截图、漫画及漫改背景。 | [选版阶段](../../server/features/articles/application/article-image-pipeline.mjs)、[版式注册表](../../server/features/articles/application/infographic-design.mjs) |
