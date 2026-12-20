@@ -21,7 +21,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261124-social-card-visual-paradigm-1";
+const styleVersion = "20261220-workbench-writing-first-2";
 const styleModules = {
   social: "/assets/styles/social.css",
   topics: "/assets/styles/topics.css",
@@ -115,6 +115,7 @@ const titles = {
 async function go(route) {
   // 切换视图时退出任何沉浸式对话，避免全屏层残留并清除 body.chat-immersive
   exitImmersiveChats();
+  if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false, { restoreFocus: false });
   const rawRoute = String(route || "");
   const rawView = rawRoute.split("/")[0];
   const view = rawView === "models" ? "logs" : rawView;
@@ -232,7 +233,37 @@ function setRailCollapsed(collapsed) {
   try { localStorage.setItem("jianzhi.rail-collapsed", collapsed ? "1" : "0"); } catch { /* 隐私模式下不持久化布局偏好 */ }
 }
 
+let mobileRailReturnFocus = null;
+function isMobileRailLayout() {
+  return window.matchMedia("(max-width: 1024px)").matches;
+}
+
+function setMobileRailOpen(open, { restoreFocus = true } = {}) {
+  const mobile = isMobileRailLayout();
+  const next = Boolean(open) && mobile;
+  const wasOpen = document.body.classList.contains("mobile-rail-open");
+  document.body.classList.toggle("mobile-rail-open", next);
+  const toggle = document.getElementById("mobile-rail-toggle");
+  toggle?.setAttribute("aria-expanded", String(next));
+  toggle?.setAttribute("aria-label", next ? "关闭导航菜单" : "打开导航菜单");
+  const rail = document.querySelector(".rail");
+  if (rail) rail.inert = mobile && !next;
+  if (next && !wasOpen) {
+    mobileRailReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : toggle;
+    requestAnimationFrame(() => document.getElementById("mobile-rail-close")?.focus());
+  }
+  if (!next && wasOpen) {
+    document.body.classList.remove("mobile-rail-open");
+    if (restoreFocus) (mobileRailReturnFocus || toggle)?.focus?.();
+    mobileRailReturnFocus = null;
+  }
+}
+
 function toggleRail() {
+  if (isMobileRailLayout()) {
+    setMobileRailOpen(!document.body.classList.contains("mobile-rail-open"));
+    return;
+  }
   setRailCollapsed(!document.body.classList.contains("rail-collapsed"));
 }
 
@@ -379,10 +410,18 @@ function bindGlobal() {
     });
   });
   document.getElementById("nav").addEventListener("click", (event) => {
-    const item = event.target.closest("[data-view]"); if (item) go(item.dataset.view);
+    const item = event.target.closest("[data-view]");
+    if (item) {
+      if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
+      go(item.dataset.view);
+    }
   });
   document.addEventListener("click", (event) => {
-    const utilityView = event.target.closest(".nav-utility[data-view]"); if (utilityView) go(utilityView.dataset.view);
+    const utilityView = event.target.closest(".nav-utility[data-view]");
+    if (utilityView) {
+      if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
+      go(utilityView.dataset.view);
+    }
     const goButton = event.target.closest("[data-go]"); if (goButton) go(goButton.dataset.go);
     const immersiveButton = event.target.closest("[data-immersive-chat]");
     if (immersiveButton) {
@@ -413,11 +452,29 @@ function bindGlobal() {
     go(current);
   });
   document.getElementById("rail-toggle")?.addEventListener("click", toggleRail);
+  document.getElementById("mobile-rail-toggle")?.addEventListener("click", () => {
+    setMobileRailOpen(!document.body.classList.contains("mobile-rail-open"));
+  });
+  document.getElementById("mobile-rail-close")?.addEventListener("click", () => setMobileRailOpen(false));
+  document.getElementById("rail-backdrop")?.addEventListener("click", () => setMobileRailOpen(false));
+  window.matchMedia("(max-width: 1024px)").addEventListener("change", (event) => {
+    setMobileRailOpen(false, { restoreFocus: false });
+    if (event.matches) document.body.classList.remove("rail-collapsed");
+    else {
+      let savedCollapsed = false;
+      try { savedCollapsed = localStorage.getItem("jianzhi.rail-collapsed") === "1"; } catch { /* 隐私模式下不持久化布局偏好 */ }
+      setRailCollapsed(savedCollapsed);
+    }
+  });
+  setMobileRailOpen(false, { restoreFocus: false });
   document.getElementById("desktop-shortcuts-button")?.addEventListener("click", showDesktopShortcuts);
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-close-shortcuts]")) document.getElementById("desktop-shortcuts-dialog")?.close();
   });
-  try { setRailCollapsed(localStorage.getItem("jianzhi.rail-collapsed") === "1"); } catch { setRailCollapsed(false); }
+  let savedRailCollapsed = false;
+  try { savedRailCollapsed = localStorage.getItem("jianzhi.rail-collapsed") === "1"; } catch { /* 隐私模式下不持久化布局偏好 */ }
+  if (isMobileRailLayout()) document.body.classList.remove("rail-collapsed");
+  else setRailCollapsed(savedRailCollapsed);
   window.desktopBridge?.onCommand(dispatchDesktopCommand);
   window.addEventListener("hashchange", () => {
     const route = location.hash.slice(1);
@@ -455,6 +512,10 @@ function bindGlobal() {
       return;
     }
     if (event.key !== "Escape") return;
+    if (document.body.classList.contains("mobile-rail-open")) {
+      setMobileRailOpen(false);
+      return;
+    }
     exitImmersiveChats();
   });
   document.addEventListener("visibilitychange", () => {

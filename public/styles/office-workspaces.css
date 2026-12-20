@@ -544,3 +544,433 @@
   #view-skills .capability-studio-hero { padding: 22px 20px; }
   #view-system .configuration-console-head { padding: 20px; }
 }
+
+/* ===== Workbench experience pass · 2026-12-20 =====
+   This bundle is loaded last on every route. Keep the fixes here so they win
+   over both the common bundle and the optional route bundles. */
+
+.mobile-rail-toggle,
+.mobile-rail-close,
+.rail-backdrop { display: none; }
+
+/* Topbar: keep controls on one line and let the machine label stay a label. */
+.top-actions { gap: 8px; min-width: 0; }
+.top-actions time {
+  margin-right: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+#new-batch-button { flex: 0 0 auto; white-space: nowrap; padding-inline: 16px; }
+.batch-switcher { min-width: 0; max-width: 240px; text-overflow: ellipsis; }
+.topbar .eyebrow, .view .kicker { font-size: 12px; letter-spacing: .12em; }
+
+/* An exception must never look like a healthy green hero. */
+#view-dashboard .home-primary.has-failures { border-top-color: var(--danger); }
+#view-dashboard .home-primary.has-failures .home-status-line b { color: var(--danger); }
+#view-dashboard .home-primary.has-failures .home-progress-track i { background: var(--danger); }
+#view-dashboard .home-primary-copy h2 { overflow-wrap: anywhere; }
+#view-dashboard .home-task-list .attention-card.warn > strong,
+#view-dashboard .home-task-list .attention-card.bad > strong { color: var(--danger); }
+#view-dashboard .home-task-list .attention-card.ok > strong { color: var(--success-strong); }
+#view-dashboard .efficiency-insight b { color: var(--danger); }
+
+/* Dashboard microtype: these labels carry decisions, not decoration. */
+.home-primary-copy p { font-size: 14px; }
+.home-progress > span, .home-progress small { font-size: 12px; }
+.home-summary-item span { font-size: 12px; }
+.home-summary-item small { font-size: 11px; }
+.home-task-list .attention-card > span,
+.home-task-list .attention-card > small { font-size: 12px; }
+.home-activity-row b { font-size: 13px; }
+.home-activity-row small, .home-activity-row em { font-size: 11px; }
+.efficiency-card span, .efficiency-card small, .efficiency-insight { font-size: 12px; }
+
+/* Topic cards: actions wrap instead of shrinking into vertical one-character buttons. */
+#view-topics .candidate-actions,
+#view-social-topics .candidate-actions { flex-wrap: wrap; gap: 8px 12px; }
+.candidate-action-cluster { flex-wrap: wrap; min-width: 0; }
+.candidate-action-cluster > .text-button,
+.candidate-action-cluster > .candidate-more > summary { white-space: nowrap; flex: 0 0 auto; }
+.candidate-action-cluster > .candidate-more { flex: 0 0 auto; }
+
+/* The efficiency grid was only patched in the editor-only bundle. */
+@media (max-width: 760px) {
+  .efficiency-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .efficiency-card { min-width: 0; padding: 14px; }
+}
+@media (max-width: 340px) {
+  .efficiency-grid { grid-template-columns: 1fr; }
+}
+
+/* Editor: wrap the formatting controls instead of overflowing the document. */
+@media (max-width: 760px) {
+  .markdown-toolbar { flex-wrap: wrap; gap: 4px; padding: 8px 10px; }
+  .markdown-toolbar > span { flex: 1 0 100%; margin: 0 0 2px; }
+  .markdown-toolbar > i { display: none; }
+  .markdown-toolbar button { flex: 0 0 auto; min-width: 44px; height: 44px; padding: 0 10px; white-space: nowrap; }
+}
+
+/* Overview category board: the two help notes can stack on small screens. */
+@media (max-width: 760px) {
+  .atlas-hotlist-panel > .panel-head { flex-direction: column; gap: 12px; }
+  .atlas-legend { flex-wrap: wrap; }
+  .atlas-legend span { flex: 1 1 100%; }
+}
+
+/* Overflow fixes confirmed by a 390px browser scan. */
+@media (max-width: 760px) {
+  #view-material-inbox .material-list-panel > .panel-head { flex-wrap: wrap; }
+  #view-material-inbox .material-filters { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  #view-editorial .editorial-chat-head { display: block; }
+  #view-editorial .editorial-chat-tools { min-width: 0; max-width: 100%; flex-wrap: wrap; margin-top: 10px; }
+  #view-editorial .editorial-chat-tools select { width: min(250px, 100%); max-width: 100%; }
+  #view-preview .typeset-toolbar { grid-template-columns: 1fr; }
+  #view-preview .typeset-toolbar > * { min-width: 0; max-width: 100%; }
+  #view-cover .cover-layout { grid-template-columns: 1fr; }
+  #view-cover .cover-preview-panel, #view-cover .delivery-panel { min-width: 0; max-width: 100%; }
+  #view-social-editor .social-studio-workspace { grid-template-columns: minmax(0, 1fr); }
+  #view-social-editor .social-project-hero,
+  #view-social-editor .social-stage-panel,
+  #view-social-editor .social-delivery { min-width: 0; max-width: 100%; }
+  #view-social-editor .social-delivery-grid { grid-template-columns: minmax(0, 1fr); }
+  #view-wechat-review-prep .wechat-content-list { grid-template-columns: minmax(0, 1fr); }
+  #view-wechat-review-prep .wechat-content-row { min-width: 0; max-width: 100%; }
+  #view-hotspots .story-row { grid-template-columns: 70px minmax(0, 1fr); }
+  #view-hotspots .story-row h3, #view-hotspots .story-row h3 a { min-width: 0; overflow-wrap: anywhere; }
+  .log-body { min-width: 0; }
+  .log-body span { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+}
+
+@media (max-width: 1440px) {
+  #clock, #theme-quick-picker { display: none; }
+}
+
+@media (min-width: 1025px) and (max-width: 1280px) {
+  .topbar-heading { flex: 1 1 100%; }
+  .top-actions { gap: 8px; }
+  #batch-switcher { max-width: 260px; }
+}
+
+@media (min-width: 1025px) and (max-width: 1050px) {
+  #first-run-progress { display: none; }
+}
+
+/* Compact drawer navigation: the rail no longer eats half of a phone screen. */
+@media (max-width: 1024px) {
+  body.mobile-rail-open { overflow: hidden; }
+  .shell { margin-left: 0; padding: 20px 16px 50px; }
+  .mobile-rail-toggle {
+    display: flex;
+    flex: 0 0 44px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    color: var(--ink);
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .mobile-rail-toggle span {
+    display: block;
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform .18s ease, opacity .18s ease;
+  }
+  body.mobile-rail-open .mobile-rail-toggle span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+  body.mobile-rail-open .mobile-rail-toggle span:nth-child(2) { opacity: 0; }
+  body.mobile-rail-open .mobile-rail-toggle span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+
+  body.mobile-rail-open .rail-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 940;
+    display: block;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--chrome-rail);
+    opacity: .62;
+    cursor: pointer;
+  }
+  .rail {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 950;
+    display: flex;
+    flex-direction: column;
+    width: min(320px, 88vw);
+    max-width: 88vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 18px 16px 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform .2s ease, visibility 0s linear .2s;
+    box-shadow: none;
+  }
+  body.mobile-rail-open .rail {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform .2s ease, visibility 0s;
+    box-shadow: var(--dialog-shadow);
+  }
+  .mobile-rail-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--chrome-brand-border);
+    border-radius: 50%;
+    color: var(--white);
+    background: transparent;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .mobile-rail-close:hover { background: var(--chrome-hover); }
+  .rail .brand { padding-bottom: 16px; padding-right: 42px; }
+  .rail #nav {
+    flex: 0 0 auto;
+    max-height: none;
+    padding-top: 8px;
+    overflow: visible;
+  }
+  .rail .rail-utility-group { flex: 0 0 auto; grid-template-columns: 1fr; margin-top: 14px; }
+  .rail .nav-utility { min-height: 44px; }
+  .rail .rail-foot { flex: 0 0 auto; margin-top: auto; }
+  .rail .rail-foot .chrome-toggle { display: none; }
+
+  .topbar { flex-wrap: wrap; align-items: flex-start; gap: 12px; padding-bottom: 18px; }
+  .topbar-heading { flex: 1 1 calc(100% - 56px); min-width: 0; }
+  .top-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  #clock, #theme-quick-picker, #first-run-progress { display: none; }
+  .top-actions > #new-batch-button { flex: 1 1 auto; min-height: 42px; }
+  .top-actions .batch-switcher { flex: 1 1 160px; max-width: 220px; font-size: 14px; }
+  .top-actions .topbar-more { margin-left: auto; }
+}
+
+@media (min-width: 600px) and (max-width: 1024px) {
+  .top-actions > #new-batch-button { flex: 0 1 auto; }
+  .top-actions .batch-switcher { flex: 1 1 240px; max-width: 320px; }
+}
+
+/* On shorter desktops, compact closed groups so the full rail is discoverable. */
+@media (min-width: 1025px) and (max-height: 940px) {
+  .rail #nav .nav-group:not([open]) > summary { height: 44px; padding-block: 0; align-items: center; }
+  .rail #nav .nav-group:not([open]) > summary > small { display: none; }
+}
+.rail #nav { scrollbar-width: thin; scrollbar-color: var(--nav-accent-default) transparent; }
+.rail #nav::-webkit-scrollbar { width: 6px; }
+.rail #nav::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--nav-accent-default); }
+
+@media (max-width: 760px) {
+  .candidate-list { grid-template-columns: minmax(0, 1fr); }
+  #view-social-editor .social-control-deck { grid-template-columns: minmax(0, 1fr); }
+  #view-social-editor .social-control-deck > * { min-width: 0; max-width: 100%; }
+  #view-social-editor .social-skill-settings { min-width: 0; }
+  #view-social-editor .card-plan-preview article { grid-template-columns: 34px minmax(0, 1fr); }
+  #view-logs .log-head { flex-wrap: wrap; row-gap: 4px; }
+}
+
+@media (max-width: 340px) {
+  #view-batches .batch-ledger-controls { grid-template-columns: minmax(0, 1fr); }
+  #view-batches .search-field { width: 100%; max-width: 100%; min-width: 0; }
+  #view-batches .ledger-row { grid-template-columns: 72px minmax(0, 1fr) 58px; gap: 8px; padding-inline: 10px; }
+  #view-batches .ledger-count { min-width: 0; }
+  #view-preview .image-slot-actions { flex-wrap: wrap; gap: 4px 8px; }
+  #view-preview .image-slot-actions .muted { flex-basis: 100%; margin-left: 0; white-space: normal; }
+  #view-publication .article-index-actions { flex-wrap: wrap; gap: 8px; white-space: normal; }
+  #view-wechat-review-prep .panel-head { flex-wrap: wrap; gap: 8px 12px; }
+  #view-content-feedback .wechat-feedback-content { grid-template-columns: minmax(0, 1fr); }
+  #view-content-feedback .wechat-feedback-content > * { min-width: 0; max-width: 100%; }
+  #view-social-editor .social-picker-group { display: grid; grid-template-columns: minmax(0, 1fr); }
+  #view-social-editor .social-option-picker, #view-social-editor .social-option-picker select { max-width: 100%; }
+  .efficiency-board .attention-head { display: block; }
+  .efficiency-board .attention-head > small { display: block; margin-top: 6px; }
+}
+
+/* ===== Round 2: writing-first editor + dense-page readability · 2026-12-20 ===== */
+
+/* AI rewriting and visual planning stay one click away, not in front of the draft. */
+#view-editor .editor-assist-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#view-editor .editor-assist-panel {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: none;
+}
+#view-editor .editor-assist-panel > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: 0;
+  padding: 9px 14px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--ink);
+  background: var(--surface-subtle);
+}
+#view-editor .editor-assist-panel > summary::-webkit-details-marker { display: none; }
+#view-editor .editor-assist-panel > summary:hover { background: var(--surface-hover); }
+#view-editor .editor-assist-panel > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+#view-editor .editor-assist-panel[open] > summary { border-bottom: 1px solid var(--line); }
+#view-editor .editor-assist-panel .assist-summary-copy {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  min-width: 0;
+}
+#view-editor .editor-assist-panel .assist-summary-copy .kicker {
+  font-size: 10px;
+  letter-spacing: .12em;
+  white-space: nowrap;
+  color: var(--muted);
+}
+#view-editor .editor-assist-panel .assist-summary-copy b { font: 600 15px var(--display); }
+#view-editor .editor-assist-panel .assist-summary-copy small { margin: 0; color: var(--muted); font-size: 12px; }
+#view-editor .editor-assist-panel .assist-caret {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-right: 3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: .62;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .18s ease;
+}
+#view-editor .editor-assist-panel[open] .assist-caret { transform: rotate(225deg) translateY(-1px); }
+#view-editor .editor-assist-panel .assist-body { padding: 12px 14px 14px; }
+#view-editor .editor-assist-panel .assist-body > small {
+  display: block;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+#view-editor .editor-assist-panel .assist-body > #draft-context { color: var(--ink); }
+#view-editor .editor-assist-panel .visual-planner-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#view-editor .editor-assist-panel .visual-planner-actions .outline-button {
+  min-width: 0;
+  white-space: nowrap;
+  background: var(--surface);
+}
+#view-editor .editor-assist-panel .visual-plan-summary { margin-top: 0; font-size: 12px; }
+body.editor-focus #view-editor .editor-assist-grid { display: none; }
+
+@media (max-width: 600px) {
+  #view-editor .editor-assist-panel > summary { padding: 9px 12px; }
+  #view-editor .editor-assist-panel .assist-summary-copy small { display: none; }
+  #view-editor .editor-assist-panel .assist-body { padding: 10px 12px 12px; }
+}
+@media (max-width: 760px) {
+  /* The page title already says "文章编辑器"; the long explainer and three-row
+     document actions pushed the manuscript below two mobile screens. */
+  #view-editor > .section-intro { display: none; }
+  #view-editor .writing-toolbar { padding: 10px; gap: 8px; }
+}
+@media (min-width: 375px) and (max-width: 760px) {
+  #view-editor .document-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #view-editor .document-actions .primary-button { grid-column: auto; }
+}
+
+/* Overview hotlist: the rank reasons, metadata and pool actions are operating
+   information, so they get real readable size rather than microtype. */
+#view-overview .event-hotlist-meta,
+#view-overview .event-hotlist-reasons {
+  font-size: 12px;
+  line-height: 1.55;
+  gap: 6px 12px;
+}
+#view-overview .event-hotlist-meta .event-state { color: var(--danger); }
+#view-overview .event-hotlist-rank span { color: var(--danger); font-size: 12px; }
+#view-overview .event-hotlist-summary { font-size: 12px; line-height: 1.6; }
+#view-overview .atlas-legend span { font-size: 12px; }
+#view-overview .dimension-tag.editorial-category-badge { font-size: 11px; }
+#view-overview .editorial-category-tabs button,
+#view-overview .scope-tabs button { font-size: 12px; }
+#view-overview .event-hotlist-score .ink-button,
+#view-overview .event-hotlist-score .outline-button { min-height: 36px; font-size: 12px; white-space: nowrap; }
+@media (min-width: 701px) {
+  #view-overview .event-hotlist-item { grid-template-columns: 78px minmax(0, 1fr) 108px; }
+}
+
+/* Topic cards: labels and the reader-benefit line were the least legible part
+   of the decision surface. Actions get the same treatment. */
+:is(#view-topics, #view-social-topics) .candidate-meta,
+:is(#view-topics, #view-social-topics) .score-strip span,
+:is(#view-topics, #view-social-topics) .candidate-description,
+:is(#view-topics, #view-social-topics) .candidate-selection-reason { font-size: 12px; }
+:is(#view-topics, #view-social-topics) .candidate-distribution p { font-size: 12px; line-height: 1.6; }
+:is(#view-topics, #view-social-topics) .candidate-distribution p b { font-size: 11px; }
+:is(#view-topics, #view-social-topics) .distribution-lane { font-size: 11px; }
+:is(#view-topics, #view-social-topics) .dimension-tag { font-size: 11px; }
+:is(#view-topics, #view-social-topics) .candidate-actions .status-pill { font-size: 12px; color: var(--danger); }
+:is(#view-topics, #view-social-topics) .candidate-action-cluster .text-button,
+:is(#view-topics, #view-social-topics) .candidate-more > summary,
+:is(#view-topics, #view-social-topics) .score-guide summary { font-size: 12px; }
+:is(#view-topics, #view-social-topics) .candidate-selection-reason b { color: var(--danger); }
+
+/* Material inbox: source, level and status chips are scanned before opening. */
+#view-material-inbox .material-source,
+#view-material-inbox .material-mark,
+#view-material-inbox .material-level,
+#view-material-inbox .material-mainline-badge { font-size: 11px; }
+#view-material-inbox .material-status-badge,
+#view-material-inbox .material-card header small { font-size: 12px; }
+#view-material-inbox .material-source,
+#view-material-inbox .material-select-control { color: var(--danger); }
+#view-material-inbox .assessment-line,
+#view-material-inbox .deepening-line,
+#view-material-inbox .title-direction-box { font-size: 12px; line-height: 1.65; }
+#view-material-inbox .deepening-line ul { line-height: 1.65; }
+#view-material-inbox .material-level-high { color: var(--success-strong); }
+#view-material-inbox .material-flow-strip { font-size: 12px; }
+#view-material-inbox .material-select-control { font-size: 11px; }
+#view-material-inbox .material-form-grid label,
+#view-material-inbox .column-form { font-size: 12px; }
+#view-material-inbox .material-unassessed { font-size: 12px; line-height: 1.65; }

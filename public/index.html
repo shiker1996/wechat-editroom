@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261027-wechat-source-config-1">
+          <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261220-workbench-writing-first-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
   <div class="paper-noise"></div>
   <aside class="rail">
+    <button type="button" class="mobile-rail-close" id="mobile-rail-close" aria-label="关闭导航">×</button>
     <div class="brand">
       <span class="brand-seal">见</span>
       <div><strong>见字</strong><small>NEWSROOM OS</small></div>
@@ -82,9 +84,11 @@
       <button type="button" class="chrome-toggle" id="rail-toggle" aria-label="收起侧栏" aria-pressed="false" title="收起 / 展开侧栏（Ctrl+B）"><span class="rail-toggle-icon" aria-hidden="true">&lt;</span></button>
     </div>
   </aside>
+  <button type="button" class="rail-backdrop" id="rail-backdrop" aria-label="关闭导航"></button>
 
   <main class="shell" id="main-content" tabindex="-1">
     <header class="topbar">
+      <button type="button" class="mobile-rail-toggle" id="mobile-rail-toggle" aria-label="打开导航菜单" aria-controls="nav" aria-expanded="false"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
       <div class="topbar-heading"><div><span class="eyebrow">编辑工作台</span><h1 id="page-title">工作台总览</h1><span class="desktop-context" id="desktop-context"><i></i><span id="desktop-context-label">本机工作区</span></span></div></div>
       <div class="top-actions">
         <select id="batch-switcher" class="batch-switcher" aria-label="当前批次"><option value="">选择批次</option></select>
@@ -125,8 +129,8 @@
               <button class="text-button" data-go="hotspots">历史热点</button>
             </div>
           </div>
-          <div class="home-progress" aria-label="当前批次进度">
-            <span>当前进度</span><strong id="dashboard-progress">0%</strong>
+          <div class="home-progress" aria-label="当前批次的阶段进度">
+            <span title="按当前所处阶段估算，不是任务完成数">阶段进度</span><strong id="dashboard-progress">0%</strong>
             <div class="home-progress-track"><i id="dashboard-progress-fill"></i></div>
             <small id="dashboard-batch-meta">尚未建立批次</small>
           </div>
@@ -685,21 +689,29 @@
         <div class="document-state"><div class="document-kind" role="radiogroup" aria-label="文稿阶段"><label class="kind-toggle"><input type="radio" name="doc-kind" value="draft" checked><span>草稿</span></label><label class="kind-toggle"><input type="radio" name="doc-kind" value="final"><span>终稿</span></label></div><span id="char-count">0 / 1,500</span><span id="document-save-state" class="document-save-state saved" role="status" aria-live="polite">已保存</span></div>
         <div class="document-actions"><button class="ghost-button" id="document-find" title="查找替换（Ctrl/⌘+F）">查找替换</button><button class="ghost-button" id="document-history">版本历史</button><button class="primary-button" id="save-document">保存文稿</button></div>
       </div>
-      <div class="editor-assist-grid">
-        <section class="ai-writing-bar" aria-labelledby="model-assist-title">
-          <div class="assist-heading"><span class="kicker">MODEL ASSIST</span><b id="model-assist-title">AI 改写</b><small>对当前文稿执行一次明确修改</small></div>
-          <div class="ai-writing-controls"><select id="draft-provider" aria-label="创作模型"></select><input id="draft-instructions" placeholder="例如：保留结构，把开头改得更直接"><button class="outline-button" id="ai-draft">生成 / 改写</button></div>
-          <small class="muted action-hint">生成 / 改写调用所选模型，按服务商计费。</small>
-          <small id="draft-context">事实、观点、禁写项不会被压缩</small>
-        </section>
-        <section class="visual-planner" id="visual-planner" aria-labelledby="visual-planner-title">
-          <div class="visual-planner-head">
-            <div><span class="kicker">VISUAL EDITOR</span><b id="visual-planner-title">图表建议</b><small>识别适合流程图或数据图的段落，确认后再插入。</small></div>
-            <button type="button" class="outline-button" id="plan-article-visuals">分析机会</button>
+      <div class="editor-assist-grid" aria-label="写作辅助工具">
+        <details class="editor-assist-panel ai-writing-bar" id="ai-writing-panel">
+          <summary>
+            <span class="assist-summary-copy"><span class="kicker">MODEL ASSIST</span><b id="model-assist-title">AI 改写</b><small>对当前文稿执行一次明确修改</small></span>
+            <span class="assist-caret" aria-hidden="true"></span>
+          </summary>
+          <div class="assist-body">
+            <div class="ai-writing-controls"><select id="draft-provider" aria-label="创作模型"></select><input id="draft-instructions" placeholder="例如：保留结构，把开头改得更直接"><button class="outline-button" id="ai-draft">生成 / 改写</button></div>
+            <small class="muted action-hint">生成 / 改写调用所选模型，按服务商计费。</small>
+            <small id="draft-context">事实、观点、禁写项不会被压缩</small>
           </div>
-          <div id="visual-plan-summary" class="visual-plan-summary">终稿确认后，可检查哪些段落值得用图表达。</div>
-          <div id="visual-plan-list" class="visual-plan-list"></div>
-        </section>
+        </details>
+        <details class="editor-assist-panel visual-planner" id="visual-planner">
+          <summary>
+            <span class="assist-summary-copy"><span class="kicker">VISUAL EDITOR</span><b id="visual-planner-title">图表建议</b><small>识别适合流程图或数据图的段落，确认后再插入。</small></span>
+            <span class="assist-caret" aria-hidden="true"></span>
+          </summary>
+          <div class="assist-body">
+            <div class="visual-planner-actions"><button type="button" class="outline-button" id="plan-article-visuals">分析机会</button></div>
+            <div id="visual-plan-summary" class="visual-plan-summary">终稿确认后，可检查哪些段落值得用图表达。</div>
+            <div id="visual-plan-list" class="visual-plan-list"></div>
+          </div>
+        </details>
       </div>
       <div class="markdown-toolbar" role="toolbar" aria-label="Markdown 格式工具">
         <span>MARKDOWN</span>

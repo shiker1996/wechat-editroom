@@ -16,7 +16,7 @@
   --ui-theme-preview-dark-accent: #77b4df;
   --ink: #2f3a45;
   --ink-strong: #202b36;
-  --muted: #687581;
+  --muted: #5a6773;
   --line: rgba(47, 58, 69, .14);
   --shadow-button: rgba(47, 58, 69, .14);
   --surface-separator: var(--line);
@@ -28,7 +28,7 @@
   --yellow: #e8f0f8;
   --green: #4f896d;
   --success-strong: #356e59;
-  --blue: #4f86bd;
+  --blue: #326b9e;
   --blue-soft: #edf5fc;
   --success: var(--green);
   --success-soft: var(--mint);
@@ -59,8 +59,8 @@
   --chrome-focus: rgba(129,184,222,.64);
   --chrome-selection: rgba(77,143,196,.16);
   --chrome-selection-strong: rgba(77,143,196,.18);
-  --blue-dark: #3e719f;
-  --primary-hover-bg: #3e719f;
+  --blue-dark: #28577f;
+  --primary-hover-bg: #28577f;
   --ink-button-hover-surface: #394652;
   --blue-border-strong: rgba(77,143,196,.6);
   --disabled-surface: #c9ced3;
@@ -781,13 +781,13 @@
   --surface-hover: #e5efeb;
   --ink: #2c4039;
   --ink-strong: #1e332c;
-  --muted: #65766f;
+  --muted: #52655c;
   --line: rgba(44, 64, 57, .14);
   --line-strong: rgba(44, 64, 57, .27);
-  --blue: #438b7a;
-  --success-strong: #326f5e;
-  --blue-dark: #326d60;
-  --primary-hover-bg: #326d60;
+  --blue: #326d60;
+  --success-strong: #2d6555;
+  --blue-dark: #285c50;
+  --primary-hover-bg: #28584c;
   --blue-soft: #e3f1ed;
   --focus: #438b7a;
   --focus-soft: #d9eee8;

@@ -476,9 +476,21 @@ export function bindBatchDrawer() {
     openBatch(card.dataset.batch, mode);
   });
   $("#dashboard-new").addEventListener("click", openNewBatch);
-  $("#dashboard-primary-action").addEventListener("click", () => {
-    if (state.overview?.latest) openBatch(state.overview.latest.id);
-    else openNewBatch();
+  $("#dashboard-primary-action").addEventListener("click", async () => {
+    if (!state.overview?.latest) {
+      openNewBatch();
+      return;
+    }
+    if (Number(state.overview.current?.failedRuns || 0) > 0) {
+      await window.go("logs");
+      const statusFilter = document.getElementById("log-status");
+      if (statusFilter) {
+        statusFilter.value = "failed";
+        statusFilter.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      return;
+    }
+    openBatch(state.overview.latest.id);
   });
   $("#new-breaking-button").addEventListener("click", openBreakingBatch);
   $("#breaking-batch-form").addEventListener("submit", createBreakingBatch);

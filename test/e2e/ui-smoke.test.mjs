@@ -86,6 +86,7 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
   const browser = await puppeteer.launch({ headless: "new", args: ["--no-sandbox"] });
   t.after(() => browser.close());
   const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
   page.setDefaultTimeout(5000);
   page.setDefaultNavigationTimeout(30000);
   const pageErrors = [];
