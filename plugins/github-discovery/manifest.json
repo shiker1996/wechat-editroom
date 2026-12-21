@@ -88,11 +88,6 @@
         "maximum": 86400000,
         "default": 1800000
       },
-      "aiQueriesEnabled": {
-        "type": "boolean",
-        "title": "启用 AI 查询组",
-        "default": true
-      },
       "refreshDays": {
         "type": "integer",
         "title": "查询组刷新天数",
@@ -207,7 +202,8 @@
   },
   "collector": {
     "sourceTypes": [
-      "github"
+      "github",
+      "github-ai"
     ],
     "sourceConfigSchema": {
       "type": "object",

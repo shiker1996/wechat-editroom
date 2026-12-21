@@ -232,6 +232,7 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
           overflowX,
           overflowY,
           overflowMode: { x: container.overflowX, y: container.overflowY },
+          ...(overflowX > tolerancePx && container.horizontalOverflowSources?.length ? { horizontalOverflowSources: container.horizontalOverflowSources } : {}),
           message: `第 ${item.page} 页 ${container.selector} 内容超出可用区域${overflowY > tolerancePx ? ` ${overflowY}px（纵向）` : ''}${overflowX > tolerancePx ? ` ${overflowX}px（横向）` : ''}`,
         });
       }

@@ -18,7 +18,7 @@ const docxPublicBundle = path.join(publicDir, "vendor", "docx.iife.js");
 if (fs.existsSync(docxBrowserBundle)) fs.copyFileSync(docxBrowserBundle, docxPublicBundle);
 const legacyStylePath = path.join(publicDir, "styles.css");
 const generatedStyles = {
-  "common.css": ["tokens-base.css", "chrome.css", "production.css", "office-desktop.css", "creator-layout.css"],
+  "common.css": ["tokens-base.css", "chrome.css", "production.css", "office-desktop.css", "design-system.css", "creator-layout.css"],
   "office.css": ["office-workspaces.css"],
   "social.css": ["social-card.css"],
   "topics.css": ["topics-accessibility.css"],

@@ -71,7 +71,9 @@ export function validateSocialCardDesignScheme({ designScheme, storyboardPages =
   const palette = scheme.palette || {};
   if (HEX.test(palette.text || '') && HEX.test(palette.surface || '') && colorContrast(palette.text, palette.surface) < 4.5) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.text', message: '卡片正文颜色与内容表面对比度至少为 4.5:1' });
   if (HEX.test(palette.accent || '') && HEX.test(palette.background || '') && colorContrast(palette.accent, palette.background) < 3) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.accent', message: '强调色与背景对比度至少为 3:1' });
-  if (HEX.test(palette.muted || '') && HEX.test(palette.surface || '') && colorContrast(palette.muted, palette.surface) < 3) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.muted', message: '辅助文字与内容表面对比度至少为 3:1' });
+  // muted 会被用在 11–13px 的说明、标签和页脚上。这些文字不满足 WCAG 大字号例外，
+  // 交付门禁要求 4.5:1；方案契约若只要求 3:1，就会生成一个注定被门禁拦下的调色板。
+  if (HEX.test(palette.muted || '') && HEX.test(palette.surface || '') && colorContrast(palette.muted, palette.surface) < 4.5) issues.push({ code: 'DESIGN_SCHEME_CONTRAST_LOW', field: 'palette.muted', message: '辅助文字颜色与内容表面对比度至少为 4.5:1（常规字号文字按实际底色检查）' });
 
   const anchors = Array.isArray(scheme.sharedAnchors) ? scheme.sharedAnchors : [];
   const anchorIds = anchors.map((anchor) => clean(anchor?.id));

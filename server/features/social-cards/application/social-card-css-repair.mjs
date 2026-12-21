@@ -1,3 +1,36 @@
+import { ornamentPlacementMatches } from './social-card-design-conformance.mjs';
+
+// 装饰压到文字时，先尝试在方案规定的放置区域内小幅平移装饰避让。
+// 只使用实测矩形计算最小位移，并重测确认没有引入新问题；找不到
+// 合法位移时保留原有层级兜底，交给模型继续修复。
+function ornamentNudge(issue,canvas) {
+  const actual=issue.actual;
+  const ornament=actual?.ornament;
+  const rect=ornament?.rect;
+  const overlaps=Array.isArray(actual?.overlaps)?actual.overlaps.map(item=>item?.rect).filter(Boolean):[];
+  if(!ornament||!rect||!overlaps.length||!canvas?.width||!canvas?.height||!ornament.kind) return null;
+  if(ornament.translate&&ornament.translate!=='none') return null;
+  const gap=8;
+  const left=Math.min(...overlaps.map(item=>item.x));
+  const top=Math.min(...overlaps.map(item=>item.y));
+  const right=Math.max(...overlaps.map(item=>item.x+item.width));
+  const bottom=Math.max(...overlaps.map(item=>item.y+item.height));
+  const candidates=[
+    {dx:0,dy:top-gap-(rect.y+rect.height)},
+    {dx:0,dy:bottom+gap-rect.y},
+    {dx:left-gap-(rect.x+rect.width),dy:0},
+    {dx:right+gap-rect.x,dy:0},
+  ].map(item=>({...item,dx:Math.round(item.dx*100)/100,dy:Math.round(item.dy*100)/100}));
+  const valid=(item)=>{
+    if(!Number.isFinite(item.dx)||!Number.isFinite(item.dy)||Math.abs(item.dx)+Math.abs(item.dy)<0.5) return false;
+    const next={...rect,x:rect.x+item.dx,y:rect.y+item.dy};
+    if(next.x<0||next.y<0||next.x+next.width>canvas.width+0.5||next.y+next.height>canvas.height+0.5) return false;
+    return ornamentPlacementMatches({...ornament,rect:next},canvas.width,canvas.height);
+  };
+  const best=candidates.filter(valid).sort((a,b)=>(Math.abs(a.dx)+Math.abs(a.dy))-(Math.abs(b.dx)+Math.abs(b.dy)))[0];
+  return best?{...best,kind:ornament.kind}:null;
+}
+
 export function repairCss(report,page,{compact=false}={}) {
   if (!Number.isInteger(page) || page < 1) return '';
   const prefix = '.page[data-page="'+page+'"] ';
@@ -14,7 +47,17 @@ export function repairCss(report,page,{compact=false}={}) {
         break;
       case 'CONTENT_OVERFLOW':
         if (issue.overflowX > 24 || issue.overflowY > 60) return '';
-        if (issue.overflowX > 0) rule('.page-content-stack','min-width:0!important;overflow-wrap:anywhere!important');
+        if (issue.overflowX > 0) {
+          rule('.page-content-stack','min-width:0!important;overflow-wrap:anywhere!important');
+          // 仅由装饰伪元素负偏移伸出版心造成的小额横向溢出：把伸出的
+          // 那一边收回 0，保留元素和文字本身，不使用 overflow:hidden
+          // 掩盖或裁切正文。来源由浏览器探针按实际计算样式定位。
+          for (const source of Array.isArray(issue.horizontalOverflowSources) ? issue.horizontalOverflowSources : []) {
+            if (source?.kind !== 'pseudo' || !['::before','::after'].includes(source.pseudo) || !['left','right'].includes(source.side)
+              || !/^:nth-child\(\d+\)(?: > :nth-child\(\d+\))*$/.test(String(source.path || ''))) continue;
+            rules.add('.page[data-page="'+page+'"] > '+source.path+source.pseudo+'{'+source.side+':0!important}');
+          }
+        }
         if (issue.overflowY > 0) {
           rule('.page-content-stack',compact
             ? 'row-gap:2px!important'
@@ -28,14 +71,34 @@ export function repairCss(report,page,{compact=false}={}) {
       case 'CONTENT_NOT_CENTERED':
         rule('.page-body','display:flex!important;flex-direction:column!important;justify-content:center!important');
         break;
-      case 'DECORATION_TEXT_OVERLAP':
+      case 'DECORATION_TEXT_OVERLAP': {
         if (issue.field?.endsWith('.index')) {
           rule('[data-ornament="index"]','flex-shrink:0!important');
+          break;
+        }
+        const nudge=ornamentNudge(issue,report.canvas);
+        if(nudge&&/^[a-z0-9-]+$/i.test(nudge.kind)) {
+          rules.add('.page[data-page="'+page+'"] [data-ornament="'+nudge.kind+'"]{translate:'+nudge.dx+'px '+nudge.dy+'px!important}');
           break;
         }
         rule('[data-ornament]','z-index:0!important');
         rule('.page-inner','position:relative!important;z-index:1!important');
         break;
+      }
+      case 'TEXT_CONTRAST_LOW': {
+        // 只处理实测在五个背景采样点都偏低、且程序给出了确定性前景色的普通文字。
+        // 选择器必须是从页面根向下的 nth-child 路径，避免生成全局或跨页样式。
+        const suggested = String(issue.suggestedInk || '');
+        const selector = String(issue.selector || '');
+        if (!/^#[0-9a-f]{6}$/i.test(suggested)
+          || !/^:nth-child\(\d+\)(?: > :nth-child\(\d+\))*$/.test(selector)) return '';
+        // 路径从 .page 的直接子元素开始，必须用子组合器；若用后代空格，
+        // 同一路径会命中更深层的同名结构，把实测之外的元素也改色。
+        rules.add('.page[data-page="'+page+'"] > '+selector+'{'+(issue.svg === true
+          ? `fill:${suggested}!important;color:${suggested}!important`
+          : `color:${suggested}!important;-webkit-text-fill-color:${suggested}!important`)+'}');
+        break;
+      }
       default: return '';
     }
   }
@@ -97,15 +160,20 @@ export function automaticLayout(html,report,scheme,proposals=new Map()) {
   const changed = [];
   for (const measured of report.pages) {
     const page = measured.page;
-    const issues = [...report.issues,...report.advisories].filter(i=>i.page===page);
+    const blocking = Array.isArray(report.issues) ? report.issues : [];
+    const advisory = Array.isArray(report.advisories) ? report.advisories : [];
+    // 还有阻断项时先只修阻断项。把可选的排版建议（改字号、列表高度等）
+    // 与门禁修复混在同一次试改里，任何一个建议带来的新问题都会让整份
+    // 候选被拒绝，连原有的正文/对比度/溢出修复也一起丢失。
+    const issues = [...blocking, ...(blocking.length ? [] : advisory)].filter(i=>i.page===page);
     const markers = issues.filter(i=>i.code==='SHARED_ANCHOR_MISSING' || i.code==='DESIGN_PAGE_MARKER_MISMATCH');
-    const layout = issues.filter(i=>['CONTENT_NOT_CENTERED','BODY_TEXT_TOO_SMALL','LIST_ITEMS_TOO_DENSE','CONTENT_OVERFLOW','DECORATION_TEXT_OVERLAP'].includes(i.code)
+    const layout = issues.filter(i=>['CONTENT_NOT_CENTERED','BODY_TEXT_TOO_SMALL','LIST_ITEMS_TOO_DENSE','CONTENT_OVERFLOW','DECORATION_TEXT_OVERLAP','TEXT_CONTRAST_LOW'].includes(i.code)
       && !i.backgroundOnly);
     if (!layout.length && !markers.length && !proposals.has(page)) continue;
     const part = pageFragment(html,page);
     let content = proposals.get(page) || part.content;
     for (const issue of markers) content = repairMarkers(content,[issue],scheme,page) || content;
-    const css = repairCss({issues:layout,pages:[measured]},page,{compact:true});
+    const css = repairCss({issues:layout,pages:[measured],canvas:report.canvas},page,{compact:true});
     if (css) content = content.replace(/<\/(?:section|div)>\s*$/i,closing=>'<style>'+css+'</style>'+closing);
     if (content===part.content) continue;
     html = html.slice(0,part.start)+content+html.slice(part.end);

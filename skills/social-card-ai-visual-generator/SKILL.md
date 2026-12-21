@@ -106,7 +106,7 @@ Pipeline 每次运行只把候选专属资料放入 `render_request.workspace.fi
 - `paper-offset` 应有可辨认的纸张错位或印刷阴影；
 - `circle` 应有明确的圆弧或圆形轮廓。
 
-装饰应服务于信息层级，在原尺寸可见但不遮挡文字；先按装饰的真实宽高为正文版心预留空间，装饰层置于正文和标题层下方，背景纹理可衬在正文后方，前景装饰须避开文字。页面背景、伪元素或视觉组件都可实现装饰，使用本篇方案变量和 `pointer-events:none`。浏览器审计会测量正文容器、可见文字范围和装饰矩形，并逐行检查装饰与文字的交叠；仅在 `issues` 出现 `DECORATION_TEXT_OVERLAP` 时，按测量值收窄/偏移正文容器并重排内容，再复审。不能只移动装饰到其他文字上，也不能只留下纯色背景或把装饰降到放大后才看见的透明度。
+装饰应服务于信息层级，在原尺寸可见但不遮挡文字；先按装饰的真实宽高为正文版心预留空间，装饰层置于正文和标题层下方，背景纹理可衬在正文后方，前景装饰须避开文字。页面背景、伪元素或视觉组件都可实现装饰，使用本篇方案变量和 `pointer-events:none`。`data-ornament` 只给纯装饰层使用：不要用它包裹标题、正文、列表、结论或披露文字，也不要在装饰元素里放需要读者阅读的文案；纯装饰字形放进 `aria-hidden="true"` 的元素。若把主要内容容器标成 `data-ornament="frame"`，其中可见文字仍会按正文参与事实与对比度审计，装饰元素也会被当作内容区参与排版测量。浏览器审计会测量正文容器、可见文字范围和装饰矩形，并逐行检查装饰与文字的交叠；仅在 `issues` 出现 `DECORATION_TEXT_OVERLAP` 时，按测量值收窄/偏移正文容器并重排内容，再复审。不能只移动装饰到其他文字上，也不能只留下纯色背景或把装饰降到放大后才看见的透明度。
 
 ## 单 Agent 分块写入
 
@@ -153,4 +153,4 @@ begin → append（多个原始 HTML/CSS 分块）→ finish → final
 
 读取 ai-visual-card-plan.json 中的 readingPlan。先看首屏缩略图能否认出主题与用途，再按逐页任务分配疏密。用分支表达机制、编号轨道表达步骤、同口径零起点比例条表达比较。保留数据原值和单位，不用等高小卡代替所有关系。截图线索须先核验，不能把候选资源当作证据或请求外链。
 
-浏览器会按渲染结果检查对比度，普通文字至少 4.5:1，大字至少 3:1。收到 TEXT_CONTRAST_LOW 时检查实际底色与继承的 SVG fill，优先在当前页内修复。advisories 包含小字、复杂背景和重复图片等检查提示。对应方案与 HTML 均为 split-panel、asymmetric、offset-grid、image-led、full-bleed、hero-split 或 editorial-split 时，正文垂直中心偏移上限为 60px，其余仍为 18px。
+浏览器会按渲染结果检查对比度，普通文字至少 4.5:1，大字至少 3:1。写入前先按最终实际底色自检：`palette.muted` 只有与承载它的表面（包括比 surface 更深的浅色卡片、反白块）达到 4.5:1 才能用于常规字号说明、标签或页脚，不确定时改用该表面的正文色；`palette.accent` 与浅色 surface 的对比度往往远低于 4.5:1，不能把强调色直接用作浅底上的文字色或描边标签文字色，强调色块上的文字改用深色正文色（例如 `background:var(--accent);color:var(--ink)`）。半透明、渐变背景和 SVG text 的 fill 也要按最终合成颜色检查，不要靠降低正文透明度做层级。收到 TEXT_CONTRAST_LOW 时检查实测 ink 与实际底色，优先在当前页内修复。advisories 包含小字、复杂背景和重复图片等检查提示。对应方案与 HTML 均为 split-panel、asymmetric、offset-grid、image-led、full-bleed、hero-split 或 editorial-split 时，正文垂直中心偏移上限为 60px，其余仍为 18px。

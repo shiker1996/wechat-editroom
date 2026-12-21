@@ -49,6 +49,7 @@ import { modelConnectionManifest, modelProviderModelManifest } from './server/pl
 import { syncModelProvidersToDatabase } from './server/platform/integrations/model-provider-settings.mjs';
 import { seedDemoData } from './server/platform/demo/seed.mjs';
 import { seedInitialCollectionSources } from './server/features/collection/index.mjs';
+import { initializeGithubInterestSource } from './server/features/collection/application/initial-source-seed.mjs';
 import { createLocalSecurity } from './server/platform/http/local-security.mjs';
 import { APP_VERSION } from './server/platform/version.mjs';
 import { acquireInstanceLock } from './server/platform/core/instance-lock.mjs';
@@ -112,6 +113,7 @@ const store = new Store(path.join(dataRoot, demoProduction ? 'demo-production.db
   materialServiceFactory: ({ repository }) => createMaterialService({ repository }),
 });
 const initialSourceSeed = seedInitialCollectionSources(store);
+initializeGithubInterestSource(store);
 if (initialSourceSeed.seeded) console.log(`首次启动：已写入 ${initialSourceSeed.count} 个参考采集源（默认暂停）`);
 // 模型提供商以数据库为唯一持久化来源；首次启动时从旧 config.local.json/.env 迁移。
 syncModelProvidersToDatabase({root:runtimePaths.configRoot,config,repository:store.repositories.extensionSettings,cleanupLegacy:!demo});

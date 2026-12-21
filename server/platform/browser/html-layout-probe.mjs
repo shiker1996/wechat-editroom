@@ -47,7 +47,11 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
         while (walker.nextNode()) {
           const textNode = walker.currentNode;
           const text = String(textNode.textContent || '').replace(/\s+/g, ' ').trim();
-          if (!text || textNode.parentElement?.closest('[data-ornament],[aria-hidden="true"],script,style')) continue;
+          // [data-ornament] 只标记“承担装饰职责的元素”，不等于把其中可见文字
+          // 从阅读内容中删除。模型有时把复用为内容框的容器也标成 frame；只要
+          // 它没有 aria-hidden，读者仍然看得到其中的事实与披露，必须参与
+          // VISIBLE_FACT、对比度与布局文本的测量。纯装饰的字形请加 aria-hidden。
+          if (!text || textNode.parentElement?.closest('[aria-hidden="true"],script,style')) continue;
           let hidden = false, alpha = inspecting ? Number(getComputedStyle(pageElement).opacity) : 1;
           const clip = {left:pageRect.left,right:pageRect.right,top:pageRect.top,bottom:pageRect.bottom};
           for (let element = textNode.parentElement; element && element !== pageElement; element = element.parentElement) {
@@ -100,15 +104,18 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
                 const svg = el instanceof SVGElement;
                 const role = el.closest('small,footer,figcaption,sup,sub,[data-shared-anchor],.badge,.xhs-tag,.topbar-num,.topbar-sub,.tag,.tags,.chip,.eyebrow,.kicker,.page-footer,.page-header,.label,.meta,.caption,.footnote,.page-number') ? 'auxiliary'
                   : el.closest('p,li,[data-list-item],.step,.list-item,.body-text,.description,.card-body') ? 'body' : 'other';
-                if (role === 'body' && parseFloat(css.fontSize) < 12) {
-                  const parts = [];
-                  for (let node=el; node && node!==pageElement; node=node.parentElement) {
-                    const index = Array.prototype.indexOf.call(node.parentElement.children,node)+1;
-                    parts.unshift(':nth-child('+index+')');
-                  }
-                  if (parts.length) smallBodySelectors.add('> '+parts.join(' > '));
+                const parts = [];
+                for (let node=el; node && node!==pageElement; node=node.parentElement) {
+                  const index = Array.prototype.indexOf.call(node.parentElement.children,node)+1;
+                  parts.unshift(':nth-child('+index+')');
                 }
-                readabilityRuns.push({...textRun,role,ink:svg ? css.fill : css.webkitTextFillColor || css.color,
+                const selector = parts.join(' > ');
+                if (role === 'body' && parseFloat(css.fontSize) < 12 && selector) {
+                  smallBodySelectors.add('> '+selector);
+                }
+                // selector 只用于把实测低对比文字定位回原元素，供程序生成限定在本页的
+                // 颜色覆盖样式；不参与可见文案、事实核对或展示。
+                readabilityRuns.push({...textRun,role,selector,svg,ink:svg ? css.fill : css.webkitTextFillColor || css.color,
                   size:parseFloat(css.fontSize),bold:Number(css.fontWeight)>=700,alpha:alpha*(svg ? Number(css.fillOpacity) : 1)});
               }
               if (contentStackElement?.contains(textNode.parentElement)) contentTextRuns.push(textRun);
@@ -239,6 +246,10 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
               const frameLike = element.dataset.ornament === 'frame' && !hasOpaqueColor(ornamentStyle.backgroundColor)
                 && ornamentStyle.backgroundImage === 'none';
               const textOverlaps = visible ? textRuns.filter((run) => {
+                // 文字如果就在该装饰容器内部，它是容器自身的内容，不是另一段
+                // 正文与装饰相交；仍由可见事实/对比度/布局审计负责检查它。
+                const owner = owners.get(run);
+                if (owner && element.contains(owner)) return false;
                 const regions = frameLike && borderWidth > 0
                   ? [
                     { x: relativeRect.x, y: relativeRect.y, width: relativeRect.width, height: borderWidth },
@@ -284,6 +295,8 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
                 display: ornamentStyle.display,
                 visibility: ornamentStyle.visibility,
                 opacity: Number(ornamentStyle.opacity),
+                transform: ornamentStyle.transform,
+                translate: ornamentStyle.translate,
                 rect: relativeRect,
                 clippedRect,
                 textOverlaps,
@@ -398,6 +411,30 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
         })(),
         containers: selectors.flatMap((selector) => [...pageElement.querySelectorAll(selector)].map((element) => {
           const style = getComputedStyle(element);
+          const horizontalOverflowSources = [];
+          if (element.scrollWidth > element.clientWidth + 0.5) {
+            const box = element.getBoundingClientRect();
+            const pathOf = (node) => {
+              const parts = [];
+              for (let current=node; current && current!==pageElement; current=current.parentElement) {
+                parts.unshift(':nth-child('+(Array.prototype.indexOf.call(current.parentElement.children,current)+1)+')');
+              }
+              return parts.join(' > ');
+            };
+            for (const child of element.querySelectorAll('*')) {
+              for (const pseudo of ['::before','::after']) {
+                const pseudoStyle = getComputedStyle(child,pseudo);
+                if (pseudoStyle.content === 'none' || pseudoStyle.display === 'none' || pseudoStyle.visibility === 'hidden' || pseudoStyle.position !== 'absolute') continue;
+                const rightValue = parseFloat(pseudoStyle.right);
+                const leftValue = parseFloat(pseudoStyle.left);
+                if (Number.isFinite(rightValue) && rightValue < -0.5) {
+                  horizontalOverflowSources.push({kind:'pseudo',pseudo,side:'right',over:Number((-rightValue).toFixed(2)),path:pathOf(child),tag:child.tagName.toLowerCase(),className:String(child.getAttribute('class')||'').slice(0,80)});
+                } else if (pseudoStyle.right === 'auto' && Number.isFinite(leftValue) && leftValue < -0.5) {
+                  horizontalOverflowSources.push({kind:'pseudo',pseudo,side:'left',over:Number((-leftValue).toFixed(2)),path:pathOf(child),tag:child.tagName.toLowerCase(),className:String(child.getAttribute('class')||'').slice(0,80)});
+                }
+              }
+            }
+          }
           return {
             selector,
             visible: style.display !== 'none' && style.visibility !== 'hidden',
@@ -407,6 +444,7 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
             clientWidth: element.clientWidth,
             scrollHeight: element.scrollHeight,
             clientHeight: element.clientHeight,
+            ...(horizontalOverflowSources.length ? {horizontalOverflowSources:horizontalOverflowSources.slice(0,12)} : {}),
           };
         })),
       });

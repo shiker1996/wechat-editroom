@@ -79,3 +79,22 @@ export function seedInitialCollectionSources(store) {
   ensurePaperRadarSource(repository, settings);
   return { seeded: true, count: INITIAL_COLLECTION_SOURCES.length };
 }
+
+// Initialize once so existing users keep their effective discovery preference.
+export function initializeGithubInterestSource(store) {
+  const sources = store.repositories.collectionSources;
+  const settings = store.repositories.extensionSettings;
+  const marker = 'github-interest-source-v1';
+  if (settings.get('system', marker)) return;
+  const parent = sources.list().find((item) => item.plugin_id === 'github-discovery-collector' && item.source_type === 'github');
+  const config = settings.get('collector', 'github-discovery-collector')?.value || {};
+  if (!sources.getByKey('github:ai-interest')) {
+    sources.upsert({
+      pluginId: 'github-discovery-collector', pluginVersion: '1.0.1',
+      sourceType: 'github-ai', sourceKey: 'github:ai-interest', label: 'GitHub AI 兴趣发现',
+      config: parent?.config || {}, enabled: Boolean(parent?.enabled && config.aiQueriesEnabled !== false),
+      managed: false, origin: 'github-interest-migration',
+    });
+  }
+  settings.save({ extensionType: 'system', extensionId: marker, value: { version: 1 }, configured: true, status: 'ready' });
+}

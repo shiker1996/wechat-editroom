@@ -20,7 +20,7 @@ function writeGenerated(name, parts) {
 
 // The browser loads this small common bundle first, then route bundles on demand.
 const generated = {
-  'common.css': writeGenerated('common.css', ['tokens-base.css', 'chrome.css', 'production.css', 'office-desktop.css', 'creator-layout.css']),
+  'common.css': writeGenerated('common.css', ['tokens-base.css', 'chrome.css', 'production.css', 'office-desktop.css', 'design-system.css', 'creator-layout.css']),
   'office.css': writeGenerated('office.css', ['office-workspaces.css']),
   'social.css': writeGenerated('social.css', ['social-card.css']),
   'topics.css': writeGenerated('topics.css', ['topics-accessibility.css']),

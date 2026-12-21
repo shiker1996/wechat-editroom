@@ -15,6 +15,16 @@
 | GitHub 采集插件 | `plugins/github-discovery/adapter.mjs`、`plugins/github-discovery/collector.mjs` | 调用 GitHub Search、三类查询展开、仓库去重和命中元数据归并 |
 | 兴趣查询规划 | `server/features/collection/llm/repo-discovery.mjs`、`prompts/collection/repo-discovery-queries.md` | 只规划主题、关键词、场景、项目类型、用途和可选语言；关键词默认用英文，可在确有补充召回价值时另加中文查询，不按查询语言限制仓库代码语言；按 1 天默认缓存，生成时参考缓存中的最近 7 天查询历史避重 |
 
+## 采集源页面展示
+
+「GitHub Search」与「GitHub AI 兴趣发现」分别使用 `github` 和 `github-ai` 来源类型。两者各自启停、采集和限制结果数量。兴趣来源启用时才规划查询并执行相关性筛选。
+
+启动时由 [来源初始化](../../server/features/collection/application/initial-source-seed.mjs) 一次性建立兴趣来源，沿用原 GitHub Search 和 AI 查询开关的启停状态。之后在采集源台账管理各自状态。
+
+两路结果完成兴趣筛选后进行仓库去重。重复仓库优先保留兴趣来源记录。批次热点继续使用 GitHub 分组，来源类型及采集运行记录保留各自归属。
+
+项目读者价值评估窗口优先选择兴趣发现项目，剩余名额按榜单顺序补入其他项目。实现见 [项目读者价值候选选择](../../server/features/research/domain/project-reader-value.mjs)。项目热度榜仍统一展示。
+
 ## 阶段与数据流
 
 | 阶段 | 输入 | 输出/状态变化 | 实现位置 |

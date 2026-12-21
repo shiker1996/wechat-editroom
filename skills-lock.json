@@ -1,12 +1,26 @@
 {
-  "version": 1,
   "skills": {
+    "impeccable": {
+      "commit": "ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f",
+      "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
     "likec4-dsl": {
-      "source": "likec4.dev",
-      "sourceUrl": "https://likec4.dev/",
-      "sourceType": "well-known",
       "computedHash": "36172ada5f58598a5ddca61dc2e8c28995453b88673a73f99eadd283ff59507b",
+      "source": "likec4.dev",
+      "sourceType": "well-known",
+      "sourceUrl": "https://likec4.dev/",
       "wellKnownDigest": "sha256:6104361d9b1966a1f0ba193460574e0b4f10bd4766483dbd2c2b3c41647e3174"
+    },
+    "ui-ux-pro-max": {
+      "commit": "379cf5c88b5e7978040eb244b8e1ad684e4e63f6",
+      "computedHash": "ce5be8f67d4be2a977c880b20817f18adbb2fbcf362fac7428764c9cd95fd7dc",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
