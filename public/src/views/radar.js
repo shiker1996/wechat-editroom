@@ -1,12 +1,13 @@
+import {radarEvents} from "../core/radar-events.js";
 import {request} from "../core/http.js";
 import {escapeHtml as esc,toast} from "../core/ui.js";
 import {openBreakingBatch} from "./batch-drawer.js";
 
 const root=document.querySelector("#view-radar");
-const tabs={latest:"近 24 小时发现",all:"全部素材",basket:"选题篮"};
+const tabs={hot:"热榜",events:"事件",latest:"近 24 小时发现",all:"全部素材",basket:"选题篮"};
 const time=t=>t?new Date(t).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"尚未采集";
 const post=(action,data)=>request("/api/radar/"+action,{method:"POST",body:JSON.stringify(data)});
-let mode="latest",page=0,version=0,timer;
+let mode="hot",page=0,version=0,timer;
 
 function sourceRow(s){
   return `<div class="radar-row">
@@ -30,12 +31,54 @@ function itemRow(i){
   </article>`;
 }
 
+function eventRow(event,index,opened){
+  const signal=event.signal;
+  const rank=page*50+index+1;
+  const picked=event.items.filter(i=>i.picked).length;
+  return `<details class="radar-event" data-event="${event.id}" ${opened.has(String(event.id))?"open":""}>
+    <summary>
+      <span class="radar-rank">${String(rank).padStart(2,"0")}</span>
+      <span><strong>${esc(event.title)}</strong>
+        <small>${time(event.time)} · ${event.items.length} 条素材 · ${event.platforms} 个平台
+          ${signal?` · HN ${signal.points} 积分 / ${signal.comments} 评论`:""}
+          ${picked?" · 已选 "+picked+" 条":""}</small></span>
+      <span class="radar-score">热度 ${event.score}</span>
+    </summary>
+    ${signal?`<p><a target="_blank" rel="noopener noreferrer" href="https://news.ycombinator.com/item?id=${encodeURIComponent(signal.story)}">查看 HN 讨论 ↗</a> · 互动数据采自 ${time(signal.updated)}</p>`:""}
+    ${event.items.map(itemRow).join("")}
+  </details>`;
+}
+
+// During a rolling upgrade an older server treats unknown modes as latest.
+async function localEvents(data,tab,offset){
+  const rows=[],now=Date.now(),hot=tab==="hot";
+  const cutoff=now-(hot?72:168)*3600000;
+  const byName=new Map(data.sources.map(s=>[s.name,s.key]));
+  for(let n=0;n<40;n++){
+    const result=await request("/api/radar/items?mode=all&page="+n);
+    for(const row of result.items){
+      const at=row.published??row.first_seen;
+      if(at<cutoff||at>now)continue;
+      const names=row.sources.replaceAll("Hacker News · 最新","radar:hn").split(" · ");
+      rows.push({...row,origin_keys:JSON.stringify(names.map(name=>byName.get(name)||name))});
+    }
+    if(!result.more || result.items.some(i=>(i.published??i.first_seen)<cutoff))break;
+  }
+  const groups=radarEvents(rows,now,hot);
+  return {...data,legacy:true,total:groups.length,materials:rows.length,
+    items:groups.slice(offset*50,offset*50+50),more:groups.length>(offset+1)*50};
+}
+
 export default async function renderRadar(){
   const current=++version;
   clearTimeout(timer);
-  const data=await request(`/api/radar/items?mode=${mode}&page=${page}`);
+  let data=await request(`/api/radar/items?mode=${mode}&page=${page}`);
+  if(current!==version)return;
+  if((mode==="hot"||mode==="events") && data.total===undefined)data=await localEvents(data,mode,page);
   if(current!==version)return;
   if(!data.items.length && page){page--;return renderRadar();}
+  const opened=new Set([...root.querySelectorAll("[data-event][open]")].map(el=>el.dataset.event));
+  const grouped=mode==="hot"||mode==="events";
   const expanded=root.querySelector("details")?.open ?? !data.items.length;
   root.innerHTML=`
     <div class="radar-toolbar">
@@ -47,7 +90,11 @@ export default async function renderRadar(){
       <p>普通模式下，工作台运行时按间隔采集。可在采集源管理中添加直连 RSS 或 Reddit，Reddit 会调用浏览器。X 和公众号支持外部推送。</p>
       ${data.sources.map(sourceRow).join("")}
     </details>
-    <div class="panel">${data.items.map(itemRow).join("")||`<p class="radar-empty">${mode==="basket"?"在素材旁点击「加入选题篮」，可将多条链接带入同一专题。":"暂无素材，展开采集设置，点击「立即采集」或启用自动采集。"}</p>`}</div>
+    ${grouped?`<div class="radar-toolbar"><div>
+      <strong>近 ${mode==="hot"?"72 小时":"7 天"} · ${data.total} 个事件 · ${data.materials} 条素材</strong>
+      <p>${mode==="hot"?"按热度排序":"按最新报道排序"}，点击标题查看来源并选用。${data.legacy?"当前服务使用本地排序，按平台和素材数计分，重启雷达服务后可采集 HN 互动。":"热度综合 HN 互动、平台和素材数。"}每 24 小时减半。最多分析最新 2,000 条。</p>
+      </div>${data.legacy?"":'<button class="ghost-button" data-refresh="radar:hn-front">采集 HN 热门讨论</button>'}</div>`:""}
+    <div class="panel">${data.items.map((item,i)=>grouped?eventRow(item,i,opened):itemRow(item)).join("")||`<p class="radar-empty">${mode==="basket"?"在素材旁点击「加入选题篮」，可将多条链接带入同一专题。":"暂无素材，展开采集设置，点击「立即采集」或启用自动采集。"}</p>`}</div>
     <div class="radar-toolbar">
       <button class="ghost-button" data-page="-1" ${page?"":"disabled"}>上一页</button> 第 ${page+1} 页
       <button class="ghost-button" data-page="1" ${data.more?"":"disabled"}>下一页</button>
@@ -96,7 +143,7 @@ root.onclick=e=>{
     if(d.refresh){
       b.textContent="采集中…";
       const result=await post("refresh",{key:d.refresh});
-      toast("新增 "+result.added+" 条素材");
+      toast("采集完成，新增 "+result.added+" 条素材");
     }
     if("create" in d)await compose();
   });

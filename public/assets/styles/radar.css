@@ -12,3 +12,15 @@
 #view-radar p{font-size:14px;opacity:.8;line-height:1.65;margin:6px 0}
 #view-radar select{width:auto;max-width:100%}
 #view-radar .radar-empty{text-align:center;padding:48px 0}
+#view-radar .radar-event{border-bottom:1px solid color-mix(in srgb,currentColor 13%,transparent)}
+#view-radar .radar-event summary{display:grid;grid-template-columns:2.5em 1fr auto;align-items:center;gap:10px;padding:17px 0;overflow-wrap:anywhere}
+#view-radar .radar-event summary:hover strong{text-decoration:underline}
+#view-radar .radar-event summary small{font-weight:400;margin-top:4px}
+#view-radar .radar-event[open]{background:color-mix(in srgb,currentColor 4%,transparent)}
+#view-radar .radar-event[open] .radar-row,#view-radar .radar-event>p{padding:8px 16px}
+#view-radar .radar-event .radar-row a,#view-radar .radar-event>p a{font-size:14px}
+#view-radar .radar-rank,#view-radar .radar-score{font-variant-numeric:tabular-nums;text-align:center}
+#view-radar .radar-score{font-size:13px;white-space:nowrap}
+#view-radar .radar-score::after{content:" ＋"}
+#view-radar details[open] .radar-score::after{content:" −"}
+#view-radar .radar-event:nth-child(-n+3) .radar-rank{color:var(--accent,currentColor);font-size:19px}

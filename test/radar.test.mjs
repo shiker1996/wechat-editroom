@@ -96,3 +96,46 @@ test('批次采集时让行，单源失败不影响其他来源',async t=>{
   assert.equal(radar.list('all').items.length,1);
   assert.equal(radar.status()[0].error,'offline');
 });
+
+test('事件视图合并相似报道，保留原文、版本边界和选题篮', t=>{
+  const {radar}=setup(t);
+  const story={title:'OpenAI ships GPT 5.2 with offline desktop tools',url:'https://example.com/1'};
+  radar.save('x:external:1','X',[story]);
+  radar.save('wechat:external:2','公众号',[
+    {...story,title:story.title+' today',url:'https://example.com/2'},
+    {...story,title:story.title.replace('5.2','5.3'),url:'https://example.com/3'},
+    {...story,publishedAt:new Date(Date.now()-4*86400000).toISOString(),url:'https://example.com/4'}]);
+  const events=radar.list('events');
+  assert.equal(events.total,3);
+  const merged=events.items.find(e=>e.items.length===2);
+  assert.equal(merged.platforms,2);
+  radar.pick(merged.items[0].id,true);
+  assert.equal(radar.list('hot').count,1);
+  assert.equal(radar.list('hot').total,2);
+  assert.equal(radar.list('all').items.length,4);
+});
+
+test('同一 HN 讨论在多个入口出现只记一次，重复采集更新热度',t=>{
+  const {radar}=setup(t);
+  const hit={...item,story:'123',points:35,comments:20};
+  radar.save('radar:hn','最新',[hit]);
+  radar.save('radar:hn-front','热门',[{...hit,points:80}]);
+  radar.save('direct:https://hnrss.org/show','Show',[item]);
+  radar.save('wechat:external:1','微信',[{title:'独立的另一件事',url:'https://example.org/b'}]);
+  const first=radar.list('hot').items[0];
+  assert.equal(first.signal.points,80);
+  assert.equal(first.platforms,1);
+  assert.equal(first.items.length,1);
+  radar.save('radar:hn-front','热门',[{...hit,points:1000}]);
+  assert.ok(radar.list('hot').items[0].score>first.score);
+});
+
+test('中文标题归组，旧消息过期不挤占热榜',t=>{
+  const {radar}=setup(t);
+  const title='某公司发布全新桌面端智能助手';
+  radar.save('x','X',[{title,url:'https://a.org'},{title:title+'开放下载',url:'https://b.org'},
+    {title,url:'https://c.org',publishedAt:new Date(Date.now()-8*86400000).toISOString()}]);
+  assert.equal(radar.list('events').total,1);
+  assert.equal(radar.list('hot').items[0].items.length,2);
+  assert.equal(radar.list('all').items.length,3);
+});
