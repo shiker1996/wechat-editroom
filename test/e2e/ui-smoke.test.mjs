@@ -96,7 +96,7 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
   await page.goto(`${url}/#dashboard`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.getElementById("page-title")?.textContent === "工作台总览");
 
-  await page.click('summary[title="文章生产"]');
+  await page.click('summary[title="选题与素材"]');
   await page.click('[data-view="material-inbox"]');
   try {
     await page.waitForSelector("#material-list .empty-state");
@@ -112,7 +112,7 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
     error.message += `; browser state: ${JSON.stringify(state)}; page errors: ${pageErrors.map((item) => item.message).join(" | ")}`;
     throw error;
   }
-  assert.equal(await page.$eval("#page-title", (node) => node.textContent), "素材入箱");
+  assert.equal(await page.$eval("#page-title", (node) => node.textContent), "素材箱");
   assert.equal(await page.$eval('[data-view="material-inbox"]', (node) => node.classList.contains("active")), true);
   await page.waitForFunction(() => document.getElementById("view-material-inbox")?.classList.contains("active"));
 
@@ -134,6 +134,24 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
     throw error;
   }
   await page.waitForSelector("#material-list .material-card");
+  await page.type("#material-search", "UI Smoke");
+  assert.equal(await page.$$eval("#material-list .material-card", (cards) => cards.length), 1);
+  assert.equal(await page.$eval(".creator-columns", (details) => details.open), false);
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.waitForSelector("#mobile-rail-toggle", { visible: true });
+  await page.click("#mobile-rail-toggle");
+  await page.waitForFunction(() => document.body.classList.contains("mobile-rail-open"));
+  await page.click('summary[title="工作台"]');
+  await page.click('[data-view="dashboard"]');
+  await page.waitForFunction(() => !document.body.classList.contains("mobile-rail-open"));
+  await page.waitForSelector("#dashboard-resume", { visible: true });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  assert.equal(await page.$eval('[data-nav-group="settings"]', (group) => group.open), false);
+  await page.evaluate(() => window.go("sources"));
+  assert.equal(await page.$eval('[data-nav-group="settings"]', (group) => group.open), true);
+  assert.equal(await page.$eval('[data-view="sources"]', (item) => item.getAttribute("aria-current")), "page");
+  await page.evaluate(() => window.go("dashboard"));
+  assert.equal(await page.$eval('[data-nav-group="settings"]', (group) => group.open), false);
 
   assert.deepEqual(capturedMaterials, [{
     sourceType: "conversation",

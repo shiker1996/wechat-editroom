@@ -1,7 +1,71 @@
 import { state } from "../core/state.js";
 import { $ } from "../core/dom.js";
 import { request } from "../core/http.js";
-import { escapeHtml, formatDate } from "../core/ui.js";
+import { escapeHtml, formatDate, formatTime } from "../core/ui.js";
+import { candidateMode } from "./social-editor-model.js";
+
+let resumeBound = false;
+let resumeRequest = 0;
+
+async function renderResume() {
+  const node = $("#dashboard-resume");
+  if (!node) return;
+  if (!resumeBound) {
+    resumeBound = true;
+    node.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-resume-candidate]");
+      if (!button) return;
+      await window.go("editor");
+      await window.loadWritingDeskForCandidate?.(button.dataset.resumeCandidate, button.dataset.resumeKind);
+    });
+    document.getElementById("dashboard-social-resume")?.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-resume-social]");
+      if (!button) return;
+      await window.go(button.dataset.resumeRoute);
+      await window.openSocialEditor?.(Number(button.dataset.resumeSocial));
+    });
+  }
+  const sequence = ++resumeRequest;
+  const batchId = state.activeBatchId;
+  const socialNode = document.getElementById("dashboard-social-resume");
+  if (socialNode) socialNode.innerHTML = "";
+  if (!batchId) {
+    node.innerHTML = '<p class="muted">暂无可继续的文稿。可以先发现热点或记录素材。</p>';
+    return;
+  }
+  node.innerHTML = '<p class="muted">正在读取文稿…</p>';
+  if (socialNode) {
+    request(`/api/batches/${encodeURIComponent(batchId)}/candidates?track=social_cards`).then((candidates) => {
+      if (sequence !== resumeRequest || !Array.isArray(candidates)) return;
+      const pending = candidates.filter((item) => item.track_status && !["pooled", "published", "removed", "not_in_pool"].includes(item.track_status)).slice(0, 3);
+      socialNode.innerHTML = pending.length ? '<h3 class="creator-social-heading">待处理图文</h3>' + pending.map((item) => {
+        const mode = candidateMode(item.output_mode);
+        const route = mode === "custom" ? "social-custom" : mode === "event" ? "social-event" : "social-editor";
+        const status = { locked: "已锁定", drafting: "创作中", review: "待审核", preview: "待预览" }[item.track_status] || item.track_status;
+        return `<button type="button" class="creator-resume-item" data-resume-social="${escapeHtml(item.id)}" data-resume-route="${route}"><span><b>${escapeHtml(item.hotspot_title || item.candidate_id || "未命名图文")}</b><small>图文 · ${escapeHtml(status)}</small></span><em>打开图文 →</em></button>`;
+      }).join("") : "";
+    }).catch(() => {});
+  }
+  try {
+    const documents = await request(`/api/batches/${encodeURIComponent(batchId)}/documents`);
+    if (sequence !== resumeRequest) return;
+    const seen = new Set();
+    const recent = documents.filter((doc) => {
+      const key = doc.kind === "daily-final" ? "daily" : ["draft", "final"].includes(doc.kind) && doc.candidate_row_id != null ? String(doc.candidate_row_id) : "";
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 4);
+    node.innerHTML = recent.length ? recent.map((doc) => {
+      const candidate = doc.kind === "daily-final" ? "daily" : doc.candidate_row_id;
+      const kind = doc.kind === "draft" ? "draft" : "final";
+      const title = doc.title || doc.hotspot_title || "未命名文稿";
+      return `<button type="button" class="creator-resume-item" data-resume-candidate="${escapeHtml(candidate)}" data-resume-kind="${kind}"><span><b>${escapeHtml(title)}</b><small>${kind === "draft" ? "初稿" : "终稿"} · ${escapeHtml(formatTime(doc.updated_at, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }))}</small></span><em>继续编辑 →</em></button>`;
+    }).join("") : '<p class="muted">当前批次还没有文稿。可以先选择选题或使用素材开始创作。</p>';
+  } catch {
+    if (sequence === resumeRequest) node.innerHTML = '<p class="muted">文稿读取失败，请打开文章编辑器查看。</p>';
+  }
+}
 
 export const stages = {
   collect: ["采集", 12], synthesis: ["研判", 32], editorial: ["编辑会", 48],
@@ -132,6 +196,7 @@ export default async function loadOverview() {
   state.overview = overview;
   state.batches = batches;
   if (!state.activeBatchId && batches.length) state.activeBatchId = batches[0].id;
+  await renderResume();
   renderBatchSwitcher();
   const current = overview.current || {};
   const latest = overview.latest;
