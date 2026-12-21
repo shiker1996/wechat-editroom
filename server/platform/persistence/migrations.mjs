@@ -2,7 +2,7 @@ import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 50;
+export const WORKBENCH_SCHEMA_VERSION = 51;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -918,6 +918,91 @@ export function runDatabaseMigrations(db, migrateSchema) {
       const aiRunColumns = new Set(db.prepare('PRAGMA table_info(ai_runs)').all().map((column) => column.name));
       if (!aiRunColumns.has('failure_json')) db.exec("ALTER TABLE ai_runs ADD COLUMN failure_json TEXT NOT NULL DEFAULT '{}'");
       db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(50,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=51').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // Radar discovery is additive to the batch production schema. Keep its
+      // durable state in SQLite so workspace backups and restores carry it too.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS radar_items(
+          id INTEGER PRIMARY KEY, url TEXT UNIQUE NOT NULL, title TEXT NOT NULL, summary TEXT,
+          published INTEGER, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+          picked INTEGER NOT NULL DEFAULT 0, role_override TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS radar_origins(
+          item_id INTEGER REFERENCES radar_items(id) ON DELETE CASCADE, source TEXT, label TEXT,
+          PRIMARY KEY(item_id,source));
+        CREATE TABLE IF NOT EXISTS radar_judgment(
+          id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT, judged INTEGER, size INTEGER, groups_json TEXT);
+        CREATE TABLE IF NOT EXISTS radar_hn(
+          item_id INTEGER PRIMARY KEY REFERENCES radar_items(id) ON DELETE CASCADE,
+          story TEXT NOT NULL, points INTEGER NOT NULL, comments INTEGER NOT NULL, observed INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS radar_schedule(
+          source TEXT PRIMARY KEY, minutes INTEGER DEFAULT 0, due INTEGER DEFAULT 0,
+          checked INTEGER, added INTEGER DEFAULT 0, error TEXT DEFAULT '');
+        CREATE INDEX IF NOT EXISTS radar_time ON radar_items(coalesce(published,first_seen) DESC,id DESC);
+        CREATE TABLE IF NOT EXISTS radar_runs(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, started INTEGER NOT NULL,
+          finished INTEGER NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
+          added INTEGER NOT NULL DEFAULT 0, fetched INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '');
+        CREATE INDEX IF NOT EXISTS radar_runs_source_time ON radar_runs(source,finished DESC);
+        CREATE TABLE IF NOT EXISTS radar_heat(
+          event_id TEXT NOT NULL, observed INTEGER NOT NULL, score INTEGER NOT NULL,
+          points INTEGER NOT NULL DEFAULT 0, comments INTEGER NOT NULL DEFAULT 0,
+          items INTEGER NOT NULL DEFAULT 0, platforms INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(event_id,observed));
+        CREATE INDEX IF NOT EXISTS radar_heat_time ON radar_heat(observed DESC);
+        CREATE TABLE IF NOT EXISTS radar_value(
+          event_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, score INTEGER NOT NULL,
+          dimensions_json TEXT NOT NULL DEFAULT '{}', category TEXT NOT NULL DEFAULT '未分类',
+          format TEXT NOT NULL DEFAULT '文章或图文', reason TEXT NOT NULL DEFAULT '', evaluated_at INTEGER NOT NULL,
+          event_digest TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS radar_topics(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL, title TEXT NOT NULL,
+          thesis TEXT NOT NULL DEFAULT '', angle TEXT NOT NULL DEFAULT '', reader_benefit TEXT NOT NULL DEFAULT '',
+          format TEXT NOT NULL DEFAULT '文章或图文', score INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '',
+          item_ids_json TEXT NOT NULL DEFAULT '[]', selected INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(event_id,title));
+        CREATE INDEX IF NOT EXISTS radar_topics_event ON radar_topics(event_id);
+        CREATE TABLE IF NOT EXISTS radar_follows(
+          event_id TEXT PRIMARY KEY, followed_at INTEGER NOT NULL,
+          seen_ids TEXT NOT NULL DEFAULT '[]', checked INTEGER);
+        CREATE TABLE IF NOT EXISTS radar_event_links(
+          event_id TEXT NOT NULL, batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+          created_at INTEGER NOT NULL, PRIMARY KEY(event_id,batch_id));
+        CREATE INDEX IF NOT EXISTS radar_links_batch ON radar_event_links(batch_id);
+        CREATE TABLE IF NOT EXISTS radar_feedback(
+          event_id TEXT PRIMARY KEY, verdict TEXT NOT NULL CHECK(verdict IN ('useful','not_interested')),
+          reason TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS radar_ai_calls(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, purpose TEXT NOT NULL, created_at INTEGER NOT NULL, status TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS radar_ai_calls_time ON radar_ai_calls(created_at);
+      `);
+      const ensureRadarColumns = (table, definitions) => {
+        const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name));
+        for (const [name, definition] of Object.entries(definitions)) {
+          if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+        }
+      };
+      ensureRadarColumns('radar_items', { role_override: "TEXT NOT NULL DEFAULT ''" });
+      ensureRadarColumns('radar_schedule', {
+        label: 'TEXT', type: 'TEXT', mode: "TEXT NOT NULL DEFAULT 'manual'", role: "TEXT NOT NULL DEFAULT 'mixed'",
+        adaptive: 'INTEGER NOT NULL DEFAULT 0', scanned: 'INTEGER NOT NULL DEFAULT 0',
+        duration_ms: 'INTEGER NOT NULL DEFAULT 0', adapted_at: 'INTEGER', created_at: 'INTEGER',
+      });
+      // Existing explicit intervals were fixed cadences. Keep them fixed; new
+      // auto-mode sources opt into adaptive cadence with adaptive=1.
+      db.exec("UPDATE radar_schedule SET mode='auto' WHERE minutes>0 AND mode='manual' AND adaptive=0");
+      // Role is new in v51. Give pre-existing rows the same defaults the UI
+      // uses instead of leaving them on the neutral column default.
+      db.exec(`UPDATE radar_schedule SET role='heat'
+        WHERE role='mixed' AND (source IN ('radar:hn','radar:hn-front') OR source LIKE 'reddit:%' OR source LIKE 'x:%');
+        UPDATE radar_schedule SET role='fact' WHERE role='mixed' AND source LIKE 'direct:%';
+        UPDATE radar_schedule SET role='heat' WHERE role='fact' AND source LIKE 'direct:%hnrss.org%';
+        UPDATE radar_schedule SET role='opinion' WHERE role='mixed' AND source LIKE 'wechat:%';`);
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(51,?)').run(new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

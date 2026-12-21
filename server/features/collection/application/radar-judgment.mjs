@@ -66,9 +66,8 @@ export function assemble(reports,pairs,history=new Map()){
   return {groups,members,blocked};
 }
 
-export async function judgeRadar(db,models){
+export async function judgeRadar(db,models,{now=Date.now()}={}){
   initCache(db);
-  const now=Date.now();
   const inputs=db.prepare(`SELECT id,title,summary,published,first_seen FROM radar_items
     WHERE coalesce(published,first_seen) BETWEEN ? AND ? ORDER BY coalesce(published,first_seen) DESC,id DESC LIMIT 250`)
     .all(now-7*86400000,now).map(inputOf);

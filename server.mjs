@@ -478,7 +478,7 @@ async function api(request, response, url) {
    if (socialCardResult !== false) return socialCardResult;
    const routeHelpers = createRouteHelpers({ store, config, batchWorkdir });
    const batchResult = await handleBatchRoutes({ request, response, pathname, searchParams, root, store, jobs, body, json,
-     batchWorkdir, decorateBatch: routeHelpers.decorateBatch, batchMaxAgeHours: routeHelpers.batchMaxAgeHours, config });
+     batchWorkdir, decorateBatch: routeHelpers.decorateBatch, batchMaxAgeHours: routeHelpers.batchMaxAgeHours, config, radar });
    if (batchResult !== false) return batchResult;
    const candidateResult = await handleCandidateRoutes({ request, response, pathname, searchParams, root, config, store, body, json, models, aiJobs, localSecurity,
      batchWorkdir, articleWorkdir, socialCardWorkdir, writeUtf8, candidateRepositoryUrl, candidateEventGroups: routeHelpers.candidateEventGroups,
@@ -541,7 +541,7 @@ server.on('error', async (error) => {
 });
 
 const radar = new Radar(store, radarCollector(root,config,extensionConfigurationService),
-  () => [...jobs.jobs.values()].some(job => job.status === 'running'));
+  () => [...jobs.jobs.values()].some(job => job.status === 'running'), { root, config });
 let radarTimer;
 server.listen(config.port, '127.0.0.1', () => {
   if (!demo) radarTimer = radar.start();

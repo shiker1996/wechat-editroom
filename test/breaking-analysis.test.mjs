@@ -75,4 +75,5 @@ test('突发批次页面提供分析和人工确认分流',()=>{
   assert.match(ui,/breaking-analysis\/route/);
   assert.match(ui,/data-breaking-analyze/);
   assert.match(ui,/data-breaking-route/);
+  assert.match(ui,/error\.status !== 404/, '尚未生成分析是正常首开状态，不应弹出加载失败提示');
 });

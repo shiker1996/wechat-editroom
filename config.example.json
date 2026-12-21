@@ -18,6 +18,13 @@
     "allowUndated": true,
     "concurrency": 5
   },
+  "radar": {
+    "budget": {
+      "minute": 120,
+      "hour": 600,
+      "day": 2000
+    }
+  },
   "githubDiscovery": {
     "enabled": true,
     "createdWithinDays": 30,

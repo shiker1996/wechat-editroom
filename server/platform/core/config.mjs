@@ -21,6 +21,11 @@ const defaults = {
     allowUndated: true,
     concurrency: 5,
   },
+  // 雷达只对显式触发的语义归组、创作价值与选题拆解调用模型。预算按滚动
+  // 一分钟/小时/天的实际请求次数计算；0 表示该窗口禁用雷达模型调用。
+  radar: {
+    budget: { minute: 120, hour: 600, day: 2000 },
+  },
   githubDiscovery:{enabled:true,createdWithinDays:30,activeSearchEnabled:true,activeWithinDays:30,activeMinStars:100,evergreenSearchEnabled:true,evergreenWithinDays:180,evergreenMinStars:500,minStars:1000,limit:30,cacheTtlMs:1800000,
     // AI 兴趣仓库发现：LLM 按账号内容支柱生成 Search 查询组（refreshDays 内复用缓存），
     // 搜到的仓库再经兴趣相关性打分过滤；任一环节失败自动退化为纯规则发现

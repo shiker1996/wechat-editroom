@@ -104,6 +104,9 @@
     {"source":"config","path":"articleLength.maxVisibleChars","secret":false,"target":"system:content-length.maxVisibleChars","consumer":{"file":"server/platform/core/config.mjs","token":"maxVisibleChars"}},
     {"source":"config","path":"articleLength.targetVisibleChars","secret":false,"target":"system:content-length.targetVisibleChars","consumer":{"file":"server/platform/core/config.mjs","token":"targetVisibleChars"}},
     {"source":"config","path":"articleLength.pipelines.*","secret":false,"target":"system:content-length.pipelines.*","consumer":{"file":"server/platform/core/config.mjs","token":"pipelines"}},
+    {"source":"config","path":"radar.budget.minute","secret":false,"target":"system:radar-budget.minute","consumer":{"file":"server/features/collection/application/radar-ai.mjs","token":"DEFAULT_LIMITS"}},
+    {"source":"config","path":"radar.budget.hour","secret":false,"target":"system:radar-budget.hour","consumer":{"file":"server/features/collection/application/radar-ai.mjs","token":"DEFAULT_LIMITS"}},
+    {"source":"config","path":"radar.budget.day","secret":false,"target":"system:radar-budget.day","consumer":{"file":"server/features/collection/application/radar-ai.mjs","token":"DEFAULT_LIMITS"}},
 
     {"source":"rsshub-env","path":"*","secret":true,"target":"collector:rsshub-collector.environment","consumer":{"file":"server/platform/integrations/runtime-settings.mjs","token":"publicRsshubFields"}}
   ]

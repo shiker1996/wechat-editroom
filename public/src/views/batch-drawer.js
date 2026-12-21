@@ -34,6 +34,7 @@ export async function createBreakingBatch(event) {
     const batch = await request("/api/batches/breaking", { method: "POST", body: JSON.stringify({
       title: data.get("title"), urls,
       note: data.get("note"), requestedTracks,
+      radarLink: String(data.get("radarLink") || ""),
     }) });
     state.activeBatchId = batch.id;
     $("#breaking-batch-dialog").close();
@@ -123,7 +124,7 @@ export async function openBatch(id, mode) {
         : `<button class="primary-button" data-ai-research>开始事件研判</button>`;
   const isBreaking = batch.batch_type === "breaking";
   let breakingAnalysis = null;
-  if (isBreaking) { try { breakingAnalysis = await request(`/api/batches/${encodeURIComponent(id)}/breaking-analysis`); } catch { toast("突发分析结果加载失败，本次仅展示基础信息", "error"); } }
+  if (isBreaking) { try { breakingAnalysis = await request(`/api/batches/${encodeURIComponent(id)}/breaking-analysis`); } catch (error) { if (error.status !== 404) toast("突发分析结果加载失败，本次仅展示基础信息", "error"); } }
   const materialLinks = (batch.hotspots || []).flatMap((item) => item.materials || []);
   const intakeSection = isBreaking
     ? `<section class="drawer-section breaking-intake-section"><div class="pipeline-heading"><div><span class="kicker">BREAKING INTAKE</span><h3>突发专题素材</h3></div><span class="composite-badge">独立批次</span></div><p>该事件不参与每日热点的“核心 8 条 + 黑马 2 条”竞争；研判后按创建时选择的方向进入文章池或图文池。</p><div class="breaking-material-list">${materialLinks.map((item, index) => `<a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer"><b>${String(index + 1).padStart(2, "0")}</b><span>${escapeHtml(item.title || item.url)}</span><em class="material-status ${escapeHtml(item.status || "pending")}">${item.status === "ok" ? "已抓取" : item.status === "error" ? "抓取失败" : "待抓取"}</em></a>`).join("")}</div><details class="breaking-add-material"><summary>补充更多素材链接</summary><textarea id="breaking-more-materials" rows="3" placeholder="每行一个链接"></textarea><button class="outline-button" data-breaking-add-material>添加素材</button></details></section>`

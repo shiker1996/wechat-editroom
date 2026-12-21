@@ -6,12 +6,20 @@
 - `POST /api/security/confirmation`：在 CSRF 校验通过后签发 60 秒、一次性、绑定操作类型的敏感操作确认 token。
 - `GET /api/appearance-theme`：读取当前工作区持久化的外观主题标识，返回 `{ "theme": "office|harbor|dark", "persisted": true|false }`；未设置或值无效时回退到 `office`。
 - `PUT /api/appearance-theme`：持久化外观主题标识，请求正文为 `{ "theme": "office|harbor|dark" }`，成功返回 `{ "theme", "persisted": true }`，无效主题返回 `400 APPEARANCE_THEME_INVALID`。
-- `GET /api/radar/items` 查询热点雷达。mode 为 hot（72 小时热榜）、events（7 天事件，均取最近 2000 条素材，按事件分页）、latest（最近 24 小时发现）、all 或 basket，page 从 0 开始，每页 50 条。
-- `POST /api/radar/ingest` 使用下方外部采集相同的鉴权和条目格式，省略 batchId，每条必须有 HTTP(S) 链接。202 返回 added、duplicates。
+- `GET /api/radar/items` 查询热点雷达。mode 为 recommend（按账号创作价值推荐）、hot（72 小时热榜）、rising（72 小时升温最快）、events（7 天事件）、following（我的关注）、latest（最近 24 小时发现）、all 或 basket；可按 category 过滤事件分类。page 从 0 开始，每页 50 条。事件附带 `value`（独立创作价值）、`valueStale`、`score`（独立热度）、`suggestion`（编辑建议）、`followed`、`newItems`、`topics` 与 `linkedBatches`；素材附带来源角色。
+- `POST /api/radar/ingest` 使用下方外部采集相同的鉴权和条目格式，省略 batchId，每条必须有 HTTP(S) 链接。可在顶层传 `role` 作为该来源默认角色，在单条传 `role` 覆盖；值为 `fact|heat|opinion|mixed`。202 返回 added、duplicates。
 - `POST /api/radar/analyze` 增量归组近七天最新 250 条素材。复用逐条事实及候选关系缓存，返回 count、cached、tagged 和 judgedPairs。发生重算时还返回 candidates 和 blocked。
-- `POST /api/radar/pick` 使用 {id, picked} 设置选题篮状态，picked 为布尔值。
-- `POST /api/radar/configure` 使用 {key, minutes} 设置采集间隔，可选 0（手动）、5、15、30、60、120、240 分钟。
-- `POST /api/radar/refresh` 使用 {key} 立即刷新指定来源。key 从雷达列表的 sources 获取。详见[热点雷达](docs/workflows/radar.md)。
+- `POST /api/radar/evaluate` 仅为尚未缓存或输入已变化的事件生成账号相关创作价值，单次最多新评 120 个事件，返回 `{ total, cached, evaluated, pending, scored }`；不会隐式调用模型。
+- `POST /api/radar/pick` 使用 {id, picked} 设置单条素材的选题篮状态，picked 为布尔值。
+- `POST /api/radar/event-pick` 使用 {eventId, picked} 一次选择或移出事件当前全部素材。
+- `POST /api/radar/item-role` 使用 {id, role} 覆盖单条素材角色，role 为 `fact|heat|opinion|mixed`，空字符串恢复跟随来源。
+- `POST /api/radar/topics` 使用 {eventId} 按账号定位将事件拆为 1–3 个持久化创作选题；返回 `{ eventId, topics }`，重复调用保留已采用选题。
+- `POST /api/radar/topic-select` 使用 {id, selected} 采用或取消采用一个选题；采用时把该选题对应事件的素材加入选题篮。
+- `POST /api/radar/feedback` 使用 {eventId, verdict, reason?} 记录编辑偏好；verdict 为 `useful`、`not_interested` 或 `clear`。反馈会微调推荐顺序并进入下次价值评估上下文，不修改原始创作价值。
+- `POST /api/radar/follow` 使用 {eventId, follow} 关注或取消关注事件；关注时记录当前素材作为已看基线。
+- `POST /api/radar/follow-seen` 使用 {eventId} 将关注事件当前全部素材标为已看，清除新进展提示。
+- `POST /api/radar/configure` 使用 `{ key, mode?, role?, minutes? }` 设置来源。mode 为 `auto|heat|manual|push`；auto/heat 默认使用按近七天新增产出每日调整的自适应频率，显式 minutes（0、5、15、30、60、120、180、240）可固定间隔；兼容旧调用 `{key, minutes}`。role 为 `fact|heat|opinion|mixed`。
+- `POST /api/radar/refresh` 使用 {key} 立即刷新指定可抓取来源，返回 added、duplicates 及该次运行记录；推送来源不可主动抓取。key 从雷达列表的 sources 获取。详见[热点雷达](docs/workflows/radar.md)。
 - `POST /api/ingest/items`：外部采集入口。请求头使用 `Authorization: Bearer <token>`；token 从 `collection.ingestToken` 或环境变量 `WORKBENCH_INGEST_TOKEN` 配置。JSON 正文为 `{ "batchId", "channel": "x|wechat", "sourceId", "sourceName?", "items": [{ "title", "url?", "summary?", "author?", "publishedAt?", "externalId?", "raw?" }] }`，`items` 每次 1–50 条，重复 URL/标题会在本批次内去重。成功返回 `202`，包含 `accepted`、`duplicates`、`batchId`、`channel`、`sourceKey`、`sourceName` 和 `sourceRunId`；无效 token 返回 `401`，未配置 token 返回 `503`，批次或条目无效返回 `400`。
 - `GET /api/system/log-governance`：读取模型调用和工具审计的留存配置。
 - `PUT /api/system/log-governance`：保存留存配置；可附带 `cleanup:true` 立即清理过期记录并将其压缩归档到 `data/audit-archive/`（需管理员确认）。字段为 `modelCallsLimit`、`modelCallsDays`、`toolExecutionsDays`、`archiveEnabled`。
@@ -192,7 +200,7 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 → 每日批次（新建对话框）
 
 ### POST /api/batches/breaking
-创建突发批次。请求体可包含 `{ date, title, note, urls, requestedTracks }`；`urls` 可为数组或换行文本，`requestedTracks` 缺省为 `["article"]`。突发批次与普通每日批次隔离。
+创建突发批次。请求体可包含 `{ date, title, note, urls, requestedTracks, radarLink }`；`urls` 可为数组或换行文本，`requestedTracks` 缺省为 `["article"]`。`radarLink` 可选，形如 `{ eventIds, itemIds }` 或 JSON 字符串，用于把创作档案关联回雷达事件；删除批次会移除关联，但不会删除雷达素材。突发批次与普通每日批次隔离。
 → 突发任务
 
 ### GET /api/batches/:id

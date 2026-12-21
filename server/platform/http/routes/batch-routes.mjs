@@ -35,7 +35,7 @@ function cacheJson(file, value) {
 }
 
 export async function handleBatchRoutes({ request, response, pathname, searchParams, root, store, jobs, body, json,
-  batchWorkdir, decorateBatch, batchMaxAgeHours, config, buildStatus = buildBatchPipelineStatus }) {
+  batchWorkdir, decorateBatch, batchMaxAgeHours, config, radar = null, buildStatus = buildBatchPipelineStatus }) {
   const selectionTraceForBatch = (batch) => buildBatchSelectionTrace({
     batch, workdir: batchWorkdir(batch), hotspots: batch.hotspots,
     articleCandidates: store.listCandidates(batch.id, 'article').map((candidate) => candidate.composite
@@ -66,9 +66,11 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
     const input = await body(request);
     const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? '') ? input.date : new Date().toISOString().slice(0, 10);
     try {
-      return respond(json, response, 201, store.createBreakingBatch({ date, title: input.title, note: input.note,
+      const batch = store.createBreakingBatch({ date, title: input.title, note: input.note,
         urls: Array.isArray(input.urls) ? input.urls : String(input.urls || '').split(/\r?\n/),
-        requestedTracks: Array.isArray(input.requestedTracks) ? input.requestedTracks : ['article'] }));
+        requestedTracks: Array.isArray(input.requestedTracks) ? input.requestedTracks : ['article'] });
+      if (input.radarLink) radar?.linkBatch(batch.id, input.radarLink);
+      return respond(json, response, 201, batch);
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
   }
   const batchMatch = pathname.match(/^\/api\/batches\/([^/]+)$/);
