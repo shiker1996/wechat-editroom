@@ -8,6 +8,7 @@
 - `PUT /api/appearance-theme`：持久化外观主题标识，请求正文为 `{ "theme": "office|harbor|dark" }`，成功返回 `{ "theme", "persisted": true }`，无效主题返回 `400 APPEARANCE_THEME_INVALID`。
 - `GET /api/radar/items` 查询热点雷达。mode 为 hot（72 小时热榜）、events（7 天事件，均取最近 2000 条素材，按事件分页）、latest（最近 24 小时发现）、all 或 basket，page 从 0 开始，每页 50 条。
 - `POST /api/radar/ingest` 使用下方外部采集相同的鉴权和条目格式，省略 batchId，每条必须有 HTTP(S) 链接。202 返回 added、duplicates。
+- `POST /api/radar/analyze` 使用工作台模型两轮判断近七天最新 250 条素材的事件关系。相同输入复用结果，返回 count 与 cached。
 - `POST /api/radar/pick` 使用 {id, picked} 设置选题篮状态，picked 为布尔值。
 - `POST /api/radar/configure` 使用 {key, minutes} 设置采集间隔，可选 0（手动）、5、15、30、60、120、240 分钟。
 - `POST /api/radar/refresh` 使用 {key} 立即刷新指定来源。key 从雷达列表的 sources 获取。详见[热点雷达](docs/workflows/radar.md)。

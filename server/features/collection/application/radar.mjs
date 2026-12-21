@@ -3,6 +3,7 @@ import { CollectionRunner } from './collection-runner.mjs';
 import { canonicalCollectedUrl } from '../domain/collection-quality.mjs';
 import { createCollectorRuntime } from '../../../platform/collectors/runtime-registry.mjs';
 
+import { currentJudgment, judgeRadar } from './radar-judgment.mjs';
 import { radarEvents } from '../../../../public/src/core/radar-events.js';
 
 const front={id:-2,source_key:'radar:hn-front',source_type:'hn',label:'Hacker News · 热门讨论'};
@@ -48,6 +49,8 @@ export class Radar {
       CREATE TABLE IF NOT EXISTS radar_origins(
         item_id INTEGER REFERENCES radar_items(id) ON DELETE CASCADE, source TEXT, label TEXT,
         PRIMARY KEY(item_id,source));
+      CREATE TABLE IF NOT EXISTS radar_judgment(
+        id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT, judged INTEGER, size INTEGER, groups_json TEXT);
       CREATE TABLE IF NOT EXISTS radar_hn(
         item_id INTEGER PRIMARY KEY REFERENCES radar_items(id) ON DELETE CASCADE,
         story TEXT NOT NULL, points INTEGER NOT NULL, comments INTEGER NOT NULL, observed INTEGER NOT NULL);
@@ -99,6 +102,12 @@ export class Radar {
     }
   }
 
+  async analyze(models){
+    if(this.analysis)return this.analysis;
+    this.analysis=judgeRadar(this.db,models);
+    try{return await this.analysis;}finally{this.analysis=null;}
+  }
+
   list(mode,page=0){
     if(mode==='hot'||mode==='events'){
       const now=Date.now(), hot=mode==='hot';
@@ -109,9 +118,12 @@ export class Radar {
         WHERE coalesce(i.published,i.first_seen) BETWEEN ? AND ?
         ORDER BY coalesce(i.published,i.first_seen) DESC,i.id DESC LIMIT 2000`)
         .all(now-(hot?72:168)*3600000,now);
-      const events=radarEvents(rows,now,hot);
+      const result=currentJudgment(this.db);
+      const events=radarEvents(rows,now,hot,result?.groups);
+      if(!hot)events.sort((a,b)=>Number(!!b.decision)-Number(!!a.decision));
       return {items:events.slice(page*50,page*50+50),more:events.length>(page+1)*50,
-        total:events.length,materials:rows.length,
+        total:events.length,materials:rows.length,judged:result?.judged||0,
+        merged:events.filter(e=>e.decision).length,analyzed:result?.size||0,
         count:this.db.prepare('SELECT count(*) AS n FROM radar_items WHERE picked=1').get().n,sources:this.status()};
     }
     const where=mode==='basket'?'picked=1':mode==='all'?'1':'first_seen>= '+(Date.now()-86400000);

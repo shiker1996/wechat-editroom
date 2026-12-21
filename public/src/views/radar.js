@@ -32,10 +32,10 @@ function itemRow(i){
 }
 
 function eventRow(event,index,opened){
-  const signal=event.signal;
+  const signal=event.signal, fact=event.decision;
   const rank=page*50+index+1;
   const picked=event.items.filter(i=>i.picked).length;
-  return `<details class="radar-event" data-event="${event.id}" ${opened.has(String(event.id))?"open":""}>
+  return `<details class="radar-event" data-event="${esc(event.id)}" ${opened.has(String(event.id))?"open":""}>
     <summary>
       <span class="radar-rank">${String(rank).padStart(2,"0")}</span>
       <span><strong>${esc(event.title)}</strong>
@@ -44,13 +44,14 @@ function eventRow(event,index,opened){
           ${picked?" · 已选 "+picked+" 条":""}</small></span>
       <span class="radar-score">热度 ${event.score}</span>
     </summary>
+    ${fact?.why?`<p><strong>共同事实</strong>　${esc(fact.who)} · ${esc(fact.what)} · ${esc(fact.object)}</p><p><strong>归组依据</strong>　${esc(fact.why)}</p>`:""}
     ${signal?`<p><a target="_blank" rel="noopener noreferrer" href="https://news.ycombinator.com/item?id=${encodeURIComponent(signal.story)}">查看 HN 讨论 ↗</a> · 互动数据采自 ${time(signal.updated)}</p>`:""}
-    ${event.items.map(itemRow).join("")}
+    ${event.items.map(i=>`${fact?.evidence?.[i.id]?`<p>原文依据 · ${esc(fact.evidence[i.id])}</p>`:""}${itemRow(i)}`).join("")}
   </details>`;
 }
 
 // During a rolling upgrade an older server treats unknown modes as latest.
-async function localEvents(data,tab,offset){
+async function localEvents(data,tab,offset,review=[]){
   const rows=[],now=Date.now(),hot=tab==="hot";
   const cutoff=now-(hot?72:168)*3600000;
   const byName=new Map(data.sources.map(s=>[s.name,s.key]));
@@ -64,17 +65,21 @@ async function localEvents(data,tab,offset){
     }
     if(!result.more || result.items.some(i=>(i.published??i.first_seen)<cutoff))break;
   }
-  const groups=radarEvents(rows,now,hot);
-  return {...data,legacy:true,total:groups.length,materials:rows.length,
+  const groups=radarEvents(rows,now,hot,review).filter(g=>!review.length||g.decision);
+  return {...data,legacy:true,merged:groups.filter(g=>g.decision).length,total:groups.length,
+    materials:review.length?new Set(groups.flatMap(g=>g.items.map(i=>i.id))).size:rows.length,
     items:groups.slice(offset*50,offset*50+50),more:groups.length>(offset+1)*50};
 }
 
 export default async function renderRadar(){
+  const snapshot=location.hash.slice(0,3000).match(/^#radar\/review\/([0-9,;]+)$/);
+  const review=snapshot?snapshot[1].split(";").slice(0,100).map(s=>({ids:[...new Set(s.split(",").map(Number))]})):[];
+  if(review.length)mode="events";
   const current=++version;
   clearTimeout(timer);
   let data=await request(`/api/radar/items?mode=${mode}&page=${page}`);
   if(current!==version)return;
-  if((mode==="hot"||mode==="events") && data.total===undefined)data=await localEvents(data,mode,page);
+  if(review.length||((mode==="hot"||mode==="events") && data.total===undefined))data=await localEvents(data,mode,page,review);
   if(current!==version)return;
   if(!data.items.length && page){page--;return renderRadar();}
   const opened=new Set([...root.querySelectorAll("[data-event][open]")].map(el=>el.dataset.event));
@@ -91,9 +96,11 @@ export default async function renderRadar(){
       ${data.sources.map(sourceRow).join("")}
     </details>
     ${grouped?`<div class="radar-toolbar"><div>
-      <strong>近 ${mode==="hot"?"72 小时":"7 天"} · ${data.total} 个事件 · ${data.materials} 条素材</strong>
-      <p>${mode==="hot"?"按热度排序":"按最新报道排序"}，点击标题查看来源并选用。${data.legacy?"当前服务使用本地排序，按平台和素材数计分，重启雷达服务后可采集 HN 互动。":"热度综合 HN 互动、平台和素材数。"}每 24 小时减半。最多分析最新 2,000 条。</p>
-      </div>${data.legacy?"":'<button class="ghost-button" data-refresh="radar:hn-front">采集 HN 热门讨论</button>'}</div>`:""}
+      <strong>近 ${mode==="hot"?"72 小时":"7 天"} · ${data.merged||0} 个多篇事件 · ${data.materials} 条素材</strong>
+      <p>${mode==="hot"?"按热度排序":"多篇事件优先"}，点击标题查看来源并选用。${review.length?"正在复核链接指定的分组，切换标签可返回实时列表。":data.legacy?"当前服务尚未加载语义归组，暂按单条素材展示。":"热度综合 HN 互动、平台和素材数。"}每 24 小时减半。最多分析最新 2,000 条。</p>
+      ${data.legacy?"":`<small>${data.judged?"上次判定 "+time(data.judged)+" · "+data.analyzed+" 条":"尚未判定"}。语义归组会将近 7 天最新 250 条标题、摘要和日期交给工作台模型进行两轮判定，同一输入复用结果。</small>`}
+      </div>${data.legacy||data.judged===undefined?"":'<button class="primary-button" data-analyze>语义归组</button>'}${data.legacy?"":'<button class="ghost-button" data-refresh="radar:hn-front">采集 HN 热门讨论</button>'}</div>`:""}
+    ${!review.length&&data.merged&&grouped?`<a href="#radar/review/${data.items.filter(e=>e.decision).map(e=>e.decision.ids.join(",")).join(";")}">单独复核本页多篇事件</a>`:""}
     <div class="panel">${data.items.map((item,i)=>grouped?eventRow(item,i,opened):itemRow(item)).join("")||`<p class="radar-empty">${mode==="basket"?"在素材旁点击「加入选题篮」，可将多条链接带入同一专题。":"暂无素材，展开采集设置，点击「立即采集」或启用自动采集。"}</p>`}</div>
     <div class="radar-toolbar">
       <button class="ghost-button" data-page="-1" ${page?"":"disabled"}>上一页</button> 第 ${page+1} 页
@@ -137,9 +144,18 @@ root.onclick=e=>{
   if(!b)return;
   perform(b,async()=>{
     const d=b.dataset;
-    if(d.tab){mode=d.tab;page=0;}
+    if(d.tab){
+      if(location.hash.startsWith("#radar/review/"))history.replaceState(null,"","#radar");
+      mode=d.tab;page=0;
+    }
     if(d.page)page+=Number(d.page);
     if(d.pick)await post("pick",{id:Number(d.pick),picked:b.getAttribute("aria-pressed")!=="true"});
+    if("analyze" in d){
+      b.textContent="正在核对事件…";
+      const result=await post("analyze",{});
+      page=0;
+      toast((result.cached?"复用上次判定，":"判定完成，")+result.count+" 个多篇事件");
+    }
     if(d.refresh){
       b.textContent="采集中…";
       const result=await post("refresh",{key:d.refresh});

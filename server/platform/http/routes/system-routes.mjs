@@ -128,7 +128,7 @@ export async function handleSystemRoutes(context) {
         const page=Number(searchParams.get('page'));
         if(!Number.isSafeInteger(page)||page<0||page>1000000) throw new Error('无效页码');
         json(response,200,radar.list(searchParams.get('mode'),page));
-      } else if(request.method==='POST' && ['/api/radar/ingest','/api/radar/pick','/api/radar/configure','/api/radar/refresh'].includes(pathname)){
+      } else if(request.method==='POST' && ['/api/radar/analyze','/api/radar/ingest','/api/radar/pick','/api/radar/configure','/api/radar/refresh'].includes(pathname)){
         if(pathname==='/api/radar/ingest'){
           const auth=validIngestToken(request,config);
           if(!auth.ok){json(response,auth.status,{error:auth.error});return true;}
@@ -137,7 +137,8 @@ export async function handleSystemRoutes(context) {
           json(response,202,{...result,duplicates:result.duplicates+data.duplicates});
         } else {
           const input=await body(request);
-          if(pathname==='/api/radar/pick') json(response,200,radar.pick(input.id,input.picked));
+          if(pathname==='/api/radar/analyze') json(response,200,await radar.analyze(models));
+          else if(pathname==='/api/radar/pick') json(response,200,radar.pick(input.id,input.picked));
           else if(pathname==='/api/radar/configure') json(response,200,radar.configure(input.key,input.minutes));
           else json(response,200,await radar.refresh(input.key));
         }

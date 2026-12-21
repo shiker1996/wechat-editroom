@@ -97,7 +97,16 @@ test('批次采集时让行，单源失败不影响其他来源',async t=>{
   assert.equal(radar.status()[0].error,'offline');
 });
 
-test('事件视图合并相似报道，保留原文、版本边界和选题篮', t=>{
+function reviewed(groups,messages){
+  const {reports}=JSON.parse(messages[1].content);
+  if(!reports)return {groups};
+  return {groups:groups.map(group=>({...group,evidence:Object.fromEntries(
+    group.ids.map(id=>[id,reports.find(r=>r.id===id).title]))}))};
+}
+function verdict(ids,title='共同事件'){
+  return {title,who:'涉事方',what:'回应',object:'具体问题',why:'报道与当事人回应包含一致的事件经过',ids};
+}
+test('事件视图按语义判定归组，保留原文、版本边界和选题篮',async t=>{
   const {radar}=setup(t);
   const story={title:'OpenAI ships GPT 5.2 with offline desktop tools',url:'https://example.com/1'};
   radar.save('x:external:1','X',[story]);
@@ -105,6 +114,8 @@ test('事件视图合并相似报道，保留原文、版本边界和选题篮',
     {...story,title:story.title+' today',url:'https://example.com/2'},
     {...story,title:story.title.replace('5.2','5.3'),url:'https://example.com/3'},
     {...story,publishedAt:new Date(Date.now()-4*86400000).toISOString(),url:'https://example.com/4'}]);
+  assert.equal(radar.list('events').total,4);
+  await radar.analyze({complete:async({messages})=>reviewed([verdict([1,2])],messages)});
   const events=radar.list('events');
   assert.equal(events.total,3);
   const merged=events.items.find(e=>e.items.length===2);
@@ -130,12 +141,41 @@ test('同一 HN 讨论在多个入口出现只记一次，重复采集更新热�
   assert.ok(radar.list('hot').items[0].score>first.score);
 });
 
-test('中文标题归组，旧消息过期不挤占热榜',t=>{
+test('中文标题归组，旧消息过期不挤占热榜',async t=>{
   const {radar}=setup(t);
   const title='某公司发布全新桌面端智能助手';
   radar.save('x','X',[{title,url:'https://a.org'},{title:title+'开放下载',url:'https://b.org'},
     {title,url:'https://c.org',publishedAt:new Date(Date.now()-8*86400000).toISOString()}]);
+  await radar.analyze({complete:async({messages})=>reviewed([verdict([1,2])],messages)});
   assert.equal(radar.list('events').total,1);
   assert.equal(radar.list('hot').items[0].items.length,2);
   assert.equal(radar.list('all').items.length,3);
+});
+
+test('跨语言报道和多事件简报不传递合并，失败保留已判定结果',async t=>{
+  const {radar}=setup(t);
+  const titles=['A 正式发布新模型','Weekly: A launches its model, B recalls phones','B 回收故障手机','A 开放新模型 API'];
+  radar.save('feed','快讯',titles.map((title,i)=>({title,url:'https://example.org/'+i,summary:'第'+i+'条独立证据'})));
+  let calls=0;
+  const models={complete:async({messages})=>{
+    calls++;
+    assert.match(messages[1].content,/独立证据/);
+    return reviewed([verdict([1,2],'发布模型'),verdict([2,3],'手机召回')],messages);
+  }};
+  await radar.analyze(models);
+  assert.equal((await radar.analyze(models)).cached,true);
+  assert.equal(calls,2);
+  assert.equal(radar.list('events').total,3);
+  assert.equal(radar.list('hot').merged,2);
+  radar.save('feed','快讯',[item]);
+  await assert.rejects(radar.analyze({complete:async()=>({groups:[verdict([1,999])]})}));
+  assert.equal(radar.list('events').merged,2);
+});
+
+test('复核不能用另一篇的原文为无关素材背书',async t=>{
+  const {radar}=setup(t);
+  radar.save('feed','新闻',[{...item,title:'谷歌发布 Gemini Helium'},{title:'Gemini Titanium 工具上线',url:'https://example.org/other'}]);
+  const candidate=verdict([1,2]);
+  await radar.analyze({complete:async()=>({groups:[{...candidate,evidence:{1:'Gemini Helium',2:'Gemini Helium'}}]})});
+  assert.equal(radar.list('events').merged,0);
 });
