@@ -35,6 +35,6 @@ export function radarEvents(rows, now, hot, decisions=[]) {
     const activity=signal ? Math.log2(1+signal.points+signal.comments)*5 : 0;
     const breadth=Math.min(24,(platforms.size-1)*12)+Math.min(12,(items.length-1)*4);
     const score=Math.round((10+activity+breadth)*Math.pow(0.5,age/24));
-    return {id:decision?.ids.join("-")??items[0].id,decision,title:decision?.title??items[0].title,time,items,platforms:platforms.size,signal,score};
+    return {id:decision?.eventId??decision?.ids.join("-")??items[0].id,decision,title:decision?.title??items[0].title,time,items,platforms:platforms.size,signal,score};
   }).sort((a,b)=>(hot?b.score-a.score:0)||b.time-a.time||b.items[0].id-a.items[0].id);
 }

@@ -38,15 +38,16 @@ function eventRow(event,index,opened){
   return `<details class="radar-event" data-event="${esc(event.id)}" ${opened.has(String(event.id))?"open":""}>
     <summary>
       <span class="radar-rank">${String(rank).padStart(2,"0")}</span>
-      <span><strong>${esc(event.title)}</strong>
+      <span><strong>${fact?.roundup?"简报共同提及 · ":""}${esc(event.title)}</strong>
         <small>${time(event.time)} · ${event.items.length} 条素材 · ${event.platforms} 个平台
           ${signal?` · HN ${signal.points} 积分 / ${signal.comments} 评论`:""}
           ${picked?" · 已选 "+picked+" 条":""}</small></span>
       <span class="radar-score">热度 ${event.score}</span>
     </summary>
-    ${fact?.why?`<p><strong>共同事实</strong>　${esc(fact.who)} · ${esc(fact.what)} · ${esc(fact.object)}</p><p><strong>归组依据</strong>　${esc(fact.why)}</p>`:""}
+    ${fact?.why?`<p><strong>事件线索</strong>　${esc(fact.who)} · ${esc(fact.what)} · ${esc(fact.object)}</p><p><strong>归组依据</strong>　${esc(fact.why)}</p>`:""}
+    ${fact?.relations?.length?`<p>关系判定 · ${fact.relations.filter(r=>r.ids.every(id=>event.items.some(i=>i.id===id))).map(r=>esc(r.ids.join(" ↔ ")+" "+(fact.roundup?"简报共同提及":({same:"同一事实",progress:"直接进展",discussion:"相关评论"}[r.kind]||"待核实")))).join("　")}</p>`:""}
     ${signal?`<p><a target="_blank" rel="noopener noreferrer" href="https://news.ycombinator.com/item?id=${encodeURIComponent(signal.story)}">查看 HN 讨论 ↗</a> · 互动数据采自 ${time(signal.updated)}</p>`:""}
-    ${event.items.map(i=>`${fact?.evidence?.[i.id]?`<p>原文依据 · ${esc(fact.evidence[i.id])}</p>`:""}${itemRow(i)}`).join("")}
+    ${event.items.map(i=>`${fact?.evidence?.[i.id]?`<p>#${i.id} 原文依据 · ${esc(fact.evidence[i.id])}</p>`:""}${itemRow(i)}`).join("")}
   </details>`;
 }
 
@@ -98,7 +99,7 @@ export default async function renderRadar(){
     ${grouped?`<div class="radar-toolbar"><div>
       <strong>近 ${mode==="hot"?"72 小时":"7 天"} · ${data.merged||0} 个多篇事件 · ${data.materials} 条素材</strong>
       <p>${mode==="hot"?"按热度排序":"多篇事件优先"}，点击标题查看来源并选用。${review.length?"正在复核链接指定的分组，切换标签可返回实时列表。":data.legacy?"当前服务尚未加载语义归组，暂按单条素材展示。":"热度综合 HN 互动、平台和素材数。"}每 24 小时减半。最多分析最新 2,000 条。</p>
-      ${data.legacy?"":`<small>${data.judged?"上次判定 "+time(data.judged)+" · "+data.analyzed+" 条":"尚未判定"}。语义归组会将近 7 天最新 250 条标题、摘要和日期交给工作台模型进行两轮判定，同一输入复用结果。</small>`}
+      ${data.legacy?"":`<small>${data.judged?"上次判定 "+time(data.judged)+" · "+data.analyzed+" 条":"尚未判定"}。近 7 天最新 250 条参与归组。模型仅提取新增或变更的素材事实，并判断未缓存的疑难关系。</small>`}
       </div>${data.legacy||data.judged===undefined?"":'<button class="primary-button" data-analyze>语义归组</button>'}${data.legacy?"":'<button class="ghost-button" data-refresh="radar:hn-front">采集 HN 热门讨论</button>'}</div>`:""}
     ${!review.length&&data.merged&&grouped?`<a href="#radar/review/${data.items.filter(e=>e.decision).map(e=>e.decision.ids.join(",")).join(";")}">单独复核本页多篇事件</a>`:""}
     <div class="panel">${data.items.map((item,i)=>grouped?eventRow(item,i,opened):itemRow(item)).join("")||`<p class="radar-empty">${mode==="basket"?"在素材旁点击「加入选题篮」，可将多条链接带入同一专题。":"暂无素材，展开采集设置，点击「立即采集」或启用自动采集。"}</p>`}</div>
@@ -154,7 +155,7 @@ root.onclick=e=>{
       b.textContent="正在核对事件…";
       const result=await post("analyze",{});
       page=0;
-      toast((result.cached?"复用上次判定，":"判定完成，")+result.count+" 个多篇事件");
+      toast((result.cached?"复用上次判定，":`新打标 ${result.tagged} 条，仲裁 ${result.judgedPairs} 对，`)+result.count+" 个多篇事件");
     }
     if(d.refresh){
       b.textContent="采集中…";

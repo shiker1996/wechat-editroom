@@ -97,14 +97,16 @@ test('批次采集时让行，单源失败不影响其他来源',async t=>{
   assert.equal(radar.status()[0].error,'offline');
 });
 
-function reviewed(groups,messages){
-  const {reports}=JSON.parse(messages[1].content);
-  if(!reports)return {groups};
-  return {groups:groups.map(group=>({...group,evidence:Object.fromEntries(
-    group.ids.map(id=>[id,reports.find(r=>r.id===id).title]))}))};
+function mockModels(facts,kind=()=> 'same',calls=[]){
+  return {complete:async({messages,purpose})=>{
+    const rows=JSON.parse(messages[1].content);
+    calls.push({purpose,rows});
+    if(purpose==='radar-facts')return Object.fromEntries(rows.map(r=>[r.id,facts(r)]));
+    return {pairs:rows.map(([j,a,b])=>[j,kind(a,b),0.96,'报道汇总','报道涉及相同发布会'])};
+  }};
 }
-function verdict(ids,title='共同事件'){
-  return {title,who:'涉事方',what:'回应',object:'具体问题',why:'报道与当事人回应包含一致的事件经过',ids};
+function launch(title,object='桌面助手'){
+  return ['某公司','发布',object,'发布','产品发布会',title];
 }
 test('事件视图按语义判定归组，保留原文、版本边界和选题篮',async t=>{
   const {radar}=setup(t);
@@ -115,7 +117,8 @@ test('事件视图按语义判定归组，保留原文、版本边界和选题�
     {...story,title:story.title.replace('5.2','5.3'),url:'https://example.com/3'},
     {...story,publishedAt:new Date(Date.now()-4*86400000).toISOString(),url:'https://example.com/4'}]);
   assert.equal(radar.list('events').total,4);
-  await radar.analyze({complete:async({messages})=>reviewed([verdict([1,2])],messages)});
+  await radar.analyze(mockModels(r=>[launch(r.title,r.title.includes('5.3')?'GPT 5.3':'GPT 5.2')],
+    (a,b)=>a.date===b.date?'same':'no'));
   const events=radar.list('events');
   assert.equal(events.total,3);
   const merged=events.items.find(e=>e.items.length===2);
@@ -146,7 +149,7 @@ test('中文标题归组，旧消息过期不挤占热榜',async t=>{
   const title='某公司发布全新桌面端智能助手';
   radar.save('x','X',[{title,url:'https://a.org'},{title:title+'开放下载',url:'https://b.org'},
     {title,url:'https://c.org',publishedAt:new Date(Date.now()-8*86400000).toISOString()}]);
-  await radar.analyze({complete:async({messages})=>reviewed([verdict([1,2])],messages)});
+  await radar.analyze(mockModels(r=>[launch(r.title)]));
   assert.equal(radar.list('events').total,1);
   assert.equal(radar.list('hot').items[0].items.length,2);
   assert.equal(radar.list('all').items.length,3);
@@ -156,26 +159,58 @@ test('跨语言报道和多事件简报不传递合并，失败保留已判定�
   const {radar}=setup(t);
   const titles=['A 正式发布新模型','Weekly: A launches its model, B recalls phones','B 回收故障手机','A 开放新模型 API'];
   radar.save('feed','快讯',titles.map((title,i)=>({title,url:'https://example.org/'+i,summary:'第'+i+'条独立证据'})));
-  let calls=0;
-  const models={complete:async({messages})=>{
-    calls++;
-    assert.match(messages[1].content,/独立证据/);
-    return reviewed([verdict([1,2],'发布模型'),verdict([2,3],'手机召回')],messages);
-  }};
+  const log=[];
+  const a=launch('A launches its model','新模型');
+  const b=['手机公司','召回','故障手机','其他','手机召回','B recalls phones'];
+  const models=mockModels(({id,title})=>id===2?[a,b]:id===3?[[...b.slice(0,5),title]]:
+    id===4?[launch(title,'API平台')]:[launch(title,'新模型')],(x,y)=>x.object===y.object?'same':'no',log);
   await radar.analyze(models);
   assert.equal((await radar.analyze(models)).cached,true);
-  assert.equal(calls,2);
+  assert.equal(log.length,2);
   assert.equal(radar.list('events').total,3);
   assert.equal(radar.list('hot').merged,2);
   radar.save('feed','快讯',[item]);
-  await assert.rejects(radar.analyze({complete:async()=>({groups:[verdict([1,999])]})}));
+  await assert.rejects(radar.analyze({complete:async()=>({invalid:true})}));
   assert.equal(radar.list('events').merged,2);
 });
 
-test('复核不能用另一篇的原文为无关素材背书',async t=>{
+test('引用不属于该素材时不归并',async t=>{
   const {radar}=setup(t);
   radar.save('feed','新闻',[{...item,title:'谷歌发布 Gemini Helium'},{title:'Gemini Titanium 工具上线',url:'https://example.org/other'}]);
-  const candidate=verdict([1,2]);
-  await radar.analyze({complete:async()=>({groups:[{...candidate,evidence:{1:'Gemini Helium',2:'Gemini Helium'}}]})});
+  await radar.analyze(mockModels(()=>[launch('Gemini Helium')]));
   assert.equal(radar.list('events').merged,0);
+});
+
+test('增量仅提取新增报道，保留已有事件身份，不重复仲裁旧关系',async t=>{
+  const {radar}=setup(t), log=[];
+  const models=mockModels(r=>[launch(r.title)],()=> 'same',log);
+  const make=n=>({title:'发布快讯第'+n+'篇',url:'https://example.org/'+n});
+  radar.save('feed','快讯',[make(1),make(2)]);
+  await radar.analyze(models);
+  const id=radar.list('events').items[0].id;
+  radar.save('feed','快讯',[make(3)]);
+  const result=await radar.analyze(models);
+  assert.equal(result.tagged,1);
+  assert.equal(result.judgedPairs,2);
+  assert.equal(radar.list('events').items[0].id,id);
+  assert.equal(radar.list('events').items[0].items.length,3);
+  assert.equal(log[2].rows.length,1);
+});
+
+test('不同版本即使共享中间报道也不能串联',async t=>{
+  const {radar}=setup(t);
+  const names=['Gemini Helium','Gemini 系列','Gemini Titanium'];
+  radar.save('x','X',names.map((title,i)=>({title,url:'https://example.org/'+i})));
+  const result=await radar.analyze(mockModels(r=>[launch(r.title,r.title)]));
+  assert.equal(result.blocked,1);
+  assert.equal(radar.list('events').total,2);
+  assert.equal(radar.list('events').items.some(e=>e.items.length===3),false);
+});
+
+test('批次精确匹配通过时跳过模型仲裁',async t=>{
+  const {radar}=setup(t);
+  radar.save('x','X',[1,2].map(i=>({title:'某公司发布桌面助手',url:'https://example.org/'+i})));
+  const result=await radar.analyze(mockModels(r=>[launch(r.title)]));
+  assert.equal(result.judgedPairs,0);
+  assert.equal(radar.list('events').items[0].decision.relations[0].method,'exact');
 });
