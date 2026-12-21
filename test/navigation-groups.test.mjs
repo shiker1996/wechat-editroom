@@ -12,7 +12,7 @@ test('侧栏按创作任务组织并自动展开当前工作区', () => {
   for (const label of ['工作台', '选题与素材', '文章创作', '图文创作', '发布与复盘', '内容资产']) {
     assert.match(html, new RegExp(label));
   }
-  assert.equal((html.match(/class="nav-group"/g) || []).length, 6);
+  assert.equal((html.match(/class="nav-group"/g) || []).length, 7);
   assert.equal((html.match(/class="nav-item/g) || []).length, 23);
   const sharedGroup = html.match(/<details class="nav-group" data-nav-group="collection">([\s\S]*?)<\/details>/)?.[1] || "";
   assert.match(sharedGroup, /data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
@@ -56,7 +56,10 @@ test('侧栏按创作任务组织并自动展开当前工作区', () => {
   assert.match(html,/data-view="topics"[^>]*>[\s\S]*?nav-label">文章选题池/);
   assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作/);
   assert.doesNotMatch(html, /data-view="models">模型运行/);
-  assert.match(html, /class="rail-utility-group" aria-label="设置与扩展"/);
+  const settingsGroup = html.match(/<details class="nav-group" data-nav-group="settings">([\s\S]*?)<\/details>/)?.[1] || "";
+  assert.match(settingsGroup, /<summary title="设置与扩展" aria-label="设置与扩展"/);
+  assert.doesNotMatch(settingsGroup, /<details[^>]*\bopen\b/);
+  for (const view of ['sources', 'skills', 'account', 'system']) assert.match(settingsGroup, new RegExp(`data-view="${view}"`));
   for (const view of ['sources', 'skills', 'system']) assert.match(html, new RegExp(`class="nav-utility" data-view="${view}"`));
   assert.doesNotMatch(html, /data-view="themes"/);
   assert.ok(html.indexOf('data-view="skills"') < html.indexOf('data-view="system"'));
@@ -67,7 +70,7 @@ test('侧栏按创作任务组织并自动展开当前工作区', () => {
   assert.match(styles, /\.content-feedback-metrics\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(editorCss, /\.content-feedback-metrics\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(styles, /\.rail nav \{ flex:none;max-height:240px/);
-  assert.ok(html.indexOf('data-view="system"') > html.indexOf('class="rail-utility-group"'));
+  assert.ok(html.indexOf('data-view="system"') > html.indexOf('data-nav-group="settings"'));
   assert.match(styles,/nav \{ flex:1;min-height:0/);
 });
 

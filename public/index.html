@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
           <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261221-creator-layout-1">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261221-settings-collapse-1">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
@@ -72,13 +72,15 @@
         </div>
       </details>
     </nav>
-    <div class="rail-utility-group" aria-label="设置与扩展">
-      <div class="rail-utility-label"><span>SETTINGS</span><b>设置与扩展</b></div>
+    <details class="nav-group" data-nav-group="settings">
+      <summary title="设置与扩展" aria-label="设置与扩展"><span class="nav-icon" data-icon="设" aria-hidden="true"></span><b>设置与扩展</b><small>来源 · 工具 · 配置</small></summary>
+      <div class="nav-group-items settings-group-items">
       <button class="nav-utility" data-view="sources"><span class="nav-icon" data-icon="源" aria-hidden="true"></span><span><b>采集源管理</b><small>来源 · 连接 · 运行</small></span></button>
       <button class="nav-utility" data-view="skills"><span class="nav-icon" data-icon="技" aria-hidden="true"></span><span><b>技能与工具</b><small>能力 · 插件 · 连接</small></span></button>
       <button class="nav-utility" data-view="account"><span class="nav-icon" data-icon="像" aria-hidden="true"></span><span><b>账号画像</b><small>定位 · 受众 · 偏好</small></span></button>
       <button class="nav-utility" data-view="system"><span class="nav-icon" data-icon="配" aria-hidden="true"></span><span><b>运行与配置</b><small>模型 · 采集 · 系统</small></span></button>
-    </div>
+      </div>
+    </details>
     <div class="rail-foot">
       <div><b>LOCAL FIRST</b><small>数据留在本机</small></div>
       <button type="button" class="chrome-toggle" id="rail-toggle" aria-label="收起侧栏" aria-pressed="false" title="收起 / 展开侧栏（Ctrl+B）"><span class="rail-toggle-icon" aria-hidden="true">&lt;</span></button>

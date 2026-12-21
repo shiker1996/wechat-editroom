@@ -39,7 +39,13 @@
 .creator-columns > summary:focus-visible, #material-search:focus-visible {
   outline:2px solid var(--blue); outline-offset:3px;
 }
-.rail-utility-group .nav-utility { padding-block:8px; }
+.nav-group[data-nav-group="settings"] { flex:0 0 auto; margin-top:10px; }
+.settings-group-items { gap:4px; }
+.settings-group-items .nav-utility { padding-block:8px; }
+body.rail-collapsed .settings-group-items .nav-utility {
+  display:grid; grid-template-columns:32px; justify-content:center; padding:6px 0;
+}
+body.rail-collapsed .settings-group-items .nav-utility > span:last-child { display:none; }
 @media (max-width:760px) {
   .creator-resume-panel { margin-bottom:16px; }
   .creator-quick-links { display:grid; grid-template-columns:1fr 1fr; }
