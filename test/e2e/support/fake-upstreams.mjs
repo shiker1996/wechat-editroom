@@ -383,6 +383,9 @@ export async function startFakeModel({ mode = 'normal' } = {}) {
   const requests = [];
   const visualState = { phase: 'start' };
   const server = http.createServer(async (request, response) => {
+    // The fixture spans browser and model phases with long idle gaps. Avoid
+    // reusing a connection that the fixture server may have already closed.
+    response.setHeader('connection', 'close');
     if (request.method !== 'POST' || !request.url?.endsWith('/chat/completions')) { response.writeHead(404); response.end(); return; }
     const payload = await readJson(request);
     if (mode === 'http-error') {
