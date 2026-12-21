@@ -58,6 +58,7 @@ test('侧栏按创作任务组织并自动展开当前工作区', () => {
   assert.doesNotMatch(html, /data-view="models">模型运行/);
   const settingsGroup = html.match(/<details class="nav-group" data-nav-group="settings">([\s\S]*?)<\/details>/)?.[1] || "";
   assert.match(settingsGroup, /<summary title="设置与扩展" aria-label="设置与扩展"/);
+  assert.doesNotMatch(settingsGroup, /<details[^>]*\bopen\b/);
   for (const view of ['sources', 'skills', 'account', 'system']) assert.match(settingsGroup, new RegExp(`data-view="${view}"`));
   for (const view of ['sources', 'skills', 'system']) assert.match(html, new RegExp(`class="nav-utility" data-view="${view}"`));
   assert.doesNotMatch(html, /data-view="themes"/);

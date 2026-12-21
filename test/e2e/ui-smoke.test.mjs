@@ -146,6 +146,12 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
   await page.waitForFunction(() => !document.body.classList.contains("mobile-rail-open"));
   await page.waitForSelector("#dashboard-resume", { visible: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  assert.equal(await page.$eval('[data-nav-group="settings"]', (group) => group.open), false);
+  await page.evaluate(() => window.go("sources"));
+  assert.equal(await page.$eval('[data-nav-group="settings"]', (group) => group.open), true);
+  assert.equal(await page.$eval('[data-view="sources"]', (item) => item.getAttribute("aria-current")), "page");
+  await page.evaluate(() => window.go("dashboard"));
+  assert.equal(await page.$eval('[data-nav-group="settings"]', (group) => group.open), false);
 
   assert.deepEqual(capturedMaterials, [{
     sourceType: "conversation",
