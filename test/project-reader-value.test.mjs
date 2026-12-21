@@ -45,6 +45,19 @@ test('项目读者价值只选项目榜 Top-K 候选', () => {
   assert.deepEqual(candidates.map((item) => item.eventId), ['E2', 'E1', 'E3']);
 });
 
+test('普通搜索项目不能挤占兴趣发现的读者价值评估名额', () => {
+  const clusters = Array.from({ length: 7 }, (_, index) => {
+    const item = event(`E${index}`, '项目');
+    if (index < 5) item.repositoryMeta.discoveryChannels = ['search'];
+    return item;
+  });
+  const candidates = selectProjectReaderValueCandidates({
+    clusters, topK: 5,
+    eventHeatRanking: { rankings: { github_project: { items: clusters.map((item) => ({ eventId: item.event_id })) } } },
+  });
+  assert.deepEqual(candidates.map((item) => item.eventId), ['E5', 'E6', 'E0', 'E1', 'E2']);
+});
+
 test('项目读者价值模型调用返回结构化结果，失败不阻塞候选链', async () => {
   const calls = [];
   const gateway = { complete: async (request) => {

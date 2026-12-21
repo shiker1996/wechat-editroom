@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { automaticLayout } from '../server/features/social-cards/application/social-card-css-repair.mjs';
+import { automaticLayout, repairCss } from '../server/features/social-cards/application/social-card-css-repair.mjs';
 import { probeHtmlLayout } from '../server/platform/browser/html-layout-probe.mjs';
 import { compareSocialCardDesignToMeasurements } from '../server/features/social-cards/application/social-card-design-conformance.mjs';
 import { validateSocialCardDesignScheme } from '../server/features/social-cards/application/social-card-design-scheme-contract.mjs';
@@ -259,4 +259,32 @@ test('仅按方案修正页角色并落实网格底纹，不伪造其他锚点',
   const result=await auditSocialCardHtmlFit(options);
   assert.equal(result.valid,true,JSON.stringify(result.issues));
   assert.ok(!result.advisories.some(i=>i.code==='SHARED_ANCHOR_MISSING'));
+});
+
+test('方案调色板的辅助文字与内容表面至少 4.5:1，不能生成门禁注定拦截的灰色',()=>{
+  const scheme=designScheme();
+  scheme.palette.muted='#7D857F'; // 对 #FFFDF7 约 3.73:1，旧 3:1 下限会放行，常规字号实测会拦截
+  const report=validateSocialCardDesignScheme({designScheme:scheme,storyboardPages,expectedParadigmId:'continuous-scroll'});
+  assert.equal(report.valid,false);
+  assert.ok(report.issues.some(issue=>issue.code==='DESIGN_SCHEME_CONTRAST_LOW' && issue.field==='palette.muted'));
+});
+
+test('角标压住页眉文字时按实测矩形在角落区域内小幅下移避让',()=>{
+  const issue={code:'DECORATION_TEXT_OVERLAP',page:2,field:'pages[1].ornaments.stamp',
+    actual:{ornament:{kind:'stamp',placement:'corner',rect:{x:253.09,y:28,width:95.91,height:21},translate:'none'},
+      overlaps:[{text:'内容规模',rect:{x:308.83,y:18,width:50.17,height:15}}]}};
+  const css=repairCss({issues:[issue],pages:[{}],canvas:{width:375,height:667}},2);
+  assert.match(css,/\.page\[data-page="2"\] \[data-ornament="stamp"\]\{translate:0px 13px!important\}/);
+  // 向上会离开画布、左右位移不再满足 corner 区域；回归时不能选错方向。
+  assert.doesNotMatch(css,/z-index/);
+  const cannotMove=repairCss({issues:[{...issue,actual:{...issue.actual,ornament:{...issue.actual.ornament,placement:'inline'}}}],pages:[{}],canvas:{width:375,height:667}},2);
+  assert.match(cannotMove,/z-index:0!important/);
+});
+
+test('装饰伪元素负偏移造成的横向溢出只收回越界一侧，不用裁切掩盖正文',()=>{
+  const issue={code:'CONTENT_OVERFLOW',page:4,selector:'.page-content-stack',overflowX:3,overflowY:0,
+    horizontalOverflowSources:[{kind:'pseudo',pseudo:'::after',side:'right',over:3,path:':nth-child(2) > :nth-child(4) > :nth-child(1)'}]};
+  const css=repairCss({issues:[issue],pages:[{}]},4);
+  assert.ok(css.includes('.page[data-page="4"] > :nth-child(2) > :nth-child(4) > :nth-child(1)::after{right:0!important}'));
+  assert.ok(!/overflow(-x)?:(hidden|clip)/.test(css));
 });

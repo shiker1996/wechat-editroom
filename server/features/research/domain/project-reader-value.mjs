@@ -74,10 +74,15 @@ export function selectProjectReaderValueCandidates({ clusters = [], eventHeatRan
     : list(eventHeatRanking?.rankings?.repository_projects?.items).length
       ? eventHeatRanking.rankings.repository_projects.items
     : list(eventHeatRanking?.items).filter((item) => item?.repositoryProject || item?.materialType === 'repository');
-  return board.slice(0, resolveProjectReaderValueTopK(topK)).map((heat) => {
+  const candidates = board.map((heat) => {
     const event = events.get(String(heat?.eventId || heat?.event_id || ''));
     return event ? projectReaderValueInput(event, heat) : null;
   }).filter(Boolean);
+  // Preserve the board order within each group. General search must not
+  // displace interest discoveries from the reader-value evaluation window.
+  const isInterest = (candidate) => candidate.repository.discoveryChannels.includes('ai-search');
+  return [...candidates.filter(isInterest), ...candidates.filter((candidate) => !isInterest(candidate))]
+    .slice(0, resolveProjectReaderValueTopK(topK));
 }
 
 export function scoreProjectReaderValue(result = {}) {

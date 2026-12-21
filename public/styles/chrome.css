@@ -1,4 +1,5 @@
 /* Shared application chrome. Keep this small: it is loaded on the first paint. */
+.mobile-rail-toggle, .mobile-rail-close, .rail-backdrop { display: none; }
 .rail { position: fixed; inset: 0 auto 0 0; width: var(--rail-width); padding: 24px 22px 16px; background: var(--surface-inverse); color: var(--white); display: flex; flex-direction: column; z-index: var(--z-rail); overflow: hidden; }
 .brand { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 0 8px 32px; border-bottom: 1px solid var(--chrome-brand-border); }
 .brand-seal { width: 42px; height: 42px; display: grid; place-items: center; font: 700 24px var(--display); color: var(--white); background: var(--red); transform: rotate(-2deg); }

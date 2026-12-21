@@ -5,7 +5,7 @@ const clean = (value) => String(value ?? '').trim();
 const normalized = (value) => clean(value).toLowerCase();
 
 function ornamentDiagnostic(ornament) {
-  return Object.fromEntries(['tag', 'className', 'kind', 'placement', 'visible', 'hasVisualTreatment', 'ancestorsVisible', 'display', 'visibility', 'opacity', 'rect', 'clippedRect']
+  return Object.fromEntries(['tag', 'className', 'kind', 'placement', 'visible', 'hasVisualTreatment', 'ancestorsVisible', 'display', 'visibility', 'opacity', 'rect', 'clippedRect', 'transform', 'translate']
     .filter((key) => ornament?.[key] !== undefined)
     .map((key) => [key, ornament[key]]));
 }
@@ -78,7 +78,7 @@ function placementGuide(placement, pageWidth, pageHeight) {
   }
 }
 
-function ornamentPlacementMatches(ornament, pageWidth, pageHeight) {
+export function ornamentPlacementMatches(ornament, pageWidth, pageHeight) {
   const rect = ornament?.rect || {};
   const x = Number(rect.x) || 0;
   const y = Number(rect.y) || 0;

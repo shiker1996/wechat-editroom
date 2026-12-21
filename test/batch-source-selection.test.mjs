@@ -15,6 +15,7 @@ test('批次采集能力只把已启用的来源类型标记为可执行', () =>
     ['x', false, 0],
     ['wechat', false, 0],
     ['github', false, 0],
+    ['github-ai', false, 0],
   ]);
 });
 

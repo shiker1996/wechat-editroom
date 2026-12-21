@@ -25,15 +25,15 @@ export class CollectionRunner{
       else{
         const issues=validateSourceConfiguration(plugin.manifest,source.config);
         if(issues.length)result=collectorFailure('INVALID_SOURCE_CONFIG',issues[0].message,{action:'编辑并重新测试采集源'});
-        else for(let index=0;index<candidates.length;index+=1){plugin=candidates[index];const context=Object.freeze({batchId,sourceId:source.id,sourceKey:source.source_key,retry:retry||{active:false,failureId:null,retryCount:0},signal,resolutionId:`collector-${batchId}-${source.id}`,attempt:index+1,
+        else for(let index=0;index<candidates.length;index+=1){plugin=candidates[index];const context=Object.freeze({batchId,sourceId:source.id,sourceType:source.source_type,sourceKey:source.source_key,retry:retry||{active:false,failureId:null,retryCount:0},signal,resolutionId:`collector-${batchId}-${source.id}`,attempt:index+1,
           limits:{maxItems:Math.min(500,Number(limits.maxItems)||100),timeoutMs:Math.min(plugin.manifest.runtime.timeoutMs,Number(limits.timeoutMs)||plugin.manifest.runtime.timeoutMs),maxResponseBytes:Math.min(12000000,Number(limits.maxResponseBytes)||12000000)},log:()=>{},emitProgress:()=>{}});
           try{result=normalizeCollectorResult(await plugin.adapter.collect(source.config,context),context.limits);}catch(error){result=caught(error);}attempts.push({pluginId:plugin.manifest.id,attempt:index+1,status:result.status,errorCode:result.status==='error'?result.error.code:null});if(result.status==='ok'||!shouldFallback(result,{signal})||index===candidates.length-1)break;}
       }
       results.push(this.#record(batchId,source,plugin,result,started,attempts));
     }
-    return {status:results.some((item)=>item.status==='ok')?'ok':'error',results,items:results.flatMap((item)=>item.result.status==='ok'?item.result.items.map((entry)=>({...entry.raw,...entry,sourceGroup:['direct','rsshub','twitter'].includes(item.sourceType)?'rsshub':item.sourceType,sourceType:item.sourceType,sourceKey:item.sourceKey,sourceName:item.sourceName,collectorPlugin:item.pluginId,collectorVersion:item.pluginVersion})):[])};
+    return {status:results.some((item)=>item.status==='ok')?'ok':'error',results,items:results.flatMap((item)=>item.result.status==='ok'?item.result.items.map((entry)=>({...entry.raw,...entry,collectionSourceType:item.sourceType,sourceGroup:item.sourceType==='github-ai'?'github':['direct','rsshub','twitter'].includes(item.sourceType)?'rsshub':item.sourceType,sourceType:item.sourceType,sourceKey:item.sourceKey,sourceName:item.sourceName,collectorPlugin:item.pluginId,collectorVersion:item.pluginVersion})):[])};
   }
-  #record(batchId,source,plugin,result,started,attempts=[]){const record={batchId,sourceId:source.id,sourceKey:source.source_key,sourceType:source.source_type,sourceName:source.label,
+  #record(batchId,source,plugin,result,started,attempts=[]){const record={batchId,sourceId:source.id,sourceType:source.source_type,sourceKey:source.source_key,sourceType:source.source_type,sourceName:source.label,
     pluginId:plugin?.manifest.id||source.plugin_id,pluginVersion:plugin?.manifest.version||source.plugin_version||'',status:result.status,itemCount:result.status==='ok'?result.items.length:0,durationMs:Date.now()-started,attempts,fallbackUsed:attempts.length>1,...(result.status==='error'?{error:result.error}:{})};
     this.onSourceResult(record);if(result.status==='error')this.onFailure({...record,retryable:result.error.retryable,action:result.error.action||''});return {...record,result};}
 }

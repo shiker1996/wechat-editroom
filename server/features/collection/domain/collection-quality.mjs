@@ -81,7 +81,7 @@ export function filterCollectedItems(items) {
  * Collapse repeated feed deliveries before persistence. The best copy wins;
  * duplicate provenance is retained on the winner for auditability.
  */
-export function dedupeCollectedItems(items) {
+export function dedupeCollectedItems(items, { preferGithubInterest = false } = {}) {
   const kept = [];
   const dropped = [];
   const byIdentity = new Map();
@@ -95,7 +95,10 @@ export function dedupeCollectedItems(items) {
       continue;
     }
     const previous = kept[previousIndex];
-    const winner = qualityOf(item) > qualityOf(previous) ? { ...item } : previous;
+    const isInterest = (entry) => entry.collectionSourceType === 'github-ai';
+    const preferItem = preferGithubInterest && isInterest(item) !== isInterest(previous)
+      ? isInterest(item) : qualityOf(item) > qualityOf(previous);
+    const winner = preferItem ? { ...item } : previous;
     const duplicate = winner === previous ? item : previous;
     const duplicateSources = new Set([
       ...(Array.isArray(previous.duplicateSourceKeys) ? previous.duplicateSourceKeys : []),

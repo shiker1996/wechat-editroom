@@ -21,7 +21,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261124-social-card-visual-paradigm-1";
+const styleVersion = "20261221-settings-collapse-1";
 const styleModules = {
   social: "/assets/styles/social.css",
   topics: "/assets/styles/topics.css",
@@ -102,19 +102,20 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20260911-batch-naming-account-profile-1";
+const moduleVersion = "20261221-creator-layout-1";
 
 const titles = {
-  dashboard: "工作台总览", batches: "批次管理", overview: "热点全景",
-  topics: "文章选题池", daily: "批次早报", tutorial: "自主写作", "social-topics": "图文选题池", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点事件创作", editor: "文章编辑器",
+  dashboard: "工作台总览", batches: "批次管理", overview: "热点发现",
+  topics: "文章选题池", daily: "批次早报", tutorial: "自主写作", "social-topics": "图文选题池", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
   preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
-  logs: "任务日志", calendar: "内容日历", "material-inbox": "素材入箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
+  logs: "任务日志", calendar: "内容日历", "material-inbox": "素材箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
 };
 
 async function go(route) {
   // 切换视图时退出任何沉浸式对话，避免全屏层残留并清除 body.chat-immersive
   exitImmersiveChats();
+  if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false, { restoreFocus: false });
   const rawRoute = String(route || "");
   const rawView = rawRoute.split("/")[0];
   const view = rawView === "models" ? "logs" : rawView;
@@ -232,7 +233,37 @@ function setRailCollapsed(collapsed) {
   try { localStorage.setItem("jianzhi.rail-collapsed", collapsed ? "1" : "0"); } catch { /* 隐私模式下不持久化布局偏好 */ }
 }
 
+let mobileRailReturnFocus = null;
+function isMobileRailLayout() {
+  return window.matchMedia("(max-width: 1024px)").matches;
+}
+
+function setMobileRailOpen(open, { restoreFocus = true } = {}) {
+  const mobile = isMobileRailLayout();
+  const next = Boolean(open) && mobile;
+  const wasOpen = document.body.classList.contains("mobile-rail-open");
+  document.body.classList.toggle("mobile-rail-open", next);
+  const toggle = document.getElementById("mobile-rail-toggle");
+  toggle?.setAttribute("aria-expanded", String(next));
+  toggle?.setAttribute("aria-label", next ? "关闭导航菜单" : "打开导航菜单");
+  const rail = document.querySelector(".rail");
+  if (rail) rail.inert = mobile && !next;
+  if (next && !wasOpen) {
+    mobileRailReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : toggle;
+    requestAnimationFrame(() => document.getElementById("mobile-rail-close")?.focus());
+  }
+  if (!next && wasOpen) {
+    document.body.classList.remove("mobile-rail-open");
+    if (restoreFocus) (mobileRailReturnFocus || toggle)?.focus?.();
+    mobileRailReturnFocus = null;
+  }
+}
+
 function toggleRail() {
+  if (isMobileRailLayout()) {
+    setMobileRailOpen(!document.body.classList.contains("mobile-rail-open"));
+    return;
+  }
   setRailCollapsed(!document.body.classList.contains("rail-collapsed"));
 }
 
@@ -244,6 +275,8 @@ function showDesktopShortcuts() {
 const commandPaletteItems = [
   { id: "dashboard", label: "工作台总览", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 今日工作 总览" },
   { id: "batches", label: "批次管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
+  { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
+  { id: "overview", label: "热点发现", group: "选题与素材", keywords: "热点全景 选题" },
   { id: "sources", label: "采集源", group: "工作区", shortcut: "Ctrl 3", keywords: "采集 rsshub reddit github" },
   { id: "editor", label: "文章编辑器", group: "工作区", shortcut: "Ctrl 4", keywords: "写作 文章 编辑" },
   { id: "logs", label: "任务日志", group: "工作区", keywords: "运行 日志" },
@@ -327,6 +360,7 @@ function bindCommandPalette() {
 }
 
 async function runDesktopCommand(command) {
+  if (command === "material-inbox" || command === "overview") return go(command);
   const routes = { dashboard: "dashboard", batches: "batches", sources: "sources", editor: "editor", logs: "logs", system: "system" };
   if (routes[command]) return go(routes[command]);
   if (command === "toggle-rail") return toggleRail();
@@ -379,10 +413,18 @@ function bindGlobal() {
     });
   });
   document.getElementById("nav").addEventListener("click", (event) => {
-    const item = event.target.closest("[data-view]"); if (item) go(item.dataset.view);
+    const item = event.target.closest("[data-view]");
+    if (item) {
+      if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
+      go(item.dataset.view);
+    }
   });
   document.addEventListener("click", (event) => {
-    const utilityView = event.target.closest(".nav-utility[data-view]"); if (utilityView) go(utilityView.dataset.view);
+    const utilityView = event.target.closest(".nav-utility[data-view]");
+    if (utilityView) {
+      if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
+      go(utilityView.dataset.view);
+    }
     const goButton = event.target.closest("[data-go]"); if (goButton) go(goButton.dataset.go);
     const immersiveButton = event.target.closest("[data-immersive-chat]");
     if (immersiveButton) {
@@ -413,11 +455,29 @@ function bindGlobal() {
     go(current);
   });
   document.getElementById("rail-toggle")?.addEventListener("click", toggleRail);
+  document.getElementById("mobile-rail-toggle")?.addEventListener("click", () => {
+    setMobileRailOpen(!document.body.classList.contains("mobile-rail-open"));
+  });
+  document.getElementById("mobile-rail-close")?.addEventListener("click", () => setMobileRailOpen(false));
+  document.getElementById("rail-backdrop")?.addEventListener("click", () => setMobileRailOpen(false));
+  window.matchMedia("(max-width: 1024px)").addEventListener("change", (event) => {
+    setMobileRailOpen(false, { restoreFocus: false });
+    if (event.matches) document.body.classList.remove("rail-collapsed");
+    else {
+      let savedCollapsed = false;
+      try { savedCollapsed = localStorage.getItem("jianzhi.rail-collapsed") === "1"; } catch { /* 隐私模式下不持久化布局偏好 */ }
+      setRailCollapsed(savedCollapsed);
+    }
+  });
+  setMobileRailOpen(false, { restoreFocus: false });
   document.getElementById("desktop-shortcuts-button")?.addEventListener("click", showDesktopShortcuts);
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-close-shortcuts]")) document.getElementById("desktop-shortcuts-dialog")?.close();
   });
-  try { setRailCollapsed(localStorage.getItem("jianzhi.rail-collapsed") === "1"); } catch { setRailCollapsed(false); }
+  let savedRailCollapsed = false;
+  try { savedRailCollapsed = localStorage.getItem("jianzhi.rail-collapsed") === "1"; } catch { /* 隐私模式下不持久化布局偏好 */ }
+  if (isMobileRailLayout()) document.body.classList.remove("rail-collapsed");
+  else setRailCollapsed(savedRailCollapsed);
   window.desktopBridge?.onCommand(dispatchDesktopCommand);
   window.addEventListener("hashchange", () => {
     const route = location.hash.slice(1);
@@ -455,6 +515,10 @@ function bindGlobal() {
       return;
     }
     if (event.key !== "Escape") return;
+    if (document.body.classList.contains("mobile-rail-open")) {
+      setMobileRailOpen(false);
+      return;
+    }
     exitImmersiveChats();
   });
   document.addEventListener("visibilitychange", () => {

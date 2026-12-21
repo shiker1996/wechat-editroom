@@ -9,7 +9,7 @@ import { bindPipelineHarnessGateway } from '../server/platform/skills/pipeline-r
 
 
 import { reviewSocialDelivery } from '../server/features/social-cards/application/social-card-model-review.mjs';
-import { runGroupAudit, applyGroupRepair } from '../server/features/social-cards/application/social-card-group-audit.mjs';
+import { runGroupAudit, applyGroupRepair, groupRepairBatches } from '../server/features/social-cards/application/social-card-group-audit.mjs';
 import { validateAiVisualScreenshotSet } from '../server/features/social-cards/application/social-card-beautify.mjs';
 
 function fixture(t) {
@@ -70,37 +70,33 @@ const section=(n,color)=>'<section class="page" data-page="'+n+'"><div class="pa
 const documentOf=colors=>'<style>body{margin:0}.page{width:375px;height:667px;overflow:hidden;background:white}.page-inner{display:flex}</style>'+
   colors.map((color,i)=>'<!-- CARD-PAGE:'+(i+1)+':START -->'+section(i+1,color)+'<!-- CARD-PAGE:'+(i+1)+':END -->').join('');
 
-test('整组一次视觉审稿，集中修复两轮，最终交付复测后的截图',async t=>{
+test('实测低对比先由程序批量试修，不再消耗模型修复轮次',async t=>{
   const dir=fixture(t);
   const htmlPath=path.join(dir,'cards.html');
   fs.writeFileSync(htmlPath,documentOf(['#eee','#eee','#111']));
   const calls=[];
   const gateway={complete:async req=>{
     calls.push(req);
-    if(req.imageInputs && calls.length>1) return {content:JSON.stringify({findings:[]})};
-    if(req.imageInputs) return {content:JSON.stringify({findings:[{type:'visual',page:3,evidence:'审美偏好',suggestion:'换色',repair:'none'}]})};
-    const pages=JSON.parse(req.messages[1].content).pages;
-    return {content:JSON.stringify({pages:pages.map(p=>({page:p.page,html:section(p.page,p.page===2 && calls.length===2?'#bbb':'#111')}))})};
+    return {content:JSON.stringify({findings:[{type:'visual',page:3,evidence:'审美偏好',suggestion:'换色',repair:'none'}]})};
   }};
   const result=await runGroupAudit({htmlPath,outputDir:path.join(dir,'output'),gateway,provider:'generator',
     store:{getExtensionSetting:()=>({value:{socialVisionProvider:'vision'}})},stories:[{},{},{}],validateScreenshots:validateAiVisualScreenshotSet});
-  assert.deepEqual(calls.map(i=>i.provider),['vision','generator','generator','vision']);
-  assert.deepEqual(result.audit.modelReview.recheck.pages,[1,2]);
-  assert.equal(result.audit.modelReview.recheck.visual,'completed');
-  assert.deepEqual(result.audit.advisories.filter(i=>i.code==='AI_VISUAL_REVIEW').map(i=>i.page),[3]);
-  assert.equal(JSON.parse(calls.at(-1).messages[1].content).pages.length,2);
-  assert.deepEqual(result.audit.history.map(i=>i.pages),[[1,2],[2]]);
-  assert.equal(result.audit.browserPasses,3);
+  assert.deepEqual(calls.map(i=>i.provider),['vision']);
+  assert.deepEqual(result.audit.history,[{source:'program',pages:[1,2],accepted:true}]);
+  assert.equal(result.audit.browserPasses,2);
   assert.equal(result.audit.valid,true);
   assert.equal(result.check.valid,true);
-  assert.equal(fs.readFileSync(htmlPath,'utf8'),documentOf(['#111','#111','#111']));
+  assert.ok(fs.readFileSync(htmlPath,'utf8').includes('#6b6b6b'));
+  assert.equal(result.audit.modelReview.visual,'completed');
+  assert.equal(result.audit.modelReview.reviewedBeforeRepair,false);
+  assert.deepEqual(result.audit.advisories.filter(i=>i.code==='AI_VISUAL_REVIEW').map(i=>i.page),[3]);
 });
 
 test('不得修改非目标页面、插入脚本或重复提交同一页',()=>{
   const html=documentOf(['#111','#eee']);
   const page={page:2,html:section(2,'#111')};
   assert.throws(()=>applyGroupRepair(html,new Set([1]),[page]));
-  assert.throws(()=>applyGroupRepair(html,new Set([2]),[{...page,html:page.html.replace('<p','<style>body{color:red}</style><p')}]),/修复页超出允许范围/);
+  assert.throws(()=>applyGroupRepair(html,new Set([2]),[{...page,html:page.html.replace('<p','<style>.page[data-page="3"] p{color:red}</style><p')}]),/修复页超出允许范围/);
   assert.throws(()=>applyGroupRepair(html,new Set([2]),[page,page]));
   assert.throws(()=>applyGroupRepair(html,new Set([2]),[{...page,html:page.html.replace('<p','<p onclick="1"')}]));
 });
@@ -135,12 +131,57 @@ test('两轮修复后仍有溢出时阻止交付',async t=>{
   assert.equal(recovered.audit.history[0].accepted,true);
 });
 
-test('修复页保留既有专属样式，不接受新的样式标签',()=>{
-  const style='<style>.page[data-page="2"] p{color:black}</style>';
-  const html=documentOf(['black','navy']).replace('</section><!-- CARD-PAGE:2',style+'</section><!-- CARD-PAGE:2');
-  const patch={page:2,html:section(2,'black')};
-  assert.ok(applyGroupRepair(html,new Set([2]),[patch]).html.includes(style));
-  assert.throws(()=>applyGroupRepair(html,new Set([2]),[{...patch,html:patch.html.replace('<p',style+'<p')}]));
+test('模型修复被接受且浏览器复测通过后，只复审改动页并覆盖旧审稿意见',async t=>{
+  const dir=fixture(t);
+  const htmlPath=path.join(dir,'overflow-repair.html');
+  const oversized=height=>section(1,'black').replace('<p style="','<strong>标题</strong><p style="margin-top:'+height+'px;');
+  fs.writeFileSync(htmlPath,documentOf(['black','navy']).replace(section(1,'black'),oversized(1000)));
+  const calls=[]; let textCalls=0;
+  const gateway={complete:async req=>{
+    calls.push(req);
+    if(req.imageInputs){
+      const recheck=req.messages[0].content.includes('只复审所附修改页');
+      return {content:JSON.stringify({findings:recheck?[]:[{type:'visual',page:1,evidence:'标题与正文间距过大',suggestion:'缩短间距',repair:'readability'}]})};
+    }
+    textCalls++;
+    const pages=JSON.parse(req.messages[1].content).pages;
+    return {content:JSON.stringify({pages:pages.map(p=>({page:p.page,html:oversized(textCalls===1?950:20)}))})};
+  }};
+  const result=await runGroupAudit({htmlPath,outputDir:path.join(dir,'output'),gateway,provider:'generator',
+    store:{getExtensionSetting:()=>({value:{socialVisionProvider:'vision'}})},stories:[{},{}],validateScreenshots:validateAiVisualScreenshotSet});
+  assert.deepEqual(calls.map(call=>call.imageInputs?'vision':'text'),['vision','text','text','vision']);
+  assert.equal(textCalls,2);
+  assert.deepEqual(result.audit.history.filter(event=>event.source==='model').map(event=>event.accepted),[true,true]);
+  assert.equal(result.audit.valid,true);
+  assert.equal(result.audit.modelReview.visual,'completed');
+  assert.deepEqual(result.audit.modelReview.recheck.pages,[1]);
+  assert.equal(result.audit.modelReview.recheck.visual,'completed');
+  assert.equal(result.audit.advisories.filter(i=>i.code==='AI_VISUAL_REVIEW').length,0);
+  assert.equal(JSON.parse(calls.at(-1).messages[1].content).pages.length,1);
+});
+
+test('修复页保留既有专属样式，并把模型返回的样式收窄为本页覆盖',()=>{
+  const originalStyle='<style>.page[data-page="2"] p{color:#555}.p2-note{color:#555}</style>';
+  const html=documentOf(['black','navy']).replace('</section><!-- CARD-PAGE:2',originalStyle+'</section><!-- CARD-PAGE:2');
+  const returned='<section class="page" data-page="2"><style>body{color:red}.p2-note{color:#111}.page[data-page="2"] p{color:#222}</style>'
+    +'<div class="page-inner"><p style="color:#222">正文第2页</p></div></section>';
+  const result=applyGroupRepair(html,new Set([2]),[{page:2,html:returned}]).html;
+  assert.ok(result.includes(originalStyle));
+  assert.ok(result.indexOf(originalStyle)<result.indexOf('.p2-note{color:#111}'));
+  assert.ok(result.includes('.page[data-page="2"] .p2-note{color:#111}'));
+  assert.ok(result.includes('.page[data-page="2"] p{color:#222}'));
+  assert.ok(!result.includes('body{color:red}'));
+  assert.throws(()=>applyGroupRepair(html,new Set([2]),[{page:2,html:returned.replace('body{color:red}','@import url(x);')}]),/修复页超出允许范围/);
+  assert.throws(()=>applyGroupRepair(html,new Set([2]),[{page:2,html:returned.replace('</section>','<script>alert(1)</script></section>')}]),/修复页超出允许范围/);
+});
+
+test('集中修复按输出预算分成小批，避免单次重写全部页面',()=>{
+  const pages=Array.from({length:5},(_,i)=>({page:i+1,story:['标题'],html:'x'.repeat(7000),issues:['对比度不足']}));
+  const batches=groupRepairBatches(pages);
+  assert.ok(batches.length>=3);
+  assert.ok(batches.every(batch=>batch.length<=2));
+  assert.deepEqual(batches.flat().map(page=>page.page),[1,2,3,4,5]);
+  assert.deepEqual(groupRepairBatches(pages.slice(0,2)).map(batch=>batch.length),[2]);
 });
 
 test('修改页复审只发送该页并恢复原始页码',async t=>{

@@ -693,7 +693,7 @@ function setWritingDeskAvailability(available) {
   view.querySelectorAll(selectors.join(",")).forEach((control)=>{control.disabled=!available;});
   view.querySelectorAll('input[name="doc-kind"]').forEach((control)=>{control.disabled=!available;});
   const editor=document.getElementById("markdown-editor");
-  if(editor)editor.placeholder=available?"# 标题\n\n从这里开始写作……":"请先从热点全景创建选题，并在文章编辑室锁定候选";
+  if(editor)editor.placeholder=available?"# 标题\n\n从这里开始写作……":"请先从热点发现创建选题，并在文章编辑室锁定候选";
 }
 
 async function loadWritingDesk() {
@@ -735,7 +735,7 @@ async function loadWritingDesk() {
   const ctxEl = document.getElementById("draft-context");
   if (ctxEl) ctxEl.innerHTML = writingOptions.length
     ? "事实、观点、禁写项不会被压缩"
-    : '当前没有可编辑文稿。<a class="primary-button editor-empty-primary" href="#overview">前往热点全景创建选题</a><small>创建后请在文章编辑室锁定候选，再返回这里写作。</small>';
+    : '当前没有可编辑文稿。<a class="primary-button editor-empty-primary" href="#overview">前往热点发现创建选题</a><small>创建后请在文章编辑室锁定候选，再返回这里写作。</small>';
   await loadSelectedDocument();
 }
 
@@ -1096,14 +1096,15 @@ async function runTypeset(imageDeliveryMode = "auto") {
 // batch-drawer 的成稿完成跳转依赖该桥接
 window.loadSelectedDocument = loadSelectedDocument;
 // 成稿链完成后的自动跳转桥接：切换到编辑器并打开指定候选的终稿
-window.loadWritingDeskForCandidate = async (candidateId) => {
+window.loadWritingDeskForCandidate = async (candidateId, kind = "final") => {
   const select = document.getElementById("writing-candidate");
   if (!select) return;
   const hasOption = [...select.options].some((option) => option.value === String(candidateId));
   if (!hasOption) await loadWritingDesk();
   if (candidateId == null || ![...select.options].some((option) => option.value === String(candidateId))) return;
-  const finalRadio = document.querySelector('input[name="doc-kind"][value="final"]');
-  if (finalRadio && !finalRadio.checked) finalRadio.checked = true;
+  const requestedKind = candidateId === "daily" ? "final" : kind === "draft" ? "draft" : "final";
+  const kindRadio = document.querySelector(`input[name="doc-kind"][value="${requestedKind}"]`);
+  if (kindRadio && !kindRadio.checked) kindRadio.checked = true;
   select.value = String(candidateId);
   await loadSelectedDocument();
 };

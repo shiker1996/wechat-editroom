@@ -3,18 +3,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-test('侧栏按六个工作区组织并自动展开当前工作区', () => {
+test('侧栏按创作任务组织并自动展开当前工作区', () => {
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const main = fs.readFileSync(new URL('../public/src/main.js', import.meta.url), 'utf8');
   const publication = fs.readFileSync(new URL('../public/src/views/publication.js', import.meta.url), 'utf8');
   const styles = readStyles();
   const editorCss = fs.readFileSync(new URL('../public/assets/styles/editor.css', import.meta.url), 'utf8');
-  for (const label of ['今日工作', '采集', '文章生产', '图文生产', '发布', '资产']) {
+  for (const label of ['工作台', '选题与素材', '文章创作', '图文创作', '发布与复盘', '内容资产']) {
     assert.match(html, new RegExp(label));
   }
-  assert.equal((html.match(/class="nav-group"/g) || []).length, 6);
-  assert.equal((html.match(/class="nav-item/g) || []).length, 24);
-  assert.match(html, /data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材入箱/);
+  assert.equal((html.match(/class="nav-group"/g) || []).length, 7);
+  assert.equal((html.match(/class="nav-item/g) || []).length, 23);
+  const sharedGroup = html.match(/<details class="nav-group" data-nav-group="collection">([\s\S]*?)<\/details>/)?.[1] || "";
+  assert.match(sharedGroup, /data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
+  assert.match(sharedGroup, /data-view="overview"[^>]*>[\s\S]*?nav-label">热点发现/);
+  assert.doesNotMatch(sharedGroup, /data-view="sources"/);
   assert.match(html, /data-view="wechat-review-prep"[^>]*>[\s\S]*?nav-label">复盘数据台/);
   assert.match(html, /data-view="wechat-review"[^>]*>[\s\S]*?nav-label">公众号复盘/);
   assert.match(html, /data-view="content-feedback"[^>]*>[\s\S]*?nav-label">内容反哺/);
@@ -51,10 +54,12 @@ test('侧栏按六个工作区组织并自动展开当前工作区', () => {
   assert.doesNotMatch(feedback, /data-feedback-handoff-target/);
   assert.doesNotMatch(fs.readFileSync(new URL('../public/src/views/editor.js', import.meta.url), 'utf8'), /takeFeedbackHandoff/);
   assert.match(html,/data-view="topics"[^>]*>[\s\S]*?nav-label">文章选题池/);
-  assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点事件/);
+  assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作/);
   assert.doesNotMatch(html, /data-view="models">模型运行/);
-  assert.match(html, /class="rail-utility-group" aria-label="扩展与定制"/);
-  for (const view of ['skills', 'system']) assert.match(html, new RegExp(`class="nav-utility" data-view="${view}"`));
+  const settingsGroup = html.match(/<details class="nav-group" data-nav-group="settings">([\s\S]*?)<\/details>/)?.[1] || "";
+  assert.match(settingsGroup, /<summary title="设置与扩展" aria-label="设置与扩展"/);
+  for (const view of ['sources', 'skills', 'account', 'system']) assert.match(settingsGroup, new RegExp(`data-view="${view}"`));
+  for (const view of ['sources', 'skills', 'system']) assert.match(html, new RegExp(`class="nav-utility" data-view="${view}"`));
   assert.doesNotMatch(html, /data-view="themes"/);
   assert.ok(html.indexOf('data-view="skills"') < html.indexOf('data-view="system"'));
   assert.match(main, /group\.open = Boolean\(activeNavItem && group\.contains\(activeNavItem\)\)/);
@@ -64,7 +69,7 @@ test('侧栏按六个工作区组织并自动展开当前工作区', () => {
   assert.match(styles, /\.content-feedback-metrics\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(editorCss, /\.content-feedback-metrics\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(styles, /\.rail nav \{ flex:none;max-height:240px/);
-  assert.ok(html.indexOf('data-view="system"') > html.indexOf('class="rail-utility-group"'));
+  assert.ok(html.indexOf('data-view="system"') > html.indexOf('data-nav-group="settings"'));
   assert.match(styles,/nav \{ flex:1;min-height:0/);
 });
 

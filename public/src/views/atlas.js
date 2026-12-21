@@ -349,13 +349,13 @@ async function loadAtlas() {
   const graph = document.getElementById("event-graph");
   if (graph) {
     graph.setAttribute("aria-busy", "true");
-    graph.innerHTML = '<div class="empty-state">正在加载热点全景…</div>';
+    graph.innerHTML = '<div class="empty-state">正在加载热点发现…</div>';
   }
   try {
     state.atlas = await request(`/api/batches/${encodeURIComponent(batch.id)}/overview`);
     resetGraphView({ autoFocus: true });
     renderAtlas();
-  } catch (err) { toast("加载热点全景失败: " + err.message, "error"); }
+  } catch (err) { toast("加载热点发现失败: " + err.message, "error"); }
   finally { graph?.removeAttribute("aria-busy"); }
 }
 
@@ -598,7 +598,7 @@ function eventDetailHtml(event) {
 
 function openEventDetail(eventId) {
   const event = state.atlas?.events?.find((item) => item.event_id === eventId);
-  if (!event) return toast("没有找到该事件，请先刷新热点全景");
+  if (!event) return toast("没有找到该事件，请先刷新热点发现");
   const dialog = document.getElementById("event-detail-dialog");
   const title = document.getElementById("event-detail-title");
   const content = document.getElementById("event-detail-content");
@@ -663,7 +663,7 @@ function renderAtlas() {
 
 async function createCompositeFromEvent(batchId, eventId, tracks = ['article']) {
   const event = state.atlas?.events?.find((item) => item.event_id === eventId);
-  if (!event) return toast("没有找到该事件，请先刷新热点全景");
+  if (!event) return toast("没有找到该事件，请先刷新热点发现");
   const contentClass = socialContentClassOf(event);
   const socialMaterialType = socialMaterialTypeOf(event);
   const socialPresentation = socialPoolPresentation(socialMaterialType, { eventSocial: true });
@@ -690,7 +690,7 @@ async function createCompositeFromEvent(batchId, eventId, tracks = ['article']) 
 
 async function createCompositeFromHotlist(batchId, eventId, tracks = ['article']) {
   const item = state.atlas?.eventHotlist?.find((entry) => entry.eventId === eventId);
-  if (!item) return toast("没有找到该热榜事件，请先刷新热点全景");
+  if (!item) return toast("没有找到该热榜事件，请先刷新热点发现");
   const socialMaterialType = socialMaterialTypeOf(item);
   const socialPresentation = socialPoolPresentation(socialMaterialType, { eventSocial: true });
   const hotspotIds = item.hotspotIds || [];
@@ -722,7 +722,7 @@ async function offerPoolExit(tracks, message, { eventSocial = false, socialMater
 async function createCompositeFromDimension(batchId, nodeId, tracks = ['article']) {
   const graph = state.atlas?.graph;
   const node = graph?.nodes.find((item) => item.id === nodeId);
-  if (!node || node.type === "event") return toast("没有找到该维度分组，请先刷新热点全景");
+  if (!node || node.type === "event") return toast("没有找到该维度分组，请先刷新热点发现");
   const eventIds = graph.edges.filter((edge) => edge.to === nodeId).map((edge) => edge.from.replace(/^event:/, ""));
   const hotspotIds = [...new Set(eventIds.flatMap((eventId) => (state.atlas.events || []).find((event) => event.event_id === eventId)?.hotspot_ids || []))];
   if (hotspotIds.length < 2) return toast("该维度分组关联的热点不足以创建综合选题");
