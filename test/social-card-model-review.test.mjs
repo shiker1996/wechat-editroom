@@ -171,6 +171,9 @@ test('修复页保留既有专属样式，并把模型返回的样式收窄为�
   assert.ok(result.includes('.page[data-page="2"] .p2-note{color:#111}'));
   assert.ok(result.includes('.page[data-page="2"] p{color:#222}'));
   assert.ok(!result.includes('body{color:red}'));
+  const splitTag = returned.replace('</section>', '<scr<style>.p2-note{color:#111}</style>ipt>alert(1)</section>');
+  const separated = applyGroupRepair(html,new Set([2]),[{page:2,html:splitTag}]).html;
+  assert.doesNotMatch(separated, /<script\b/i);
   assert.throws(()=>applyGroupRepair(html,new Set([2]),[{page:2,html:returned.replace('body{color:red}','@import url(x);')}]),/修复页超出允许范围/);
   assert.throws(()=>applyGroupRepair(html,new Set([2]),[{page:2,html:returned.replace('</section>','<script>alert(1)</script></section>')}]),/修复页超出允许范围/);
 });

@@ -110,7 +110,8 @@ export function applyGroupRepair(html,requested,patches) {
     const body = raw.replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi,(_,css)=>{
       const scoped = scopeReturnedPageCss(css,page);
       if (scoped.trim()) returnedStyles.push(scoped);
-      return '';
+      // Keep a separator so text on either side cannot form a new HTML tag.
+      return ' ';
     });
     if (!/^\s*<(section|div)\b[^>]*>[\s\S]*<\/\1>\s*$/i.test(body) ||
         /CARD-PAGE:|<\s*\/?\s*(?:script|iframe|object|embed|form|link|base|meta|html|body|head|style)\b|\son\w+\s*=|javascript:|@import|url\s*\(|\s(?:src|href)\s*=\s*["']?\s*(?:https?:|\/\/)/i.test(body)) {
