@@ -8,6 +8,7 @@ import { bindQuickMaterialCapture } from "./core/quick-material.js";
 import { bindFirstRunWizard, openFirstRunWizard, shouldOpenFirstRunWizard } from "./core/first-run.js";
 
 const viewModules = {
+  radar: "./views/radar.js",
   dashboard: "./views/dashboard.js", batches: "./views/batches.js", overview: "./views/atlas.js",
   topics: "./views/topics.js", daily: "./views/daily.js", tutorial: "./views/tutorial.js", "social-topics": "./views/topics.js", "social-editor": "./views/social-editor.js", "social-custom": "./views/social-editor.js", "social-event": "./views/social-editor.js", editorial: "./views/editorial.js",
   editor: "./views/editor.js", preview: "./views/preview.js", cover: "./views/cover.js", publication: "./views/publication.js",
@@ -23,14 +24,16 @@ const viewSectionAliases = { "social-custom": "view-social-editor", "social-even
 
 const styleVersion = "20261221-settings-collapse-1";
 const styleModules = {
+  radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
   topics: "/assets/styles/topics.css",
   editor: "/assets/styles/editor.css",
   system: "/assets/styles/system.css",
   office: "/assets/styles/office.css",
 };
-const styleOrder = ["social", "topics", "editor", "system", "office"];
+const styleOrder = ["radar", "social", "topics", "editor", "system", "office"];
 const viewStyles = {
+  radar: ["radar"],
   overview: ["topics"],
   topics: ["topics"],
   "social-topics": ["topics", "social"],
@@ -105,7 +108,7 @@ let navigatingFromHistory = false;
 const moduleVersion = "20261221-creator-layout-1";
 
 const titles = {
-  dashboard: "工作台总览", batches: "批次管理", overview: "热点发现",
+  radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "热点发现",
   topics: "文章选题池", daily: "批次早报", tutorial: "自主写作", "social-topics": "图文选题池", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
   preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
@@ -274,6 +277,7 @@ function showDesktopShortcuts() {
 
 const commandPaletteItems = [
   { id: "dashboard", label: "工作台总览", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 今日工作 总览" },
+  { id: "radar", label: "热点雷达", group: "工作区", keywords: "资讯 选题篮" },
   { id: "batches", label: "批次管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
   { id: "overview", label: "热点发现", group: "选题与素材", keywords: "热点全景 选题" },

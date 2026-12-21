@@ -121,6 +121,30 @@ export async function handleSystemRoutes(context) {
   const collectorRuntime=()=>createCollectorRuntime({root,config,configurationResolver:(manifest)=>extensionConfiguration.resolve({extensionType:'collector',extensionId:manifest.id,manifest})});
   const configurationCatalog=()=>buildConfigurationCatalog({root,config});
   const resourceFallback=()=>({});
+  if (pathname.startsWith('/api/radar/')) {
+    const {radar}=context;
+    try {
+      if(request.method==='GET' && pathname==='/api/radar/items'){
+        const page=Number(searchParams.get('page'));
+        if(!Number.isSafeInteger(page)||page<0||page>1000000) throw new Error('无效页码');
+        json(response,200,radar.list(searchParams.get('mode'),page));
+      } else if(request.method==='POST' && ['/api/radar/ingest','/api/radar/pick','/api/radar/configure','/api/radar/refresh'].includes(pathname)){
+        if(pathname==='/api/radar/ingest'){
+          const auth=validIngestToken(request,config);
+          if(!auth.ok){json(response,auth.status,{error:auth.error});return true;}
+          const data=normalizeExternalIngest(await body(request));
+          const result=radar.save(data.sourceKey,data.sourceName,data.items);
+          json(response,202,{...result,duplicates:result.duplicates+data.duplicates});
+        } else {
+          const input=await body(request);
+          if(pathname==='/api/radar/pick') json(response,200,radar.pick(input.id,input.picked));
+          else if(pathname==='/api/radar/configure') json(response,200,radar.configure(input.key,input.minutes));
+          else json(response,200,await radar.refresh(input.key));
+        }
+      } else json(response,404,{error:'未知雷达接口'});
+    } catch(error){json(response,400,{error:error.message});}
+    return true;
+  }
   if (request.method === 'POST' && pathname === '/api/ingest/items') {
     const auth = validIngestToken(request, config);
     if (!auth.ok) { json(response, auth.status, { code: 'INGEST_AUTH_FAILED', error: auth.error }); return true; }

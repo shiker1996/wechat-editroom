@@ -35,6 +35,7 @@ import { handleContentRoutes } from './server/platform/http/routes/content-route
 import { handleContentFeedbackRoutes } from './server/platform/http/routes/content-feedback-routes.mjs';
 import { handleMaterialRoutes } from './server/platform/http/routes/material-routes.mjs';
 import { handleModelRoutes } from './server/platform/http/routes/model-routes.mjs';
+import { Radar, radarCollector } from './server/features/collection/application/radar.mjs';
 import { handleSystemRoutes } from './server/platform/http/routes/system-routes.mjs';
 import { handleMediaRoutes } from './server/platform/http/routes/media-routes.mjs';
 import { handleArticleRoutes } from './server/platform/http/routes/article-routes.mjs';
@@ -467,7 +468,7 @@ async function api(request, response, url) {
   if (await handleMaterialRoutes({ request, response, pathname, searchParams, store, json, body, root })) return;
   if (await handleContentFeedbackRoutes({ request, response, pathname, searchParams, store, artifactRoots, json, body, root, models })) return;
   if (await handleContentRoutes({ request, response, pathname, searchParams, store, artifactRoots, mime, json, body, root, models })) return;
-  if (await handleSystemRoutes({ request, response, pathname, searchParams, root, resourceRoot: runtimePaths.appRoot, config, store, batchWorkdir, json, body, aiJobs,
+  if (await handleSystemRoutes({ radar, request, response, pathname, searchParams, root, resourceRoot: runtimePaths.appRoot, config, store, batchWorkdir, json, body, aiJobs,
     binaryBody, createWorkbenchBackup, models, candidateEventGroups })) return;
   const mediaResult = await handleMediaRoutes({ request, response, pathname, searchParams, store, config, json, body, path, fs, os, mime, root, execFileAsync, isInsideRoots, getImageWorkspace, getCdnUploadConfiguration, batchArticlesDir, saveLocalImage, uploadImageToCdn, articleWorkdir, models, planImagePlaceholders, writeUtf8, saveImageMetadata, imageManifestFile, aiJobs, planArticleVisuals, analyzeVisualComplexity });
   if (mediaResult !== false) return mediaResult;
@@ -539,7 +540,11 @@ server.on('error', async (error) => {
   process.exitCode = 1;
 });
 
+const radar = new Radar(store, radarCollector(root,config,extensionConfigurationService),
+  () => [...jobs.jobs.values()].some(job => job.status === 'running'));
+let radarTimer;
 server.listen(config.port, '127.0.0.1', () => {
+  if (!demo) radarTimer = radar.start();
   console.log(`公众号工作台已启动：http://127.0.0.1:${config.port}`);
   if (demoProduction) console.log('生产数据预览：已复制 workbench.db 到独立快照 data/demo-production.db，HTTP 接口为只读。');
   else if (demo) console.log('演示模式：使用独立演示库 data/demo.db，无模型服务商也可浏览各视图。');
@@ -549,6 +554,7 @@ let shuttingDown=false;
 function shutdown(signal){
   if(shuttingDown)return;shuttingDown=true;
   console.log(`收到 ${signal}，正在安全关闭工作台`);
+  clearInterval(radarTimer);
   server.close(()=>{try{store.close();}finally{instanceLock.release();process.exit(0);}});
   setTimeout(()=>process.exit(1),10_000).unref();
 }

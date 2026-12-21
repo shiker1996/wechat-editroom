@@ -1,0 +1,14 @@
+#view-radar .radar-toolbar,#view-radar .radar-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#view-radar .radar-toolbar{margin:12px 0 20px}
+#view-radar [data-create]{margin-left:auto}
+#view-radar .panel{padding:18px 22px;margin-bottom:16px}
+#view-radar .radar-row{padding:17px 0;border-bottom:1px solid color-mix(in srgb,currentColor 13%,transparent)}
+#view-radar .radar-row:last-child{border:0}
+#view-radar .radar-row>div{flex:1 1 300px;overflow-wrap:anywhere}
+#view-radar small{display:block;opacity:.75;font-size:12px;line-height:1.8}
+#view-radar summary{cursor:pointer;font-weight:600}
+#view-radar a{font-size:17px;line-height:1.6;color:inherit;font-weight:600;text-decoration:none}
+#view-radar a:hover{text-decoration:underline}
+#view-radar p{font-size:14px;opacity:.8;line-height:1.65;margin:6px 0}
+#view-radar select{width:auto;max-width:100%}
+#view-radar .radar-empty{text-align:center;padding:48px 0}

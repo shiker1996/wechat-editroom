@@ -13,7 +13,8 @@ test('侧栏按创作任务组织并自动展开当前工作区', () => {
     assert.match(html, new RegExp(label));
   }
   assert.equal((html.match(/class="nav-group"/g) || []).length, 7);
-  assert.equal((html.match(/class="nav-item/g) || []).length, 23);
+  assert.equal((html.match(/class="nav-item/g) || []).length, 24);
+  assert.match(html, /data-view="radar"/);
   const sharedGroup = html.match(/<details class="nav-group" data-nav-group="collection">([\s\S]*?)<\/details>/)?.[1] || "";
   assert.match(sharedGroup, /data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
   assert.match(sharedGroup, /data-view="overview"[^>]*>[\s\S]*?nav-label">热点发现/);
