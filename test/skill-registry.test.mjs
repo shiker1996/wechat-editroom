@@ -22,7 +22,7 @@ test('技能注册中心发现项目技能并生成稳定 Prompt 哈希', () => 
 });
 
 test('技能注册中心展示实际生效的配置版本',()=>{
-  const workspaceRoot=fs.mkdtempSync(path.join(process.cwd(),'.codex-test-tmp','configured-skill-registry-'));
+  const workspaceRoot=fs.mkdtempSync(path.join(os.tmpdir(),'configured-skill-registry-'));
   try{
     const skillDir=path.join(workspaceRoot,'skills','demo');fs.mkdirSync(skillDir,{recursive:true});
     fs.writeFileSync(path.join(skillDir,'SKILL.md'),'---\nname: Demo\nversion: builtin\n---\n\n规则','utf8');
