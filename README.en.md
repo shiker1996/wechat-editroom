@@ -25,7 +25,7 @@ If you are tired of copying sources, decisions, and drafts between browser tabs 
 
 <p align="center">
   <a href="https://github.com/shiker1996/jianzi-editroom/releases/latest">Download the Windows app</a> ·
-  <a href="https://wechat-newsroom-guide.vercel.app/">Take the online tour</a> ·
+  <a href="https://wechat-newsroom-guide.vercel.app/">Visual beginner tutorial</a> ·
   <a href="https://github.com/shiker1996/jianzi-editroom/issues">Report an issue</a>
 </p>
 
@@ -93,7 +93,7 @@ To use built-in AI from the 见字 interface, or to use hotspot radar / daily br
 
 ## See it before installing
 
-Open the [online tutorial and read-only tour](https://wechat-newsroom-guide.vercel.app/) to see the dashboard, topic pools, article editor, and social-card workspace first.
+Open the [visual beginner tutorial](https://wechat-newsroom-guide.vercel.app/) to walk through installation, configuration, creation, and delivery with current interface screenshots before you install.
 
 The tour uses reviewed, de-identified demo data. It does not need a model key and does not connect to your local workspace.
 

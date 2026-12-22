@@ -4,6 +4,25 @@ import { request } from "../core/http.js";
 import { escapeHtml, toast, providerOptions, confirmAction, formatTime } from "../core/ui.js";
 import loadOverview, { stages, renderBatchSwitcher, localDate, batchDisplayTitle } from "./dashboard.js";
 
+function curatedMaterialGroups(items) {
+  const groups = new Map();
+  for (const item of items) {
+    let raw = {};
+    try { raw = JSON.parse(item.raw_json || "{}"); } catch {}
+    const key = raw.radarEventId || String(item.id);
+    if (!groups.has(key)) groups.set(key, {
+      title: raw.radarEventDisplayTitle || raw.radarCard?.conclusion || raw.radarEventTitle || item.title,
+      items: [],
+    });
+    groups.get(key).items.push(item);
+  }
+  return [...groups.values()].map((group, index) => `<div class="curated-event-group">
+    <strong>${String(index + 1).padStart(2, "0")} · ${escapeHtml(group.title || "雷达事件")}</strong>
+    <small>${group.items.length} 条报道</small>
+    ${group.items.map(item => `<a href="${escapeHtml(item.url || "#")}" target="_blank" rel="noreferrer"><span>${escapeHtml(item.title || item.url || "")}</span><em>${escapeHtml(item.source_name || "热点雷达")}</em></a>`).join("")}
+  </div>`).join("") || '<p class="muted">尚无导入素材。</p>';
+}
+
 function isGitHubRepositoryUrl(value) {
   try {
     const url = new URL(String(value || "").trim());
@@ -128,6 +147,21 @@ export async function createCuratedBatch(event) {
       : await request("/api/batches/curated", { method: "POST", body: JSON.stringify({ ...payload, date, title: String(data.get("title") || "") }) });
     const imported = batch.radar_selection || {};
     state.activeBatchId = batch.id;
+    if (batchId && !imported.added && imported.skipped) {
+      const impact = $("#curated-batch-impact");
+      impact.textContent = `这 ${imported.skipped} 条素材已在所选创作记录中，未重复导入。`;
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "ghost-button";
+      open.textContent = "查看该创作记录";
+      open.addEventListener("click", () => {
+        $("#curated-batch-dialog").close();
+        openBatch(batch.id);
+      });
+      impact.append(" ", open);
+      toast("素材已在创作记录中，未重复导入");
+      return;
+    }
     $("#curated-batch-dialog").close();
     toast(imported.added
       ? `已加入创作记录：新增 ${imported.added} 条素材${imported.skipped ? `，${imported.skipped} 条已在创作记录中` : ""}。下一步从语义打标开始完整研判。`
@@ -216,7 +250,7 @@ export async function openBatch(id, mode) {
   const intakeSection = isBreaking
     ? `<section class="drawer-section breaking-intake-section"><div class="pipeline-heading"><div><span class="kicker">BREAKING INTAKE</span><h3>突发专题素材</h3></div><span class="composite-badge">独立创作记录</span></div><p>该事件不参与每日热点的“核心 8 条 + 黑马 2 条”竞争；研判后按创建时选择的方向进入文章池或图文池。</p><div class="breaking-material-list">${materialLinks.map((item, index) => `<a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer"><b>${String(index + 1).padStart(2, "0")}</b><span>${escapeHtml(item.title || item.url)}</span><em class="material-status ${escapeHtml(item.status || "pending")}">${item.status === "ok" ? "已抓取" : item.status === "error" ? "抓取失败" : "待抓取"}</em></a>`).join("")}</div><details class="breaking-add-material"><summary>补充更多素材链接</summary><textarea id="breaking-more-materials" rows="3" placeholder="每行一个链接"></textarea><button class="outline-button" data-breaking-add-material>添加素材</button></details></section>`
     : isCurated
-      ? `<section class="drawer-section curated-intake-section" data-section="intake"><div class="pipeline-heading"><div><span class="kicker">RADAR CURATED BATCH</span><h3>创作记录 · 雷达选题</h3></div><span class="composite-badge">全量深研</span></div><p>本创作记录不运行采集源；以下 ${curatedHotspots.length} 条素材来自你从热点雷达选入的选题。<strong>优先复用雷达近期标签与事件卡，直接进入常规联网深研</strong>，跳过重复打标、事件卡生成、轻量初筛与 Top-K 名额；若个别事件缺少近期标签/事件卡，会自动回退补全后再深研。事实证据与候选资格门禁仍然保留。</p><div class="curated-material-list">${curatedHotspots.map((item, index) => `<a href="${escapeHtml(item.url || "#")}" target="_blank" rel="noreferrer"><b>${String(index + 1).padStart(2, "0")}</b><span>${escapeHtml(item.title || item.url || "")}</span><em>${escapeHtml(item.source_name || "热点雷达")}</em></a>`).join("") || '<p class="muted">尚无导入素材。</p>'}</div></section>`
+      ? `<section class="drawer-section curated-intake-section" data-section="intake"><div class="pipeline-heading"><div><span class="kicker">RADAR CURATED BATCH</span><h3>创作记录 · 雷达选题</h3></div><span class="composite-badge">全量深研</span></div><p>本创作记录不运行采集源；以下 ${curatedHotspots.length} 条素材来自你从热点雷达选入的选题。<strong>优先复用雷达近期标签与事件卡，直接进入常规联网深研</strong>，跳过重复打标、事件卡生成、轻量初筛与 Top-K 名额；若个别事件缺少近期标签/事件卡，会自动回退补全后再深研。事实证据与候选资格门禁仍然保留。</p><div class="curated-material-list">${curatedMaterialGroups(curatedHotspots)}</div></section>`
       : `<section class="drawer-section" data-section="intake"><h3>采集今日热点</h3><p>采集范围由“采集源”台账中的启用状态决定，本次将自动执行全部已启用来源：<strong>${escapeHtml(enabledSourceSummary)}</strong>。采集完成后将自动进入语义打标与事件研判。</p><div class="check-row"><label>时间范围 <select id="collect-max-age">${[24, 48, 72, 120, 168].map((hours) => `<option value="${hours}"${(Number(batch.max_age_hours) || 24) === hours ? " selected" : ""}>${hours / 24} 天</option>`).join("")}</select></label></div><div class="drawer-action-row"><button class="primary-button" data-collect ${readyCollectionCapabilities.length ? "" : "disabled"}>${readyCollectionCapabilities.length ? "一键采集并研判" : "请先启用采集源"}</button></div></section>`;
   const analysis = breakingAnalysis?.analysis;
   const recommendationLabel = { recommend: "建议入池", conditional: "补充材料后可入池", hold: "建议暂缓" };
@@ -674,6 +708,12 @@ export function bindBatchDrawer() {
   });
   $("#curated-batch-form")?.addEventListener("submit", createCuratedBatch);
   $("#curated-batch-form")?.addEventListener("change", (event) => {
-    if (event.target?.name === "batchId") toggleCuratedBatchFields();
+    if (event.target?.name === "batchId") {
+      toggleCuratedBatchFields();
+      const impact = $("#curated-batch-impact");
+      if (impact?.querySelector("button")) {
+        impact.textContent = "导入后可在创作记录中继续研判。";
+      }
+    }
   });
 }
