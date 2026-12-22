@@ -1819,6 +1819,9 @@ body.rail-collapsed .rail-foot { border-top:0; }
 .curated-material-list a b { color: var(--blue); font: 700 11px var(--mono); }
 .curated-material-list a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .curated-material-list a em { color: var(--muted); font-size: 10px; font-style: normal; white-space: nowrap; }
+.curated-event-group { display: grid; gap: 5px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.curated-event-group > small { color: var(--muted); }
+.curated-material-list .curated-event-group a { grid-template-columns: minmax(0, 1fr) auto; }
 .curated-intake-section .composite-badge { background: var(--blue-soft); color: var(--blue); }
 .curated-reuse-note { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); color: var(--ink); font-size: 12px; line-height: 1.65; }
 .curated-reuse-note strong { color: var(--ink-strong); font-weight: 700; }
