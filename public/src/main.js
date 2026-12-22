@@ -137,6 +137,8 @@ async function go(route) {
     console.error(error);
     toast("部分视图样式加载失败，请刷新后重试", "error");
   }
+  // A newer navigation may have started while this view's styles loaded.
+  if (navigationId !== navigationSequence) return;
   if(view!=="editor")document.body.classList.remove("editor-focus");
   const previousView = document.querySelector(".nav-item.active,.nav-utility.active")?.dataset.view;
   const isViewChange = previousView !== view;
@@ -178,6 +180,7 @@ async function go(route) {
   if (modPath) {
     try {
       const mod = await import(`${modPath}?v=${moduleVersion}`);
+      if (navigationId !== navigationSequence) return;
       if (mod.default) await mod.default(view);
     } catch (err) {
       console.error(`ESM 视图 ${view} 加载失败:`, err);
@@ -640,11 +643,13 @@ async function onReady() {
   const route = normalizeRoute(location.hash.slice(1));
   const view = route.split("/")[0];
   const current = view === "models" ? "logs" : (view in titles ? route : "radar");
+  const initialNavigation = navigationSequence;
+  const initialHash = location.hash;
   // 创作记录切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求
   if (current !== "dashboard") {
     try { await loadOverview(); } catch (error) { toast("工作台加载失败：" + error.message, "error"); }
   }
-  await go(current);
+  if (initialNavigation === 0 && navigationSequence === initialNavigation && location.hash === initialHash) await go(current);
   if (shouldOpenFirstRunWizard()) setTimeout(() => openFirstRunWizard(), 260);
 }
 if (document.readyState === "loading") {
