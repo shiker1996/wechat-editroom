@@ -16,7 +16,7 @@ test("文章编辑器无锁定候选时禁用写作、AI 与检查工具并保�
   assert.doesNotMatch(editor,/href="#editorial">文章编辑室/);
 });
 
-test("批次管理支持生命周期筛选、标题搜索和已完成待归档分组",()=>{
+test("创作管理支持生命周期筛选、标题搜索和已完成待归档分组",()=>{
   assert.match(html,/id="batch-search"/);
   assert.match(html,/data-batch-filter="completed" role="tab" aria-selected="false">已完成待归档/);
   assert.match(batches,/lifecycleFilter==="all"\|\|lifecycle===lifecycleFilter/);

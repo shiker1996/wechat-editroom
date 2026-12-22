@@ -22,7 +22,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261222-radar-context-sources-1";
+const styleVersion = "20261222-rename-daily-switcher-1";
 const styleModules = {
   radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
@@ -103,10 +103,10 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-radar-context-sources-1";
+const moduleVersion = "20261222-rename-daily-switcher-1";
 
 const titles = {
-  radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "选题总览",
+  radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览",
   daily: "每日早报", tutorial: "自主写作", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
   preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
@@ -282,8 +282,8 @@ function showDesktopShortcuts() {
 
 const commandPaletteItems = [
   { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 发现台 新热点 资讯 选题篮" },
-  { id: "dashboard", label: "工作台总览", group: "工作区", keywords: "继续创作 当前批次 今日工作 总览" },
-  { id: "batches", label: "批次管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
+  { id: "dashboard", label: "创作总览", group: "工作区", keywords: "继续创作 当前批次 今日工作 总览" },
+  { id: "batches", label: "创作管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
   { id: "overview", label: "选题总览", group: "工作区", keywords: "热点发现 热点全景 批次事件 文章选题池 图文选题池" },
   { id: "sources", label: "采集源", group: "工作区", shortcut: "Ctrl 3", keywords: "采集 rsshub reddit github" },
@@ -455,10 +455,18 @@ function bindGlobal() {
       go("editorial").then(() => window.loadEditorialRoom?.(id));
     }
   });
-  document.getElementById("batch-switcher").addEventListener("change", (event) => {
-    state.activeBatchId = event.target.value;
+  document.getElementById("batch-switcher").addEventListener("change", async (event) => {
+    const value = event.target.value;
+    const selected = state.batches.find((batch) => batch.id === value);
     const current = document.querySelector(".nav-item.active")?.dataset.view || "radar";
-    go(current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);
+    if (selected?.batch_type === "daily" && ["dashboard", "overview"].includes(current)) {
+      // 从创作总览 / 选题总览切到新版早报批次时进入每日早报，查看该期文章与图文交付。
+      state.pendingDailyBatchId = value;
+      await go("daily");
+      return;
+    }
+    state.activeBatchId = value;
+    await go(current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);
   });
   document.getElementById("rail-toggle")?.addEventListener("click", toggleRail);
   document.getElementById("mobile-rail-toggle")?.addEventListener("click", () => {

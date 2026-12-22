@@ -281,7 +281,7 @@ async function updateBatchLifecycle(lifecycleStatus) {
   const batch=state.currentBatch;
   if(!batch)return;
   const actionLabel={completed:"标记完成",archived:"归档",active:"重新打开"}[lifecycleStatus]||"更新";
-  if(lifecycleStatus==="archived"&&!await confirmAction("归档后，该批次将不再出现在当前批次选择器中，但数据和产物仍可在批次管理中查询。",{confirmText:"确认归档"}))return;
+  if(lifecycleStatus==="archived"&&!await confirmAction("归档后，该批次将不再出现在当前批次选择器中，但数据和产物仍可在创作管理中查询。",{confirmText:"确认归档"}))return;
   const updated=await request(`/api/batches/${encodeURIComponent(batch.id)}`,{method:"PATCH",body:JSON.stringify({lifecycleStatus})});
   state.currentBatch=updated;
   if(["completed","archived"].includes(lifecycleStatus)&&state.activeBatchId===batch.id)state.activeBatchId="";
@@ -605,6 +605,10 @@ export function bindBatchDrawer() {
   });
   $("#dashboard-primary-action").addEventListener("click", async (event) => {
     const primary = event.currentTarget;
+    if (primary.dataset.dashboardAction === "daily") {
+      await window.go("daily");
+      return;
+    }
     if (!state.overview?.latest) {
       // 创作批次只从热点雷达创建：没有批次时主按钮进入雷达选题，不再弹新建批次表单。
       await window.go("radar");

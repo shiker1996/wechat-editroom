@@ -220,7 +220,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
       baseUrl: workbench.baseUrl,
       diagnosticsDir: path.join(root, 'diagnostics'),
       routes: [
-        { name: '工作台总览', route: 'dashboard', view: 'dashboard', selector: '#view-dashboard #dashboard-batch-title' },
+        { name: '创作总览', route: 'dashboard', view: 'dashboard', selector: '#view-dashboard #dashboard-batch-title' },
         { name: '热点雷达', route: 'radar', view: 'radar', selector: '#view-radar .radar-hero h2' },
         { name: '选题总览', route: 'overview', view: 'overview', selector: '#pool-overview #candidate-list', allowEmpty: true },
         { name: '热点事件创作', route: 'editorial', view: 'editorial', selector: '#view-editorial #editorial-candidates' },

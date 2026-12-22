@@ -1,6 +1,6 @@
 // src/core/state.js — 共享状态（前端双轨收敛后由本模块统一创建）
 export const state = {
-  overview: null, batches: [], currentBatch: null, activeBatchId: null, candidates: [], documents: [], models: null, jobTimer: null,
+  overview: null, batches: [], currentBatch: null, activeBatchId: null, pendingDailyBatchId: "", candidates: [], documents: [], models: null, jobTimer: null,
   atlas: null, atlasMode: 'hotlist', atlasInsightTab: 'relations', atlasFilters: { scope: '全部', multi: false, query: '', category: '产品与技术动态' }, atlasSelectedWord: null, productionPreview: null, imageWorkspace: null,
   subscriptions: null, subscriptionFilter: 'all',
   // 素材入箱 → 自主写作的临时选择；成文时服务端仍按 ID 重新读取。

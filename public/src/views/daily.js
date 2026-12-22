@@ -458,12 +458,15 @@ function bind() {
 async function loadDaily(range=null,options={}) {
   bind();
   if(options.preferredKind)setOutputKind(options.preferredKind);
+  let archiveBatchId=options.batchId||"";
+  if(!archiveBatchId&&state.pendingDailyBatchId)archiveBatchId=state.pendingDailyBatchId;
+  state.pendingDailyBatchId="";
   const contextLabel=document.getElementById("desktop-context-label");
   if(contextLabel)contextLabel.textContent="热点雷达 · 每日早报";
   document.getElementById("daily-provider").innerHTML=providerOptions(state.models?.defaultProvider||"");
   selectedEvents=new Map();
   try {
-    dailyData=await requestDaily(range,{batchId:options.batchId||""});
+    dailyData=await requestDaily(range,{batchId:archiveBatchId});
     applyServerData(dailyData,{keepSelection:false});
     await loadStageSkillControls(document.getElementById("daily-stage-skills"),
       "/api/creation-entry-points/batch-daily/stage-skills");

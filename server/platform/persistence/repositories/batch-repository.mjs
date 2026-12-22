@@ -49,12 +49,17 @@ export class BatchRepository {
     return sequence;
   }
 
-  list(limit = 60) {
-    return this.db.prepare(`SELECT b.*,
+  list(limit = 60, { includeDaily = false } = {}) {
+    const select = `SELECT b.*,
       (SELECT COUNT(*) FROM hotspots h WHERE h.batch_id=b.id) AS hotspot_count,
       (SELECT COUNT(*) FROM artifacts a WHERE a.batch_id=b.id) AS artifact_count,
       (SELECT COUNT(*) FROM candidates c WHERE c.batch_id=b.id) AS candidate_count
-      FROM batches b WHERE b.batch_type<>'daily' ORDER BY batch_date DESC, created_at DESC LIMIT ?`).all(limit);
+      FROM batches b`;
+    const regular = this.db.prepare(`${select} WHERE b.batch_type<>'daily' ORDER BY batch_date DESC, created_at DESC LIMIT ?`).all(limit);
+    if (!includeDaily) return regular;
+    // limit 只约束创作批次；includeDaily 时附带全部新版每日早报容器，避免早报占用创作批次台账名额。
+    const daily = this.db.prepare(`${select} WHERE b.batch_type='daily' ORDER BY batch_date DESC, created_at DESC`).all();
+    return [...regular, ...daily];
   }
 
   latestActive(preferredId = null) {

@@ -126,10 +126,15 @@ export function localDate(date = new Date()) {
 
 export function renderBatchSwitcher() {
   const switcher = $("#batch-switcher");
-  const activeBatches = state.batches.filter((batch) => (batch.lifecycle_status || "active") === "active" && batch.batch_type !== "daily");
-  switcher.innerHTML = activeBatches.length
-    ? activeBatches.map((batch) => `<option value="${escapeHtml(batch.id)}" ${batch.id === state.activeBatchId ? "selected" : ""}>${escapeHtml(batch.batch_date)} · ${escapeHtml(batchDisplayTitle(batch))}</option>`).join("")
-    : state.batches.length ? '<option value="">选择批次</option>' : '<option value="">暂无批次</option>';
+  const activeBatches = state.batches.filter((batch) => (batch.lifecycle_status || "active") === "active");
+  const regularBatches = activeBatches.filter((batch) => batch.batch_type !== "daily");
+  const dailyBatches = activeBatches.filter((batch) => batch.batch_type === "daily");
+  const option = (batch, label) => `<option value="${escapeHtml(batch.id)}" ${batch.id === state.activeBatchId ? "selected" : ""}>${label}</option>`;
+  const groups = [
+    regularBatches.length ? `<optgroup label="创作批次">${regularBatches.map((batch) => option(batch, `${escapeHtml(batch.batch_date)} · ${escapeHtml(batchDisplayTitle(batch))}`)).join("")}</optgroup>` : "",
+    dailyBatches.length ? `<optgroup label="每日早报">${dailyBatches.map((batch) => option(batch, `${escapeHtml(batch.batch_date)} · 每日早报`)).join("")}</optgroup>` : "",
+  ].filter(Boolean);
+  switcher.innerHTML = groups.length ? groups.join("") : state.batches.length ? '<option value="">选择批次</option>' : '<option value="">暂无批次</option>';
   const current=activeBatch();
   if(current && !activeBatches.includes(current)){
     const label=new Option((current.batch_type === "daily" ? "正在查看每日早报 · " : "正在查看历史批次 · ")+batchDisplayTitle(current),"");
@@ -238,14 +243,16 @@ function renderRecentActivity(batches = [], overview = {}) {
 }
 
 export default async function loadOverview() {
-  const [overview, batches] = await Promise.all([request("/api/overview"), request("/api/batches?limit=500")]);
+  const [overview, batches] = await Promise.all([request("/api/overview"), request("/api/batches?limit=500&includeDaily=1")]);
   state.overview = overview;
   state.batches = batches;
-  if (batches.length && !batches.some((batch) => batch.id === state.activeBatchId)) state.activeBatchId = batches[0].id;
+  const regularBatches = batches.filter((batch) => batch.batch_type !== "daily");
+  if (regularBatches.length && !batches.some((batch) => batch.id === state.activeBatchId)) state.activeBatchId = regularBatches[0].id;
   await Promise.all([renderResume(), renderPoolSummary()]);
   renderBatchSwitcher();
-  const current = overview.current || {};
-  const latest = overview.latest;
+  const selectedDaily = activeBatch()?.batch_type === "daily" ? activeBatch() : null;
+  const current = selectedDaily ? {} : (overview.current || {});
+  const latest = selectedDaily || overview.latest;
   const displayTitle = latest ? batchDisplayTitle(latest) : "";
   const failedRuns = Number(current.failedRuns || 0);
   const blockedBriefs = Number(current.blockedBriefs || 0);
@@ -262,9 +269,9 @@ export default async function loadOverview() {
   if (statusDot) statusDot.className = latest ? (failedRuns ? "is-warning" : "is-active") : "is-idle";
   if (progressValue) progressValue.textContent = `${progress}%`;
   if (progressFill) progressFill.style.width = `${progress}%`;
-  if (batchMeta) batchMeta.textContent = latest
-    ? `${stageName} · ${latest.hotspot_count ?? 0} 条热点 · ${latest.artifact_count ?? 0} 份产物`
-    : "尚未建立批次";
+  if (batchMeta) batchMeta.textContent = selectedDaily
+    ? `每日早报 · ${latest.artifact_count ?? 0} 份产物`
+    : latest ? `${stageName} · ${latest.hotspot_count ?? 0} 条热点 · ${latest.artifact_count ?? 0} 份产物` : "尚未建立批次";
   const contextLabel = $("#desktop-context-label");
   if (contextLabel) contextLabel.textContent = latest ? `当前批次 · ${displayTitle}` : "本机工作区";
   const dashboardBrief = $("#dashboard-brief");
@@ -272,15 +279,17 @@ export default async function loadOverview() {
     const issues = [];
     if (failedRuns) issues.push(`${failedRuns} 个失败任务需要重试`);
     if (blockedBriefs) issues.push(`${blockedBriefs} 份简报未通过门禁`);
-    dashboardBrief.textContent = latest
-      ? `${displayTitle} 正在${stageName}阶段；${issues.length ? `当前有 ${issues.join("，")}。` : "当前没有阻塞。"}`
-      : "今天还没有创作批次，去热点雷达选择事件后即可建立并开始采集与研判。";
+    dashboardBrief.textContent = selectedDaily
+      ? `${displayTitle} 是每日早报容器；可继续编辑早报文章，或到每日早报查看图文成片交付。`
+      : latest ? `${displayTitle} 正在${stageName}阶段；${issues.length ? `当前有 ${issues.join("，")}。` : "当前没有阻塞。"}` : "今天还没有创作批次，去热点雷达选择事件后即可建立并开始采集与研判。";
   }
   const primary = $("#dashboard-primary-action");
   if (primary) {
     const poolTotal = currentPoolSummary.article + currentPoolSummary.social_cards;
     let action = "radar", label = "去热点雷达建批次 →", route = "radar";
-    if (latest) {
+    if (selectedDaily) {
+      action = "daily"; label = "查看每日早报 →"; route = "daily";
+    } else if (latest) {
       if (failedRuns) {
         action = "failures";
         label = `处理 ${failedRuns} 个失败任务 →`;
@@ -305,7 +314,7 @@ export default async function loadOverview() {
     ["产物", overview.artifacts, "可追溯"],
   ].map(([label, value, note]) => `<article class="home-summary-item"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join("");
   renderAttention(overview);
-  renderRecentActivity(batches, overview);
+  renderRecentActivity(regularBatches, overview);
   renderLatest(overview.latest);
   renderSources(overview.sourceHealth);
   renderEfficiency(overview);

@@ -187,19 +187,19 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 
 ---
 
-## 批次管理
+## 创作管理
 
 ### GET /api/overview
 首页概览数据（批次总数、热点总数、产物总数、最新批次、来源健康）
 → 今日值班
 
 ### GET /api/batches
-批次列表
-→ 今日值班、每日批次
+批次列表。默认排除 `batch_type='daily'` 的新版每日早报容器；传 `includeDaily=1` 时在 `limit` 个创作批次之外附带全部新版每日早报容器（用于 `batch-switcher` 的「创作批次 / 每日早报」分组与切换，不占创作批次名额）。创作管理台账仍只展示创作批次；历史早报继续挂在原普通批次下，不做迁移。
+→ 创作管理、全局批次切换器
 
 ### POST /api/batches
-创建新批次 { date, title, note }
-→ 每日批次（新建对话框）
+创建新批次 { date, title, note }。保留给外部 Agent / 自动化兼容；界面上的创作批次统一从热点雷达创建，不再提供新建批次弹窗。
+→ API / 自动化调用
 
 ### POST /api/batches/curated
 创建创作批次（仍是 `regular` 批次，`curation_mode="radar"`）并从热点雷达导入选题。请求体 `{ date?, title?, note?, radarLink }`；`radarLink` 形如 `{ eventIds?, itemIds?, topicIds? }` 或 JSON 字符串：`eventIds` 导入整事件素材，`itemIds` 导入选题篮中指定素材，`topicIds` 仅导入该选题的 `item_ids`。服务端把素材登记为批次热点（来源键 `radar:<itemId>`），自动带入选题标题/命题/角度与雷达事件备注，并写入 `radar_event_links`；重复素材幂等跳过。返回批次详情及 `radar_selection` 导入计数。后续由常规 `ai/auto` 或 `ai/tag → ai/event-cards → ai/research` 流程执行语义打标、事件卡与全量讨论式深研；所有指定事件进入深研，不经过采集、轻量初筛或 Top-K 名额。

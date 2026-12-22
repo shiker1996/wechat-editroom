@@ -172,8 +172,8 @@ export class Store {
     return {...this.getBatch(batch.id),intake_hotspot_id:hotspot.id};
   }
 
-  listBatches(limit = 60) {
-    return this.repositories.batches.list(limit);
+  listBatches(limit = 60, options = {}) {
+    return this.repositories.batches.list(limit, options);
   }
 
   saveEventResolutionShadow(batchId, shadow) {

@@ -68,7 +68,10 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
     inPool: track.inPool, status: track.status, reason: track.reason,
     lastStage: track.stages.at(-1)?.stage || '',
   });
-  if (request.method === 'GET' && pathname === '/api/batches') return respond(json, response, 200, store.listBatches(boundedLimit(searchParams,60,500)));
+  if (request.method === 'GET' && pathname === '/api/batches') {
+    const includeDaily = ['1', 'true'].includes(String(searchParams.get('includeDaily') || '').toLowerCase());
+    return respond(json, response, 200, store.listBatches(boundedLimit(searchParams, 60, 500), { includeDaily }));
+  }
   if (request.method === 'GET' && pathname === '/api/event-resolution-metrics') {
     return respond(json, response, 200, buildEventResolutionOperationsMetrics({ store, workspaceRoot: root, days: searchParams.get('days') || 7 }));
   }

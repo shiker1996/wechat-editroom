@@ -117,6 +117,7 @@ test('每日早报使用隐藏的 daily 存储容器，不进入批次列表、�
     assert.equal(ensureDailyReportBatch(store, '2026-12-21').id !== report.id, true);
     assert.equal(latestDailyReportBatch(store).id, report.id);
     assert.equal(store.listBatches(20).some((batch) => batch.id === report.id), false);
+    assert.equal(store.listBatches(20, { includeDaily: true }).some((batch) => batch.id === report.id), true, '切换器数据源需包含新版早报批次');
     assert.equal(store.latestActiveBatch().id, regular.id);
     assert.equal(store.db.prepare("SELECT COUNT(*) n FROM batches WHERE batch_type='daily'").get().n >= 1, true);
   } finally { store.close(); }
@@ -157,6 +158,34 @@ test('GET /api/daily 支持按 batchId 回看往期早报并返回归档元信�
   assert.match(routes, /latestBatchId, history,/);
   assert.match(routes, /archive: reportBatch \? \{ isPast: reportBatch\.id !== latestBatchId, source:/);
   assert.match(routes, /hasSocial: Boolean\(manifest\), socialTitle:/);
+});
+
+test('新版早报批次进入 batch-switcher，历史早报仍挂在原批次下不迁移',()=>{
+  const read=(file)=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
+  const dashboard=read('../public/src/views/dashboard.js');
+  const main=read('../public/src/main.js');
+  const batches=read('../public/src/views/batches.js');
+  const daily=read('../public/src/views/daily.js');
+  const stateFile=read('../public/src/core/state.js');
+  const routes=read('../server/platform/http/routes/batch-routes.mjs');
+  const repo=read('../server/platform/persistence/repositories/batch-repository.mjs');
+  assert.match(dashboard,/request\("\/api\/batches\?limit=500&includeDaily=1"\)/,'创作总览加载含新版早报的批次供切换器使用');
+  assert.match(dashboard,/<optgroup label="创作批次">/);
+  assert.match(dashboard,/<optgroup label="每日早报">/);
+  assert.match(dashboard,/dailyBatches\.map\(\(batch\) => option\(batch, `\$\{escapeHtml\(batch\.batch_date\)\} · 每日早报`\)\)/);
+  assert.match(dashboard,/const regularBatches = activeBatches\.filter\(\(batch\) => batch\.batch_type !== "daily"\)/);
+  assert.match(dashboard,/const dailyBatches = activeBatches\.filter\(\(batch\) => batch\.batch_type === "daily"\)/);
+  assert.match(main,/selected\?\.batch_type === "daily" && \["dashboard", "overview"\]\.includes\(current\)/);
+  assert.match(main,/state\.pendingDailyBatchId = value;\s*await go\("daily"\)/,'从创作总览/选题总览选择早报批次进入每日早报');
+  assert.match(main,/state\.activeBatchId = value;\s*await go\(current==="overview"/,'其他视图选择批次保持原有重载当前视图行为');
+  assert.match(daily,/state\.pendingDailyBatchId/);
+  assert.match(daily,/requestDaily\(range,\{batchId:archiveBatchId\}\)/);
+  assert.match(stateFile,/pendingDailyBatchId: ""/);
+  assert.match(batches,/const manageable=state\.batches\.filter\(\(batch\)=>batch\.batch_type!=="daily"\)/,'创作管理台账仍只列创作批次');
+  assert.match(routes,/const includeDaily = \['1', 'true'\]\.includes/);
+  assert.match(repo,/list\(limit = 60, \{ includeDaily = false \} = \{\}\)/);
+  assert.match(repo,/WHERE b\.batch_type<>'daily' ORDER BY batch_date DESC, created_at DESC LIMIT \?`\)\.all\(limit\)/,'limit 只约束创作批次');
+  assert.match(repo,/WHERE b\.batch_type='daily' ORDER BY batch_date DESC, created_at DESC`\)\.all\(\)/,'includeDaily 时附带全部新版早报容器');
 });
 
 test('雷达来源早报在生成链路中跳过批次补卡，并记录来源、范围与事件快照', () => {

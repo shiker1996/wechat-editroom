@@ -21,7 +21,8 @@ function renderBatchRow(batch) {
 
 function renderBatchList() {
   const query=$("#batch-search")?.value.trim().toLocaleLowerCase("zh-CN")||"";
-  const filtered=state.batches.filter((batch)=>{
+  const manageable=state.batches.filter((batch)=>batch.batch_type!=="daily");
+  const filtered=manageable.filter((batch)=>{
     const lifecycle=batch.lifecycle_status||"active";
     const matchesStatus=lifecycleFilter==="all"||lifecycle===lifecycleFilter;
     const haystack=`${batch.title||""} ${batch.note||""} ${batch.batch_date||""}`.toLocaleLowerCase("zh-CN");
@@ -42,7 +43,7 @@ function renderBatchList() {
     </section>`;
   }).join(""):'<div class="empty-state">没有符合条件的批次。</div>';
   const count=$("#batch-result-count");
-  if(count)count.textContent=`${filtered.length} / ${state.batches.length} 个批次`;
+  if(count)count.textContent=`${filtered.length} / ${manageable.length} 个批次`;
 }
 
 function bindBatchFilters() {
@@ -68,7 +69,7 @@ function bindBatchFilters() {
 }
 
 export default async function loadBatches() {
-  state.batches = await request("/api/batches?limit=100");
+  state.batches = await request("/api/batches?limit=100&includeDaily=1");
   bindBatchFilters();
   renderBatchList();
 }

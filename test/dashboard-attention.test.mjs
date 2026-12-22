@@ -41,7 +41,7 @@ test("工作台把失败任务与最近批次统一为最近活动",()=>{
   assert.match(dashboard,/data-batch/);
 });
 
-test("工作台总览展示当前批次双池概况并统一进入选题总览", () => {
+test("创作总览展示当前批次双池概况并统一进入选题总览", () => {
   assert.match(html, /id="dashboard-pool-summary" class="dashboard-pool-summary" hidden/);
   assert.match(dashboard, /async function renderPoolSummary/);
   assert.match(dashboard, /candidates\?track=article/);
