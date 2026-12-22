@@ -15,6 +15,7 @@ import { readDiscussionResearchContext } from '../../../features/research/index.
 import { buildMaterialBrief } from '../../../shared/domain/material-brief.mjs';
 import { buildArticleReviewIssueReport, reviewArtifactFileNames } from '../../../features/articles/application/article-review-issues.mjs';
 import { readReaderReactions, writeReaderReactions, xPostId } from '../../../features/articles/application/reader-reactions-cache.mjs';
+import { readerDiscussionSource, fetchPublicReaderReactions } from '../../../features/articles/application/public-reader-reactions.mjs';
 import { ExtensionConfigurationService } from '../../extensions/configuration-service.mjs';
 import { createCollectorRuntime } from '../../collectors/runtime-registry.mjs';
 
@@ -56,19 +57,23 @@ export async function handleArticleRoutes(context) {
     });
   }
   async function fetchReaderReactionsForCandidate(candidate, hotspots, { force = false } = {}) {
-    const targets = [...new Map((hotspots || []).filter((hotspot) => hotspot?.id && xPostId(hotspot.url))
-      .map((hotspot) => [Number(hotspot.id), hotspot])).values()].slice(0, 5);
+    const targets = [...new Map((hotspots || []).filter((hotspot) => hotspot?.id && /^https?:\/\//i.test(hotspot.url || ''))
+      .map((hotspot) => [Number(hotspot.id), hotspot])).values()]
+      .sort((a, b) => {
+        const priority = h => ['ok', 'empty'].includes(readReaderReactions(root, h.id)?.status) ? 1 : 0;
+        return priority(a) - priority(b);
+      }).slice(0, 5);
     if (!targets.length) return [];
-    const extensionConfiguration = new ExtensionConfigurationService({ root, repository: store.repositories.extensionSettings });
-    const collectorRegistry = await createCollectorRuntime({
-      root,
-      config,
-      configurationResolver: (manifest) => extensionConfiguration.resolve({
-        extensionType: 'collector', extensionId: manifest.id, manifest,
-      }),
-    });
-    const xCollector = collectorRegistry.get('x-search-collector');
-    if (!xCollector) throw new Error('X 搜索 / TwitterAPI 采集器未启用');
+    let xCollector;
+    const getXCollector = async () => {
+      if (xCollector) return xCollector;
+      const extensionConfiguration = new ExtensionConfigurationService({ root, repository: store.repositories.extensionSettings });
+      const registry = await createCollectorRuntime({ root, config, configurationResolver: (manifest) =>
+        extensionConfiguration.resolve({ extensionType: 'collector', extensionId: manifest.id, manifest }) });
+      xCollector = registry.get('x-search-collector');
+      if (!xCollector) throw new Error('X 搜索 / TwitterAPI 采集器未启用');
+      return xCollector;
+    };
     const results = [];
     const persist = (hotspotId, value) => {
       try { writeReaderReactions(root, hotspotId, value); return true; }
@@ -76,13 +81,24 @@ export async function handleArticleRoutes(context) {
     };
     for (const hotspot of targets) {
       const postId = xPostId(hotspot.url);
+      const source = readerDiscussionSource(hotspot.url) || { provider: 'Hacker News search', url: hotspot.url };
       const cached = readReaderReactions(root, hotspot.id);
-      if (!force && cached && cached.status !== 'not_fetched') {
+      if (!force && cached && ['ok', 'empty'].includes(cached.status)) {
         results.push({ hotspotId: hotspot.id, status: cached.status, count: cached.comments?.length || 0, cached: true });
         continue;
       }
       const fetchedAt = new Date().toISOString();
       try {
+        if (source.provider !== 'TwitterAPI') {
+          const result = await fetchPublicReaderReactions(source);
+          const status = result.comments.length ? 'ok' : 'empty';
+          const saved = persist(hotspot.id, { hotspotId: Number(hotspot.id), postId, sourceUrl: hotspot.url,
+            status, fetchedAt, provider: result.provider, comments: result.comments });
+          results.push({ hotspotId: hotspot.id, status: saved ? status : 'failed', count: saved ? result.comments.length : 0,
+            ...(!saved ? { error: '评论已抓取，但本地缓存写入失败' } : {}) });
+          continue;
+        }
+        const xCollector = await getXCollector();
         const result = await xCollector.adapter.collect({
           mode: 'replies', tweetId: postId, limit: 12, sortBy: 'Likes',
         });
