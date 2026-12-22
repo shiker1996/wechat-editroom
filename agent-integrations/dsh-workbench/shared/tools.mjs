@@ -164,7 +164,12 @@ export const JIANZI_TOOLS = [
   { name: 'jianzi_content_feedback_adjustment_generate', description: '调用工作台两阶段模型生成文章或图文内容反哺草案。草案只保存为待确认记录，不会自动写入账号配置、标题技能、正文 Prompt 或图文技能。', inputSchema: { type: 'object', properties: { scope: { type: 'string', enum: ['article', 'social'], description: '反馈范围，默认 article；social 用于图文故事板和文案技能。' }, feedbackSnapshotId: { type: 'integer', minimum: 1, description: '可选反馈快照 ID；省略时使用最新快照。' }, provider: string('可选的工作台模型服务商 ID。') } }, readOnlyHint: false },
   { name: 'jianzi_content_feedback_adjustment_confirm', description: '将待确认内容反哺草案写入本地账号配置、标题技能、文章 Prompt 或图文技能。仅在用户明确要求应用该草案后调用。', inputSchema: { type: 'object', properties: { adjustmentId: id('待确认调整草案 ID。') }, required: ['adjustmentId'] }, readOnlyHint: false },
   { name: 'jianzi_content_feedback_adjustment_reject', description: '拒绝一条待确认内容反哺草案，不修改配置或技能文件。', inputSchema: { type: 'object', properties: { adjustmentId: id('待确认调整草案 ID。') }, required: ['adjustmentId'] }, readOnlyHint: false },
-  { name: 'jianzi_settings_summary', description: '读取非敏感设置与模型配置状态；不会返回 API Key、API 地址或调用日志。modelReadiness.hotspotRadar.ready 表示热点雷达后台分析所需的工作台模型是否已配置并启用默认供应商；为 false 时引导用户在工作台「运行与配置」配置并测试模型，而不是等待雷达产出事件卡。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_settings_summary', description: '读取非敏感设置与模型配置状态；不会返回 API Key、API 地址或调用日志。modelReadiness.hotspotRadar.ready 表示热点雷达默认工作台模型是否已配置并启用。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_model_configuration_list', description: '列出模型连接、模型和阶段路由的配置状态与字段 schema。不会返回密钥。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_model_configuration_create', description: '创建模型连接或模型。连接需要用户提供 label、baseUrl、apiKey 和可选 protocol。模型需要 connectionId、label、model，可用 makeDefault。仅提交用户确认的配置，勿复述密钥。', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['model-connection','model-provider'] }, configuration: { type: 'object' } }, required: ['type','configuration'] }, readOnlyHint: false },
+  { name: 'jianzi_model_configuration_save', description: '更新模型连接、模型或阶段路由。type 为 system 时 id 只能为 llm-stage-routing。先读取配置，保存保留未修改字段。密钥仅使用用户明确提供的值。', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['model-connection','model-provider','system'] }, id: string('资源 ID。'), configuration: { type: 'object' } }, required: ['type','id','configuration'] }, readOnlyHint: false },
+  { name: 'jianzi_model_connection_test', description: '测试指定模型，执行真实短文本调用，可能产生少量费用。', inputSchema: { type: 'object', properties: { provider: string('已配置的模型 ID。') }, required: ['provider'] }, readOnlyHint: false, openWorldHint: true },
+  { name: 'jianzi_model_connection_probe', description: '通过模型列表接口检查供应商地址与凭据，无需先添加模型。接口不支持时提示改用模型测试。', inputSchema: { type: 'object', properties: { connectionId: string('供应商连接 ID。') }, required: ['connectionId'] }, readOnlyHint: true, openWorldHint: true },
   { name: 'jianzi_collectors_list', description: '列出可用采集器及其配置状态；秘密字段只返回是否已配置。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
   { name: 'jianzi_collection_capabilities', description: '读取采集能力状态，包含各来源组就绪情况和 RSSHub 状态。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
   { name: 'jianzi_collector_configuration_catalog', description: '读取采集器配置目录和字段 schema；不返回凭据值。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
@@ -579,6 +584,41 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
         modelReadiness: readiness,
         ...(radar.ready ? {} : { next_step: radar.nextStep }),
       };
+    }
+    case 'jianzi_model_configuration_list': {
+      const catalog = await client.get('/api/system/configuration/catalog');
+      return { items: (catalog.items || [])
+        .filter(item => ['model-connection','model-provider'].includes(item.type) || (item.type === 'system' && item.id === 'llm-stage-routing'))
+        .map(({ type, id, name, state }) => ({ type, id, name, schema: state?.schema,
+          configured: Boolean(state?.configured), values: redactSensitive(state?.values || {}) })) };
+    }
+    case 'jianzi_model_configuration_create': {
+      if (!['model-connection','model-provider'].includes(input.type)) throw Object.assign(new Error('模型配置类型无效'), { code: 'INVALID_ARGUMENT' });
+      if (!input.configuration || typeof input.configuration !== 'object' || Array.isArray(input.configuration)) throw new Error('缺少模型配置');
+      const result = await client.post('/api/system/configuration/' + input.type, input.configuration);
+      return { type: input.type, id: result.id, configured: Boolean(result.item?.state?.configured) };
+    }
+    case 'jianzi_model_configuration_save': {
+      const type = input.type;
+      const id = requireText(input.id, 'id', 120);
+      if (!['model-connection','model-provider','system'].includes(type) || (type === 'system' && id !== 'llm-stage-routing')
+        || !/^[a-z0-9][a-z0-9_-]*$/.test(id)) throw Object.assign(new Error('模型配置资源无效'), { code: 'INVALID_ARGUMENT' });
+      if (!input.configuration || typeof input.configuration !== 'object' || Array.isArray(input.configuration)) throw new Error('缺少模型配置');
+      const path = '/api/system/configuration/' + type + '/' + encodeURIComponent(id);
+      const current = await client.get(path);
+      const values = { ...current.values, ...input.configuration };
+      const result = await client.put(path, values);
+      return { type, id, configured: Boolean(result.configured), values: redactSensitive(result.values || {}) };
+    }
+    case 'jianzi_model_connection_test': {
+      const provider = requireText(input.provider, 'provider', 120);
+      const result = await client.post('/api/models/test', { provider });
+      return { provider: result.provider, model: result.model, success: true, usage: result.latencyTokens || null };
+    }
+    case 'jianzi_model_connection_probe': {
+      const id = requireText(input.connectionId, 'connectionId', 48);
+      if (!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id)) throw new Error('供应商连接 ID 无效');
+      return client.post(`/api/models/connections/${encodeURIComponent(id)}/test`, {});
     }
     case 'jianzi_collectors_list': {
       const data = await client.get('/api/collector-plugins');

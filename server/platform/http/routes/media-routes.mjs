@@ -12,6 +12,7 @@ import { probeHtmlLayout } from '../../browser/html-layout-probe.mjs';
 import { compareExternalTypesetDesignToMeasurements, validateExternalTypesetDesignScheme } from '../../../features/articles/application/external-typeset-visual-contract.mjs';
 import { checkDelivery, deliveryInputs, recordDelivery } from '../../../features/articles/application/delivery-check.mjs';
 import { evaluateTypesetEligibility, normalizeDocumentSaveState } from '../../../features/articles/application/typeset-eligibility.mjs';
+import { imagePlanReviewState } from '../../../features/articles/application/image-plan-review-state.mjs';
 
 // capability-call: cap_diagram_mermaid_render, cap_diagram_echarts_render
 
@@ -223,9 +224,9 @@ export async function handleMediaRoutes(context) {
     catch (error) { return json(response, 422, {error:error.message}); }
     const content = applyImagePlan(clean, input.placements);
     const file = writeUtf8(finalPath, content);
-    const existing = store.listDocuments(batch.id).find((item) => item.candidate_row_id === candidate.id && item.kind === 'final');
+    const existing = store.getDocument(batch.id, candidate.id, 'final');
     store.saveDocument({ batchId:batch.id, candidateId:candidate.id, kind:'final', title:existing?.title || candidate.hotspot_title,
-      content, filePath:finalPath, ...normalizeDocumentSaveState('final') });
+      content, filePath:finalPath, ...imagePlanReviewState(existing, original, content) });
     store.upsertArtifact({ batchId:batch.id, kind:'文章终稿', name:'09-FINAL.md', path:finalPath, ...file });
     return json(response, 200, await imageWorkspaceResponse(workdir));
   }

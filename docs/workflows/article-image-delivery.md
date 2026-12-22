@@ -80,6 +80,6 @@ HTTP 层验证候选、终稿和可生成占位；底层保存流程限制 PNG/J
 
 终稿确认后，先通过 `jianzi_article_visual_design` 读取终稿和已有方案。缺少方案时，外部 Agent 根据终稿提交排版 tokens 和视觉方向说明。接口复用终稿审核门禁，按正文内容识别方案是否过期。这是配图规划与外部排版的共同前置步骤，封面不读取也不沿用该方案。
 
-配图规划与排版提交均使用当前方案；缺少方案时分别返回 409，排版提交核对 tokens。正文修改后重新设计，已有图片保留原有管理规则。配图占位改变正文时需按现有审核流程重新确认。
+配图规划与排版提交均使用当前方案；缺少方案时分别返回 409，排版提交核对 tokens。正文修改后重新设计，已有图片保留原有管理规则。配图规划仅变更图位注释时，手动与自动入口均校验原终稿和审核哈希，保留有效审核并更新哈希。正文变化、原审核失效或人工确认记录不匹配时仍需重新审核。
 
 实现见 [视觉方案](../../server/features/articles/application/article-design.mjs)、[HTTP 入口](../../server/platform/http/routes/media-routes.mjs) 和 [MCP 工具](../../scripts/agent-integration/tools.mjs)。
