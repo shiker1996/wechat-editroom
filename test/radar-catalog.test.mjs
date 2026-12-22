@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { Store } from '../server/platform/core/store.mjs';
 import { Radar } from '../server/features/collection/application/radar.mjs';
 import { refreshRadarCatalog, radarDimensionGroups, selectRadarCatalogTargets, RADAR_CATALOG_TAG_LIMIT, RADAR_CATALOG_CARD_LIMIT, RADAR_CATALOG_TAG_VERSION, RADAR_CATALOG_CARD_VERSION } from '../server/features/collection/application/radar-catalog.mjs';
@@ -41,7 +42,7 @@ function tagsFor(event) {
   };
 }
 
-function catalogModels({ calls = [], valuePayloads = [] } = {}) {
+function catalogModels({ calls = [], valuePayloads = [], eventInputs = [], systemPrompts = [] } = {}) {
   return {
     config: {
       defaultProvider: 'catalog-test',
@@ -56,6 +57,8 @@ function catalogModels({ calls = [], valuePayloads = [] } = {}) {
         return { items: payload.events.map(tagsFor) };
       }
       if (purpose === 'event-card') {
+        eventInputs.push(...payload);
+        if (messages[0]?.content) systemPrompts.push(messages[0].content);
         return { items: payload.map((event) => {
           const titles = (event.articles || []).map((article) => String(article.title || ''));
           const hasNew = titles.some((title) => title.includes('新增报道'));
@@ -185,7 +188,7 @@ test('标签与事件卡共用同一候选范围和上限，非法分类与泛�
   assert.equal(RADAR_CATALOG_CARD_LIMIT, 100);
   assert.equal(RADAR_CATALOG_TAG_LIMIT, RADAR_CATALOG_CARD_LIMIT, '标签与事件卡使用同一上限');
   assert.equal(RADAR_CATALOG_TAG_VERSION, 'radar-event-tags-v2');
-  assert.equal(RADAR_CATALOG_CARD_VERSION, 'radar-event-cards-v2');
+  assert.equal(RADAR_CATALOG_CARD_VERSION, 'radar-event-cards-v3');
 
   // 两种产物必须落在完全相同的 event_id 集合里。
   const tagIds = store.db.prepare('SELECT event_id FROM radar_event_tags ORDER BY event_id').all().map((row) => row.event_id);
@@ -321,4 +324,40 @@ test('共享目标选择：优先事件先占位，再按时间补齐，且超�
   const cardIds = store.db.prepare('SELECT event_id FROM radar_event_cards ORDER BY event_id').all().map((row) => row.event_id);
   assert.deepEqual(tagIds, ['new-1', 'new-2']);
   assert.deepEqual(cardIds, ['new-1', 'new-2']);
+});
+
+test('事件卡证据保留长 RSS 摘要中后段数字，并约束参数只归属到具体模型', async (t) => {
+  const { radar } = setup(t);
+  const lead = '<p>月之暗面发布首款 Flash 模型 Kimi K3.2 Flash，面向文档处理、信息抽取等日常高频任务。新模型支持100万Token上下文，可直接接收图片和视频。</p>';
+  const parameterParagraph = '<p>此前，Kimi 的几次重要更新都围绕旗舰模型展开。K2发布时，总参数达到1万亿；到了K3，总参数推到2.8万亿；K3.1 Pro沿用了这一规模。以K3.1 Pro为例，它每处理一个Token会激活1040亿参数。直到这次发布，Kimi才有了自己的Flash版本。</p>';
+  const longSummary = `<figure><img src="https://img.example/cover.png"></figure>${lead.repeat(6)}${parameterParagraph}`;
+  assert.ok(longSummary.indexOf('总参数达到1万亿') > 300, '参数段位于摘要 300 字之后');
+  radar.save('huxiu', 'Huxiu', [{
+    title: 'OpenAI都发最强模型了，月之暗面为何还在推首个Flash？',
+    url: 'https://www.huxiu.com/article/4915727.html',
+    summary: longSummary,
+    published: Date.now(),
+  }, {
+    title: '另一家公司发布新款办公应用',
+    url: 'https://example.org/other-product',
+    summary: '另一家公司发布新款办公应用，支持文档整理。',
+    published: Date.now(),
+  }]);
+  const eventInputs = [], systemPrompts = [];
+  const models = catalogModels({ eventInputs, systemPrompts });
+  await radar.analyze(models);
+  const input = eventInputs.find((event) => /Kimi|Flash/.test(event.representative_title));
+  assert.ok(input, '事件卡模型应收到 Kimi 事件输入');
+  const article = input.articles.find((item) => item.url?.includes('huxiu.com/article/4915727'));
+  assert.ok(article, '虎嗅报道应进入事件卡证据');
+  assert.match(article.summary, /总参数达到1万亿/);
+  assert.match(article.summary, /激活1040亿参数/);
+  assert.match(article.summary, /K3\.1 Pro/);
+  assert.ok(article.summary.length > 500, '长 RSS 摘要不应只截前 300/500 字');
+  assert.doesNotMatch(article.summary, /<figure|<img|<p>/);
+  assert.match(systemPrompts[0], /数字和参数必须带对象与口径/);
+  assert.match(systemPrompts[0], /本次模型自身参数规模未披露/);
+  const skill = fs.readFileSync(new URL('../skills/event-card-generator/SKILL.md', import.meta.url), 'utf8');
+  assert.match(skill, /v1\.2\.0/);
+  assert.match(skill, /前代、其他型号、竞品或行业数据，不得归到本次事件主体/);
 });

@@ -5,7 +5,7 @@ import { ask, initCache } from './radar-facts.mjs';
 import { readRadarCanonicalMap } from './radar-lineage.mjs';
 
 export const RADAR_CATALOG_TAG_VERSION = 'radar-event-tags-v2';
-export const RADAR_CATALOG_CARD_VERSION = 'radar-event-cards-v2';
+export const RADAR_CATALOG_CARD_VERSION = 'radar-event-cards-v3';
 // Tags and event cards always share one rolling catalog scope. The legacy
 // tag/card limit exports stay equal so API consumers report one number.
 export const RADAR_CATALOG_LIMIT = 100;
@@ -79,6 +79,19 @@ function digest(value) {
 
 function text(value, max = 120) {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// RSS 摘要可能很长且带图片/音频/HTML 片段。事件卡在缺少已抓正文时只喂摘要，
+// 不能只截前 300 字：关键数字（参数、价格、时间等）常出现在中后段。
+function cleanSummary(value, max = 1400) {
+  return String(value ?? '')
+    .replace(/<(?:script|style)[^>]*>[\s\S]*?<\/(?:script|style)>/gi, ' ')
+    .replace(/\b(?:figure|audio|video)\w*\b[^<]{0,1200}?\/\s*(?:figure|audio|video)\w*\b/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\/\s*(?:p|pp|div|figure|span|h[1-6]|li|ul|ol|br|strong|em|blockquote|figcaption|source)\b/gi, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#\d+);/gi, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 function cleanList(value) {
@@ -296,7 +309,7 @@ function buildCardCluster(event, factsByItem) {
     articles: items.map((item, index) => {
       const facts = event.decision?.evidence?.[item.id] || (factsByItem.get(Number(item.id)) || []).map((part) => Array.isArray(part) ? `${part[0]} ${part[1]} ${part[2]}` : '').filter(Boolean).join('；');
       const summary = item.body ? [text(item.body, 1800),text(facts,300)].filter(Boolean).join(' ')
-        : [text(item.summary, 300), facts].filter(Boolean).join(' ').slice(0, 500);
+        : [cleanSummary(item.summary, 1400), text(facts, 300)].filter(Boolean).join(' ').slice(0, 1500);
       return {
         source_id: `radar-item:${item.id}`, title: text(item.title, 160),
         source: text(sourceKind(item) ? sourceKind(item)+' · '+new URL(item.url).hostname : item.sources || item.source || '热点雷达', 60), source_status: summary ? 'ok' : 'title_only',
