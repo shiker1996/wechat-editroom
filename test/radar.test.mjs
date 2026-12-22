@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {Store} from '../server/platform/core/store.mjs';
 import {Radar,radarCollector} from '../server/features/collection/application/radar.mjs';
 import {normalizeExternalIngest} from '../server/features/collection/application/external-ingest.mjs';
@@ -10,6 +11,14 @@ function setup(t,collect=async()=>[],options={}){
   return {store,radar:new Radar(store,collect,undefined,options)};
 }
 const item={title:'消息',url:'https://example.org/a?utm_source=demo#x'};
+
+test('雷达工具栏「建立创作批次」按无值属性存在性触发，不被 falsy 跳过',()=>{
+  const source=fs.readFileSync(new URL('../public/src/views/radar.js',import.meta.url),'utf8');
+  assert.match(source,/data-curated-basket \$\{data\.count\?"":"disabled"\}>建立创作批次/);
+  assert.match(source,/const curatedBasket="curatedBasket" in d;/);
+  assert.match(source,/if\(curatedBasket\|\|d\.curatedEvent\|\|d\.curatedTopic\)\{/);
+  assert.match(source,/if\(curatedBasket\)await composeCurated\(\);/);
+});
 
 test('雷达跨来源去重、原子入库、选用后删除专题不影响素材',t=>{
   const {store,radar}=setup(t);

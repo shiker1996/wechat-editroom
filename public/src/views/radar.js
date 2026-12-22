@@ -847,10 +847,11 @@ async function handleRadarClick(e){
     return;
   }
   if(d.openBatch){e.preventDefault();try{await openBatch(d.openBatch);}catch(error){toast(error.message,"error");}return;}
-  if(d.curatedBasket||d.curatedEvent||d.curatedTopic){
+  const curatedBasket="curatedBasket" in d;
+  if(curatedBasket||d.curatedEvent||d.curatedTopic){
     e.preventDefault();
     try{
-      if(d.curatedBasket)await composeCurated();
+      if(curatedBasket)await composeCurated();
       else if(d.curatedTopic)await composeCuratedFromTopic(d.curatedTopic,d.curatedEvent);
       else await composeCuratedFromEvent(visible.find(item=>String(item.id)===String(d.curatedEvent)));
     }catch(error){toast(error.message,"error");}
