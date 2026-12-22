@@ -129,18 +129,29 @@ export async function handleSystemRoutes(context) {
         if(!Number.isSafeInteger(page)||page<0||page>1000000) throw new Error('无效页码');
         const mode=searchParams.get('mode')||'latest';
         if(!['hot','rising','events','recommend','following','latest','all','basket'].includes(mode))throw new Error('无效雷达视图');
-        json(response,200,radar.list(mode,page,{category:String(searchParams.get('category')||'').slice(0,80)}));
+        json(response,200,radar.list(mode,page,{
+          category:String(searchParams.get('category')||'').slice(0,80),
+          dimension:['who','what','where'].includes(String(searchParams.get('dimension')||''))?String(searchParams.get('dimension')):'',
+          value:String(searchParams.get('value')||'').slice(0,120),
+          groupBy:['who','what','where'].includes(String(searchParams.get('groupBy')||''))?String(searchParams.get('groupBy')):'who',
+          grouped:searchParams.get('grouped')==='1',
+        }));
+      } else if(request.method==='GET' && pathname==='/api/radar/queue'){
+        json(response,200,radar.queueStatus());
       } else if(request.method==='POST' && pathname==='/api/radar/ingest'){
         const auth=validIngestToken(request,config);
         if(!auth.ok){json(response,auth.status,{error:auth.error});return true;}
         const data=normalizeExternalIngest(await body(request));
         const result=radar.save(data.sourceKey,data.sourceName,data.items,{role:data.role});
         radar.snapshotHeat();
-        json(response,202,{...result,duplicates:result.duplicates+data.duplicates});
+        json(response,202,{...result,duplicates:result.duplicates+data.duplicates,queue:radar.queueStatus()});
       } else if(request.method==='POST' && pathname==='/api/radar/analyze'){
-        json(response,200,await radar.analyze(models));
+        json(response,202,radar.enqueueInference('analyze','manual'));
+      } else if(request.method==='POST' && pathname==='/api/radar/enrich'){
+        const input=await body(request);
+        json(response,200,await radar.enrich(input.eventId,models));
       } else if(request.method==='POST' && pathname==='/api/radar/evaluate'){
-        json(response,200,await radar.evaluate(models));
+        json(response,202,radar.enqueueInference('evaluate','manual'));
       } else if(request.method==='POST' && ['/api/radar/pick','/api/radar/event-pick','/api/radar/configure','/api/radar/refresh','/api/radar/item-role','/api/radar/topics','/api/radar/topic-select','/api/radar/feedback','/api/radar/follow','/api/radar/follow-seen'].includes(pathname)){
         const input=await body(request);
         if(pathname==='/api/radar/pick') json(response,200,radar.pick(input.id,input.picked));
@@ -224,8 +235,9 @@ export async function handleSystemRoutes(context) {
   }
   if (request.method === 'PUT' && pathname === '/api/system/account-context') {
     try {
-      const context = saveAccountContext(await body(request), { workspaceRoot: root });
-      json(response, 200, { configured: true, context, file: 'account-context.json' });
+      const savedContext = saveAccountContext(await body(request), { workspaceRoot: root });
+      context.radar?.enqueueInference?.('evaluate', 'account-context');
+      json(response, 200, { configured: true, context: savedContext, file: 'account-context.json' });
     } catch (error) {
       json(response, 400, { error: error.message });
     }

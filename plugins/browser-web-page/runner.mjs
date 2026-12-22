@@ -2,11 +2,9 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import dns from 'node:dns/promises';
-import net from 'node:net';
+import { privateIp, resolvePublicHost } from './network-safety.mjs';
 
-function privateIp(address){if(net.isIPv4(address)){const [a,b]=address.split('.').map(Number);return a===10||a===127||a===0||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&[0,2,168].includes(b))||(a===198&&(b===18||b===19||b===51))||(a===203&&b===0)||a>=224;}const value=address.toLowerCase();return !/^[23][0-9a-f]{0,3}:/.test(value)||value.startsWith('2001:db8:');}
-async function assertPublicPageUrl(value,dnsLookup=dns.lookup){let url;try{url=new URL(value);}catch{throw new Error('页面地址无效');}if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw new Error('页面地址只支持不含凭据的 HTTP/HTTPS URL');const hostname=url.hostname.replace(/^\[|\]$/g,'');const addresses=net.isIP(hostname)?[{address:hostname}]:await dnsLookup(hostname,{all:true});if(!addresses.length||addresses.some(({address})=>privateIp(address)))throw new Error('页面地址解析到了本机或内网');return url;}
+async function assertPublicPageUrl(value,dnsLookup){let url;try{url=new URL(value);}catch{throw new Error('页面地址无效');}if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw new Error('页面地址只支持不含凭据的 HTTP/HTTPS URL');const hostname=url.hostname.replace(/^\[|\]$/g,'');const addresses=await resolvePublicHost(hostname,{lookup:dnsLookup,isPrivate:privateIp});if(!addresses.length||addresses.some(({address})=>privateIp(address)))throw new Error('页面地址解析到了本机或内网');return url;}
 
 const PROFILE=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function browserExecutable(){return [process.env.PUPPETEER_EXECUTABLE_PATH,process.env.ProgramFiles&&path.join(process.env.ProgramFiles,'Google','Chrome','Application','chrome.exe'),process.env['ProgramFiles(x86)']&&path.join(process.env['ProgramFiles(x86)'],'Google','Chrome','Application','chrome.exe'),process.env.LOCALAPPDATA&&path.join(process.env.LOCALAPPDATA,'Google','Chrome','Application','chrome.exe')].filter(Boolean).find((item)=>fs.existsSync(item))||'';}

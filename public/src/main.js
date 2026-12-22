@@ -9,8 +9,8 @@ import { bindFirstRunWizard, openFirstRunWizard, shouldOpenFirstRunWizard } from
 
 const viewModules = {
   radar: "./views/radar.js",
-  dashboard: "./views/dashboard.js", batches: "./views/batches.js", overview: "./views/atlas.js",
-  topics: "./views/topics.js", daily: "./views/daily.js", tutorial: "./views/tutorial.js", "social-topics": "./views/topics.js", "social-editor": "./views/social-editor.js", "social-custom": "./views/social-editor.js", "social-event": "./views/social-editor.js", editorial: "./views/editorial.js",
+  dashboard: "./views/dashboard.js", batches: "./views/batches.js", overview: "./views/topic-overview.js",
+  daily: "./views/daily.js", tutorial: "./views/tutorial.js", "social-editor": "./views/social-editor.js", "social-custom": "./views/social-editor.js", "social-event": "./views/social-editor.js", editorial: "./views/editorial.js",
   editor: "./views/editor.js", preview: "./views/preview.js", cover: "./views/cover.js", publication: "./views/publication.js",
   hotspots: "./views/hotspots.js", artifacts: "./views/artifacts.js",
   system: "./views/system.js", account: "./views/account.js", skills: "./views/skills.js", sources: "./views/subscriptions.js",
@@ -22,7 +22,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261221-radar-desk-1";
+const styleVersion = "20261222-radar-morning-brief-2";
 const styleModules = {
   radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
@@ -35,8 +35,6 @@ const styleOrder = ["radar", "social", "topics", "editor", "system", "office"];
 const viewStyles = {
   radar: ["radar"],
   overview: ["topics"],
-  topics: ["topics"],
-  "social-topics": ["topics", "social"],
   "social-editor": ["topics", "social", "editor", "system"],
   "social-custom": ["topics", "social", "editor", "system"],
   "social-event": ["topics", "social", "editor", "system"],
@@ -105,21 +103,28 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261221-radar-desk-2";
+const moduleVersion = "20261222-radar-morning-brief-2";
 
 const titles = {
-  radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "热点发现",
-  topics: "文章选题池", daily: "批次早报", tutorial: "自主写作", "social-topics": "图文选题池", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
+  radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "选题总览",
+  daily: "每日早报", tutorial: "自主写作", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
   preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
   logs: "任务日志", calendar: "内容日历", "material-inbox": "素材箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
 };
 
+// 已下线的独立选题池页面与批次事件页保留旧链接兜底：统一回到聚合后的选题总览。
+const retiredViewRoutes = { topics: "overview", "social-topics": "overview/social", "overview/events": "overview" };
+function normalizeRoute(route) {
+  const value = String(route || "");
+  return retiredViewRoutes[value] || value;
+}
+
 async function go(route) {
   // 切换视图时退出任何沉浸式对话，避免全屏层残留并清除 body.chat-immersive
   exitImmersiveChats();
   if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false, { restoreFocus: false });
-  const rawRoute = String(route || "");
+  const rawRoute = normalizeRoute(route);
   const rawView = rawRoute.split("/")[0];
   const view = rawView === "models" ? "logs" : rawView;
   const normalizedRoute = rawView === "models" ? "logs" : rawRoute;
@@ -136,7 +141,7 @@ async function go(route) {
   const previousView = document.querySelector(".nav-item.active,.nav-utility.active")?.dataset.view;
   const isViewChange = previousView !== view;
   const bs = document.getElementById("batch-switcher");
-  if (bs) bs.classList.toggle("visible", ["dashboard","overview","topics","daily","tutorial","social-topics","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
+  if (bs) bs.classList.toggle("visible", ["dashboard","overview","tutorial","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
   let activeNavItem = null;
   $$(".nav-item").forEach((item) => {
     const active = item.dataset.view === view;
@@ -280,7 +285,7 @@ const commandPaletteItems = [
   { id: "radar", label: "热点雷达", group: "工作区", keywords: "资讯 选题篮" },
   { id: "batches", label: "批次管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
-  { id: "overview", label: "热点发现", group: "选题与素材", keywords: "热点全景 选题" },
+  { id: "overview", label: "选题总览", group: "工作区", keywords: "热点发现 热点全景 批次事件 文章选题池 图文选题池" },
   { id: "sources", label: "采集源", group: "工作区", shortcut: "Ctrl 3", keywords: "采集 rsshub reddit github" },
   { id: "editor", label: "文章编辑器", group: "工作区", shortcut: "Ctrl 4", keywords: "写作 文章 编辑" },
   { id: "logs", label: "任务日志", group: "工作区", keywords: "运行 日志" },
@@ -456,7 +461,7 @@ function bindGlobal() {
   document.getElementById("batch-switcher").addEventListener("change", (event) => {
     state.activeBatchId = event.target.value;
     const current = document.querySelector(".nav-item.active")?.dataset.view || "dashboard";
-    go(current);
+    go(current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);
   });
   document.getElementById("rail-toggle")?.addEventListener("click", toggleRail);
   document.getElementById("mobile-rail-toggle")?.addEventListener("click", () => {
@@ -484,7 +489,7 @@ function bindGlobal() {
   else setRailCollapsed(savedRailCollapsed);
   window.desktopBridge?.onCommand(dispatchDesktopCommand);
   window.addEventListener("hashchange", () => {
-    const route = location.hash.slice(1);
+    const route = normalizeRoute(location.hash.slice(1));
     const view = route.split("/")[0];
     if (view === "models" || view in titles) {
       navigatingFromHistory = true;
@@ -548,7 +553,7 @@ async function pollJobNotifications() {
       const previous = jobNoticeState.get(job.id);
       jobNoticeState.set(job.id, job.status);
       if (!previous || previous === job.status || !["completed", "failed", "interrupted", "cancelled"].includes(job.status)) continue;
-      const labels = { tag: "打标", retag: "重新打标", research: "事件研判", article: "成稿", daily: "批次早报", tutorial: "教程成稿", typeset: "排版", "social-card": "图文生成", "cover-image": "封面图生成" };
+      const labels = { tag: "打标", retag: "重新打标", research: "事件研判", article: "成稿", daily: "每日早报", tutorial: "教程成稿", typeset: "排版", "social-card": "图文生成", "cover-image": "封面图生成" };
       const label = job.run_kind === "source" ? `来源采集 · ${job.type || "source"}` : (labels[job.type] || job.type || "后台任务");
       const statusText = job.status === "completed" ? "已完成" : job.status === "interrupted" ? "已中断" : job.status === "cancelled" ? "已取消" : "失败";
       toast(`${label}任务${statusText}${job.error && job.status !== "cancelled" ? `：${job.error}` : ""}`, job.status === "completed" ? "success" : job.status === "cancelled" ? "" : "error");
@@ -627,7 +632,7 @@ async function onReady() {
   startClock();
   pollJobNotifications();
   // 首屏视图激活：切导航/视图样式、设置标题、加载 ESM 视图（go 内部已处理 batch-switcher 显隐）
-  const route = location.hash.slice(1);
+  const route = normalizeRoute(location.hash.slice(1));
   const view = route.split("/")[0];
   const current = view === "models" ? "logs" : (view in titles ? route : "dashboard");
   // 批次切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求

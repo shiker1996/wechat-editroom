@@ -38,11 +38,11 @@
 
 ### 1.5 URL 抓取（RSS 订阅 / 热点原文）
 
-- RSS 直连：`plugins/rsshub/collector.mjs` 及其网络安全模块——仅 HTTP(S)、禁内嵌凭据与本机/内网目标，重定向逐跳复核并限制响应体大小。
-- url-fetch 插件：`plugins/url-fetch/adapter.mjs` 增加 `publicTargetError`（2026-07-31）——禁 localhost、IP 字面量直接判定、域名先解析再逐地址过 `privateIp`；URL 规范化解析天然覆盖十进制/十六进制 IP 字面量（如 `2130706433` → `127.0.0.1`）。
+- 共享公网解析：`plugins/shared/public-host.mjs` 的 `resolvePublicHost` 保留全部私网/保留段拦截。仅当系统 DNS 对所有地址都返回本机代理 fake-IP（`198.18.0.0/15`）时，才额外通过独立 HTTPS DNS（`dns.google`，失败回退 `cloudflare-dns.com`）查询真实 A/AAAA；任一复核结果为内网/保留地址、无记录或复核不可用都 fail closed。字面量 `198.18.*`、真实私网和混合 DNS 应答不会触发复核放行；已通过结果仅缓存 60 秒。
+- RSS 直连 `plugins/feed/collector.mjs`、RSSHub `plugins/rsshub/collector.mjs` 使用共享复核器；`plugins/url-fetch/adapter.mjs`、声明式页面和浏览器采集各自携带同源实现的插件内 `network-safety.mjs`，保证独立插件包不依赖其他插件源码。各入口仍仅允许 HTTP(S)、禁内嵌凭据与本机/内网目标，重定向逐跳复核并限制响应体大小。url-fetch 的 `publicTargetError` 仍先于 Python/Firecrawl 执行，URL 规范化天然覆盖十进制/十六进制 IP 字面量（如 `2130706433` → `127.0.0.1`）。
 - Firecrawl MCP：`server/platform/integrations/firecrawl-mcp.mjs` `validatePublicUrl` 拒绝 localhost/.local/内网 IPv4/`::1`，10 MB 上限。
-- Python 抓取脚本 `plugins/url-fetch/scripts/fetch-hotspot-url.py` 自带本机/内网拒绝（第二道防线）。
-- 测试：`test/firecrawl-mcp.test.mjs`、`test/source-fetcher.test.mjs`、`test/security-boundaries.test.mjs`（url-fetch 拒绝本机/内网/十进制 IP/IPv6 回环）。
+- Python 抓取脚本 `plugins/url-fetch/scripts/fetch-hotspot-url.py` 自带本机/内网拒绝（第二道防线），并实现相同的 fake-IP 独立 DoH 复核；字面量保留地址和复核出的内网地址继续拒绝。
+- 测试：`test/firecrawl-mcp.test.mjs`、`test/source-fetcher.test.mjs`、`test/security-boundaries.test.mjs`（url-fetch 拒绝本机/内网/十进制 IP/IPv6 回环）、`test/public-host.test.mjs`（fake-IP 公网复核、私网/混合/DoH 失败拒绝、备用解析器切换）。
 
 ### 1.6 CDN 上传（external-write 授权与审计）
 

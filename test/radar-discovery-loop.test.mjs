@@ -9,6 +9,8 @@ import { radarEvents } from '../public/src/core/radar-events.js';
 import { normalizeExternalIngest } from '../server/features/collection/application/external-ingest.mjs';
 import { handleSystemRoutes } from '../server/platform/http/routes/system-routes.mjs';
 import { eventEvidenceDigest } from '../server/features/collection/application/radar-insights.mjs';
+import { RadarModelUsage } from '../server/features/collection/application/radar-ai.mjs';
+import { WORKBENCH_SCHEMA_VERSION } from '../server/platform/persistence/migrations.mjs';
 
 const account = {
   name: '测试号', description: '写给开发者', readerProfile: 'AI 与软件开发者', contentPillars: ['AI 产品'],
@@ -225,13 +227,18 @@ test('创作价值独立于热度，按账号画像评分、缓存、校准并�
   assert.equal(basket.topics.length, 1);
   assert.equal(basket.topics[0].eventId, String(event.id));
   assert.ok(basket.items.every(item => item.picked === 1));
+  const regenerated = await radar.topics(event.id, models);
+  assert.equal(regenerated.topics.length, 2);
+  assert.equal(regenerated.topics.filter(topic => topic.selected).length, 1, '再次拆解必须保留已采用的选题');
+  assert.equal(regenerated.topics.find(topic => topic.selected).title, topicResult.topics[0].title);
 
-  const budgetRadar = new Radar(store, null, () => false, {
-    accountContext: () => ({ ...account, description: '换了定位' }), clock: () => now, budget: { minute: 0, hour: 100, day: 100 },
+  const noLimitRadar = new Radar(store, null, () => false, {
+    accountContext: () => ({ ...account, description: '换了定位' }), clock: () => now, budget: { minute: 0, hour: 0, day: 0 },
   });
-  await assert.rejects(budgetRadar.evaluate(models), error => error.code === 'RADAR_MODEL_BUDGET');
-  assert.equal(radar.list('recommend').items[0].value.score, 82, '预算拦截后保留上次有效评分');
-  assert.ok(radar.budget.usage(now).day > 0, '实际模型调用有持久化计数');
+  const reevaluated = await noLimitRadar.evaluate(models);
+  assert.ok(reevaluated.evaluated > 0, '旧的预算配置不再限制雷达模型调用');
+  assert.equal(noLimitRadar.list('recommend').items[0].value.score, 82);
+  assert.ok(radar.usage.usage(now).day > 0, '实际模型调用仍有持久化用量记录');
 });
 
 test('关注保留素材锚点，新进展可提示并标记已看，创作批次可双向关联且删除不影响雷达', async t => {
@@ -306,9 +313,18 @@ test('雷达 HTTP 路由覆盖配置、评估、角色、选题、关注与反�
   radar.save('x:external:1', 'X', [{ title: 'A 发布桌面助手', url: 'https://example.org/a' }, { title: 'A 发布桌面助手，开放下载', url: 'https://example.org/b' }], { role: 'fact' });
   response = await send('POST', '/api/radar/item-role', { id: radar.list('all').items[0].id, role: 'opinion' });
   assert.equal(response.payload.role, 'opinion');
-  await send('POST', '/api/radar/analyze', {});
+  response = await send('POST', '/api/radar/analyze', {});
+  assert.equal(response.status, 202);
+  assert.equal(response.payload.job.kind, 'analyze');
+  assert.equal(response.payload.deduplicated, true, '采集已入队的归组任务不应重复添加');
   response = await send('POST', '/api/radar/evaluate', {});
-  assert.equal(response.payload.evaluated, 1);
+  assert.equal(response.status, 202);
+  assert.equal(response.payload.job.kind, 'evaluate');
+  response = await send('GET', '/api/radar/queue');
+  assert.equal(response.status, 200);
+  assert.equal(response.payload.counts.queued, 2);
+  assert.equal((await radar.analyze(mockModels())).cached, false);
+  assert.equal((await radar.evaluate(mockModels())).evaluated, 1);
   const event = radar.list('events').items[0];
   response = await send('POST', '/api/radar/feedback', { eventId: event.id, verdict: 'useful' });
   assert.equal(response.status, 200);
@@ -328,7 +344,7 @@ test('雷达 HTTP 路由覆盖配置、评估、角色、选题、关注与反�
   assert.equal((await send('POST', '/api/radar/missing', {})).status, 404);
 });
 
-test('v51 迁移为旧雷达定时行补齐默认角色且可重复启动', t => {
+test('旧雷达定时行升级到当前 schema 时补齐默认角色且可重复启动', t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'radar-migration-'));
   const file=path.join(root,'workbench.db');
   let store=new Store(file);
@@ -340,9 +356,9 @@ test('v51 迁移为旧雷达定时行补齐默认角色且可重复启动', t =>
     assert.equal(row.role,'heat');
     assert.equal(row.mode,'auto');
     assert.equal(row.adaptive,0);
-    assert.equal(store.db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v,51);
+    assert.equal(store.db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v,WORKBENCH_SCHEMA_VERSION);
     store.close();store=new Store(file);
-    assert.equal(store.db.prepare('SELECT COUNT(*) n FROM schema_migrations').get().n,51);
+    assert.equal(store.db.prepare('SELECT COUNT(*) n FROM schema_migrations').get().n,WORKBENCH_SCHEMA_VERSION);
   }finally{store?.close();fs.rmSync(root,{recursive:true,force:true});}
 });
 
@@ -360,4 +376,112 @@ test('先关注单条素材，归组后仍沿素材锚点提示新成员', async
   assert.deepEqual(followed.items[0].newItems.map(item=>item.title),['A 发布桌面助手，开放下载']);
   radar.markSeen(followed.items[0].id);
   assert.equal(radar.list('following').items[0].newProgress,false);
+});
+
+test('雷达模型用量在调用前预留，失败也计数且窗口按时间滚动，不设调用上限', async t => {
+  let now = 1_800_000_000_000;
+  const { store } = fixture(t, { clock: () => now });
+  const usage = new RadarModelUsage(store.db, { now: () => now });
+  await assert.rejects(usage.complete({ purpose: 'radar-value' }, async () => { throw new Error('upstream offline'); }), /upstream offline/);
+  assert.deepEqual(store.db.prepare('SELECT purpose,status,created_at FROM radar_ai_calls ORDER BY id').all().map(row => ({ ...row })),
+    [{ purpose: 'radar-value', status: 'failed', created_at: now }]);
+  assert.deepEqual(usage.usage(now), { minute: 1, hour: 1, day: 1 });
+  for (let index = 0; index < 12; index += 1) {
+    assert.equal(await usage.complete({ purpose: 'radar-facts' }, async () => `ok-${index}`), `ok-${index}`);
+  }
+  assert.deepEqual(usage.usage(now), { minute: 13, hour: 13, day: 13 });
+  now += 60001;
+  assert.deepEqual(usage.usage(now), { minute: 0, hour: 13, day: 13 });
+  now += 3600001;
+  assert.deepEqual(usage.usage(now), { minute: 0, hour: 0, day: 13 });
+  now += 86400001;
+  assert.deepEqual(usage.usage(now), { minute: 0, hour: 0, day: 0 });
+  assert.equal(store.db.prepare("SELECT count(*) n FROM radar_ai_calls WHERE status='completed'").get().n, 12);
+});
+
+test('自动来源支持显式固定间隔，切换自适应模式会重置到期时间', t => {
+  const now = 1_800_000_000_000;
+  const { radar } = fixture(t, { clock: () => now });
+  assert.throws(() => radar.configure('radar:hn', { mode: 'auto', minutes: 7 }), /无效采集间隔/);
+  let source = radar.configure('radar:hn', { mode: 'auto', minutes: 15 }).source;
+  assert.equal(source.mode, 'auto');
+  assert.equal(source.minutes, 15);
+  assert.equal(source.adaptive, 0, '显式间隔应保持固定，而不是悄悄自适应');
+  assert.equal(source.due, 0);
+  source = radar.configure('radar:hn', { mode: 'heat' }).source;
+  assert.equal(source.role, 'heat');
+  assert.equal(source.adaptive, 1);
+  assert.equal(source.minutes, 30);
+  assert.equal(source.adapted_at, now);
+});
+
+test('编辑反馈与内容反馈进入价值评估指纹，无效模型结果保留旧评分', async t => {
+  const now = Date.UTC(2026, 11, 21, 8, 0, 0);
+  const { radar, store } = fixture(t, { clock: () => now });
+  let snapshot = {
+    generated_at: '2026-12-21T07:00:00.000Z', confidence: 'high', linked_article_count: 2,
+    topic_signals: ['AI 工具验证'], recommendations: ['更重视可复核的体验'],
+  };
+  store.getLatestContentFeedbackSnapshot = () => snapshot;
+  radar.save('x:external:1', 'X', [
+    { title: 'A 发布桌面助手', url: 'https://example.org/a' },
+    { title: 'A 发布桌面助手，开放下载', url: 'https://example.org/b' },
+  ], { role: 'fact' });
+  radar.save('x:external:2', 'X', [{ title: 'B 公司裁员，旧业务重组', url: 'https://example.org/c' }], { role: 'fact' });
+  const base = mockModels();
+  const inputs = [];
+  const models = {
+    complete: async input => {
+      if (input.purpose === 'radar-value') inputs.push(JSON.parse(input.messages[1].content));
+      return base.complete(input);
+    },
+  };
+  await radar.analyze(models);
+  assert.equal((await radar.evaluate(models)).evaluated, 2);
+  assert.deepEqual(inputs.at(-1).contentFeedback.topicSignals, ['AI 工具验证']);
+  assert.equal(inputs.at(-1).contentFeedback.linkedArticleCount, 2);
+  assert.deepEqual(inputs.at(-1).editorFeedback, []);
+
+  const good = radar.list('recommend').items[0];
+  radar.feedback(good.id, 'useful', '更值得投入验证');
+  let result = await radar.evaluate(models);
+  assert.equal(result.evaluated, 2, '编辑反馈改变了评估上下文，旧指纹应失效');
+  assert.equal(inputs.at(-1).editorFeedback[0].verdict, 'useful');
+  assert.equal(inputs.at(-1).editorFeedback[0].reason, '更值得投入验证');
+
+  snapshot = { ...snapshot, generated_at: '2026-12-21T08:00:00.000Z', topic_signals: ['强调一手验证'] };
+  result = await radar.evaluate(models);
+  assert.equal(result.evaluated, 2, '公众号内容反馈更新也应触发重新评估');
+  assert.deepEqual(inputs.at(-1).contentFeedback.topicSignals, ['强调一手验证']);
+
+  const before = store.db.prepare('SELECT event_id,score,reason,event_digest FROM radar_value ORDER BY event_id').all();
+  snapshot = { ...snapshot, generated_at: '2026-12-21T08:30:00.000Z', recommendations: ['更重视结构化证据'] };
+  await assert.rejects(radar.evaluate({ complete: async () => ({ scores: [] }) }), /遗漏事件/);
+  assert.deepEqual(store.db.prepare('SELECT event_id,score,reason,event_digest FROM radar_value ORDER BY event_id').all(), before,
+    '模型给出无效结果时不得覆盖上次有效评分');
+  assert.ok(store.db.prepare("SELECT count(*) n FROM radar_ai_calls WHERE purpose='radar-value'").get().n >= 4,
+    '无效模型输出仍应计入一次实际模型调用');
+});
+
+test('无雷达表的 v50 数据库可升级到当前 schema 并建立全部雷达表与推理队列', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-v50-upgrade-'));
+  const file = path.join(root, 'workbench.db');
+  let store = new Store(file);
+  try {
+    const radarTables = store.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'radar_%' ORDER BY name").all().map(row => row.name);
+    assert.ok(radarTables.length >= 13);
+    store.db.exec('PRAGMA foreign_keys=OFF');
+    for (const table of radarTables) store.db.exec(`DROP TABLE IF EXISTS ${table}`);
+    store.db.exec('PRAGMA foreign_keys=ON');
+    store.db.prepare('DELETE FROM schema_migrations WHERE version IN (51,52,53,54,55,56)').run();
+    store.close();
+    store = new Store(file);
+    assert.equal(store.db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v, WORKBENCH_SCHEMA_VERSION);
+    const upgraded = store.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'radar_%'").all().map(row => row.name);
+    assert.deepEqual(upgraded.sort(), radarTables);
+    assert.equal(store.db.prepare('PRAGMA foreign_key_check').all().length, 0);
+  } finally {
+    try { store?.close(); } catch {}
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

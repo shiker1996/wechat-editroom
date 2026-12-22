@@ -26,14 +26,14 @@ export class AiJobManager {
     return this.batchLevelTypes.has(job.type) ? `batch:${job.batchId}` : `candidate:${job.candidateId ?? 'none'}`;
   }
 
-  start({ batchId, type, provider, hotspotIds, force = false, candidateId = null, documentKind = null, mode = 'standard', focus = null, focuses = [], snapshotId = null, skillSelection = null, stageSelections = null, styleBrief = '', failureId = null, resumeFrom = '', imageDeliveryMode = null, replan = true, restartFromStart = false }) {
+  start({ batchId, type, provider, hotspotIds, force = false, candidateId = null, documentKind = null, mode = 'standard', focus = null, focuses = [], snapshotId = null, skillSelection = null, stageSelections = null, styleBrief = '', failureId = null, resumeFrom = '', imageDeliveryMode = null, replan = true, restartFromStart = false, source = null, sourceEvents = null, sourceFocus = null, sourceRange = null }) {
     if (!this.store.getBatch(batchId)) throw new Error('批次不存在');
     if (!this.handlers.has(type)) throw new Error('未知 AI 任务');
 
     const resolvedMode = type === 'cover-image' ? 'ai-visual' : mode;
     const job = { id:crypto.randomUUID(),batchId,type,candidateId,failureId,provider:provider||this.gateway.config.defaultProvider,requestedProvider:provider||null,snapshotId,skillSelection,stageSelections,
       mode:resolvedMode,status:'queued',progress:'排队等待执行',logs:[],createdAt:new Date().toISOString(),
-      runOptions:{ ...(Array.isArray(hotspotIds) ? { hotspotIds } : {}), force, candidateId, documentKind, ...(failureId != null ? { failureId } : {}), ...(resumeFrom ? { resumeFrom } : {}), ...(resolvedMode !== 'standard' ? { mode:resolvedMode } : {}), focus, focuses, ...(String(styleBrief||'').trim()?{styleBrief:String(styleBrief).trim()}:{}), ...(imageDeliveryMode ? { imageDeliveryMode } : {}), ...(type==='article-image-pipeline'?{replan:Boolean(replan),restartFromStart:Boolean(restartFromStart)}:{}) } };
+      runOptions:{ ...(Array.isArray(hotspotIds) ? { hotspotIds } : {}), force, candidateId, documentKind, ...(failureId != null ? { failureId } : {}), ...(resumeFrom ? { resumeFrom } : {}), ...(resolvedMode !== 'standard' ? { mode:resolvedMode } : {}), focus, focuses, ...(source ? { source, sourceEvents, sourceFocus, sourceRange } : {}), ...(String(styleBrief||'').trim()?{styleBrief:String(styleBrief).trim()}:{}), ...(imageDeliveryMode ? { imageDeliveryMode } : {}), ...(type==='article-image-pipeline'?{replan:Boolean(replan),restartFromStart:Boolean(restartFromStart)}:{}) } };
     const pending = [...this.jobs.values()].find(active =>
       (active.status === 'running' || active.status === 'queued') &&
       active.batchId === batchId && active.type === type && active.provider === job.provider &&

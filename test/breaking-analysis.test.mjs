@@ -66,6 +66,15 @@ test('确认分流后文章和事件图文使用各自评分',()=>{
     const refreshed=store.listCandidateTracks(result.candidate.id);
     assert.equal(refreshed.find((item)=>item.track==='article').score,76);
     assert.equal(refreshed.find((item)=>item.track==='social_cards').score,79);
+    const summary=store.listCandidateSummaries(batch.id,'article')[0];
+    const full=store.listCandidates(batch.id,'article')[0];
+    for(const listed of [summary,full]){
+      assert.equal(listed.breaking_score.model,'breaking-article-v1');
+      assert.equal(listed.breaking_score.f,76);
+      for(const field of ['h','b','p','s','d']){
+        assert.equal(listed.breaking_score[field],listed[`${field}_score`],`突发拆解 ${field} 应来自已持久化评分子项`);
+      }
+    }
   }finally{store.close();fs.rmSync(root,{recursive:true,force:true});}
 });
 
@@ -76,4 +85,79 @@ test('突发批次页面提供分析和人工确认分流',()=>{
   assert.match(ui,/data-breaking-analyze/);
   assert.match(ui,/data-breaking-route/);
   assert.match(ui,/error\.status !== 404/, '尚未生成分析是正常首开状态，不应弹出加载失败提示');
+});
+
+test('选题池为突发候选保留独立 H/B/P/S/D/F 展示，不误套常规 v4 字段',()=>{
+  const topics=fs.readFileSync(new URL('../public/src/views/topics.js',import.meta.url),'utf8');
+  const overview=fs.readFileSync(new URL('../public/src/views/topic-overview.js',import.meta.url),'utf8');
+  assert.match(topics,/breaking_score/);
+  assert.match(topics,/breaking-score-strip/);
+  assert.match(topics,/突发双评分[\s\S]*H×60%[\s\S]*B×25%[\s\S]*P×15%[\s\S]*不套用常规 T\/J\/A\/C\/F 公式/);
+  assert.match(overview,/突发专题文章池不套用此公式/);
+});
+
+test('GitHub 项目可分流到工具图文，并写入仓库类型与工具故事板模式',()=>{
+  const {root,store}=createStore();
+  try{
+    const batch=store.createBreakingBatch({date:'2026-07-23',title:'开源工具',urls:['https://github.com/acme/demo-tool'],requestedTracks:['article','tool_cards']});
+    assert.deepEqual(batch.requested_tracks_list,['article','tool_cards']);
+    store.saveBreakingAnalysis(batch.id,{eventSummary:'工具发布',sourceAudit:{issues:[],neededMaterials:[]},article:{finalScore:64,baseScore:70,penalty:6,dimensions:{audienceRelevance:14},penalties:{},angle:'工具角度',thesis:'工具命题',risks:[]},social:{finalScore:77,dimensions:{informationDensity:16,visualNarrative:14},penalties:{singleSource:3},recommendation:'recommend',recommendedPages:6}});
+    const {candidate}=routeBreakingAnalysis({store,batchId:batch.id,tracks:['article','tool_cards']});
+    const saved=store.getCandidate(candidate.id);
+    assert.equal(saved.material_type,'repository');
+    assert.equal(saved.content_class,'github_project');
+    assert.equal(saved.content_route,'article');
+    assert.equal(saved.article_eligible,1);
+    const social=store.listCandidateTracks(candidate.id).find((item)=>item.track==='social_cards');
+    assert.equal(social.output_mode,'wechat-tool-cards');
+    assert.equal(social.score,77);
+    assert.equal(store.getCardEditorial(candidate.id).output_mode,'wechat-tool-cards');
+    assert.equal(store.getSocialScore(candidate.id).score.scoreProfile,'event');
+    const socialSummary=store.listCandidateSummaries(batch.id,'social_cards')[0];
+    assert.equal(socialSummary.output_mode,'wechat-tool-cards');
+    assert.equal(socialSummary.social_score.score.finalScore,77);
+  }finally{store.close();fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('工具图文只适用于 GitHub 仓库且与事件图文互斥；只选工具图文时不残留文章轨道',()=>{
+  const {root,store}=createStore();
+  try{
+    assert.throws(()=>store.createBreakingBatch({date:'2026-07-23',title:'新闻',urls:['https://example.com/news'],requestedTracks:['tool_cards']}),/工具图文仅适用于/);
+    assert.throws(()=>store.createBreakingBatch({date:'2026-07-23',title:'仓库',urls:['https://github.com/acme/demo'],requestedTracks:['tool_cards','social_cards']}),/只能选择一个方向/);
+    const batch=store.createBreakingBatch({date:'2026-07-23',title:'仓库',urls:['https://github.com/acme/demo'],requestedTracks:['tool_cards']});
+    store.saveBreakingAnalysis(batch.id,{eventSummary:'工具发布',sourceAudit:{issues:[],neededMaterials:[]},article:{finalScore:58,baseScore:63,penalty:5,dimensions:{audienceRelevance:13},penalties:{},angle:'',thesis:'',risks:[]},social:{finalScore:72,dimensions:{informationDensity:15},penalties:{},recommendation:'recommend',recommendedPages:5}});
+    assert.throws(()=>routeBreakingAnalysis({store,batchId:batch.id,tracks:['tool_cards','social_cards']}),/只能选择一个方向/);
+    const {candidate}=routeBreakingAnalysis({store,batchId:batch.id,tracks:['tool_cards']});
+    assert.deepEqual(store.listCandidateTracks(candidate.id).map((item)=>item.track),['social_cards']);
+    assert.equal(candidate.content_route,'social_only');
+    assert.equal(candidate.article_eligible,0);
+  }finally{store.close();fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('查看研判为突发候选读取事实基座，不再显示空阶段 0 / 空关联事件',()=>{
+  const topics=fs.readFileSync(new URL('../public/src/views/topics.js',import.meta.url),'utf8');
+  const editorial=fs.readFileSync(new URL('../public/src/views/editorial.js',import.meta.url),'utf8');
+  const shared=fs.readFileSync(new URL('../public/src/core/breaking-research-view.js',import.meta.url),'utf8');
+  const routes=fs.readFileSync(new URL('../server/platform/http/routes/candidate-routes.mjs',import.meta.url),'utf8');
+  assert.match(routes,/candidate\.breaking_analysis\s*=\s*breakingContext\.analysis/);
+  assert.match(shared,/function breakingResearchHtml/);
+  assert.match(topics,/import \{ breakingResearchHtml \} from "\.\.\/core\/breaking-research-view\.js"/);
+  assert.match(topics,/candidate\.breaking_analysis\s*\?/);
+  assert.match(editorial,/renderEditorialResearch\(candidate\.research_context, adoptedResearchPoints, candidate\.breaking_analysis\)/);
+  assert.match(shared,/已确认事实[\s\S]*尚未核实的主张[\s\S]*来源审计与待补材料/);
+  assert.match(shared,/不运行常规批次的阶段 0 讨论研判/);
+});
+
+test('突发快评/图文方向只提供工具图文与社交图文，复选框不被弹窗通用输入样式拉宽',()=>{
+  const ui=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
+  const css=fs.readFileSync(new URL('../public/styles/topics-accessibility.css',import.meta.url),'utf8');
+  const common=fs.readFileSync(new URL('../public/styles/production.css',import.meta.url),'utf8');
+  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  assert.match(ui,/function syncBreakingDirections[\s\S]*?tool\.disabled\s*=\s*!github/);
+  assert.match(html,/name="requestedTrack" value="tool_cards" disabled[\s\S]*name="requestedTrack" value="social_cards" checked/);
+  assert.doesNotMatch(html,/name="requestedTrack" value="article"/);
+  assert.match(html,/把选题「加入创作批次」，走常规批次联网深研/);
+  assert.match(css,/\.breaking-track-choice label\s*\{[^}]*white-space:nowrap/);
+  assert.match(css,/\.breaking-track-choice input\[type="checkbox"\]\s*\{[^}]*width:16px[^}]*min-height:16px/);
+  assert.match(common,/\.breaking-track-choice input\[type="checkbox"\][^}]*width:16px/);
 });

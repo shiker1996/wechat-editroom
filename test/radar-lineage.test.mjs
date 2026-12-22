@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Store } from '../server/platform/core/store.mjs';
+import { reconcileRadarLineage, readRadarCanonicalMap, readRadarEvolution, currentLineageIdentities } from '../server/features/collection/application/radar-lineage.mjs';
+import { attachRadarCatalog } from '../server/features/collection/application/radar-catalog.mjs';
+
+function setup(t) {
+  const store = new Store(':memory:');
+  t.after(() => store.close());
+  return store;
+}
+
+test('事件快照身份：扩展改名沿用 canonical，合并与拆分记录沿革', (t) => {
+  const store = setup(t);
+  const db = store.db;
+  let now = 1_800_000_000_000;
+  let result = reconcileRadarLineage({ db, events: [
+    { id: 'evt-a', title: '事件 A', itemIds: [1, 2] },
+    { id: 'evt-b', title: '事件 B', itemIds: [3, 4] },
+  ], now });
+  assert.deepEqual(Object.fromEntries(result.canonicalByEvent), { 'evt-a': 'evt-a', 'evt-b': 'evt-b' });
+  assert.deepEqual(result.actions.map((item) => item.action).sort(), ['created', 'created']);
+
+  // 原事件 A 的素材继续存在并出现改名/扩展：仍沿用 canonical evt-a。
+  result = reconcileRadarLineage({ db, events: [
+    { id: 'evt-a-renamed', title: '事件 A 扩展', itemIds: [1, 2, 5] },
+    { id: 'evt-b', title: '事件 B', itemIds: [3, 4] },
+  ], now: now += 1000 });
+  assert.equal(result.canonicalByEvent.get('evt-a-renamed'), 'evt-a');
+  assert.equal(result.canonicalByEvent.get('evt-b'), 'evt-b');
+  assert.equal(readRadarCanonicalMap(db).get('evt-a-renamed'), 'evt-a');
+  assert.equal(currentLineageIdentities(db, ['evt-a'])[0].currentEventId, 'evt-a-renamed');
+
+  // 两个旧事件被合并成一个当前事件：继承重叠较大的 evt-a，evt-b 标记 merged。
+  result = reconcileRadarLineage({ db, events: [{ id: 'evt-ab-merged', title: 'A 与 B 合并', itemIds: [1, 2, 3, 4, 5] }], now: now += 1000 });
+  assert.equal(result.canonicalByEvent.get('evt-ab-merged'), 'evt-a');
+  let identities = currentLineageIdentities(db, ['evt-a', 'evt-b']);
+  assert.equal(identities.find((item) => item.canonicalId === 'evt-a').status, 'active');
+  assert.deepEqual(identities.find((item) => item.canonicalId === 'evt-a').mergedFrom, ['evt-b']);
+  assert.equal(identities.find((item) => item.canonicalId === 'evt-b').status, 'merged');
+  const mergedEvolution = readRadarEvolution(db, 'evt-a', 10);
+  assert.ok(mergedEvolution.some((entry) => entry.action === 'merged' && entry.eventId === 'evt-ab-merged' && entry.detail.mergedFrom?.includes('evt-b')));
+  assert.ok(readRadarEvolution(db, 'evt-b', 5).some((entry) => entry.action === 'merged_into'));
+
+  // 合并后的事件再拆成两个当前事件：主要子事件沿用 evt-a，另一子事件获得新身份并记录 splitFrom。
+  result = reconcileRadarLineage({ db, events: [
+    { id: 'evt-split-main', title: '拆分主事件', itemIds: [1, 2, 5] },
+    { id: 'evt-split-tail', title: '拆分尾事件', itemIds: [3, 4] },
+  ], now: now += 1000 });
+  assert.equal(result.canonicalByEvent.get('evt-split-main'), 'evt-a');
+  assert.equal(result.canonicalByEvent.get('evt-split-tail'), 'evt-split-tail');
+  const splitIdentity = currentLineageIdentities(db, ['evt-split-tail'])[0];
+  assert.equal(splitIdentity.status, 'active');
+  assert.deepEqual(splitIdentity.splitFrom, ['evt-a']);
+  const splitEvolution = readRadarEvolution(db, 'evt-split-tail', 5);
+  assert.ok(splitEvolution.some((entry) => entry.action === 'split' && entry.detail.splitFrom?.includes('evt-a')));
+
+  // 旧事件未进入新快照：标记 inactive，不删除历史沿革。
+  result = reconcileRadarLineage({ db, events: [{ id: 'evt-split-main', title: '拆分主事件', itemIds: [1, 2, 5] }], now: now += 1000 });
+  assert.equal(result.canonicalByEvent.get('evt-split-main'), 'evt-a');
+  const tailAfterDrop = currentLineageIdentities(db, ['evt-split-tail'])[0];
+  assert.equal(tailAfterDrop.status, 'inactive');
+  assert.ok(readRadarEvolution(db, 'evt-split-tail', 10).some((entry) => entry.action === 'inactive'));
+});
+
+test('改名后的当前事件可从 canonical 身份读取既有标签与事件卡', (t) => {
+  const store = setup(t);
+  const db = store.db;
+  reconcileRadarLineage({ db, events: [{ id: 'old-event-id', title: '事件 A', itemIds: [1, 2] }], now: 1000 });
+  reconcileRadarLineage({ db, events: [{ id: 'new-event-id', title: '事件 A 更新', itemIds: [1, 2, 3] }], now: 2000 });
+  const now = Date.now();
+  db.prepare(`INSERT INTO radar_event_tags(event_id,fingerprint,tags_json,status,error,generated_at,updated_at) VALUES(?,?,?,?,?,?,?)`)
+    .run('old-event-id', 'fp', JSON.stringify({ eventId: 'old-event-id', category: '产品与技术动态', subjects: ['OpenAI'], actions: ['发布'], occasions: ['产品发布'] }), 'ready', '', now, now);
+  db.prepare(`INSERT INTO radar_event_cards(event_id,fingerprint,card_json,status,error,generated_at,updated_at) VALUES(?,?,?,?,?,?,?)`)
+    .run('old-event-id', 'card-fp', JSON.stringify({ conclusion: '旧事件卡结论', revision: 2, evidenceItemCount: 3 }), 'ready', '', now, now);
+  const attached = attachRadarCatalog(db, [{ id: 'new-event-id', title: '事件 A 更新' }, { id: 'unrelated-event', title: '未入账事件' }]);
+  const renamed = attached.events.find((event) => event.id === 'new-event-id');
+  assert.equal(renamed.canonicalId, 'old-event-id');
+  assert.equal(renamed.tags.category, '产品与技术动态');
+  assert.equal(renamed.eventCard.conclusion, '旧事件卡结论');
+  assert.equal(renamed.eventCardStatus, 'ready');
+  assert.equal(attached.events.find((event) => event.id === 'unrelated-event').canonicalId, 'unrelated-event');
+  assert.equal(attached.events.find((event) => event.id === 'unrelated-event').eventCard, null);
+});

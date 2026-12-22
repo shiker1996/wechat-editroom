@@ -18,13 +18,6 @@
     "allowUndated": true,
     "concurrency": 5
   },
-  "radar": {
-    "budget": {
-      "minute": 120,
-      "hour": 600,
-      "day": 2000
-    }
-  },
   "githubDiscovery": {
     "enabled": true,
     "createdWithinDays": 30,
@@ -58,6 +51,14 @@
     "rssContentMinChars": 800,
     "rssFallbackMinChars": 200,
     "githubMinChars": 200
+  },
+  "radarEnrich": {
+    "perEventFetchLimit": 0,
+    "dailyFetchLimit": 0,
+    "failureCooldownMs": 3600000,
+    "maxContentChars": 30000,
+    "maxBulkEvents": 9,
+    "maxConcurrentEvents": 3
   },
   "aiJobs": { "maxConcurrent": 2 },
   "conversationAgent": {

@@ -128,9 +128,9 @@ async function loadSocialSkillControls(data){
 // 工具图文 / 自定义图文 / 事件图文三个导航入口共用本模块，以 currentMode 区分
 let currentMode='tools';
 const MODE_LAYOUT={
-  tools:{empty:'当前批次没有工具图文候选。<a href="#overview">前往热点发现，将合适事件加入图文池</a>'},
+  tools:{empty:'当前批次没有工具图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
   custom:{empty:'当前批次没有自定义图文，请点击上方「创建自定义图文」添加。'},
-  event:{empty:'当前批次没有事件图文候选。<a href="#overview">前往热点发现，将合适事件加入图文池</a>'},
+  event:{empty:'当前批次没有事件图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
 };
 function applyModeLayout(){
   const layout=MODE_LAYOUT[currentMode]||MODE_LAYOUT.tools;

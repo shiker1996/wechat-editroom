@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Store} from '../server/platform/core/store.mjs';
-import {Radar} from '../server/features/collection/application/radar.mjs';
+import {Radar,radarCollector} from '../server/features/collection/application/radar.mjs';
 import {normalizeExternalIngest} from '../server/features/collection/application/external-ingest.mjs';
 
-function setup(t,collect=async()=>[]){
+function setup(t,collect=async()=>[],options={}){
   const store=new Store(':memory:');
   t.after(()=>store.close());
-  return {store,radar:new Radar(store,collect)};
+  return {store,radar:new Radar(store,collect,undefined,options)};
 }
 const item={title:'消息',url:'https://example.org/a?utm_source=demo#x'};
 
@@ -213,4 +213,150 @@ test('批次精确匹配通过时跳过模型仲裁',async t=>{
   const result=await radar.analyze(mockModels(r=>[launch(r.title)]));
   assert.equal(result.judgedPairs,0);
   assert.equal(radar.list('events').items[0].decision.relations[0].method,'exact');
+});
+
+test('内置 HN 采集映射互动字段，缺链接时回退到讨论页',async t=>{
+  const {radar}=setup(t);
+  const originalFetch=globalThis.fetch;
+  const calls=[];
+  globalThis.fetch=async(url,init)=>{
+    calls.push({url:String(url),redirect:init?.redirect,hasSignal:!!init?.signal});
+    return {ok:true,json:async()=>({hits:[
+      {objectID:'101',title:'Show HN: Tiny radar',created_at:'2026-12-21T01:00:00.000Z',points:42,num_comments:7,url:'https://example.org/project'},
+      {objectID:'102',title:'Ask HN: No link',created_at:'2026-12-21T00:30:00.000Z',points:5,num_comments:3,url:'javascript:alert(1)'},
+      {objectID:'103',title:'',created_at:'2026-12-21T00:00:00.000Z',points:1,num_comments:0},
+    ]})};
+  };
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  const collect=radarCollector(process.cwd(),{},{resolve:()=>null});
+  const latest=radar.catalog().find(source=>source.source_key==='radar:hn');
+  const front=radar.catalog().find(source=>source.source_key==='radar:hn-front');
+  const latestItems=await collect(latest);
+  assert.match(calls[0].url,/search_by_date\?tags=story&hitsPerPage=100$/);
+  assert.equal(calls[0].redirect,'error');
+  assert.equal(calls[0].hasSignal,true);
+  assert.equal(latestItems.length,2);
+  assert.deepEqual(latestItems[0],{
+    title:'Show HN: Tiny radar',publishedAt:'2026-12-21T01:00:00.000Z',story:'101',points:42,comments:7,url:'https://example.org/project',
+  });
+  assert.equal(latestItems[1].url,'https://news.ycombinator.com/item?id=102');
+  const frontItems=await collect(front);
+  assert.match(calls[1].url,/search\?tags=front_page&hitsPerPage=50$/);
+  assert.equal(frontItems.length,2);
+
+  globalThis.fetch=async()=>({ok:false,status:503});
+  await assert.rejects(collect(latest),/HN HTTP 503/);
+});
+
+test('热度快照按五分钟桶去重，并从上一桶计算升温和降温',t=>{
+  const start=Date.UTC(2026,11,21,10,2,0);
+  let now=start;
+  const {radar,store}=setup(t,undefined,{clock:()=>now});
+  const story={title:'某项目发布',url:'https://example.org/hot',publishedAt:start,story:'7001',points:10,comments:5};
+  radar.save('radar:hn','Hacker News · 最新',[story]);
+  assert.equal(radar.snapshotHeat(now),1);
+  let event=radar.list('hot').items[0];
+  assert.equal(event.trend,'new');
+  assert.equal(event.previousScore,null);
+  assert.equal(store.db.prepare('SELECT count(*) n FROM radar_heat').get().n,1);
+
+  now=start+60000;
+  radar.snapshotHeat(now);
+  assert.equal(store.db.prepare('SELECT count(*) n FROM radar_heat').get().n,1,'同一五分钟桶只保留最新快照');
+  event=radar.list('hot').items[0];
+  assert.equal(event.trend,'new','当前桶不能拿自己当上一次热度');
+  const previous=store.db.prepare('SELECT score FROM radar_heat ORDER BY observed DESC LIMIT 1').get().score;
+
+  now=start+6*60000;
+  radar.save('radar:hn','Hacker News · 最新',[{...story,publishedAt:start,points:100,comments:20}]);
+  radar.snapshotHeat(now);
+  event=radar.list('hot').items[0];
+  assert.equal(event.previousScore,previous);
+  assert.ok(event.scoreDelta>=5);
+  assert.equal(event.trend,'rising');
+  const peak=event.score;
+
+  now+=12*3600000;
+  radar.snapshotHeat(now);
+  event=radar.list('hot').items[0];
+  assert.equal(event.previousScore,peak);
+  assert.ok(event.scoreDelta<=-5);
+  assert.equal(event.trend,'cooling');
+});
+
+test('关系判断兼容模型把 pairs 对象再包一层数组的输出',async t=>{
+  const {radar}=setup(t);
+  const title='某公司发布全新桌面端智能助手';
+  radar.save('feed','快讯',[
+    {title,url:'https://example.org/a',summary:title+'，提升本地整理效率'},
+    {title:title+'，现已开放下载',url:'https://example.org/b',summary:title+'，开放下载并公布价格'},
+  ]);
+  const base=mockModels(row=>[launch(row.title)],()=> 'same');
+  let relationCalls=0;
+  const wrapped={complete:async input=>{
+    const output=await base.complete(input);
+    if(input.purpose==='radar-relations'){
+      relationCalls+=1;
+      return [output];
+    }
+    return output;
+  }};
+  const result=await radar.analyze(wrapped);
+  assert.equal(relationCalls,1);
+  assert.ok(result.judgedPairs>0);
+  const events=radar.list('events');
+  assert.equal(events.total,1);
+  assert.equal(events.items[0].items.length,2);
+  assert.ok(events.items[0].decision.relations.some(relation=>relation.kind==='same'));
+});
+
+test('关系判断混入模型解释文字时自动重试当前分块，成功后正常归组',async t=>{
+  const {radar}=setup(t);
+  const title='某公司发布全新桌面端智能助手';
+  radar.save('feed','快讯',[
+    {title,url:'https://example.org/retry-a',summary:title+'，提升本地整理效率'},
+    {title:title+'，现已开放下载',url:'https://example.org/retry-b',summary:title+'，开放下载并公布价格'},
+  ]);
+  const base=mockModels(row=>[launch(row.title)],()=> 'same');
+  let relationCalls=0;
+  const flaky={complete:async input=>{
+    if(input.purpose!=='radar-relations')return base.complete(input);
+    relationCalls+=1;
+    if(relationCalls===1)return {content:'{"pairs":[[0,"same",0.96,"同一事件","共同事实"] 这里混入了解释 [1,"same",0.96,"同一事件","共同事实"]]}',finishReason:'stop'};
+    assert.match(input.messages.at(-1).content,/上一次回复/);
+    return base.complete(input);
+  }};
+  const result=await radar.analyze(flaky);
+  assert.equal(relationCalls,2);
+  assert.ok(result.judgedPairs>0);
+  assert.equal(radar.list('events').total,1);
+  assert.equal(radar.list('events').items[0].items.length,2);
+});
+
+test('关系判断首轮漏项时只补问缺失候选，成功后不重复判定已有项',async t=>{
+  const {radar,store}=setup(t);
+  const title='某公司发布全新桌面端智能助手';
+  radar.save('feed','快讯',[
+    {title,url:'https://example.org/omit-a',summary:title+'，提升本地整理效率'},
+    {title:title+'，现已开放下载',url:'https://example.org/omit-b',summary:title+'，开放下载并公布价格'},
+    {title:title+'，企业版同步上线',url:'https://example.org/omit-c',summary:title+'，企业版权限同步公布'},
+  ]);
+  const base=mockModels(row=>[launch(row.title)],()=> 'same');
+  const sizes=[];
+  const omitsOne={complete:async input=>{
+    const output=await base.complete(input);
+    if(input.purpose==='radar-relations'){
+      const rows=JSON.parse(input.messages[1].content);
+      sizes.push(rows.length);
+      if(sizes.length===1)output.pairs=output.pairs.slice(1);
+    }
+    return output;
+  }};
+  const result=await radar.analyze(omitsOne);
+  assert.ok(sizes[0]>=3);
+  assert.equal(sizes[1],1,'补问时只发送上一轮缺失的候选');
+  assert.equal(result.judgedPairs,sizes[0]);
+  assert.equal(store.db.prepare('SELECT count(*) n FROM radar_pairs').get().n,sizes[0]);
+  assert.equal(radar.list('events').total,1);
+  assert.equal(radar.list('events').items[0].items.length,3);
 });

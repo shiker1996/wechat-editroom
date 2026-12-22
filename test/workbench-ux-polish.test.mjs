@@ -29,7 +29,8 @@ test("总览把阻塞项排在最前，并让主按钮直接处理失败任务",
   assert.ok(failure > -1 && gate > failure && pending > gate, "失败任务、成稿门禁应排在待确认选题前");
   assert.match(dashboard, /classList\.toggle\("has-failures"/);
   assert.match(dashboard, /`处理 \$\{failedRuns\} 个失败任务 →`/);
-  assert.match(dashboard, /primary\.dataset\.dashboardAction = !latest \? "new" : failedRuns \? "failures" : "batch"/);
+  assert.match(dashboard, /if \(failedRuns\) \{[\s\S]*?action = "failures";[\s\S]*?`处理 \$\{failedRuns\} 个失败任务 →`/);
+  assert.match(dashboard, /primary\.dataset\.dashboardAction = action/);
   assert.match(batchDrawer, /state\.overview\.current\?\.failedRuns/);
   assert.match(batchDrawer, /statusFilter\.value = "failed"/);
 });
@@ -91,7 +92,7 @@ test("office 主题的正文/操作色达到 4.5:1 的可读对比度", () => {
 });
 
 test("静态样式版本在页面、运行时和构建脚本间一致", () => {
-  const version = "20261221-radar-desk-1";
+  const version = "20261222-radar-morning-brief-2";
   assert.ok(html.includes(`common.css?v=${version}`));
   assert.ok(main.includes(`const styleVersion = "${version}"`));
   assert.ok(read("scripts/build/build-styles.mjs").includes(`const styleVersion = '${version}'`));

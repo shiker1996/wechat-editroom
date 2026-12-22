@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {parseModelJson} from '../../../platform/llm/model-json.mjs';
+import {completeJsonWithRetry} from '../../../platform/llm/model-json.mjs';
 import {normalizeEventParts,deriveEventKey} from '../../research/llm/tasks.mjs';
 import {normalizedReport} from '../../research/domain/event-resolution-shadow.mjs';
 
@@ -11,10 +11,9 @@ export function inputOf(row){
     summary:/^p?Article URL:/i.test(row.summary)?'':String(row.summary||'').slice(0,450)};
 }
 
-export async function ask(models,purpose,system,data){
-  const result=await models.complete({purpose,jsonMode:true,thinking:false,maxOutputTokens:8000,
-    messages:[{role:'system',content:system,protected:true},{role:'user',content:JSON.stringify(data),protected:true}]});
-  return parseModelJson(result,{label:'热点雷达'});
+export async function ask(models,purpose,system,data,{retries=0}={}){
+  return completeJsonWithRetry({gateway:models,label:'热点雷达',retries,request:{purpose,jsonMode:true,thinking:false,maxOutputTokens:8000,
+    messages:[{role:'system',content:system,protected:true},{role:'user',content:JSON.stringify(data),protected:true}]}});
 }
 
 export function initCache(db){

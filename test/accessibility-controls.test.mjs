@@ -13,7 +13,6 @@ const subscriptions = fs.readFileSync(path.join(root, "public/src/views/subscrip
 const atlas = fs.readFileSync(path.join(root, "public/src/views/atlas.js"), "utf8");
 
 test("纯图标按钮具有明确可访问名称", () => {
-  assert.match(html, /data-graph-zoom="out"[^>]*aria-label="缩小事件关系图"/);
   assert.match(html, /class="close-button preview-close" aria-label="关闭产物预览"/);
   assert.match(drawer, /data-close-drawer aria-label="关闭批次详情"/);
   assert.match(subscriptions, /aria-label="删除订阅源：\$\{escapeHtml\(item\.label\)\}"/);
@@ -27,12 +26,9 @@ test("图标按钮满足舒适点击区域并显示键盘焦点", () => {
 });
 
 test("筛选和关系维度向辅助技术同步选中状态", () => {
-  assert.match(html, /data-atlas-scope="全部" role="tab" aria-selected="true"/);
-  assert.match(html, /data-graph-lens="who" role="tab" aria-selected="true"/);
   assert.match(html, /data-batch-filter="all" role="tab" aria-selected="true"/);
   assert.match(html, /data-log-type="" role="tab" aria-selected="true"/);
   assert.match(html, /data-capability-tab="consumers" role="tab" aria-selected="true"/);
-  assert.match(atlas, /setAttribute\("aria-selected", String\(button === lensButton\)\)/);
 });
 
 test("热点全景筛选同步作用于关系图和维度分组", () => {

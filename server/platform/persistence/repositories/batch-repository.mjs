@@ -11,7 +11,7 @@ function localTimeOf(date) {
 export class BatchRepository {
   constructor(db) { this.db = db; }
 
-  create({ date, title, note = '', batchType = 'regular', requestedTracks = ['article'] }) {
+  create({ date, title, note = '', batchType = 'regular', requestedTracks = ['article'], curationMode = '' }) {
     const now = new Date().toISOString();
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -19,12 +19,12 @@ export class BatchRepository {
       const safeTitle = String(title ?? '').trim();
       const finalTitle = safeTitle || `${date} ${localTimeOf(new Date(now))} · 每日选题 #${String(dailySequence).padStart(2, '0')}`;
     const insert=this.db.prepare(`INSERT INTO batches
-      (id, batch_date, title, batch_type, requested_tracks, status, stage, note, daily_sequence, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 'draft', 'collect', ?, ?, ?, ?)`);
+      (id, batch_date, title, batch_type, requested_tracks, status, stage, note, daily_sequence, created_at, updated_at, curation_mode)
+      VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`);
       for(let attempt=0;attempt<5;attempt+=1){
         const id=`${date}-${crypto.randomBytes(5).toString('hex')}`;
         try{
-          insert.run(id,date,finalTitle,batchType,JSON.stringify(requestedTracks),note,dailySequence,now,now);
+          insert.run(id,date,finalTitle,batchType,JSON.stringify(requestedTracks),curationMode==='radar' ? 'synthesis' : 'collect',note,dailySequence,now,now,curationMode==='radar' ? 'radar' : '');
           this.db.exec('COMMIT');
           return id;
         }catch(error){if(!String(error.message).includes('UNIQUE'))throw error;}
@@ -52,8 +52,9 @@ export class BatchRepository {
   list(limit = 60) {
     return this.db.prepare(`SELECT b.*,
       (SELECT COUNT(*) FROM hotspots h WHERE h.batch_id=b.id) AS hotspot_count,
-      (SELECT COUNT(*) FROM artifacts a WHERE a.batch_id=b.id) AS artifact_count
-      FROM batches b ORDER BY batch_date DESC, created_at DESC LIMIT ?`).all(limit);
+      (SELECT COUNT(*) FROM artifacts a WHERE a.batch_id=b.id) AS artifact_count,
+      (SELECT COUNT(*) FROM candidates c WHERE c.batch_id=b.id) AS candidate_count
+      FROM batches b WHERE b.batch_type<>'daily' ORDER BY batch_date DESC, created_at DESC LIMIT ?`).all(limit);
   }
 
   latestActive(preferredId = null) {
@@ -61,13 +62,13 @@ export class BatchRepository {
       const preferred = this.db.prepare(`SELECT b.*,
         (SELECT COUNT(*) FROM hotspots h WHERE h.batch_id=b.id) AS hotspot_count,
         (SELECT COUNT(*) FROM artifacts a WHERE a.batch_id=b.id) AS artifact_count
-        FROM batches b WHERE b.id=? AND b.lifecycle_status='active'`).get(preferredId);
+        FROM batches b WHERE b.id=? AND b.lifecycle_status='active' AND b.batch_type<>'daily'`).get(preferredId);
       if (preferred) return preferred;
     }
     return this.db.prepare(`SELECT b.*,
       (SELECT COUNT(*) FROM hotspots h WHERE h.batch_id=b.id) AS hotspot_count,
       (SELECT COUNT(*) FROM artifacts a WHERE a.batch_id=b.id) AS artifact_count
-      FROM batches b WHERE b.lifecycle_status='active'
+      FROM batches b WHERE b.lifecycle_status='active' AND b.batch_type<>'daily'
       ORDER BY batch_date DESC, created_at DESC LIMIT 1`).get() ?? null;
   }
 

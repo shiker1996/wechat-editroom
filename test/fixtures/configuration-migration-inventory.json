@@ -93,6 +93,12 @@
     {"source":"config","path":"sourceFetch.rssContentMinChars","secret":false,"target":"tool:url-fetch.rssContentMinChars","consumer":{"file":"server/platform/integrations/source-fetcher-core.mjs","token":"rssContentMinChars"}},
     {"source":"config","path":"sourceFetch.rssFallbackMinChars","secret":false,"target":"tool:url-fetch.rssFallbackMinChars","consumer":{"file":"server/platform/integrations/source-fetcher-core.mjs","token":"rssFallbackMinChars"}},
     {"source":"config","path":"sourceFetch.githubMinChars","secret":false,"target":"tool:url-fetch.githubMinChars","consumer":{"file":"server/platform/integrations/source-fetcher-core.mjs","token":"githubMinChars"}},
+    {"source":"config","path":"radarEnrich.perEventFetchLimit","secret":false,"target":"radar:enrich.perEventFetchLimit","consumer":{"file":"server/features/collection/application/radar-detail.mjs","token":"perEventFetchLimit"}},
+    {"source":"config","path":"radarEnrich.dailyFetchLimit","secret":false,"target":"radar:enrich.dailyFetchLimit","consumer":{"file":"server/features/collection/application/radar-detail.mjs","token":"dailyFetchLimit"}},
+    {"source":"config","path":"radarEnrich.failureCooldownMs","secret":false,"target":"radar:enrich.failureCooldownMs","consumer":{"file":"server/features/collection/application/radar-detail.mjs","token":"failureCooldownMs"}},
+    {"source":"config","path":"radarEnrich.maxContentChars","secret":false,"target":"radar:enrich.maxContentChars","consumer":{"file":"server/features/collection/application/radar-detail.mjs","token":"maxContentChars"}},
+    {"source":"config","path":"radarEnrich.maxBulkEvents","secret":false,"target":"radar:enrich.maxBulkEvents","consumer":{"file":"server/features/collection/application/radar-detail.mjs","token":"maxBulkEvents"}},
+    {"source":"config","path":"radarEnrich.maxConcurrentEvents","secret":false,"target":"radar:enrich.maxConcurrentEvents","consumer":{"file":"server/features/collection/application/radar-detail.mjs","token":"maxConcurrentEvents"}},
     {"source":"config","path":"aiJobs.maxConcurrent","secret":false,"target":"system:jobs.maxConcurrent","consumer":{"file":"server/platform/jobs/ai-job-manager.mjs","token":"maxConcurrent"}},
     {"source":"config","path":"conversationAgent.maxModelSteps","secret":false,"target":"system:conversation-agent.maxModelSteps","consumer":{"file":"server/platform/agent/conversation-agent.mjs","token":"maxModelSteps"}},
     {"source":"config","path":"conversationAgent.maxToolCalls","secret":false,"target":"system:conversation-agent.maxToolCalls","consumer":{"file":"server/platform/agent/conversation-agent.mjs","token":"maxToolCalls"}},
@@ -104,10 +110,6 @@
     {"source":"config","path":"articleLength.maxVisibleChars","secret":false,"target":"system:content-length.maxVisibleChars","consumer":{"file":"server/platform/core/config.mjs","token":"maxVisibleChars"}},
     {"source":"config","path":"articleLength.targetVisibleChars","secret":false,"target":"system:content-length.targetVisibleChars","consumer":{"file":"server/platform/core/config.mjs","token":"targetVisibleChars"}},
     {"source":"config","path":"articleLength.pipelines.*","secret":false,"target":"system:content-length.pipelines.*","consumer":{"file":"server/platform/core/config.mjs","token":"pipelines"}},
-    {"source":"config","path":"radar.budget.minute","secret":false,"target":"system:radar-budget.minute","consumer":{"file":"server/features/collection/application/radar-ai.mjs","token":"DEFAULT_LIMITS"}},
-    {"source":"config","path":"radar.budget.hour","secret":false,"target":"system:radar-budget.hour","consumer":{"file":"server/features/collection/application/radar-ai.mjs","token":"DEFAULT_LIMITS"}},
-    {"source":"config","path":"radar.budget.day","secret":false,"target":"system:radar-budget.day","consumer":{"file":"server/features/collection/application/radar-ai.mjs","token":"DEFAULT_LIMITS"}},
-
     {"source":"rsshub-env","path":"*","secret":true,"target":"collector:rsshub-collector.environment","consumer":{"file":"server/platform/integrations/runtime-settings.mjs","token":"publicRsshubFields"}}
   ]
 }

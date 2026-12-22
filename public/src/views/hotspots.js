@@ -20,7 +20,7 @@ async function loadHotspots(params) {
   try {
     const data = await request("/api/hotspots?" + params.toString());
     const total = data.length;
-    document.getElementById("archive-summary").innerHTML = `共 ${total} 条热点 · <a href="#overview">返回热点发现</a>`;
+    document.getElementById("archive-summary").innerHTML = `共 ${total} 条热点 · <a href="#overview">返回选题总览</a>`;
     list.innerHTML = total
       ? data.map((item) => {
           const raw = (() => { try { return JSON.parse(item.raw_json || "{}"); } catch { return {}; } })();

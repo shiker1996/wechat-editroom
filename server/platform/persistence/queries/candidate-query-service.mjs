@@ -56,6 +56,12 @@ function parseObject(value) {
   }
 }
 
+function breakingArticleScore(candidate) {
+  const score = { h: candidate.h_score, b: candidate.b_score, p: candidate.p_score, s: candidate.s_score, d: candidate.d_score, f: candidate.f_score };
+  if (Object.values(score).every((value) => value == null)) return null;
+  return { model: 'breaking-article-v1', ...score };
+}
+
 export class CandidateQueryService {
   constructor(db, repositories) {
     this.db = db;
@@ -64,6 +70,7 @@ export class CandidateQueryService {
 
   list(batchId, track = 'article') {
     const normalizedTrack = this.repositories.candidates.normalizeTrack(track);
+    const breakingArticle = normalizedTrack === 'article' && Boolean(this.db.prepare("SELECT 1 FROM batches WHERE id=? AND batch_type='breaking'").get(batchId));
     const all = this.db.prepare(`SELECT c.*, h.title AS hotspot_title, h.url, h.source, h.source_group, h.source_type, h.source_name, h.category, h.market_scope, h.raw_json AS hotspot_raw_json,
       e.next_action, e.brief_status, e.editor_question, ct.status AS track_status, ct.score AS track_score,
       ct.pool_role AS track_pool_role, ct.output_mode, ct.selected_at, ct.locked_at
@@ -79,6 +86,7 @@ export class CandidateQueryService {
       }
       candidate.track = normalizedTrack;
       candidate.tracks = this.repositories.candidates.listTracks(candidate.id);
+      if (breakingArticle) candidate.breaking_score = breakingArticleScore(candidate);
       if (normalizedTrack === 'social_cards') {
         candidate.social_score = this.repositories.socialCandidates.getScore(candidate.id);
         Object.assign(candidate, socialCandidatePresentation(candidate.hotspot_raw_json,
@@ -92,6 +100,7 @@ export class CandidateQueryService {
   // 列表轨道信息，并为图文候选逐条读取事实表；详情页再通过 get() 按需加载这些内容。
   listSummary(batchId, track = 'article') {
     const normalizedTrack = this.repositories.candidates.normalizeTrack(track);
+    const breakingArticle = normalizedTrack === 'article' && Boolean(this.db.prepare("SELECT 1 FROM batches WHERE id=? AND batch_type='breaking'").get(batchId));
     const socialColumns = normalizedTrack === 'social_cards' ? `,
       h.raw_json AS hotspot_raw_json,
       rs.data_json AS fact_sheet_json,
@@ -102,6 +111,7 @@ export class CandidateQueryService {
     const all = this.db.prepare(`SELECT c.id, c.hotspot_id, c.candidate_id, c.pool_role, c.risk_level,
       c.dimension, c.distribution_lane, c.reader_stake, c.reader_stake_score,
       c.research_value, c.competition_penalty, c.f_score, c.event_value, c.article_value,
+      c.h_score, c.b_score, c.p_score, c.s_score, c.d_score,
       c.content_route, c.score_status, c.score_warning, c.editorial_category, c.material_type, c.article_route_approved, c.article_eligible, c.article_eligibility_reason, c.status,
       c.composite, c.hotspot_titles,
       h.title AS hotspot_title, h.source, h.source_group, h.source_name,
@@ -122,6 +132,7 @@ export class CandidateQueryService {
         candidate.hotspot_title = displayCompositeTitle(candidate,
           candidate.first_hotspot_title ? [{ title: candidate.first_hotspot_title }] : []);
       }
+      if (breakingArticle) candidate.breaking_score = breakingArticleScore(candidate);
       if (normalizedTrack === 'social_cards') {
         candidate.social_score = candidate.social_score_json == null ? null : { score: parseObject(candidate.social_score_json) };
         Object.assign(candidate, socialCandidatePresentation(candidate.hotspot_raw_json,

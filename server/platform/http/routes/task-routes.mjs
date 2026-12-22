@@ -12,8 +12,9 @@ import { createRequestHarnessGateway } from '../../skills/pipeline-runtime.mjs';
 import { resolveStableBatchEvents } from '../../../features/research/application/stable-event-service.mjs';
 import { tagsOf } from '../../../features/research/domain/hotspot-clustering.mjs';
 import { computeFinalScore, TOPIC_SCORING_FORMULA_VERSION } from '../../../shared/domain/topic-scoring.mjs';
+import { normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus, ensureDailyReportBatch, latestDailyReportBatch, dailyJobView, shanghaiDate } from '../../../features/articles/application/radar-daily.mjs';
 
-export async function handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config,
+export async function handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config, radar,
   batchWorkdir, batchMaxAgeHours }) {
   const externalStageMatch = pathname.match(/^\/api\/batches\/([^/]+)\/external\/research-stage\/(prepare|submit)$/);
   if (externalStageMatch && request.method === 'POST') {
@@ -227,6 +228,49 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
     if (!store.getBatch(batchId)) return respond(json, response, 404, { error: '批次不存在' });
     const blocked=pipelineFailureGate(batchId,['collect','tag'],'生成事件卡');if(blocked)return respond(json,response,409,blocked);
     return respond(json, response, 202, aiJobs.start({ batchId, provider: input.provider, type: 'event-cards', force: Boolean(input.force) }));
+  }
+  if (pathname === '/api/daily' && request.method === 'GET') {
+    try {
+      const now = Date.now();
+      const range = normalizeDailyRange({ from: searchParams.get('from'), to: searchParams.get('to'), preset: searchParams.get('preset') }, now);
+      const events = radar?.eventsForRange ? radar.eventsForRange(range.from, range.to, { now }).map(radarEventView) : [];
+      const reportBatch = latestDailyReportBatch(store);
+      const documents = reportBatch ? store.listDocuments(reportBatch.id).filter((item) => item.kind === 'daily-draft' || item.kind === 'daily-final') : [];
+      const jobs = reportBatch ? store.listAiRuns(reportBatch.id, 30).filter((job) => job.type === 'daily').slice(0, 5).map(dailyJobView) : [];
+      return respond(json, response, 200, {
+        range, events,
+        batch: reportBatch ? { id: reportBatch.id, title: reportBatch.title, batchDate: reportBatch.batch_date, batchType: reportBatch.batch_type, lifecycleStatus: reportBatch.lifecycle_status } : null,
+        documents, jobs,
+      });
+    } catch (error) { return respond(json, response, 400, { error: error.message }); }
+  }
+  if (pathname === '/api/daily' && request.method === 'POST') {
+    try {
+      const input = await body(request);
+      const now = Date.now();
+      const range = normalizeDailyRange({ from: input.from, to: input.to, preset: input.preset }, now);
+      const ids = [...new Set((Array.isArray(input.eventIds) ? input.eventIds : []).map(String).filter(Boolean))];
+      if (ids.length < 2) return respond(json, response, 400, { error: '请至少选择 2 个热点事件' });
+      if (ids.length > 12) return respond(json, response, 400, { error: '单次早报最多选择 12 个热点事件' });
+      const events = radar?.eventsForRange ? radar.eventsForRange(range.from, range.to, { now }) : [];
+      const byId = new Map(events.map((event) => [String(event.id), event]));
+      const selected = ids.map((id) => byId.get(id)).filter(Boolean);
+      if (selected.length !== ids.length) return respond(json, response, 409, { error: '部分所选事件已不在当前时间范围，或事件卡已失效，请刷新后重选' });
+      const newsItems = selected.map(radarNewsItem);
+      const focus = radarDailyFocus(selected, range);
+      const reportDate = /^\d{4}-\d{2}-\d{2}$/.test(String(input.date || '')) ? String(input.date) : shanghaiDate(now);
+      const reportBatch = ensureDailyReportBatch(store, reportDate);
+      const requestedStages = input.stageSkills && typeof input.stageSkills === 'object' ? input.stageSkills : {};
+      const hasExplicitStages = Object.values(requestedStages).some((value) => String(value || '').trim());
+      const previousSnapshot = (input.useLatestSkill === true || hasExplicitStages) ? null : store.findLatestGenerationSnapshot({ batchId: reportBatch.id, candidateId: null, purposes: ['daily'] });
+      const stageSelections = previousSnapshot ? null : await resolveArticleStageSkills({ workspaceRoot: root, entryPoint: 'batch-daily', requested: requestedStages });
+      const retryFocuses = selected.map((event) => ({ dimension: 'event', key: String(event.id), label: event.title || '', from: range.from, to: range.to }));
+      const job = aiJobs.start({
+        batchId: reportBatch.id, provider: previousSnapshot ? null : input.provider, type: 'daily', snapshotId: previousSnapshot?.id || null,
+        stageSelections, focuses: retryFocuses, source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range,
+      });
+      return respond(json, response, 202, { ...job, batch: { id: reportBatch.id, title: reportBatch.title, batchDate: reportBatch.batch_date, batchType: reportBatch.batch_type }, range });
+    } catch (error) { return respond(json, response, 400, { error: error.message }); }
   }
   const dailyMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily$/);
   if (dailyMatch && request.method === 'GET') {

@@ -22,7 +22,10 @@ function originsOf(row) {
 
 function historyScore(history, id) {
   if (!history) return null;
-  const value = history instanceof Map ? history.get(id) : history[id];
+  // Event ids are numeric for singletons and strings for grouped events.
+  // radar_heat stores the textual event id, so normalize before lookup.
+  const key = String(id);
+  const value = history instanceof Map ? history.get(key) : history[key];
   const score = typeof value === 'object' ? value?.score : value;
   return Number.isFinite(Number(score)) ? Number(score) : null;
 }

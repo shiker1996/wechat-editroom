@@ -1,16 +1,16 @@
 import { sourceError } from './source-http.mjs';
 
-function decodeXml(value = '') {
+function decodeXml(value = '', stripMarkup = false) {
   return String(value).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/[<>]/g, '').replace(/&amp;/g, '&').trim();
+    .replace(stripMarkup ? /<[^>]+>/g : /[<>]/g, stripMarkup ? ' ' : '').replace(/&amp;/g, '&').trim();
 }
 
-function field(block, names) {
+function field(block, names, stripMarkup = false) {
   for (const name of names) {
     const match = block.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`, 'i'));
-    if (match) return decodeXml(match[1]);
+    if (match) return decodeXml(match[1], stripMarkup);
   }
   return null;
 }
@@ -46,7 +46,7 @@ function canonicalUrl(value) {
   } catch { return null; }
 }
 
-export function parseFeedDocument(xml, source) {
+export function parseFeedDocument(xml, source, {preferBody = false} = {}) {
   const text = String(xml || '');
   const root = text.match(/<\s*(rss|feed|rdf:RDF)\b[^>]*>/i);
   const rootName = root?.[1];
@@ -65,12 +65,14 @@ export function parseFeedDocument(xml, source) {
     if (!title || !url) { droppedCount += 1; continue; }
     if (seen.has(url)) { duplicateCount += 1; continue; }
     seen.add(url);
+    const description = field(block, ['description', 'summary', 'content', 'content:encoded'], preferBody) || '';
+    const body = preferBody ? field(block, ['content:encoded', 'content'], true) || '' : '';
     items.push({
       id: field(block, ['guid', 'id']) || url || `${source}-${index}`,
       title,
       url,
       publishedAt: normalizeDate(field(block, ['pubDate', 'published', 'updated', 'dc:date'])),
-      summary: field(block, ['description', 'summary', 'content', 'content:encoded']) || '',
+      summary: body.length > description.length ? body : description,
       githubRepositories: [...new Set([...block.matchAll(/https?:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/gi)]
         .map((match) => match[0].replace(/[),.;]+$/, '')))],
       route: source,

@@ -21,7 +21,7 @@
 | --- | --- | --- | --- |
 | 热点打标 | 热点标题、摘要、来源与账号上下文 | marketScope 只分国内/国外（全球归国外）；chinaRelevance 与 relevanceReason 单独记录国内影响及可核验传导路径；连同分类、可选 domesticSubject、preScores 写入热点 raw_json.aiTags | skills/hotspot-tagging/SKILL.md；server/platform/http/routes/task-routes.mjs；server/platform/persistence/repositories/hotspot-repository.mjs |
 | 事件热榜 | 已打标热点与事件历史 | T/eventValue、chinaRelevanceScore（审计字段）和排序；chinaRelevanceScore 不参与 T | server/features/research/domain/event-heat-ranking.mjs |
-| 选题机会初筛与深研范围 | 稳定事件、事件热榜、精简事件卡 | 常规批次从全局 T 前 40 个合格文章事件做轻量初筛（每批 20 个），给出近期事实、具体可回答问题和读者影响；海外事件需 chinaRelevance≥4。以 T 80%、初筛四项均分 20% 排序，同类事实去重，按配置上限进入深研（默认 8，显式配置 5/8/10/15）；缺少初筛输出且没有合格机会时最多回退 2 个待研事件。direct_practical 项目独立补入。 | server/features/research/domain/discussion-research.mjs；server/features/research/application/research-pipeline.mjs |
+| 选题机会初筛与深研范围 | 稳定事件、事件热榜、精简事件卡 | 常规批次从全局 T 前 40 个合格文章事件做轻量初筛（每批 20 个），给出近期事实、具体可回答问题和读者影响；海外事件需 chinaRelevance≥4。以 T 80%、初筛四项均分 20% 排序，同类事实去重，按配置上限进入深研（默认 8，显式配置 5/8/10/15）；缺少初筛输出且没有合格机会时最多回退 2 个待研事件。direct_practical 项目独立补入。**创作批次**（`curation_mode='radar'`，素材由用户从热点雷达显式选入）不执行初筛、热度/受众/项目分类淘汰和 Top-K 名额限制：全部指定事件进入深研，`selection_policy=curated_radar_selection_all_events`；其余阶段、证据门禁、候选资格与 v4 评分保持常规规则。 | server/features/research/domain/discussion-research.mjs；server/features/research/application/research-pipeline.mjs；server/platform/http/routes/batch-routes.mjs |
 | 深研与选题资格门禁 | 入池事件、初筛问题、事件事实卡、研判素材与信号 | 逐事件聚焦最重要的 1–2 条事件内发现和最多 1–2 条事件间关系，保持原有来源与证据边界；阶段 3 再校验近期触发事实和可回答性，无有效依据的候选不进入脑暴 | server/features/research/application/research-pipeline.mjs |
 | 脑暴与综合 | 研判依据、候选卡 | 生成 H/B 原始子项；综合阶段可校正 raw readerStakeScore 和饱和扣分 | skills/hotspot-brainstorm/SKILL.md；skills/hotspot-synthesis/SKILL.md；server/features/research/application/research/editorial-exploration.mjs |
 | 最终评分 | H/B/P/T/J/S/D、chinaRelevance、materialStrategy、materialFit 与账号公式配置 | resolveScoring 解析和校验 `scoring.formula`；computeFinalScore 对所有候选统一计算 A、DOM、M、C、F 并排序。未分类或缺少 M 时 M 取中性 50；T 缺失时 F 为 null；DOM 缺失时对其余有效分项归一化 | server/shared/domain/topic-scoring.mjs；server/features/research/application/research-pipeline.mjs |
@@ -50,6 +50,9 @@
 - 外部 Agent 直接提交入口不运行脑暴，也不从原始 bScores 重算 H/B/J；它信任提交的 H/B/J 和 S/D，在服务端读取事件 T、P、chinaRelevance，可选接收素材策略/M。未提供 M 时使用中性 50。它与内部流程共用 v4 computeFinalScore，但上游输入与门禁不同。
 - 外部 Agent 分阶段入口复用脑暴产物，按相同 v4 公式评分。
 - 综合选题路由只对单个综合候选调用 scoreCards，可能没有 T 或国内关联；没有 T 时不产出 F，没有 DOM 时按余下权重归一化。
+- 选题池卡片按评分口径分别展示：常规文章候选读取 `event_value / research_value / article_value / competition_penalty / f_score`；突发专题文章候选不改写 v4 字段，候选接口为其附带 `breaking_score`（`model: breaking-article-v1`，字段 `h/b/p/s/d/f`），由 `routeBreakingAnalysis` 持久化的旧映射分项直接给出。卡片显示突发双评分专属拆解与口径说明，不套用常规 v4 公式；评分说明区的默认公式按 v4 权重展示并注明该例外。
+- 突发专题的图文方向分为事件型与工具型：`social_cards` 写 `wechat-event-cards`，`tool_cards`（仅 GitHub 仓库项目）写 `wechat-tool-cards` 与 `material_type=repository`，两者互斥。工具图文沿用突发双评分作为图文适配依据（`scoreProfile=event`），图文候选列表与工具图文编辑室按评分来源选择对应分项展示，不改写为常规工具 FIT 字段。突发候选的 `GET /api/candidates/:id` 返回 `breaking_analysis`，选题池“查看研判”展示事实基座与双评分，不读取常规阶段 0 `research_context`。
+- 编辑室与成稿预检对突发文章复用同一套上下文构建（`breaking-editorial-context.mjs`）：`breaking_analysis.factBase` 生成编辑室事件卡和预置 `confirmed_facts`（仅空白时写入，不覆盖人工修改），`hotspot_materials` 的成功正文作为原文摘录/来源文本，失败来源保留错误说明；编辑室 `events/research_context` 与锁定、预检源缓存均使用该上下文。常规批次仍读事件卡、阶段 0 研判和 `source-cache`。
 
 ## 产物与验证
 

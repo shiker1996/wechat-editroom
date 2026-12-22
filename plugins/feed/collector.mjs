@@ -1,6 +1,4 @@
-import dns from 'node:dns/promises';
-import net from 'node:net';
-import { privateIp } from './network-safety.mjs';
+import { privateIp, resolvePublicHost } from '../shared/public-host.mjs';
 import { feedDocumentTitle, parseFeedDocument } from '../shared/feed-normalization.mjs';
 import { fetchWithBoundedRetry } from '../shared/source-http.mjs';
 
@@ -27,12 +25,14 @@ async function assertPublicFeedUrl(value) {
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('订阅地址只支持 HTTP 或 HTTPS');
   if (url.username || url.password) throw new Error('订阅地址不能包含账号密码');
   if (['localhost', 'localhost.localdomain'].includes(url.hostname.toLowerCase())) throw new Error('不能订阅本机地址');
-  const addresses = net.isIP(url.hostname) ? [{ address: url.hostname }] : await dns.lookup(url.hostname, { all: true });
+  let addresses;
+  try{addresses=await resolvePublicHost(url.hostname,{isPrivate:privateIp});}
+  catch(error){if(error?.code==='PUBLIC_DNS_UNVERIFIED'||error?.code==='PRIVATE_TARGET')throw new Error(error.message);throw new Error('订阅地址解析到了本机或内网');}
   if (!addresses.length || addresses.some(({ address }) => privateIp(address))) throw new Error('订阅地址解析到了本机或内网');
   return url;
 }
 
-export async function fetchDirectFeed(value, timeoutMs = 60000) {
+export async function fetchDirectFeed(value, timeoutMs = 60000, preferBody = false) {
   let url = await assertPublicFeedUrl(value);
   const deadline = Date.now() + Math.max(1000, Number(timeoutMs) || 60000);
   for (let redirect = 0; redirect <= 4; redirect += 1) {
@@ -53,7 +53,7 @@ export async function fetchDirectFeed(value, timeoutMs = 60000) {
     if (Number(response.headers.get('content-length') || 0) > 12_000_000) throw new Error('订阅源超过 12 MB 安全上限');
     const xml = await response.text();
     if (xml.length > 12_000_000) throw new Error('订阅源超过 12 MB 安全上限');
-    const parsed = parseFeedDocument(xml, url.href);
+    const parsed = parseFeedDocument(xml, url.href, {preferBody});
     return { url: url.href, title: feedDocumentTitle(xml, url.hostname), ...parsed };
   }
   throw new Error('订阅源重定向次数过多');
@@ -69,7 +69,7 @@ export async function collectFeed(source, config = {}, onProgress = () => {}, on
   let sourceName = source.label || url;
   try {
     onProgress(`正在读取直连 RSS ${sourceName}`);
-    const feed = await fetchDirectFeed(url); sourceName = source.label || feed.title;
+    const feed = await fetchDirectFeed(url, 60000, config.preferBody); sourceName = source.label || feed.title;
     const filtered = filterRecentItems(feed.items.slice(0, 30), config);
     if (filtered.stale.length) onProgress(`${sourceName} 已忽略 ${filtered.stale.length} 条过期内容`);
     if (filtered.undated.length) onProgress(`${sourceName} 有 ${filtered.undated.length} 条缺少有效发布时间`);

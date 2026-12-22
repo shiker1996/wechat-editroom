@@ -106,8 +106,15 @@ export function createHttpRouteHarness({ root, store, models = null, aiJobs: pro
 }
 
 export async function listenHarness(server) {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return `http://127.0.0.1:${server.address().port}`;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    // The OS can assign a port that fetch() classifies as forbidden (for
+    // example 6000 or 6666). Rebind so local test clients can reach it.
+    try { new Request(baseUrl); return baseUrl; }
+    catch { await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
+  }
+  throw new Error('无法为测试服务分配 fetch 可访问的本地端口');
 }
 
 export async function closeHarness(server) {

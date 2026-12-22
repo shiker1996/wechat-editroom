@@ -7,12 +7,12 @@ const batches=fs.readFileSync(new URL("../public/src/views/batches.js",import.me
 const dashboard=fs.readFileSync(new URL("../public/src/views/dashboard.js",import.meta.url),"utf8");
 const html=fs.readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
 
-test("文章编辑器无锁定候选时禁用写作、AI 与检查工具并只保留热点发现入口",()=>{
+test("文章编辑器无锁定候选时禁用写作、AI 与检查工具并保留选题总览入口",()=>{
   assert.match(editor,/function setWritingDeskAvailability\(available\)/);
   assert.match(editor,/\.markdown-toolbar button/);
   assert.match(editor,/control\.disabled=!available/);
   assert.match(editor,/setWritingDeskAvailability\(Boolean\(writingOptions\.length\)\)/);
-  assert.match(editor,/href="#overview">前往热点发现创建选题/);
+  assert.match(editor,/href="#overview">打开选题总览查看文章候选/);
   assert.doesNotMatch(editor,/href="#editorial">文章编辑室/);
 });
 

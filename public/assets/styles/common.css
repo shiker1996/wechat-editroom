@@ -1248,7 +1248,7 @@ body.rail-collapsed .rail-foot { border-top:0; }
 .event-detail-badges > span { padding: 5px 8px; border: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .event-detail-badges .editorial-category-badge { color: var(--ink); }
 .event-detail-conclusion { margin: 0; padding: 14px 16px; border-left: 5px solid var(--yellow); background: var(--paper-deep); font: 600 15px/1.7 var(--display); }
-.image-slot-actions [data-create-image] { flex:0 0 auto; }
+.image-slot-actions [data-create-image], .image-slot-actions [data-manual-pick] { flex:0 0 auto; }
 .event-detail-background { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.75; }
 .event-detail-section { padding: 20px 0; border-bottom: 1px solid var(--line); }
 .event-detail-section h3 { margin: 0 0 10px; font: 600 19px var(--display); }
@@ -1805,6 +1805,29 @@ body.rail-collapsed .rail-foot { border-top:0; }
 #article-palette i{width:18px;height:18px;border:1px solid var(--line);border-radius:50%}
 #article-design-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;line-height:1.7;margin-top:10px}
 
+/* 突发热点入口位于全局顶栏/雷达，不依赖主题页按需样式；方向复选框必须覆盖弹窗全宽文本输入规则。 */
+.breaking-track-choice{border:1px solid var(--line);padding:14px 16px;margin:14px 0;display:flex;gap:22px;flex-wrap:wrap}
+.breaking-track-choice legend{padding:0 8px;font-weight:700}
+.breaking-track-choice label{display:flex;align-items:center;gap:8px;margin:0;white-space:nowrap;cursor:pointer}
+.breaking-track-choice label:has(input:disabled){opacity:.45;cursor:not-allowed}
+.breaking-track-choice input[type="checkbox"]{flex:0 0 auto;width:16px;height:16px;min-width:16px;min-height:16px;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+
+/* 创作批次：从雷达导入的选题素材清单 */
+.curated-material-list { display: grid; gap: 6px; margin-top: 10px; }
+.curated-material-list a { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); text-decoration: none; }
+.curated-material-list a:hover { border-color: var(--blue); }
+.curated-material-list a b { color: var(--blue); font: 700 11px var(--mono); }
+.curated-material-list a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.curated-material-list a em { color: var(--muted); font-size: 10px; font-style: normal; white-space: nowrap; }
+.curated-intake-section .composite-badge { background: var(--blue-soft); color: var(--blue); }
+.curated-reuse-note { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); color: var(--ink); font-size: 12px; line-height: 1.65; }
+.curated-reuse-note strong { color: var(--ink-strong); font-weight: 700; }
+.curated-reuse-note.is-ready { border-color: color-mix(in srgb, var(--green) 38%, var(--line)); background: color-mix(in srgb, var(--green) 7%, var(--surface)); }
+.curated-reuse-note.is-partial { border-color: color-mix(in srgb, var(--warning) 42%, var(--line)); background: var(--warning-soft); }
+
+/* 批次列表直接进入当前批次的文章/图文选题汇总 */
+.ledger-overview-link { display:flex; align-items:center; width:fit-content; margin-top:7px; font-size:11px; }
+
 /*
  * Desktop office surface.
  * Keep this as a final common-layer override so the route-specific editorial
@@ -2130,6 +2153,22 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .creator-resume-item em { flex-shrink:0; }
 .creator-social-heading { margin:16px 0 4px; font-size:15px; }
 .creator-quick-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.dashboard-pool-summary { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+.dashboard-pool-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 9px; margin-bottom:10px; }
+.dashboard-pool-head .kicker { color:var(--muted); font-size:9px; letter-spacing:.1em; }
+.dashboard-pool-head b { color:var(--ink-strong); font-size:13px; }
+.dashboard-pool-head > span:last-child { color:var(--muted); font-size:11px; line-height:1.55; }
+.dashboard-pool-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.dashboard-pool-link { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; border:1px solid var(--line); border-radius:10px; background:var(--surface-subtle); color:var(--ink); text-align:left; cursor:pointer; transition:border-color .15s ease, background .15s ease; }
+.dashboard-pool-link:hover { border-color:var(--green); background:var(--surface); }
+.dashboard-pool-link-copy { display:grid; gap:2px; min-width:0; }
+.dashboard-pool-link-copy small { color:var(--muted); font-size:10px; }
+.dashboard-pool-link-copy b { color:var(--ink-strong); font-size:13px; line-height:1.5; }
+.dashboard-pool-link-copy em { overflow:hidden; color:var(--muted); font-size:10px; font-style:normal; text-overflow:ellipsis; white-space:nowrap; }
+.dashboard-pool-link > strong { flex-shrink:0; color:var(--green); font-size:11px; font-weight:600; white-space:nowrap; }
+.dashboard-pool-link.is-social > strong { color:var(--blue); }
+.dashboard-pool-link.is-social:hover { border-color:var(--blue); }
+.dashboard-pool-link:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 .creator-operations { margin-top:24px; }
 .creator-operations > summary, .creator-columns > summary {
   cursor:pointer; color:var(--muted); font-size:15px; font-weight:600; padding:12px 0;
@@ -2163,6 +2202,8 @@ body.rail-collapsed .settings-group-items .nav-utility > span:last-child { displ
 @media (max-width:760px) {
   .creator-resume-panel { margin-bottom:16px; }
   .creator-quick-links { display:grid; grid-template-columns:1fr 1fr; }
+  .dashboard-pool-links { grid-template-columns:1fr; }
+  .dashboard-pool-link { min-height:54px; }
   .creator-quick-links button, #view-material-inbox .material-card-actions button { min-height:44px; }
   #view-material-inbox .material-list-panel > .panel-head { display:grid; gap:12px; }
   #view-material-inbox .material-filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; }

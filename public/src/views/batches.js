@@ -12,7 +12,7 @@ function renderBatchRow(batch) {
   const statusLabel = { active:"进行中", completed:"已完成", archived:"已归档" }[lifecycle];
   return `<article class="ledger-row" data-batch="${escapeHtml(batch.id)}">
     <div class="ledger-date">${escapeHtml(batch.batch_date.slice(5).replace("-", " / "))}</div>
-    <div class="ledger-title"><b>${escapeHtml(batch.title)}</b><small>${escapeHtml(batch.note || "暂无值班备注")}</small></div>
+    <div class="ledger-title"><b>${escapeHtml(batch.title)}</b><small>${escapeHtml(batch.note || "暂无值班备注")}</small><button type="button" class="text-button ledger-overview-link" data-batch-overview="${escapeHtml(batch.id)}">查看选题总览 →</button></div>
     <span class="stage-badge batch-status-${escapeHtml(lifecycle)}">${escapeHtml(statusLabel)} · ${escapeHtml(stage)}</span>
     <div class="ledger-count">${batch.hotspot_count}<small>热点</small></div>
     <div class="ledger-count">${batch.artifact_count}<small>产物</small></div>

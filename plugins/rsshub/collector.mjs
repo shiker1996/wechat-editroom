@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
-import dns from 'node:dns/promises';
-import net from 'node:net';
 import path from 'node:path';
 import { feedDocumentTitle, parseFeedDocument } from '../shared/feed-normalization.mjs';
 import { fetchWithBoundedRetry } from '../shared/source-http.mjs';
+import { privateIp, resolvePublicHost } from '../shared/public-host.mjs';
 
 export function normalizeRssHubLifecycleConfig(config = {}) {
   const normalizeScript = (value) => {
@@ -21,8 +20,6 @@ export function normalizeRssHubLifecycleConfig(config = {}) {
     stopScript: normalizeScript(config.stopScript),
   };
 }
-function privateIp(address){if(net.isIPv4(address)){const [a,b]=address.split('.').map(Number);return a===10||a===127||a===0||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&[0,2,168].includes(b))||(a===198&&(b===18||b===19||b===51))||(a===203&&b===0)||a>=224;}const value=address.toLowerCase();return !/^[23][0-9a-f]{0,3}:/.test(value)||value.startsWith('2001:db8:');}
-
 export function filterRecentItems(items, config, now = Date.now()) {
   const maxAgeMs = Math.max(1, Number(config.maxAgeHours ?? 168)) * 60 * 60 * 1000;
   const kept = []; const stale = []; const undated = [];
@@ -59,9 +56,9 @@ async function assertPublicFeedUrl(value) {
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('订阅地址只支持 HTTP 或 HTTPS');
   if (url.username || url.password) throw new Error('订阅地址不能包含账号密码');
   if (['localhost', 'localhost.localdomain'].includes(url.hostname.toLowerCase())) throw new Error('不能订阅本机地址');
-  const addresses = net.isIP(url.hostname)
-    ? [{ address: url.hostname }]
-    : await dns.lookup(url.hostname, { all: true });
+  let addresses;
+  try{addresses=await resolvePublicHost(url.hostname,{isPrivate:privateIp});}
+  catch(error){if(error?.code==='PUBLIC_DNS_UNVERIFIED'||error?.code==='PRIVATE_TARGET')throw new Error(error.message);throw new Error('订阅地址解析到了本机或内网');}
   if (!addresses.length || addresses.some(({ address }) => privateIp(address))) throw new Error('订阅地址解析到了本机或内网');
   return url;
 }

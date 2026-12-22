@@ -36,6 +36,7 @@ export {
 } from './application/typeset-pipeline.mjs';
 
 export { mapBreakingArticleScore, normalizeScore, routeBreakingAnalysis, runBreakingAnalysisPipeline } from './llm/breaking-analysis-pipeline.mjs';
+export { breakingConfirmedFactsText, buildBreakingEditorialContext, ensureBreakingEditorialFacts } from './domain/breaking-editorial-context.mjs';
 export { dailyFocusOptions, dailyVisibleChars, normalizeDailyQuality, runDailyPipeline, selectDailyEvents } from './llm/daily-pipeline.mjs';
 export { runTutorialPipeline, tutorialVisibleChars } from './llm/tutorial-pipeline.mjs';
 export { analyzeVisualComplexity, normalizeVisualPlan, planArticleVisuals, insertVisualFences } from './llm/visual-planner.mjs';

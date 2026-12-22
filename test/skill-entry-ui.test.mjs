@@ -32,13 +32,14 @@ test('autonomous writing and batch daily expose the same per-run stage skill flo
   assert.match(tutorial,/independent-writing\/stage-skills/);
   assert.match(tutorial,/input\.stageSkills=selectedStageSkills/);
   assert.match(daily,/batch-daily\/stage-skills/);
-  assert.match(daily,/stageSkills=selectedStageSkills/);
+  assert.match(daily,/const stageSkills=selectedStageSkills\(/);
+  assert.match(daily,/stageSkills,/);
   assert.match(server,/entryPoint: 'independent-writing',[\s\S]*?requested: input\.stageSkills/);
   assert.match(server,/entryPoint: 'batch-daily',[\s\S]*?requested: requestedStages/);
   assert.match(server,/hasExplicitStages/);
 });
 
-test('批次早报第二步在宽屏使用覆盖确认与成稿配置双区布局',()=>{
+test('每日早报第二步在宽屏使用覆盖确认与成稿配置双区布局',()=>{
   const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const styles=readStyles();
   assert.match(html,/class="daily-production-grid"/);
@@ -49,17 +50,33 @@ test('批次早报第二步在宽屏使用覆盖确认与成稿配置双区布�
   assert.match(styles,/@media\(max-width:1050px\).*?\.daily-production-grid\{grid-template-columns:1fr\}/s);
 });
 
-test('批次早报展示最近生成记录，失败可重试、执行中可续接',()=>{
+test('每日早报展示最近生成记录，失败可重试、执行中可续接',()=>{
   assert.match(html,/id="daily-job-history"/);
   // 服务端在 GET daily 中附带 ai_runs 里 type=daily 的最近记录
   assert.match(server,/listAiRuns\(batchId, 30\)\.filter\(\(job\) => job\.type === 'daily'\)/);
   // 前端渲染记录、失败重试、执行中续接轮询
   assert.match(daily,/function renderJobs\(\)/);
   assert.match(daily,/data-daily-retry/);
-  assert.match(daily,/find\(\(job\)=>job\.status==="running"\)/);
+  assert.match(daily,/find\(\(job\)=>job\.status==="running"\|\|job\.status==="queued"\)/);
   assert.match(daily,/catch\(error\)\{dailyGenerating=false;setDailyStage\(2\);await refreshJobs\(\);throw error;\}/);
   // 失败任务的关注方向回读由 ai-job-concurrency.test.mjs 验证。
   assert.match(daily,/job\?\.focuses/);
+});
+
+test('每日早报从热点雷达时间范围取事件，不再依赖批次选择',()=>{
+  const routes=fs.readFileSync(new URL('../server/platform/http/routes/task-routes.mjs',import.meta.url),'utf8');
+  assert.match(html,/id="daily-range-presets"/);
+  assert.match(html,/data-daily-range="24h"/);
+  assert.match(html,/id="daily-range-from"/);
+  assert.match(html,/id="daily-range-to"/);
+  assert.match(html,/id="daily-open-editor"/);
+  assert.doesNotMatch(html,/data-daily-dimension/);
+  assert.match(daily,/requestDaily/);
+  assert.match(daily,/\/api\/daily/);
+  assert.match(daily,/eventIds:selected\.map/);
+  assert.match(routes,/pathname === '\/api\/daily'/);
+  assert.match(routes,/radar\.eventsForRange\(range\.from, range\.to, \{ now \}\)/);
+  assert.match(routes,/source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range/);
 });
 
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{

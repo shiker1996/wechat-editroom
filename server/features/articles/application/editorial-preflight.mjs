@@ -7,6 +7,7 @@ import { readDiscussionResearchContext } from '../../research/index.mjs';
 import { evaluateEditorialReadiness } from '../domain/editorial-readiness.mjs';
 import { evaluateArticleFactEligibility } from '../domain/article-fact-eligibility.mjs';
 import { readArticleSourceInput } from './article-pipeline-contract.mjs';
+import { buildBreakingEditorialContext, ensureBreakingEditorialFacts } from '../domain/breaking-editorial-context.mjs';
 
 const PREFLIGHT_FILE = 'editorial-preflight.json';
 const PREFLIGHT_EDITORIAL_FIELDS = Object.freeze([
@@ -145,13 +146,14 @@ function buildPreflightContext({
   events = null,
   researchContext = null,
 } = {}) {
-  const candidate = suppliedCandidate || store.getCandidate(candidateId);
+  const candidate = suppliedCandidate || ensureBreakingEditorialFacts({ store, candidateId }) || store.getCandidate(candidateId);
   if (!candidate) throw new Error('候选不存在');
   const effectiveBatchId = batchId || candidate.batch_id;
   if (candidate.batch_id !== effectiveBatchId) throw new Error('候选不属于当前批次');
   const currentEditorial = candidate.editorial || store.getEditorial?.(candidate.id) || {};
-  const effectiveEvents = events || [];
-  const effectiveResearch = researchContext || readDiscussionResearchContext({
+  const breakingContext = buildBreakingEditorialContext({ store, candidate });
+  const effectiveEvents = breakingContext?.events || events || [];
+  const effectiveResearch = breakingContext?.researchContext || researchContext || readDiscussionResearchContext({
     workspaceRoot,
     batchId: effectiveBatchId,
     candidate,

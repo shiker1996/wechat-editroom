@@ -1,12 +1,23 @@
-import { $, $$ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { escapeHtml, toast, confirmAction } from "../core/ui.js";
 import { state } from "../core/state.js";
+import { breakingResearchHtml } from "../core/breaking-research-view.js";
 import { dimensionLabels } from "../core/dimensions.js";
 import { distributionLane, distributionLaneClass, readerStakeText } from "../core/distribution-view.js";
 
+let activeTrackValue = "article";
+const poolCandidates = { article: [], social_cards: [] };
+
+export function setActivePoolTrack(track) {
+  activeTrackValue = track === "social_cards" ? "social_cards" : "article";
+}
+
 function activeTrack() {
-  return document.querySelector(".nav-item.active")?.dataset.view === "social-topics" ? "social_cards" : "article";
+  return activeTrackValue;
+}
+
+function announcePool(track, candidates) {
+  document.dispatchEvent(new CustomEvent("topic-pool:updated", { detail: { track, candidates } }));
 }
 
 function trackElements(track) {
@@ -19,11 +30,24 @@ const articleScoreFields = [
   ["event_value", "事件 T"], ["research_value", "研判 J"], ["article_value", "文章 A"],
   ["competition_penalty", "竞争 C"], ["f_score", "最终 F"],
 ];
+const breakingScoreFields = [
+  ["h", "冲突时效 H", "冲突、情绪张力、时效合成为文章基础的 60%"],
+  ["b", "信息受众 B", "信息增量、受众相关性、信源可靠性合成为文章基础的 25%"],
+  ["p", "影响受众 P", "影响力、受众相关性合成为文章基础的 15%"],
+  ["s", "饱和扣分 S", "同题饱和扣分，直接从文章基础扣除"],
+  ["d", "净修正 D", "模型最终分与 H/B/P/S 复算值的差额，包含其余风险扣分与舍入"],
+  ["f", "最终 F", "突发文章适配最终分，等于模型双评分的文章分"],
+];
+function scoreValue(value) {
+  if (value == null) return "—";
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toFixed(Math.abs(number % 1) > 1e-9 ? 1 : 0) : "—";
+}
 const editorialStatusLabels = {
   DISCUSS: "讨论中", WRITE_NOW: "可成稿", TEST_FIRST: "待实践验证", RESEARCH_FIRST: "待补事实",
   DROP: "暂不推进", LOCKED: "简报已锁定", pooled: "已入池", scored: "已评分", analyzed: "已研判", needs_source_data: "待补评分资料",
 };
-function statusLabel(value) { return editorialStatusLabels[String(value || "")] || String(value || "待处理"); }
+export function statusLabel(value) { return editorialStatusLabels[String(value || "")] || String(value || "待处理"); }
 
 const researchSignalLabels = {
   timeline_change: "时间线出现变化",
@@ -148,7 +172,10 @@ async function openCandidateResearch(candidateId) {
   try {
     const candidate = await request(`/api/candidates/${Number(candidateId)}`);
     title.textContent = candidate.event_card?.conclusion || candidate.hotspot_title || "选题研判";
-    content.innerHTML = `<section class="candidate-research-candidate"><span class="kicker">${escapeHtml(candidate.candidate_id || "候选选题")}</span><p>${escapeHtml(candidate.angle || "研判角度尚未锁定")}</p><p>${escapeHtml(candidate.thesis || "作者命题尚未锁定")}</p></section>${researchContextHtml(candidate.research_context)}<section class="candidate-research-events"><h3>关联事件信息</h3>${(candidate.events || []).map((event) => `<article><b>${escapeHtml(event.title || "事件")}</b><p>${escapeHtml(event.card?.conclusion || "事件卡暂无结论")}</p>${event.card?.confirmed_facts?.length ? `<ul>${event.card.confirmed_facts.map((fact) => `<li>${escapeHtml(fact)}</li>`).join("")}</ul>` : ""}</article>`).join("") || '<p class="muted">暂无关联事件信息。</p>'}</section>`;
+    const researchBody = candidate.breaking_analysis
+      ? breakingResearchHtml(candidate.breaking_analysis)
+      : `${researchContextHtml(candidate.research_context)}<section class="candidate-research-events"><h3>关联事件信息</h3>${(candidate.events || []).map((event) => `<article><b>${escapeHtml(event.title || "事件")}</b><p>${escapeHtml(event.card?.conclusion || "事件卡暂无结论")}</p>${event.card?.confirmed_facts?.length ? `<ul>${event.card.confirmed_facts.map((fact) => `<li>${escapeHtml(fact)}</li>`).join("")}</ul>` : ""}</article>`).join("") || '<p class="muted">暂无关联事件信息。</p>'}</section>`;
+    content.innerHTML = `<section class="candidate-research-candidate"><span class="kicker">${escapeHtml(candidate.candidate_id || "候选选题")}</span><p>${escapeHtml(candidate.angle || "研判角度尚未锁定")}</p><p>${escapeHtml(candidate.thesis || "作者命题尚未锁定")}</p></section>${researchBody}`;
   } catch (error) {
     title.textContent = "选题研判读取失败";
     content.innerHTML = `<p class="pipeline-error">${escapeHtml(error.message)}</p>`;
@@ -193,9 +220,11 @@ function renderCandidates(candidates, track = activeTrack()) {
             : `<button class="ink-button candidate-primary-action" data-editorial-id="${item.id}">进入热点事件创作 →</button>`
           : `<button class="ink-button candidate-primary-action" data-social-editor-id="${item.id}" data-social-target="${socialTarget}">进入${socialLabel}图文编辑室 →</button>`;
         const social=item.social_score?.score||{};
+        const eventProfile = social.scoreProfile === "event";
+        const breaking=track==="article"?item.breaking_score:null;
         const socialParts=social.scoreModel==='g_social-v1'
           ? [['事实',social.factSupport],['视觉',social.visualPotential],['读者',social.readerValue],['清晰',social.contentClarity],['就绪',social.productionReadiness],['扣分',Number(social.saturationPenalty||0)+Number(social.riskPenalty||0)+Number(social.missingEvidencePenalty||0)],['G',social.finalScore]]
-          : isEvent
+          : (isEvent || eventProfile)
             ? [['信息',social.informationDensity],['叙事',social.visualNarrative],['冲突',social.conflictEmotion],['时效',social.timeliness],['受众',social.audienceRelevance],['证据',social.evidenceCompleteness],['评分',social.finalScore ?? item.track_score]]
             : [['工具',social.toolClarity],['场景',social.scenarioValue],['演示',social.demonstrability],['拆页',social.visualPotential],['收藏',social.saveSearchValue],['来源',social.sourceCompleteness],['事实扣',social.factGapPenalty],['权限扣',social.permissionRiskPenalty],['FIT',social.finalScore ?? item.track_score]];
         const socialChannel = String(item.output_mode||"").startsWith("xiaohongshu") ? "小红书" : "公众号";
@@ -205,6 +234,12 @@ function renderCandidates(candidates, track = activeTrack()) {
             ? `<div class="score-strip"><span>类型<b>自定义图文</b></span><span>评分<b>${social.finalScore ?? item.track_score ?? '—'}</b></span><span>渠道<b>${customChannel}</b></span></div>`
             : `<div class="score-strip social-fit-strip">${socialParts.map(([label,value])=>`<span>${label}<b>${value==null?'—':Number(value).toFixed(Number(value)%1?1:0)}</b></span>`).join('')}</div>`)
           : `<div class="score-strip article-score-strip">${articleScoreFields.map(([field,label]) => `<span title="${label}">${label}<b>${item[field] == null ? "—" : Number(item[field]).toFixed(item[field] % 1 ? 1 : 0)}</b></span>`).join("")}</div>`;
+        const finalScoreStrip=breaking
+          ? `<div class="score-strip breaking-score-strip">${breakingScoreFields.map(([field,label,title])=>`<span title="${title}">${label}<b>${scoreValue(breaking[field])}</b></span>`).join("")}</div>`
+          : scoreStrip;
+        const breakingScoreNote=breaking
+          ? `<p class="candidate-selection-reason breaking-score-note"><b>突发双评分</b>文章基础 = 冲突/情绪/时效 H×60% + 信息/受众/信源 B×25% + 影响/受众 P×15%；最终 F = 文章基础 − 饱和扣分 S + 净修正 D。该路径不套用常规 T/J/A/C/F 公式。</p>`
+          : "";
         // 综合候选（维度组）展示组标题（如"腾讯近期动态"），单热点候选优先展示事件摘要，与编辑室口径一致
         const headline = track === "article" && !item.composite && item.event_conclusion ? item.event_conclusion : item.hotspot_title;
         const dimensionLabel = dimensionLabels[item.dimension] || "";
@@ -233,14 +268,19 @@ function renderCandidates(candidates, track = activeTrack()) {
           ${track==='social_cards'&&item.social_selection_reason?`<p class="candidate-selection-reason"><b>入选理由</b>${escapeHtml(item.social_selection_reason)}</p>`:''}
           ${distributionSummary}
           ${routeSummary}
+          ${breakingScoreNote}
           <div class="candidate-meta"><span>${escapeHtml(item.track_pool_role || item.pool_role)}</span><span>${item.composite ? `多源综合${item.hotspot_count ? ` · ${item.hotspot_count}条报道` : ""}` : escapeHtml(item.source_name || item.source_group || item.source)}</span><span>风险 ${escapeHtml(item.risk_level)}</span></div>
           ${overlapByCandidate.has(item.id) ? `<p class="candidate-overlap">与「${overlapByCandidate.get(item.id).map((name) => escapeHtml(name)).join("」「")}」共享事件素材</p>` : ""}
-          ${scoreStrip}
+          ${finalScoreStrip}
           <div class="candidate-actions"><span class="status-pill">${escapeHtml(statusLabel(track === "article" && item.score_status === "needs_source_data" ? "needs_source_data" : track === "article" ? (item.brief_status || item.track_status || item.status) : (item.track_status || "pooled")))}</span><div class="candidate-action-cluster"><button type="button" class="text-button" data-topic-research="${item.id}">查看研判</button>${primaryAction}<details class="candidate-more"><summary aria-label="更多选题操作">更多</summary><button class="text-button muted" data-remove-track="${track}" data-candidate-id="${item.id}">移出本池</button></details></div></div>
         </article>`;
         return card;
       }).join("")
-    : `<div class="empty-state">${track === "article" ? "暂无文章候选。在热点发现创建选题后会进入这里。" : "暂无图文候选。完成事件研判后，达到 G_social 入池线的候选会自动进入这里。"}</div>`;
+    : `<div class="empty-state">${candidates.length
+      ? `当前${track === "article" ? (articleType === "independent" ? "自主写作" : "热点事件") : ""}筛选下暂无候选，切换筛选查看其他选题。`
+      : track === "article"
+        ? '暂无文章候选。可在下方「AI 预选意见」把尚未入池的事件加入候选；如需新增选题，请从热点雷达把事件加入创作批次后重新研判。'
+        : '暂无图文候选。可在下方「AI 图文预选意见」手动加入，或等待事件研判产生达到 G_social 入池线的候选。'}</div>`;
 }
 
 // 文章/图文预选排行榜共用的展开收起：状态用 class 表达，按钮同步 aria-expanded
@@ -266,10 +306,15 @@ async function loadRanking() {
   if (!batch) return;
   try {
     const items = await request(`/api/batches/${encodeURIComponent(batch.id)}/ranking`);
-    if (!items.length) return;
     const panel = document.getElementById("ranking-panel");
     if (!panel) return;
+    if (!items.length) {
+      panel.hidden = true;
+      state.rankingItems = [];
+      return;
+    }
     panel.hidden = false;
+    document.getElementById("ranking-list")?.classList.remove("expanded");
     bindRankingToggle(document.getElementById("toggle-ranking"), document.getElementById("ranking-list"), items, renderRankingList);
     state.rankingItems = items;
   } catch (error) { toast("排行榜加载失败：" + error.message, "error"); }
@@ -291,13 +336,13 @@ function renderRankingList(items, container) {
 }
 
 function bindSelectionTraceDetails(container) {
+  const track = container.id === "social-ranking-list" ? "social_cards" : "article";
   container.querySelectorAll("[data-selection-trace-details]").forEach((details) => {
     details.addEventListener("toggle", async () => {
       if (!details.open || details.dataset.loaded === "true") return;
       const content = details.querySelector("div");
       content.textContent = "正在读取筛选轨迹…";
       try {
-        const track = activeTrack();
         const result = await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/selection-trace?hotspotId=${encodeURIComponent(details.dataset.hotspotId)}&track=${encodeURIComponent(track)}`);
         const item = result.items?.[0];
         const stages = item?.tracks?.[track]?.stages || [];
@@ -318,8 +363,10 @@ async function loadSocialRanking() {
   try{
     const items=await request(`/api/batches/${encodeURIComponent(batch.id)}/social-ranking`);
     const panel=document.getElementById('social-ranking-panel');
-    if(!panel||!items.length){if(panel)panel.hidden=true;return;}
+    if(!panel)return;
+    if(!items.length){panel.hidden=true;state.socialRankingItems=[];return;}
     panel.hidden=false;
+    document.getElementById('social-ranking-list')?.classList.remove('expanded');
     bindRankingToggle(document.getElementById('toggle-social-ranking'),document.getElementById('social-ranking-list'),items,renderSocialRankingList);
     state.socialRankingItems=items;
   }catch(error){toast('图文排行榜加载失败：'+error.message,'error');}
@@ -336,10 +383,10 @@ function renderSocialRankingList(items,container){
   bindSelectionTraceDetails(container);
 }
 
-async function loadTopicPool() {
+export async function loadTopicPool(track = activeTrack()) {
   const batch = state.batches.find((b) => b.id === state.activeBatchId);
-  if (!batch) return;
-  const track = activeTrack();
+  if (!batch) return null;
+  track = track === "social_cards" ? "social_cards" : "article";
   const list = document.getElementById(trackElements(track).list);
   if (list) {
     list.setAttribute("aria-busy", "true");
@@ -350,10 +397,22 @@ async function loadTopicPool() {
       request(`/api/batches/${encodeURIComponent(batch.id)}`),
       request(`/api/batches/${encodeURIComponent(batch.id)}/candidates?track=${encodeURIComponent(track)}`),
     ]);
+    if (state.activeBatchId !== batch.id) return null;
+    poolCandidates[track] = Array.isArray(candidates) ? candidates : [];
     state.currentBatch = detail;
-    state.candidates = candidates;
-    renderCandidates(candidates, track);
-    if (track === "article") loadRanking(); else loadSocialRanking();
+    state.candidates = poolCandidates[track];
+    renderCandidates(poolCandidates[track], track);
+    announcePool(track, poolCandidates[track]);
+    if (track === "article") await loadRanking(); else await loadSocialRanking();
+    return poolCandidates[track];
+  } catch (error) {
+    if (state.activeBatchId !== batch.id) return null;
+    poolCandidates[track] = [];
+    if (list) list.innerHTML = `<div class="empty-state">读取${track === "article" ? "文章" : "图文"}选题失败：${escapeHtml(error.message)} <button class="text-button" data-pool-reload="${track}">重试</button></div>`;
+    const count = document.getElementById(trackElements(track).count);
+    if (count) count.textContent = "—";
+    announcePool(track, null);
+    return null;
   } finally {
     list?.setAttribute("aria-busy", "false");
   }
@@ -376,7 +435,12 @@ if (!window.__candidateTrackActionsBound) {
     if(articleType){
       state.topicArticleType=articleType.dataset.articleType;
       document.querySelectorAll("[data-article-type]").forEach((button)=>button.classList.toggle("active",button===articleType));
-      renderCandidates(state.candidates||[],"article");
+      renderCandidates(poolCandidates.article||[],"article");
+      return;
+    }
+    const poolReload=event.target.closest("[data-pool-reload]");
+    if(poolReload){
+      await loadTopicPool(poolReload.dataset.poolReload);
       return;
     }
     const remove = event.target.closest("[data-remove-track]");
@@ -386,7 +450,7 @@ if (!window.__candidateTrackActionsBound) {
       try {
         await request(`/api/candidates/${Number(remove.dataset.candidateId)}/tracks/${encodeURIComponent(remove.dataset.removeTrack)}`, { method: "DELETE" });
         toast(`已移出${label}`);
-        await loadTopicPool();
+        await loadTopicPool(remove.dataset.removeTrack);
       } catch (error) { toast(error.message, "error"); }
     }
     const editor = event.target.closest("[data-social-editor-id]");
@@ -397,7 +461,7 @@ if (!window.__candidateTrackActionsBound) {
     const socialAdd=event.target.closest('[data-social-ranking-add]');
     if(socialAdd){
       if(!await confirmAction("将该热点写入图文池？",{confirmText:"加入图文池"}))return;
-      const hotspotId=Number(socialAdd.dataset.socialRankingAdd),ranked=(state.socialRankingItems||[]).find((item)=>Number(item.hotspotId)===hotspotId);try{await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/candidates`,{method:'POST',body:JSON.stringify({hotspotIds:[hotspotId],tracks:['social_cards'],track:'social_cards',socialScoreDetails:ranked?.socialScoreDetails})});toast('已加入图文池');await loadTopicPool();}catch(error){toast(error.message, "error");}
+      const hotspotId=Number(socialAdd.dataset.socialRankingAdd),ranked=(state.socialRankingItems||[]).find((item)=>Number(item.hotspotId)===hotspotId);try{await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/candidates`,{method:'POST',body:JSON.stringify({hotspotIds:[hotspotId],tracks:['social_cards'],track:'social_cards',socialScoreDetails:ranked?.socialScoreDetails})});toast('已加入图文池');await loadTopicPool('social_cards');}catch(error){toast(error.message, "error");}
     }
     const rankingAdd = event.target.closest("[data-ranking-add]");
     if (rankingAdd) {
@@ -407,7 +471,7 @@ if (!window.__candidateTrackActionsBound) {
         try {
           await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/candidates`, { method: "POST", body: JSON.stringify({ hotspotIds: [hid] }) });
           toast("已加入候选池");
-          await loadTopicPool();
+          await loadTopicPool('article');
         } catch (error) { toast(error.message, "error"); }
       }
     }
@@ -418,7 +482,7 @@ if (!window.__candidateTrackActionsBound) {
       try {
         await request(`/api/candidates/${id}`, { method: "DELETE" });
         toast("已移除");
-        await loadTopicPool();
+        await loadTopicPool('article');
         await window.loadEditorialRoom?.();
       } catch (error) { toast(error.message, "error"); }
     }

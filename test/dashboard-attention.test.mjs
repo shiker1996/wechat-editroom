@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
 const dashboard = fs.readFileSync(path.join(root, "public/src/views/dashboard.js"), "utf8");
+const batchDrawer = fs.readFileSync(path.join(root, "public/src/views/batch-drawer.js"), "utf8");
 const workbenchQueries = fs.readFileSync(path.join(root, "server/platform/persistence/queries/workbench-query-service.mjs"), "utf8");
 
 test("首页首屏提供五项可操作值班信号", () => {
@@ -38,4 +39,18 @@ test("工作台把失败任务与最近批次统一为最近活动",()=>{
   assert.match(dashboard,/function renderRecentActivity/);
   assert.match(dashboard,/current\.failedRuns/);
   assert.match(dashboard,/data-batch/);
+});
+
+test("工作台总览展示当前批次双池概况并统一进入选题总览", () => {
+  assert.match(html, /id="dashboard-pool-summary" class="dashboard-pool-summary" hidden/);
+  assert.match(dashboard, /async function renderPoolSummary/);
+  assert.match(dashboard, /candidates\?track=article/);
+  assert.match(dashboard, /candidates\?track=social_cards/);
+  assert.match(dashboard, /data-go="overview"[\s\S]*进入文章池/);
+  assert.match(dashboard, /data-go="overview\/social"[\s\S]*进入图文池/);
+  assert.match(dashboard, /go: "overview"/);
+  assert.doesNotMatch(dashboard, /go: "topics"/);
+  assert.match(dashboard, /action = "overview"[\s\S]*label = "查看选题总览 →"/);
+  assert.match(dashboard, /primary\.dataset\.dashboardAction = action/);
+  assert.match(batchDrawer, /primary\.dataset\.dashboardAction === "overview"[\s\S]*window\.go\(primary\.dataset\.dashboardRoute \|\| "overview"\)/);
 });

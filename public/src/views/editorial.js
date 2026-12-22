@@ -8,6 +8,8 @@ import { JOB_POLL_INTERVAL_MS } from "../core/constants.js";
 import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { distributionLane, distributionLaneClass, readerStakeText } from "../core/distribution-view.js";
 import { renderMarkdown } from "../core/markdown.js";
+import { evaluateEditorialReadiness } from "../core/editorial-readiness.js";
+import { breakingResearchHtml } from "../core/breaking-research-view.js";
 
 const editorialStatusLabels = {
   DISCUSS: "讨论中", WRITE_NOW: "可成稿", TEST_FIRST: "待实践验证", RESEARCH_FIRST: "待补事实",
@@ -129,7 +131,7 @@ async function loadEditorialRoom(selectedId) {
   }
   else {
     if (loading) loading.hidden = true;
-    if (empty) empty.innerHTML = '当前批次还没有文章候选。<a href="#overview">前往热点发现创建选题</a>';
+    if (empty) empty.innerHTML = '当前批次还没有文章候选。<a href="#overview">前往选题总览查看文章池</a>';
     if (empty) empty.hidden = false;
     if (fields) fields.hidden = true;
   }
@@ -332,7 +334,7 @@ async function openEditorial(id) {
   // 事件卡与原文：选题与事件一对多，原文绑定在事件下，逐事件渲染
   const events = candidate.events || [];
   renderEventCards(events);
-  renderEditorialResearch(candidate.research_context, adoptedResearchPoints);
+  renderEditorialResearch(candidate.research_context, adoptedResearchPoints, candidate.breaking_analysis);
   renderTrafficPlan();
   // Messages
   const messages = document.getElementById("editorial-messages");
@@ -379,10 +381,16 @@ function renderTrafficPlan() {
   </div><small class="muted">这是由当前简报字段生成的规划摘要；读者收益是否单独成节，取决于 placement，不是固定模板。</small>`;
 }
 
-function renderEditorialResearch(context, selected = []) {
+function renderEditorialResearch(context, selected = [], breakingAnalysis = null) {
   const panel = document.getElementById("editorial-research-panel");
   const content = document.getElementById("editorial-research-content");
   if (!panel || !content) return;
+  if (breakingAnalysis) {
+    content.innerHTML = breakingResearchHtml(breakingAnalysis);
+    renderSelectedResearchSummary(selected);
+    panel.hidden = false;
+    return selected;
+  }
   if (!context) { renderSelectedResearchSummary(selected); panel.hidden = true; return selected; }
   const signals = context.internal_research || context.internal_signals || [];
   const relations = context.inter_event_research || context.relations || [];
@@ -480,21 +488,7 @@ async function loadSimilarArticles(id) {
 }
 
 function renderEditorialReadiness() {
-  // 与 server/features/articles/domain/editorial-readiness.mjs 的 evaluateEditorialReadiness 保持一致：
-  // 9 个门禁项填好，加上“禁止写入”无内容时的明确留空，即可成稿；其余素材字段只辅助写作。
-  const PLACEHOLDER = /(?:待定|未定|待确认|待锁定|暂无|尚未|需作者|待作者|待主线|未明确|TBD)/i;
-  // 与 server/features/articles/domain/editorial-readiness.mjs 保持一致：
-  // 长文本里的“未明确/待核”等可能是具体事实边界，只有短占位回复才判为不合格。
-  const substantive = (value) => {
-    const text = String(value || "").trim();
-    return Boolean(text) && !(text.length <= 30 && PLACEHOLDER.test(text));
-  };
-  const researchBasisComplete = (value) => substantive(value)
-    && /(?:反常|异常|矛盾|冲突|利益|成本|责任|发散|前后|回应|对比|趋势|连续|变化|差异|突变|越界|失效|配置错误|奖励破解)/u.test(String(value || ""))
-    && /(?:事件|报道|来源|两起|多起|同一|[0-9]{1,4}\s*[年月日./-]|[0-9]+\s*[·.]\s*[0-9]+)/u.test(String(value || ""));
-  const confirmedFactsComplete = (value) => substantive(value)
-    && !/^(?:已确认(?:该事件)?的?(?:事实|事实链条)|事实链条|已确认事实|见上文|同上)[。；：:\s]*$/u.test(String(value || "").trim());
-  const forbiddenClaimsComplete = (value) => !String(value || "").trim() || substantive(value);
+  // 与成稿预检、锁题共用同一份纯逻辑，不再在浏览器维护第二套必填规则。
   const gate = document.getElementById("editorial-production-gate");
   if (!gate) return;
   const form = document.getElementById("editorial-form");
@@ -503,25 +497,34 @@ function renderEditorialReadiness() {
   renderTrafficPlan();
   const adoptedPoints = parseResearchPoints(form.elements.adopted_research_points?.value || "[]");
   const manualMode = state.editorialCandidate?.editorial_mode === "manual";
-  const checks = [
-    { label: "已确认事实", field: "confirmed_facts", ok: confirmedFactsComplete(text("confirmed_facts")) },
-    { label: "明确观点", field: "author_opinions", ok: substantive(text("author_opinions")) },
-    { label: "写作角度", field: "angle", ok: substantive(text("angle")) },
-    { label: "锁定命题", field: "thesis", ok: substantive(text("thesis")) },
-    { label: "采用的研判拓展点（可选）", field: "adopted_research_points", ok: adoptedPoints.length > 0, optional: true },
-    { label: "采用的研判主线（可选）", field: "research_basis", ok: researchBasisComplete(text("research_basis")), optional: true },
-    { label: "读者后果（可由规划生成）", field: "reader_consequence", ok: substantive(text("reader_consequence")), optional: true },
-    { label: "利益/责任冲突（可由规划生成）", field: "conflict", ok: substantive(text("conflict")), optional: true },
-    { label: "禁止写入", field: "forbidden_claims", ok: forbiddenClaimsComplete(text("forbidden_claims")) },
-    { label: "已确认实践（选填）", field: "confirmed_experiences", ok: substantive(text("confirmed_experiences")), optional: true },
-    { label: "否定角度/反证边界（选填）", field: "rejected_angles", ok: substantive(text("rejected_angles")), optional: true },
-    { label: "影响对象（选填）", field: "affected_group", ok: substantive(text("affected_group")), optional: true },
-    { label: "证据边界（选填）", field: "evidence_boundary", ok: substantive(text("evidence_boundary")), optional: true },
-    { label: "读者行动依据（选填）", field: "reader_action", ok: substantive(text("reader_action")), optional: true },
-  ];
-  const required = checks.filter((c) => !c.optional);
-  const passed = required.filter((c) => c.ok).length;
-  const ready = passed === required.length;
+  const editorial = {};
+  for (const key of ["writing_stance", "confirmed_facts", "author_opinions", "evidence_boundary", "research_basis", "reader_consequence", "conflict", "forbidden_claims", "confirmed_experiences", "rejected_angles", "affected_group", "reader_action"]) {
+    editorial[key] = text(key);
+  }
+  editorial.adopted_research_points = adoptedPoints;
+  const readiness = evaluateEditorialReadiness({
+    candidate: { ...(state.editorialCandidate || {}), angle: text("angle"), thesis: text("thesis") },
+    editorial,
+  });
+  const labels = {
+    writing_stance: "写作立场", confirmed_facts: "已确认事实", author_opinions: "明确观点", angle: "写作角度", thesis: "锁定命题",
+    evidence_boundary: "证据边界", adopted_research_points: "采用的研判拓展点", research_basis: "采用的研判主线",
+    reader_consequence: "读者后果", conflict: "利益/责任冲突", forbidden_claims: "禁止写入", confirmed_experiences: "已确认实践",
+    rejected_angles: "否定角度/反证边界", affected_group: "影响对象", reader_action: "读者行动依据",
+  };
+  const optionalHints = {
+    writing_stance: "（可选）", author_opinions: "（观点立场时必填）", adopted_research_points: "（可选）", research_basis: "（可选）",
+    reader_consequence: "（可由规划生成）", conflict: "（可由规划生成）", confirmed_experiences: "（选填）", rejected_angles: "（选填）",
+    affected_group: "（选填）", reader_action: "（选填）",
+  };
+  const checks = readiness.fields.map((field) => {
+    const optional = !field.required;
+    const label = (labels[field.key] || field.label) + (optional ? (optionalHints[field.key] || "（可选）") : "");
+    return { label, field: field.key, ok: field.ok, optional };
+  });
+  const required = checks.filter((check) => !check.optional);
+  const passed = required.filter((check) => check.ok).length;
+  const ready = readiness.ready;
   const locked = state.editorialCandidate?.brief_status === "LOCKED" || state.editorialCandidate?.editorial?.brief_status === "LOCKED";
   gate.classList.toggle("ready", ready);
   document.querySelector(".editorial-focus-grid")?.classList.toggle("is-ready", ready);
@@ -533,13 +536,13 @@ function renderEditorialReadiness() {
   const count = document.getElementById("editorial-gate-count");
   if (count) count.textContent = `${passed} / ${required.length}`;
   const list = document.getElementById("editorial-gate-checks");
-  if (list) list.innerHTML = checks.map((c) => `<button type="button" class="editorial-gate-check ${c.ok ? "done" : ""}"${c.field ? ` data-gate-field="${c.field}"` : ""}${c.ok || !c.field ? " disabled" : ""}>${escapeHtml(c.label)}</button>`).join("");
+  if (list) list.innerHTML = checks.map((check) => `<button type="button" class="editorial-gate-check ${check.ok ? "done" : ""}"${check.field ? ` data-gate-field="${check.field}"` : ""}${check.ok || !check.field ? " disabled" : ""}>${escapeHtml(check.label)}</button>`).join("");
   const title = document.getElementById("editorial-production-title");
   if (title) title.textContent = ready ? "编辑决策已完整，可以进入成稿" : "尚未达到成稿条件";
   const hint = document.getElementById("editorial-production-hint");
   if (hint) hint.textContent = ready
     ? `点击后会保存当前决策、锁定文章简报，并运行完整成稿链。${manualMode ? "当前为手动选入模式，研判点为空不影响成稿。" : ""}`
-    : `还需完成：${required.filter((c) => !c.ok).map((c) => c.label).join("、")}`;
+    : `还需完成：${readiness.missing.join("、")}`;
   const btn = document.getElementById("start-editorial-production");
   if (btn) {
     btn.hidden = !ready;

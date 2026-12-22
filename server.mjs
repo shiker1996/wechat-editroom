@@ -484,7 +484,7 @@ async function api(request, response, url) {
      batchWorkdir, articleWorkdir, socialCardWorkdir, writeUtf8, candidateRepositoryUrl, candidateEventGroups: routeHelpers.candidateEventGroups,
      attachEventConclusions: routeHelpers.attachEventConclusions, evaluateCustomCardGate });
    if (candidateResult !== false) return candidateResult;
-   const taskResult = await handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config,
+   const taskResult = await handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config, radar,
      batchWorkdir, batchMaxAgeHours: routeHelpers.batchMaxAgeHours });
    if (taskResult !== false) return taskResult;
    return false;
@@ -541,7 +541,7 @@ server.on('error', async (error) => {
 });
 
 const radar = new Radar(store, radarCollector(root,config,extensionConfigurationService),
-  () => [...jobs.jobs.values()].some(job => job.status === 'running'), { root, config });
+  () => [...jobs.jobs.values()].some(job => job.status === 'running'), { root, config, models });
 let radarTimer;
 server.listen(config.port, '127.0.0.1', () => {
   if (!demo) radarTimer = radar.start();
@@ -555,6 +555,7 @@ function shutdown(signal){
   if(shuttingDown)return;shuttingDown=true;
   console.log(`收到 ${signal}，正在安全关闭工作台`);
   clearInterval(radarTimer);
+  radar.stop();
   server.close(()=>{try{store.close();}finally{instanceLock.release();process.exit(0);}});
   setTimeout(()=>process.exit(1),10_000).unref();
 }

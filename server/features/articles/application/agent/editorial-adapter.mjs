@@ -11,6 +11,8 @@ import { mergeResearchPoints } from '../../domain/research-selection.mjs';
 import { buildFormUpdateTool, createFormUpdateHandler, normalizeFormState } from '../../../../platform/agent/form-update-tool.mjs';
 import { runEditorialPreflight } from '../editorial-preflight.mjs';
 import { WRITING_STANCES } from '../../../../shared/domain/writing-stance.mjs';
+import { buildBreakingEditorialContext, ensureBreakingEditorialFacts } from '../../domain/breaking-editorial-context.mjs';
+import { ensureEditorialGateCorrection } from '../editorial-gate-correction.mjs';
 
 export const EDITORIAL_AGENT_CAPABILITIES = Object.freeze(['cap_filesystem_project_read', 'cap_content_url_fetch', 'cap_content_passage_retrieve', 'cap_content_web_search', 'cap_content_news_search']);
 const FORM_UPDATE_CAPABILITY = 'cap_agent_form_update';
@@ -118,9 +120,13 @@ function persistEditorialFormState(store, candidateId, state) {
 
 export async function runEditorialAgentTurn({ gateway, store, registry, candidateId, provider, answer = '', events = [], retrieve = null, workspaceRoot, projectPath = '', onEvent = () => {}, budget = {}, suppliedUrls = [], allowedCapabilities = null, signal = null, resumeFrom = '', onRunCreated = null }) {
   const candidate = store.getCandidate(candidateId); if (!candidate) throw new Error('候选不存在'); if (candidate.editorial.brief_status === 'LOCKED') throw new Error('简报已经锁定；如需改方向，请先建立新候选'); if (answer.trim()) store.addEditorialMessage(candidateId, 'user', answer.trim());
-  const current = store.getCandidate(candidateId), providerConfig = gateway.config.providers[provider || gateway.config.defaultProvider], researchContext = readDiscussionResearchContext({ workspaceRoot, batchId: current.batch_id, candidate: current, events });
-  const baseMessages = await buildEditorialMessages({ ...current, research_context: researchContext }, answer, events, retrieve, workspaceRoot, researchContext);
-  const adaptation = buildAdaptation({ adaptation: requireAgentAdaptation(workspaceRoot, 'agent.editorial'), inputs: { events, suppliedUrls, projectPath }, workspaceRoot, store, batchId: candidate.batch_id, candidateId, consumerId: 'agent.editorial', searchMaxResults: false });
+  ensureBreakingEditorialFacts({ store, candidateId });
+  const current = ensureEditorialGateCorrection({ store, candidateId }) || store.getCandidate(candidateId), providerConfig = gateway.config.providers[provider || gateway.config.defaultProvider];
+  const breakingContext = buildBreakingEditorialContext({ store, candidate: current });
+  const effectiveEvents = breakingContext?.events || events;
+  const researchContext = breakingContext?.researchContext || readDiscussionResearchContext({ workspaceRoot, batchId: current.batch_id, candidate: current, events: effectiveEvents });
+  const baseMessages = await buildEditorialMessages({ ...current, research_context: researchContext }, answer, effectiveEvents, retrieve, workspaceRoot, researchContext);
+  const adaptation = buildAdaptation({ adaptation: requireAgentAdaptation(workspaceRoot, 'agent.editorial'), inputs: { events: effectiveEvents, suppliedUrls, projectPath }, workspaceRoot, store, batchId: candidate.batch_id, candidateId, consumerId: 'agent.editorial', searchMaxResults: false });
   // 研判选择是编辑室自身的本地业务动作，不依赖技能配置中的插件白名单；
   // 外部资料工具仍严格遵循 allowedCapabilities。
   const effectiveAllowedCapabilities = Array.isArray(allowedCapabilities)
@@ -133,7 +139,7 @@ export async function runEditorialAgentTurn({ gateway, store, registry, candidat
   if (!nativeTools) throw new Error('当前模型未启用原生工具调用，编辑室需要支持 function tools 的模型才能运行');
   if (projectPath && !catalog.some((item) => item.capability === 'cap_filesystem_project_read')) throw new Error('编辑室当前未启用本地项目读取能力，请在技能工具配置中启用 cap_filesystem_project_read');
   const toolInstruction = `${ENVELOPE_INSTRUCTION}\n所有工具调用必须通过 API 原生 function tool 完成；不要在文本中伪造 tool_requests JSON。`;
-  const messages = [...baseMessages, { role: 'system', protected: true, content: `${toolInstruction}\n本地项目读取结果属于【素材】，只有用户明确说明本人实际安装、运行或使用后，相关陈述才能记入【体验】。\n当前业务资源：${JSON.stringify({ ...resourceSummary(events, resources), project: projectPath ? 'project:current' : null })}` }];
+  const messages = [...baseMessages, { role: 'system', protected: true, content: `${toolInstruction}\n本地项目读取结果属于【素材】，只有用户明确说明本人实际安装、运行或使用后，相关陈述才能记入【体验】。\n当前业务资源：${JSON.stringify({ ...resourceSummary(effectiveEvents, resources), project: projectPath ? 'project:current' : null })}` }];
   const resumeMessages = resumeFrom
     ? [{ role: 'user', content: answer.trim() || '请从上一次 Agent checkpoint 继续执行。' }]
     : messages;
@@ -141,7 +147,7 @@ export async function runEditorialAgentTurn({ gateway, store, registry, candidat
   const agent = await runSkill({ gateway, entryPoint: 'editorial', registry, catalog, messages: resumeMessages, store, budget, signal, onRunCreated,
     ...(resumeFrom ? { resumeFrom } : {}), toolContext: { batchId: candidate.batch_id, candidateId, skillId: 'editorial-room-chat', provider: provider || gateway.config.defaultProvider, workspaceRoot, allowedRoots: buildAllowedRoots(workspaceRoot, projectPath), allowedCapabilities: catalog.map((item) => item.capability), toolHandlers: {
     'cap_editorial_research_select': (input) => selectEditorialResearchPoints({ store, candidateId, researchContext, input }),
-    cap_editorial_preflight: async (input) => editorialPreflightToolResult(await runEditorialPreflight({ store, candidateId, batchId: candidate.batch_id, workspaceRoot, events, researchContext, force: Boolean(input?.force) })),
+    cap_editorial_preflight: async (input) => editorialPreflightToolResult(await runEditorialPreflight({ store, candidateId, batchId: candidate.batch_id, workspaceRoot, events: effectiveEvents, researchContext, force: Boolean(input?.force) })),
     [FORM_UPDATE_CAPABILITY]: formUpdateHandler,
     [CONVERSATION_FINISH_CAPABILITY]: finishHandler,
   } }, onEvent, resolveArguments: adaptation.resolveArguments,

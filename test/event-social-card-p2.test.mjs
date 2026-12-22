@@ -7,6 +7,7 @@ import { evaluateEventCardGate } from '../server/features/social-cards/index.mjs
 import { renderStoryboardHtml } from '../server/features/social-cards/application/social-card-pipeline.mjs';
 import { Store } from '../server/platform/core/store.mjs';
 import { routeBreakingAnalysis } from '../server/features/articles/llm/breaking-analysis-pipeline.mjs';
+import { candidateMode, socialScoreView } from '../public/src/views/social-editor-model.js';
 
 test('事件图文门禁要求事实边界、来源审计和故事板',()=>{
   const analysis={eventSummary:'事件摘要',sources:[{status:'ok'}],factBase:{confirmedFacts:[{claim:'事实'}],claims:[]},sourceAudit:{issues:[]}};
@@ -35,6 +36,14 @@ test('事件图文分流设置正式输出模式，不写入旧视觉主题字�
     const editorial=store.getCardEditorial(candidate.id);
     assert.equal(track.output_mode,'wechat-event-cards');assert.equal(editorial.output_mode,'wechat-event-cards');assert.equal(editorial.visual_style,undefined);assert.equal(editorial.recommended_pages,7);
   }finally{store.close();fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('工具图文复用突发双评分时仍按 event 分项展示，并进入工具图文模式',()=>{
+  const view=socialScoreView({score:{scoreProfile:'event',scoreModel:'breaking-dual-v1',informationDensity:12,visualNarrative:10,finalScore:35}},'repository');
+  assert.equal(candidateMode('wechat-tool-cards'),'tools');
+  assert.match(view.partsHtml,/信息密度<b>12<\/b>/);
+  assert.match(view.partsHtml,/视觉叙事<b>10<\/b>/);
+  assert.equal(view.finalScore,35);
 });
 
 test('事件故事板规则与后续生成交付规则职责分离',()=>{

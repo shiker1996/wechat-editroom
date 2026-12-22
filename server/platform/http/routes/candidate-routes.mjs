@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isPureProjectEvent, readDiscussionResearchContext, scoreCards } from '../../../features/research/index.mjs';
 import { normalizeEditorialCategory } from '../../../features/research/domain/editorial-categories.mjs';
-import { resolveEditorialMode, routeBreakingAnalysis } from '../../../features/articles/index.mjs';
+import { buildBreakingEditorialContext, ensureBreakingEditorialFacts, resolveEditorialMode, routeBreakingAnalysis } from '../../../features/articles/index.mjs';
 import { buildMaterialBrief } from '../../../shared/domain/material-brief.mjs';
 import { buildCustomFactSheet, customFactMarkdown, customSourceUrl, socialRouteForContentType } from '../../../features/social-cards/index.mjs';
 import { socialRouteForContentClass } from '../../../features/social-cards/domain/social-routing.mjs';
@@ -19,6 +19,7 @@ import { getFactAttachment, selectConversationSearchAttachments } from '../../ag
 import { runCustomSocialAgentTurn } from '../../../features/social-cards/application/agent/custom-social-adapter.mjs';
 import { runWithThinkingSink } from '../../llm/gateway.mjs';
 import { parseModelJson } from '../../llm/model-json.mjs';
+import { ensureEditorialGateCorrection } from '../../../features/articles/application/editorial-gate-correction.mjs';
 
 function readJsonFile(filePath) {
   try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); } catch { return null; }
@@ -418,7 +419,34 @@ async function handleIndependentCreation({ request, response, pathname, root, co
     const candidate = store.getCandidate(Number(retryMatch[1])); if (!candidate) return respond(json, response, 404, { error: '自主写作项目不存在' }); const creation = store.getCustomArticleRequestByCandidate(candidate.id); const outputMode = candidate.tracks?.find((item) => item.track === 'article')?.output_mode || candidate.output_mode || ''; if (!creation && !['wechat-experience', 'wechat-tutorial'].includes(outputMode)) return respond(json, response, 409, { error: '该候选不是自主写作项目' }); const input = await body(request); const explicitSkillId = String(input.skillId || '').trim(); const requestedStages = input.stageSkills && typeof input.stageSkills === 'object' ? input.stageSkills : {}; const hasExplicitStages = Object.values(requestedStages).some((value) => String(value || '').trim()); const previousSnapshot = (input.useLatestSkill === true || explicitSkillId || hasExplicitStages) ? null : store.findLatestGenerationSnapshot({ batchId: candidate.batch_id, candidateId: candidate.id, purposes: ['tutorial', 'personal-writing'] }); const articleMode = outputMode === 'wechat-experience' ? 'experience' : 'tutorial'; const skillSelection = previousSnapshot ? null : await resolveEntryWriterSkill({ workspaceRoot: root, entryPoint: 'independent-writing', contentType: articleMode, requestedSkillId: explicitSkillId, recommendedSkillId: articleMode === 'experience' ? 'wechat-mp-personal-writing' : 'wechat-mp-tutorial' }); const stageSelections = previousSnapshot ? null : await resolveArticleStageSkills({ workspaceRoot: root, entryPoint: 'independent-writing', requested: requestedStages }); const job = aiJobs.start({ batchId: candidate.batch_id, candidateId: candidate.id, provider: previousSnapshot ? null : input.provider, type: 'tutorial', snapshotId: previousSnapshot?.id || null, skillSelection, stageSelections }); if (creation) store.updateCustomArticleRequest(creation.id, { latestJobId: job.id }); return respond(json, response, 202, { ...job, candidate });
   }
   const candidateMatch = pathname.match(/^\/api\/candidates\/(\d+)$/);
-  if (candidateMatch && request.method === 'GET') { const candidate = store.getCandidate(Number(candidateMatch[1])); if (candidate) { candidate.events = candidateEventGroups(candidate); const card = candidate.events.map((group) => group.card).find(Boolean); if (card) candidate.event_card = card; candidate.research_context = readDiscussionResearchContext({ workspaceRoot: root, batchId: candidate.batch_id, candidate, events: candidate.events }); candidate.editorial_mode = resolveEditorialMode(candidate); candidate.editorial = candidate.editorial || {}; const materialBrief = buildMaterialBrief({ candidate, editorial: candidate.editorial, researchContext: candidate.research_context, events: candidate.events }); candidate.editorial.material_brief = materialBrief; if (candidate.research_context) candidate.research_context.material_readiness = materialBrief.material_readiness; } return respond(json, response, candidate ? 200 : 404, candidate ?? { error: '候选不存在' }); }
+  if (candidateMatch && request.method === 'GET') {
+    const candidateId = Number(candidateMatch[1]);
+    const candidate = ensureBreakingEditorialFacts({ store, candidateId }) || store.getCandidate(candidateId);
+    if (candidate) {
+      const breakingContext = buildBreakingEditorialContext({ store, candidate });
+      if (breakingContext) {
+        candidate.breaking_analysis = breakingContext.analysis;
+        candidate.events = breakingContext.events;
+        candidate.event_card = breakingContext.events[0]?.card || null;
+        candidate.research_context = breakingContext.researchContext;
+      } else {
+        candidate.events = candidateEventGroups(candidate);
+        const card = candidate.events.map((group) => group.card).find(Boolean);
+        if (card) candidate.event_card = card;
+        candidate.research_context = readDiscussionResearchContext({ workspaceRoot: root, batchId: candidate.batch_id, candidate, events: candidate.events });
+      }
+      candidate.editorial_mode = resolveEditorialMode(candidate);
+      candidate.editorial = candidate.editorial || {};
+      const materialBrief = buildMaterialBrief({ candidate, editorial: candidate.editorial, researchContext: candidate.research_context, events: candidate.events });
+      candidate.editorial.material_brief = materialBrief;
+      if (!String(candidate.editorial.writing_stance || '').trim() && materialBrief.writing_stance) candidate.editorial.writing_stance = materialBrief.writing_stance;
+      candidate.editorial.material_readiness = materialBrief.material_readiness;
+      if (candidate.research_context) candidate.research_context.material_readiness = materialBrief.material_readiness;
+      const gateCorrected = ensureEditorialGateCorrection({ store, candidateId, suppliedCandidate: candidate });
+      if (gateCorrected?.messages && gateCorrected.messages.length !== candidate.messages?.length) candidate.messages = gateCorrected.messages;
+    }
+    return respond(json, response, candidate ? 200 : 404, candidate ?? { error: '候选不存在' });
+  }
   if (candidateMatch && request.method === 'PATCH') { const candidate = store.updateCandidate(Number(candidateMatch[1]), await body(request)); return respond(json, response, candidate ? 200 : 404, candidate ?? { error: '候选不存在' }); }
   if (candidateMatch && request.method === 'DELETE') { store.deleteCandidate(Number(candidateMatch[1])); return respond(json, response, 200, { ok: true }); }
   const candidateTracksMatch = pathname.match(/^\/api\/candidates\/(\d+)\/tracks$/);

@@ -2,18 +2,19 @@ import { request } from "../core/http.js";
 import { poll as pollTask } from "../core/poll.js";
 import { JOB_POLL_INTERVAL_MS } from "../core/constants.js";
 import { state } from "../core/state.js";
-import { dimensionLabels } from "../core/dimensions.js";
 import { escapeHtml, providerOptions, toast, withLoading, confirmAction, formatTime } from "../core/ui.js";
 import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { jobFailureMessage, jobRetryable } from "../core/job-recovery.js";
 
 let bound=false;
 let dailyData=null;
-let activeDimension="who";
-let selectedFocuses=new Map();
+let selectedEvents=new Map();
 let dailyGenerating=false;
 let dailyHasFinal=false;
 let dailyStage=1;
+let rangeRequest=0;
+let currentRange={from:null,to:null,preset:"24h",label:""};
+
 function setDailyStage(stage) {
   dailyStage=stage;
   document.querySelectorAll("[data-daily-stage-panel]").forEach((panel)=>{panel.hidden=Number(panel.dataset.dailyStagePanel)!==stage;});
@@ -24,43 +25,84 @@ function setDailyStage(stage) {
   });
 }
 
-function availableOptions() {
-  return (dailyData?.focusOptions||[]).filter((item)=>item.dimension===activeDimension);
+function localDateValue(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
 }
-function focusId(item) { return `${item.dimension}:${item.key}`; }
+
+function localInputValue(ms) {
+  const date = new Date(Number(ms));
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}T${String(date.getHours()).padStart(2,"0")}:${String(date.getMinutes()).padStart(2,"0")}`;
+}
+
+function eventTimeLabel(ms) {
+  return formatTime(ms,{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+}
+
+function eventTagsHtml(event) {
+  const labels=[...(event.subjects||[]).slice(0,2).map((value)=>`主体 ${value}`),...(event.actions||[]).slice(0,1).map((value)=>`动作 ${value}`),...(event.occasions||[]).slice(0,1).map((value)=>`场合 ${value}`)];
+  return labels.length?`<span class="daily-radar-event-tags">${labels.map((value)=>`<i>${escapeHtml(value)}</i>`).join("")}</span>`:"";
+}
+
 function updateReadiness() {
-  const selected=[...selectedFocuses.values()];
-  const eventCount=new Set(selected.flatMap((item)=>item.eventIds||[])).size;
-  const button=document.getElementById("generate-daily");
-  button.disabled=!selected.length;
-  document.getElementById("daily-review-selection").disabled=!selected.length;
-  document.getElementById("daily-selection-count").textContent=selected.length?`${selected.length} 个关系 · ${eventCount} 个事件`:"未选择";
-  document.getElementById("daily-readiness").textContent=selected.length
-    ? `已选择：${selected.map((item)=>item.label).join("、")}。AI 将对 ${eventCount} 个关联事件去重归纳。`
-    : `请选择一个或多个主体、动作、场合关系；切换页签不会清空已选项。`;
-  const dimensions=new Set(selected.map((item)=>item.dimension)).size;
+  const selected=[...selectedEvents.values()];
+  const count=selected.length;
+  const subjects=new Set(selected.flatMap((item)=>item.subjects||[]));
+  const categories=new Set(selected.map((item)=>item.category).filter(Boolean));
+  const review=document.getElementById("daily-review-selection");
+  const generate=document.getElementById("generate-daily");
+  if(review)review.disabled=count<2;
+  if(generate)generate.disabled=count<2;
+  document.getElementById("daily-selection-count").textContent=count?`${count} 个事件`:"未选择";
+  document.getElementById("daily-readiness").textContent=count>=2
+    ? `已选择 ${count} 个热点事件：${selected.map((item)=>item.title).join("；")}。AI 将依据事件卡事实与来源归纳，不改写未核实内容。`
+    : count===1
+      ? "已选择 1 个热点事件，请再选择至少 1 个；围绕相近主体、动作或场合组织，早报会更聚焦。"
+      : "请选择 2–12 个热点事件；围绕同一主体、动作或场合，早报会更聚焦。";
   document.getElementById("daily-confirmation-summary").innerHTML=`
-    <span><b>${selected.length}</b><small>阅读关系</small></span>
-    <span><b>${eventCount}</b><small>去重关联事件</small></span>
-    <span><b>${dimensions}</b><small>覆盖维度</small></span>`;
-  document.getElementById("clear-daily-focus").hidden=!selected.length;
-  document.getElementById("daily-selection-summary").innerHTML=selected.length
-    ? selected.map((item)=>`<button type="button" class="daily-focus-chip" data-remove-daily-focus="${escapeHtml(focusId(item))}"><span>${dimensionLabels[item.dimension]}</span>${escapeHtml(item.label)}<b aria-hidden="true">×</b></button>`).join("")
-    : `<span class="daily-selection-empty">可跨“主体 / 动作 / 场合”多选，切换页签不会丢失选择。</span>`;
+    <span><b>${count}</b><small>已选事件</small></span>
+    <span><b>${subjects.size||"—"}</b><small>涉及主体</small></span>
+    <span><b>${categories.size||"—"}</b><small>覆盖分类</small></span>`;
+  document.getElementById("clear-daily-selection").hidden=!count;
+  document.getElementById("daily-selection-summary").innerHTML=count
+    ? selected.map((item)=>`<button type="button" class="daily-focus-chip" data-remove-daily-event="${escapeHtml(item.id)}"><span>事件</span>${escapeHtml(item.title)}<b aria-hidden="true">×</b></button>`).join("")
+    : `<span class="daily-selection-empty">选择 2–12 个事件；AI 会按事件卡事实组织早报，不改写未核实内容。</span>`;
 }
-function renderOptions() {
+
+function renderRangeControls() {
+  const range=dailyData?.range||currentRange;
+  const events=dailyData?.events||[];
+  const fromInput=document.getElementById("daily-range-from");
+  const toInput=document.getElementById("daily-range-to");
+  if(range.from&&fromInput)fromInput.value=localInputValue(range.from);
+  if(range.to&&toInput)toInput.value=localInputValue(range.to);
+  document.querySelectorAll("[data-daily-range]").forEach((button)=>button.classList.toggle("active",button.dataset.dailyRange===range.preset));
+  document.getElementById("daily-range-summary").textContent=`当前范围：${range.label||""} · 共 ${events.length} 个已生成事件卡的热点事件，按热度优先排列。事件时间取最近一条素材的发布时间 / 发现时间；雷达事件保留近 7 天。`;
+}
+
+function renderEvents() {
   const list=document.getElementById("daily-event-list");
-  const options=availableOptions();
-  if(!options.length){
-    list.innerHTML=`<div class="empty-state">当前批次没有可用的${dimensionLabels[activeDimension]}关系。需要至少 2 个共享该维度且已生成事实卡的事件。</div>`;
-    updateReadiness();return;
+  const events=dailyData?.events||[];
+  if(!events.length){
+    list.innerHTML='<div class="empty-state">所选时间范围内没有已生成事件卡的热点事件。可以扩大时间范围；事件卡由热点雷达后台生成后即可用于早报。</div>';
+    updateReadiness();
+    return;
   }
-  list.innerHTML=options.map((item)=>`<button type="button" class="daily-event-item ${selectedFocuses.has(focusId(item))?"active":""}" data-daily-focus="${escapeHtml(item.key)}" aria-pressed="${selectedFocuses.has(focusId(item))}">
-    <span><b>${escapeHtml(item.label)}</b><small>${escapeHtml((item.leads||[]).join(" · "))}</small></span>
-    <em>${item.eventIds.length} 个事件</em>
-  </button>`).join("");
+  list.innerHTML=events.map((event)=>{
+    const selected=selectedEvents.has(event.id);
+    return `<button type="button" class="daily-radar-event ${selected?"active":""}" data-daily-event="${escapeHtml(event.id)}" aria-pressed="${selected}">
+      <span class="daily-radar-event-check" aria-hidden="true">${selected?"✓":""}</span>
+      <span class="daily-radar-event-copy">
+        <span class="daily-radar-event-meta"><time>${escapeHtml(eventTimeLabel(event.time))}</time><em>热度 ${event.score}</em>${event.category?`<i>${escapeHtml(event.category)}</i>`:""}</span>
+        <b>${escapeHtml(event.title)}</b>
+        ${event.conclusion?`<small>${escapeHtml(event.conclusion)}</small>`:""}
+        ${eventTagsHtml(event)}
+      </span>
+    </button>`;
+  }).join("");
   updateReadiness();
 }
+
 function renderLatest(documents) {
   const final=documents.find((item)=>item.kind==="daily-final");
   dailyHasFinal=Boolean(final);
@@ -71,9 +113,11 @@ function renderLatest(documents) {
   document.getElementById("daily-result-title").textContent=final.title||"早报终稿";
   document.getElementById("daily-result-content").textContent=final.content||"";
 }
+
 function jobStatusLabel(status) {
-  return { running: "执行中", completed: "已完成", failed: "失败", interrupted: "已中断" }[status] || status;
+  return { running: "执行中", completed: "已完成", failed: "失败", interrupted: "已中断", queued: "排队中", cancelled: "已取消" }[status] || status;
 }
+
 function renderJobs() {
   const box = document.getElementById("daily-job-history");
   if (!box) return;
@@ -89,13 +133,55 @@ function renderJobs() {
     return `<div class="daily-job-item ${escapeHtml(job.status)}"><div><b>${jobStatusLabel(job.status)}</b> · ${escapeHtml(time)}<small>${detail}</small></div>${retry}</div>`;
   }).join("");
 }
-async function refreshJobs() {
-  const batch = state.batches.find((item) => item.id === state.activeBatchId);
-  if (!batch) return;
-  const data = await request(`/api/batches/${encodeURIComponent(batch.id)}/daily`);
-  dailyData = { ...(dailyData || {}), jobs: data.jobs || [] };
-  renderJobs();
+
+function requestDaily(range=null) {
+  const params=new URLSearchParams();
+  if(range?.from)params.set("from",String(range.from));
+  if(range?.to)params.set("to",String(range.to));
+  if(range?.preset)params.set("preset",String(range.preset));
+  const query=params.toString();
+  return request(query?`/api/daily?${query}`:"/api/daily");
 }
+
+function applyServerData(data,{keepSelection=true}={}) {
+  dailyData=data;
+  currentRange=data.range||currentRange;
+  if(keepSelection){
+    for(const id of [...selectedEvents.keys()]){
+      const event=(data.events||[]).find((item)=>item.id===id);
+      if(event)selectedEvents.set(id,event); else selectedEvents.delete(id);
+    }
+  }
+  renderRangeControls();
+}
+
+async function changeRange(range) {
+  const token=++rangeRequest;
+  const presets=document.getElementById("daily-range-presets");
+  presets?.querySelectorAll("button").forEach((button)=>{button.disabled=true;});
+  document.getElementById("daily-range-summary").textContent="正在读取所选时间范围的热点事件…";
+  try {
+    const data=await requestDaily(range);
+    if(token!==rangeRequest)return;
+    applyServerData(data);
+    renderEvents();
+    renderJobs();
+  } catch(error) {
+    if(token===rangeRequest){toast(error.message,"error");renderRangeControls();}
+  } finally {
+    if(token===rangeRequest)presets?.querySelectorAll("button").forEach((button)=>{button.disabled=false;});
+  }
+}
+
+async function refreshJobs() {
+  if(!dailyData||!currentRange.from)return;
+  try {
+    const data=await requestDaily(currentRange);
+    dailyData={...dailyData,jobs:data.jobs||[]};
+    renderJobs();
+  } catch {}
+}
+
 async function pollJob(id) {
   await pollTask(async () => {
     const status=document.getElementById("daily-job-status");
@@ -103,103 +189,145 @@ async function pollJob(id) {
     const job=await request(`/api/jobs/${id}`);
     status.textContent=job.progress||"早报任务执行中…";
     if(job.status==="running"||job.status==="queued")return false;
-    if(job.status!=="completed")throw new Error(jobFailureMessage({ ...job, error: job.error||"批次早报生成失败" }));
+    if(job.status!=="completed")throw new Error(jobFailureMessage({ ...job, error: job.error||"每日早报生成失败" }));
     dailyGenerating=false;dailyHasFinal=true;setDailyStage(3);
-    toast("关系维度早报已生成","success");
-    await loadDaily();
+    toast("热点早报已生成","success");
+    await loadDaily(currentRange);
     return true;
   },{interval:JOB_POLL_INTERVAL_MS}).promise;
 }
+
 async function generateDaily() {
-  const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-  if(!batch)throw new Error("请先选择批次");
-  const selected=[...selectedFocuses.values()];
-  if(!selected.length)throw new Error("请先选择一个或多个主体、动作或场合关系");
+  const selected=[...selectedEvents.values()];
+  if(selected.length<2)throw new Error("请至少选择 2 个热点事件");
   const provider=document.getElementById("daily-provider").value;
-  const focuses=selected.map((item)=>({dimension:item.dimension,key:item.key}));
+  if(!provider)throw new Error("请先在运行与配置 → 模型接入中配置服务商");
   const stageSkills=selectedStageSkills(document.getElementById("daily-stage-skills"));
-  const job=await request(`/api/batches/${encodeURIComponent(batch.id)}/daily`,{method:"POST",body:JSON.stringify({provider,focuses,stageSkills})});
+  const job=await request("/api/daily",{method:"POST",body:JSON.stringify({
+    provider,eventIds:selected.map((item)=>item.id),from:currentRange.from,to:currentRange.to,
+    preset:currentRange.preset||undefined,date:localDateValue(),stageSkills,
+  })});
   dailyGenerating=true;setDailyStage(2);
-  document.getElementById("daily-job-status").textContent="关系维度早报任务已提交…";
+  document.getElementById("daily-job-status").textContent="热点早报任务已提交…";
   try{await pollJob(job.id);}catch(error){dailyGenerating=false;setDailyStage(2);await refreshJobs();throw error;}
 }
+
+async function openDailyEditor() {
+  const batch=dailyData?.batch;
+  if(!batch)return toast("还没有可进入编辑器的早报终稿","error");
+  state.activeBatchId=batch.id;
+  if(!state.batches.some((item)=>item.id===batch.id)){
+    state.batches.push({...batch,batch_date:batch.batchDate,batch_type:"daily",lifecycle_status:"active"});
+  }
+  const {renderBatchSwitcher}=await import("./dashboard.js");
+  renderBatchSwitcher();
+  await window.go("editor");
+}
+
+async function retryDailyJob(jobId) {
+  const job=(dailyData?.jobs||[]).find((item)=>item.id===jobId);
+  const focuses=Array.isArray(job?.focuses)?job.focuses:[];
+  const ids=focuses.filter((item)=>item.dimension==="event"&&item.key).map((item)=>String(item.key));
+  if(!ids.length){toast("请先重新选择事件再重试生成");setDailyStage(1);return;}
+  const from=Number(focuses[0]?.from),to=Number(focuses[0]?.to);
+  if(Number.isFinite(from)&&Number.isFinite(to)&&from>0&&to>from&&(from!==currentRange.from||to!==currentRange.to)){
+    await changeRange({from,to,preset:""});
+  }
+  selectedEvents=new Map();
+  for(const id of ids){
+    const event=(dailyData?.events||[]).find((item)=>item.id===id);
+    if(event)selectedEvents.set(event.id,event);
+  }
+  renderEvents();
+  if(selectedEvents.size<2){toast("上次选择的事件已不在当前时间范围，请重新选择");setDailyStage(1);return;}
+  setDailyStage(2);
+  generateDaily().catch((error)=>toast(error.message,"error"));
+}
+
 function bind() {
   if(bound)return;bound=true;
-  document.getElementById("daily-dimension-tabs").addEventListener("click",(event)=>{
-    const button=event.target.closest("[data-daily-dimension]");if(!button)return;
-    activeDimension=button.dataset.dailyDimension;
-    document.querySelectorAll("[data-daily-dimension]").forEach((item)=>item.classList.toggle("active",item===button));
-    renderOptions();
+  document.getElementById("daily-range-presets").addEventListener("click",(event)=>{
+    const button=event.target.closest("[data-daily-range]");if(!button)return;
+    const preset=button.dataset.dailyRange;
+    const hours={"24h":24,"48h":48,"72h":72,"7d":168}[preset];
+    if(!hours)return;
+    const to=Date.now(),from=to-hours*3600000;
+    changeRange({from,to,preset});
+  });
+  document.getElementById("daily-range-apply").addEventListener("click",()=>{
+    const fromValue=document.getElementById("daily-range-from").value;
+    const toValue=document.getElementById("daily-range-to").value;
+    if(!fromValue||!toValue)return toast("请填写开始和结束时间","error");
+    const from=Date.parse(fromValue),to=Date.parse(toValue);
+    if(!Number.isFinite(from)||!Number.isFinite(to)||from>=to)return toast("时间范围无效：开始时间必须早于结束时间","error");
+    changeRange({from,to,preset:""});
   });
   document.getElementById("daily-event-list").addEventListener("click",(event)=>{
-    const button=event.target.closest("[data-daily-focus]");if(!button)return;
-    const focus=availableOptions().find((item)=>escapeHtml(item.key)===escapeHtml(button.dataset.dailyFocus));
-    if(!focus)return;
-    const id=focusId(focus);
-    if(selectedFocuses.has(id))selectedFocuses.delete(id);else selectedFocuses.set(id,focus);
+    const button=event.target.closest("[data-daily-event]");if(!button)return;
+    const item=(dailyData?.events||[]).find((entry)=>entry.id===button.dataset.dailyEvent);if(!item)return;
+    if(selectedEvents.has(item.id))selectedEvents.delete(item.id);
+    else {
+      if(selectedEvents.size>=12){toast("单次早报最多选择 12 个热点事件","error");return;}
+      selectedEvents.set(item.id,item);
+    }
     dailyHasFinal=false;
-    renderOptions();
+    renderEvents();
   });
   document.getElementById("daily-selection-summary").addEventListener("click",(event)=>{
-    const button=event.target.closest("[data-remove-daily-focus]");if(!button)return;
-    const key=[...selectedFocuses.keys()].find((item)=>escapeHtml(item)===escapeHtml(button.dataset.removeDailyFocus));
-    if(key!==undefined)selectedFocuses.delete(key);dailyHasFinal=false;renderOptions();
+    const button=event.target.closest("[data-remove-daily-event]");if(!button)return;
+    selectedEvents.delete(button.dataset.removeDailyEvent);dailyHasFinal=false;renderEvents();
   });
-  document.getElementById("clear-daily-focus").addEventListener("click",async()=>{
-    if(!selectedFocuses.size)return;
-    if(!await confirmAction(`清空已选的 ${selectedFocuses.size} 个焦点？`,{confirmText:"清空已选"}))return;
-    selectedFocuses.clear();dailyHasFinal=false;renderOptions();
+  document.getElementById("clear-daily-selection").addEventListener("click",async()=>{
+    if(!selectedEvents.size)return;
+    if(!await confirmAction(`清空已选的 ${selectedEvents.size} 个事件？`,{confirmText:"清空已选"}))return;
+    selectedEvents.clear();dailyHasFinal=false;renderEvents();
   });
-  document.getElementById("daily-review-selection").addEventListener("click",()=>{if(selectedFocuses.size)setDailyStage(2);});
+  document.getElementById("daily-review-selection").addEventListener("click",()=>{if(selectedEvents.size>=2)setDailyStage(2);});
   document.getElementById("daily-back-selection").addEventListener("click",()=>setDailyStage(1));
   document.getElementById("daily-revise-selection").addEventListener("click",()=>{dailyHasFinal=false;setDailyStage(1);});
   document.getElementById("daily-creation-steps").addEventListener("click",(event)=>{
     const item=event.target.closest("[data-step]");if(!item)return;
     const target=Number(item.dataset.step);
     if(target===1)setDailyStage(1);
-    if(target===2&&selectedFocuses.size)setDailyStage(2);
+    if(target===2&&selectedEvents.size>=2)setDailyStage(2);
     if(target===3&&dailyHasFinal)setDailyStage(3);
   });
   document.getElementById("daily-job-history").addEventListener("click", (event) => {
     const retryButton = event.target.closest("[data-daily-retry]");
-    if (!retryButton) return;
-    if (![...selectedFocuses.values()].length) {
-      // 优先用任务记录里的 focuses 恢复选择，避免失败后还要手动重选
-      const job = (dailyData?.jobs || []).find((item) => item.id === retryButton.dataset.dailyRetry);
-      const restored = (job?.focuses || [])
-        .map((focus) => (dailyData?.focusOptions || []).find((item) => item.dimension === focus.dimension && item.key === focus.key))
-        .filter(Boolean);
-      if (!restored.length) { toast("请先在第 1 步重新选择阅读视角，再重试生成"); setDailyStage(1); return; }
-      selectedFocuses = new Map(restored.map((item) => [focusId(item), item]));
-      renderOptions();
-      toast(`已恢复上次选择：${restored.map((item) => item.label).join("、")}`);
-    }
-    setDailyStage(2);
-    generateDaily().catch((error) => toast(error.message,"error"));
+    if (retryButton) retryDailyJob(retryButton.dataset.dailyRetry).catch((error)=>toast(error.message,"error"));
   });
   document.getElementById("generate-daily").addEventListener("click",(event)=>withLoading(event.currentTarget,"生成中…",()=>generateDaily().catch((error)=>{toast(error.message,"error");throw error;})));
   document.getElementById("copy-daily-result").addEventListener("click",async()=>{
     await navigator.clipboard.writeText(document.getElementById("daily-result-content").textContent||"");toast("早报 Markdown 已复制");
   });
+  document.getElementById("daily-open-editor").addEventListener("click",()=>openDailyEditor().catch((error)=>toast(error.message,"error")));
 }
-async function loadDaily() {
+
+async function loadDaily(range=null) {
   bind();
-  const batch=state.batches.find((item)=>item.id===state.activeBatchId);
+  const contextLabel=document.getElementById("desktop-context-label");
+  if(contextLabel)contextLabel.textContent="热点雷达 · 每日早报";
   document.getElementById("daily-provider").innerHTML=providerOptions(state.models?.defaultProvider||"");
-  selectedFocuses=new Map();
-  if(!batch){dailyData={focusOptions:[],documents:[]};setDailyStage(1);renderOptions();return;}
-  dailyData=await request(`/api/batches/${encodeURIComponent(batch.id)}/daily`);
-  await loadStageSkillControls(document.getElementById("daily-stage-skills"),
-    "/api/creation-entry-points/batch-daily/stage-skills");
-  renderLatest(dailyData.documents||[]);
-  renderOptions();
-  renderJobs();
-  if(!dailyHasFinal)setDailyStage(1);
-  const runningJob=(dailyData.jobs||[]).find((job)=>job.status==="running");
-  if(runningJob&&!dailyGenerating){
-    dailyGenerating=true;setDailyStage(2);
-    document.getElementById("daily-job-status").textContent=runningJob.progress||"早报任务执行中…";
-    pollJob(runningJob.id).catch((error)=>{dailyGenerating=false;toast(error.message,"error");refreshJobs();});
+  selectedEvents=new Map();
+  try {
+    dailyData=await requestDaily(range);
+    applyServerData(dailyData,{keepSelection:false});
+    await loadStageSkillControls(document.getElementById("daily-stage-skills"),
+      "/api/creation-entry-points/batch-daily/stage-skills");
+    renderLatest(dailyData.documents||[]);
+    renderEvents();
+    renderJobs();
+    if(!dailyHasFinal)setDailyStage(1);
+    const runningJob=(dailyData.jobs||[]).find((job)=>job.status==="running"||job.status==="queued");
+    if(runningJob&&!dailyGenerating){
+      dailyGenerating=true;setDailyStage(2);
+      document.getElementById("daily-job-status").textContent=runningJob.progress||"早报任务执行中…";
+      pollJob(runningJob.id).catch((error)=>{dailyGenerating=false;toast(error.message,"error");refreshJobs();});
+    }
+  } catch(error) {
+    document.getElementById("daily-event-list").innerHTML=`<div class="empty-state">读取早报事件失败：${escapeHtml(error.message)} <button type="button" class="text-button" data-daily-retry-load>重试</button></div>`;
+    document.getElementById("daily-event-list").addEventListener("click",(event)=>{if(event.target.closest("[data-daily-retry-load]"))loadDaily(range);},{once:true});
+    toast(error.message,"error");
   }
 }
 export default loadDaily;

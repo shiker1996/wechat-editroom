@@ -8,6 +8,7 @@ export function applyWorkbenchSchema(db) {
         batch_date TEXT NOT NULL,
         title TEXT NOT NULL,
         batch_type TEXT NOT NULL DEFAULT 'regular',
+        curation_mode TEXT NOT NULL DEFAULT '',
         requested_tracks TEXT NOT NULL DEFAULT '["article"]',
         status TEXT NOT NULL DEFAULT 'draft',
         lifecycle_status TEXT NOT NULL DEFAULT 'active',

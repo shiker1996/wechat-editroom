@@ -61,6 +61,10 @@ export function candidates(reports){
 }
 
 const view=r=>({date:r.input.date,subject:r.parts[0],object:r.parts[2],quote:r.quote,summary:r.input.summary.slice(0,200)});
+export function relationAnswerRows(result){
+  const containers=Array.isArray(result)?result:[result];
+  return containers.flatMap(container=>Array.isArray(container?.pairs)?container.pairs:Array.isArray(container)?[container]:[]);
+}
 export async function decide(db,models,pairs){
   const get=db.prepare('SELECT verdict FROM radar_pairs WHERE pair_key=?');
   const save=db.prepare('INSERT OR REPLACE INTO radar_pairs VALUES(?,?)');
@@ -71,20 +75,24 @@ export async function decide(db,models,pairs){
     else if(hit)p.verdict=JSON.parse(hit.verdict);
     else pending.push(p);
   }
+  const judgedPairs=pending.length;
   for(let i=0;i<pending.length;i+=15){
-    const chunk=pending.slice(i,i+15);
-    const {pairs:answers}=await ask(models,'radar-relations',arbitration,chunk.map(({a,b},j)=>[j,view(a),view(b)]));
-    if(!Array.isArray(answers))throw Error('缺少关系判断');
-    for(const row of answers){
-      if(!Array.isArray(row))continue;
-      const [j,kind,confidence,title,why]=row;
-      if(!Number.isInteger(j)||!chunk[j]||chunk[j].verdict||!['same','progress','discussion','related','no'].includes(kind)
-        ||!Number.isFinite(confidence)||confidence<0||confidence>1||typeof title!=='string'||typeof why!=='string')throw Error('关系判断格式错误');
-      const p=chunk[j];
-      p.verdict=[kind,confidence,title.slice(0,150),why.slice(0,350)];
-      save.run(p.key,JSON.stringify(p.verdict));
+    let chunk=pending.slice(i,i+15);
+    for(let attempt=0;chunk.length;attempt++){
+      const answers=relationAnswerRows(await ask(models,'radar-relations',arbitration,chunk.map(({a,b},j)=>[j,view(a),view(b)]),{retries:1}));
+      for(const row of answers){
+        if(!Array.isArray(row))continue;
+        const [j,kind,confidence,title,why]=row;
+        if(!Number.isInteger(j)||!chunk[j]||chunk[j].verdict||!['same','progress','discussion','related','no'].includes(kind)
+          ||!Number.isFinite(confidence)||confidence<0||confidence>1||typeof title!=='string'||typeof why!=='string')continue;
+        const p=chunk[j];
+        p.verdict=[kind,confidence,title.slice(0,150),why.slice(0,350)];
+        save.run(p.key,JSON.stringify(p.verdict));
+      }
+      chunk=chunk.filter(p=>!p.verdict);
+      if(!chunk.length)break;
+      if(attempt>=1)throw Error('关系判断遗漏候选，重试将复用已判定结果');
     }
-    if(chunk.some(p=>!p.verdict))throw Error('关系判断遗漏候选，重试将复用已判定结果');
   }
-  return pending.length;
+  return judgedPairs;
 }

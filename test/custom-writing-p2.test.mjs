@@ -9,6 +9,7 @@ const tutorial=fs.readFileSync(new URL('../public/src/views/tutorial.js',import.
 const materialInbox=fs.readFileSync(new URL('../public/src/views/material-inbox.js',import.meta.url),'utf8');
 const editorial=fs.readFileSync(new URL('../public/src/views/editorial.js',import.meta.url),'utf8');
 const topicsSource=fs.readFileSync(new URL('../public/src/views/topics.js',import.meta.url),'utf8');
+const topicOverview=fs.readFileSync(new URL('../public/src/views/topic-overview.js',import.meta.url),'utf8');
 const styles=readStyles();
 
 test('自主写作项目统一输出四种可恢复状态',()=>{
@@ -37,13 +38,15 @@ test('热点事件创作由服务端过滤自主写作候选',()=>{
   assert.match(server,/kind === 'hotspot'/);
 });
 
-test('导航与文章池使用单一职责命名并提供类型筛选',()=>{
-  assert.match(html,/data-view="topics"[^>]*>[\s\S]*?nav-label">文章选题池/);
+test('导航收口到聚合选题总览并保留文章类型筛选',()=>{
+  assert.doesNotMatch(html,/data-view="topics"/);
+  assert.doesNotMatch(html,/data-view="social-topics"/);
+  assert.match(html,/data-view="overview"[^>]*>[\s\S]*?nav-label">选题总览/);
   assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作/);
   assert.match(html,/data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
-  assert.match(html,/data-view="topics"[^>]*>[\s\S]*?nav-label">文章选题池[\s\S]*data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作[\s\S]*data-view="tutorial"[^>]*>[\s\S]*?nav-label">自主写作[\s\S]*data-view="daily"[^>]*>[\s\S]*?nav-label">批次早报/);
-  assert.match(html,/data-article-type="hotspot">热点事件/);
-  assert.match(html,/data-article-type="independent">自主写作/);
+  assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作[\s\S]*data-view="tutorial"[^>]*>[\s\S]*?nav-label">自主写作[\s\S]*data-view="daily"[^>]*>[\s\S]*?nav-label">每日早报/);
+  assert.match(topicOverview,/data-article-type="hotspot">热点事件/);
+  assert.match(topicOverview,/data-article-type="independent">自主写作/);
 });
 
 test('选题详情研判抽屉保留结构化内容样式并处理长报告',()=>{

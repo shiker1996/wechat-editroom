@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
+import { editorialCategoriesFor } from '../../research/domain/editorial-categories.mjs';
 
 export const VALUE_VERSION = 'radar-value-v1';
 export const TOPIC_VERSION = 'radar-topics-v1';
@@ -117,7 +118,7 @@ function scoreRow(row, event, categories) {
 }
 
 export async function evaluateRadarEvents({ db, models, events, accountContext = {}, historyTitles = [], feedbackContext = {}, now = Date.now(), limit = 120 }) {
-  const categories = (accountContext.editorialCategories || []).map(item => typeof item === 'string' ? item : item?.name).filter(Boolean);
+  const categories = editorialCategoriesFor(accountContext);
   const account = compactAccount(accountContext);
   const history = historyTitles.slice(0, 30);
   const feedback = Array.isArray(feedbackContext)
@@ -161,7 +162,7 @@ export async function evaluateRadarEvents({ db, models, events, accountContext =
 
 export async function generateRadarTopics({ db, models, event, accountContext = {}, value = null, now = Date.now() }) {
   const account = compactAccount(accountContext);
-  const categories = (accountContext.editorialCategories || []).map(item => typeof item === 'string' ? item : item?.name).filter(Boolean);
+  const categories = editorialCategoriesFor(accountContext);
   const result = await ask(models, 'radar-topics', topicPrompt, {
     account: { ...account, categories },
     event: eventInput(event),

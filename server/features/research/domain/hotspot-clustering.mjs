@@ -74,6 +74,10 @@ function safeKey(value, id) {
 export function isFreshForBatch(item, batchDate, maxAgeHours = 168) {
   let raw = {};
   try { raw = JSON.parse(item?.raw_json || '{}'); } catch {}
+  // Explicitly selected radar topics are imported into a curated creation
+  // batch by the user; their publication age must not silently drop them from
+  // tagging, event cards, research or editorial context.
+  if (raw.curatedSelection === true) return true;
   const maxAge = freshnessWindowHours(item, maxAgeHours);
   const isPaper = item?.source_group === 'paper' || item?.source_type === 'paper' || raw.sourceType === 'paper';
   const isHuggingFaceDailyPaper = isPaper && Array.isArray(raw.discoverySources) && raw.discoverySources.includes('huggingface_papers');

@@ -222,8 +222,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
       routes: [
         { name: '工作台总览', route: 'dashboard', view: 'dashboard', selector: '#view-dashboard #dashboard-batch-title' },
         { name: '热点雷达', route: 'radar', view: 'radar', selector: '#view-radar .radar-hero h2' },
-        { name: '热点全景', route: 'overview', view: 'overview', selector: '#view-overview #event-hotlist', allowEmpty: true },
-        { name: '文章选题池', route: 'topics', view: 'topics', selector: '#view-topics #candidate-list' },
+        { name: '选题总览', route: 'overview', view: 'overview', selector: '#pool-overview #candidate-list', allowEmpty: true },
         { name: '热点事件创作', route: 'editorial', view: 'editorial', selector: '#view-editorial #editorial-candidates' },
         { name: '文章编辑器', route: 'editor', view: 'editor', selector: '#view-editor #markdown-editor' },
         { name: '工具图文', route: 'social-editor', view: 'social-editor', selector: '#view-social-editor #social-editor-candidates' },
@@ -232,7 +231,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
         { name: '采集源', route: 'sources', view: 'sources', selector: '#view-sources #subscription-list' },
       ],
     });
-    assert.equal(browserSmoke.length, 10, '关键页面 Smoke 数量不完整');
+    assert.equal(browserSmoke.length, 9, '关键页面 Smoke 数量不完整');
   } catch (error) {
     failure = error;
     const diagnosticsDir = path.join(root, 'diagnostics');

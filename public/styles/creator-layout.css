@@ -16,6 +16,22 @@
 .creator-resume-item em { flex-shrink:0; }
 .creator-social-heading { margin:16px 0 4px; font-size:15px; }
 .creator-quick-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.dashboard-pool-summary { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+.dashboard-pool-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 9px; margin-bottom:10px; }
+.dashboard-pool-head .kicker { color:var(--muted); font-size:9px; letter-spacing:.1em; }
+.dashboard-pool-head b { color:var(--ink-strong); font-size:13px; }
+.dashboard-pool-head > span:last-child { color:var(--muted); font-size:11px; line-height:1.55; }
+.dashboard-pool-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.dashboard-pool-link { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; border:1px solid var(--line); border-radius:10px; background:var(--surface-subtle); color:var(--ink); text-align:left; cursor:pointer; transition:border-color .15s ease, background .15s ease; }
+.dashboard-pool-link:hover { border-color:var(--green); background:var(--surface); }
+.dashboard-pool-link-copy { display:grid; gap:2px; min-width:0; }
+.dashboard-pool-link-copy small { color:var(--muted); font-size:10px; }
+.dashboard-pool-link-copy b { color:var(--ink-strong); font-size:13px; line-height:1.5; }
+.dashboard-pool-link-copy em { overflow:hidden; color:var(--muted); font-size:10px; font-style:normal; text-overflow:ellipsis; white-space:nowrap; }
+.dashboard-pool-link > strong { flex-shrink:0; color:var(--green); font-size:11px; font-weight:600; white-space:nowrap; }
+.dashboard-pool-link.is-social > strong { color:var(--blue); }
+.dashboard-pool-link.is-social:hover { border-color:var(--blue); }
+.dashboard-pool-link:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 .creator-operations { margin-top:24px; }
 .creator-operations > summary, .creator-columns > summary {
   cursor:pointer; color:var(--muted); font-size:15px; font-weight:600; padding:12px 0;
@@ -49,6 +65,8 @@ body.rail-collapsed .settings-group-items .nav-utility > span:last-child { displ
 @media (max-width:760px) {
   .creator-resume-panel { margin-bottom:16px; }
   .creator-quick-links { display:grid; grid-template-columns:1fr 1fr; }
+  .dashboard-pool-links { grid-template-columns:1fr; }
+  .dashboard-pool-link { min-height:54px; }
   .creator-quick-links button, #view-material-inbox .material-card-actions button { min-height:44px; }
   #view-material-inbox .material-list-panel > .panel-head { display:grid; gap:12px; }
   #view-material-inbox .material-filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; }

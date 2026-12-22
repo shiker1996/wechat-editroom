@@ -113,3 +113,14 @@ test('外部视觉方案可单独读取，未确认终稿不能提交',async t=>
   saveArticleDesign(root,markdown,{tokens,schemeMarkdown:'数据比较'});
   assert.equal((await call('GET')).data.articleDesign.schemeMarkdown,'数据比较');
 });
+
+test('工作台所有配图卡都保留手动上传/替换入口，自动生成图也可人工覆盖',()=>{
+  const preview=fs.readFileSync(new URL('../public/src/views/preview.js',import.meta.url),'utf8');
+  const css=fs.readFileSync(new URL('../public/styles/production.css',import.meta.url),'utf8');
+  assert.match(preview,/const fileInput = '<input class="image-slot-file" data-image-file/);
+  assert.match(preview,/const uploadTarget = ` data-upload-image="\$\{escapeHtml\(item\.id\)\}"`/);
+  assert.match(preview,/data-manual-pick title="从本机选择 PNG\/JPEG\/GIF\/WebP/);
+  assert.match(preview,/\$\{hasImage \? "手动替换" : "手动上传"\}/);
+  assert.doesNotMatch(preview,/item\.generated \|\| generatable \? ''/);
+  assert.match(css,/\.image-slot-actions \[data-manual-pick\]\s*\{\s*flex:0 0 auto;\s*\}/);
+});
