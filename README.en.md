@@ -69,8 +69,8 @@ ChatGPT and other model tools can still be part of your workflow. 见字 connect
 1. Download the latest Windows installer from [GitHub Releases](https://github.com/shiker1996/wechat-editroom/releases/latest).
 2. Install and launch 见字, then choose a workspace and follow the in-app setup.
 3. Add an RSS/Atom source and test the connection.
-4. Create today’s batch and collect items for review.
-5. Draft an article, then format it or create social cards when ready.
+4. Open Hotspot Radar to review recommended events. Select events or topics to create a creative record.
+5. Review the article and social-card pools in Topic Overview. Daily briefs can use radar events directly.
 
 The Windows desktop app does not require a separate Node.js installation. You can start with an RSS/Atom source and add RSSHub, Chrome, and other optional tools later. If you use Codex, WorkBuddy, or DeepSeek Harness, follow the [Agent setup guide](./docs/agent-usage-guide.md); these workflows use the model in your current agent session, so you do not need to configure a separate 见字 model.
 

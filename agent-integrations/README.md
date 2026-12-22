@@ -82,4 +82,6 @@ MCP 暴露 `jianzi_*` 具名工具，覆盖安装诊断、账号画像读写、�
 
 外部 Agent 可通过 `jianzi_integration_configuration_catalog/get/save/test` 配置采集器和又拍云图片 CDN。配置目录不包含模型、账号或任意插件配置；先读取 schema，取得用户明确提供的配置后再保存。秘密字段由工作台保存到隔离凭据存储，工具结果仅返回秘密字段是否已配置，不回显凭据。`test` 仅检查配置完整性，不验证第三方服务连通性。
 
+客户端已连接但缺少新工具时，按[Agent 使用指南的工具列表排障](../docs/agent-usage-guide.md#dsh-工具列表过旧或缺少新工具)比较目录指纹并重载连接。仅新建对话可能继续使用旧 MCP 进程。
+
 本机工作台只接受 loopback 连接，MCP 子进程必须运行在同一台电脑。远程 WorkBuddy Agent 无法直接访问用户电脑上的 `127.0.0.1`。

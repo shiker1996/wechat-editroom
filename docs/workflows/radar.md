@@ -66,7 +66,7 @@
 
 ## 产物与验证
 
-在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理 → 雷达采集设置」手动采集 HN，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。选题拆解、关注和专题交接仍由用户操作。运行：
+在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理」中展开 HN 来源行的「雷达设置」手动采集，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。选题拆解、关注和专题交接仍由用户操作。运行：
 
 `node --test test/radar.test.mjs test/radar-discovery-loop.test.mjs test/radar-sources.test.mjs test/radar-queue.test.mjs test/breaking-batch.test.mjs test/stage-model-routing.test.mjs test/navigation-groups.test.mjs`
 

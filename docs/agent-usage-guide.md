@@ -41,7 +41,9 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 
 操作时，DSH 当前会话需打开见字项目目录，见字工作台服务也需在同一台电脑运行。项目级 Skills 提供具体流程规则；MCP 提供业务读写、健康检查和产物查询。未连接时可从面板准备启动任务；若需从空目录初始化项目，使用「检查环境」流程，Agent 必须先说明并征求克隆确认，不覆盖已有文件，也不会擅自安装 RSSHub。
 
-安装时，在 DSH 桌面应用的「插件 → 添加插件」中输入 `jianzi-content-workbench` 并安装，然后在已安装插件中启用。npm 包已发布；DSH 插件索引尚未单独发布，添加插件时无需搜索索引。[官方插件发布说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)与[插件索引说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)介绍了包安装与索引分发。见字 DSH 工作流、面板能力和开发者本地打包方法见[当前流程契约](workflows/dsh-content-workbench.md)与[插件 README](../agent-integrations/dsh-workbench/README.md)。
+安装时，在 DSH 桌面应用的「插件 → 添加插件」中输入 `jianzi-content-workbench` 并安装，然后在已安装插件中启用。npm 包已发布；DSH 插件索引尚未单独发布，添加插件时无需搜索索引。[官方插件发布说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)与[插件索引说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)介绍了包安装与索引分发。若已连接但缺少雷达等新工具，先按[工具列表排障](#dsh-工具列表过旧或缺少新工具)核对目录与重启步骤。
+
+见字 DSH 工作流、面板能力和开发者本地打包方法见[当前流程契约](workflows/dsh-content-workbench.md)与[插件 README](../agent-integrations/dsh-workbench/README.md)。
 
 ## 热点雷达与每日早报
 
@@ -293,6 +295,17 @@ npm run jianzi -- job get --job <任务ID>
 ### `doctor` 显示未连接
 
 先调用 MCP 工具 `jianzi_workbench_start`。源码版 MCP 会自动使用当前项目根目录，调用官方启动脚本并等待服务 ready 后再做健康检查，同时核对项目指纹；也可以在项目根目录运行 `npm run jianzi -- workbench-start --json`。默认端口为 `4317`；自定义端口需通过 `JIANZI_WORKBENCH_URL` 指定，启动与就绪检查会使用同一端口。DSH/npm 插件没有源码项目上下文，需给工具传 `projectRoot` 本机绝对路径，或为 MCP 进程设置 `JIANZI_PROJECT_ROOT`。若端口被占用、指纹不匹配、环境检查失败或等待超时，按错误信息排障，不要重复拉起或终止未知进程。
+
+### DSH 工具列表过旧或缺少新工具
+
+出现 `jianzi_doctor` 可用、但找不到 `jianzi_radar_items` 或 `jianzi_radar_curated_create` 时，先检查工具目录。部分 DSH 版本按需加载工具，可通过其提供的 `mcp__jianzi_workbench__load_tools` 加载相应工具。若 doctor 的目录仍旧，继续以下排查。
+
+1. 在目标项目根目录运行 `node scripts/agent-integration/cli.mjs doctor --json`，记录 `toolCatalog.count` 和 `toolCatalog.sha256`。在 DSH 中调用 `jianzi_doctor`，比较同名字段。数量会随版本变化，以当前项目为准。
+2. 若两者不同，确认 DSH 使用的见字插件版本与安装目录。源码开发版还需运行 `npm run build --prefix agent-integrations/dsh-workbench`，将更新后的插件打包安装到 DSH。已安装插件的工具文件与项目一致时可直接执行下一步。
+3. 先等 DSH 中正在运行的任务结束并保存草稿，再完全退出 DSH，重新打开并启用见字插件。仅新建对话可能继续复用原 MCP 进程。
+4. 新开会话调用 `jianzi_doctor`，确认目录指纹与项目一致，再查询所需工具。若 `skillCopies.status` 为 `stale`，调用 `jianzi_skills_sync`，然后新开会话载入更新后的技能。
+
+若重启后目录仍不一致，检查是否安装了旧的 npm 插件或连接了另一份项目。更新到包含所需工具的插件版本后重新验证。仍失败时记录 DSH、插件和工作台版本、工具数量与指纹，以及脱敏后的 MCP 错误日志。提交问题时不要附带凭据、文章或个人数据。
 
 ### `WORKBENCH_VERSION_MISMATCH`
 

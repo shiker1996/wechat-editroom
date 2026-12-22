@@ -20,7 +20,7 @@
 | 阶段 | 输入 | 输出/状态变化 | 关键工具 |
 | --- | --- | --- | --- |
 | 01 准备 | 无 | 检查工作台在线、RSSHub、账号画像、采集源与采集器配置；RSSHub 未装时给出手动安装步骤，不代为安装 | `jianzi_doctor`、`jianzi_collection_capabilities`、`jianzi_account_profile`、`jianzi_collection_sources_*`、`jianzi_collector_configuration_*` |
-| 02 发现与选题 | 选题方向或补充要求、可选创作记录 ID | 复用/创开始创作、采集、打标、事件与事实卡、研判管线；给用户候选排序，等待选择后再继续 | `jianzi_batches_list`、`jianzi_batch_create`、`jianzi_batch_collect`、`jianzi_job_wait`、`jianzi_batch_tags_submit`、`jianzi_batch_events`、`jianzi_batch_event_cards_submit`、`jianzi_research_stage_prepare/submit` |
+| 02 发现与选题 | 选题方向或补充要求、可选创作记录 ID | 未指定记录时查询雷达推荐与事实卡，等待用户选择后创建创作记录。指定记录时沿用已有创作记录研判流程 | `jianzi_radar_items`、`jianzi_radar_curated_create`、`jianzi_batch_events`、`jianzi_research_stage_prepare/submit` |
 | 03 文章生产 | 用户选定的候选与补充要求 | 如有必要先加入文章候选；抓取来源、读取账号和材料，确认编辑角度，保存并回读文章草稿 | `jianzi_candidate_add`、`jianzi_candidate_source_fetch`、`jianzi_candidate_get`、`jianzi_article_document_save` |
 | 04 排版交付 | 用户确认的文章终稿 | 生成 HTML 并提交确定性排版，生成封面；当前会话提供图像生成/编辑工具时，可调用漫画增强 Skill 处理适合的原创插画层并保留文字/数据；否则按原图流程完成。返回排版与封面入口，不发布 | `jianzi_article_documents`、`jianzi_article_typeset_submit`、`jianzi_cover_submit`、`article-manga-illustrations` Skill（可选） |
 | 05 图文 | 可选创作记录/候选与补充要求 | 从图文榜单选工具或事件候选；抓取关联原文，repository 类型先核验 GitHub 仓库事实，读取门禁并补齐故事板；外部 Agent 与工作台内部故事板生成共用 10 种内容块的字段格式、建议长度和事实要求；用户确认故事板后，展示并保存视觉范式选择，再生成并提交图文产物 | `jianzi_batch_social_ranking`、`jianzi_candidate_add`、`jianzi_candidate_source_fetch`、`jianzi_candidate_repository_inspect`、`jianzi_card_editorial_*`、`jianzi_card_visual_paradigms`、`jianzi_card_visual_paradigm_select`、`jianzi_card_lock`、`jianzi_card_visual_submit` |
@@ -53,7 +53,7 @@ MCP 工具定义与执行器以 `scripts/agent-integration/tools.mjs` 和 `scrip
 ## 打包与交付
 
 - 插件目录：`agent-integrations/dsh-workbench/`；插件清单图标复用 `build/brand-seal.svg`（exe 图标的矢量源）；普通用户在 DSH 插件管理器中输入 npm 包名 `jianzi-content-workbench` 安装；开发者可用统一 release 命令或单独 `npm pack` 生成 `.tgz` 本地调试。
-- DSH 运行依赖：官方 `@deepseek-ai/dsh-mcp-client`，由 Harness 安装提供；插件 peer 声明使用 `*`，不因 MCP client 版本变化阻止插件安装或加载。Cordis patch 配置 stdio transport 和插件包内 MCP 服务入口。若 MCP 工具不可用或出现 client 启动、传输、握手、协议错误，Agent 应停止业务操作，提示更新 DSH 与插件并重启；复现后请用户携带版本和脱敏日志提交 GitHub issue。
+- DSH 运行依赖官方 `@deepseek-ai/dsh-mcp-client`，Cordis patch 配置 stdio 服务入口。工具不可用时先检查按需加载与目录指纹。目录过旧时核对已安装插件，待运行任务结束后重启 DSH，再调用 `jianzi_doctor` 验证。具体步骤见 [Agent 使用指南](../agent-usage-guide.md#dsh-工具列表过旧或缺少新工具)。
 - MCP 服务入口路径在 patch 中按 profile 定位（当前写死 `profiles/desktop`，与 DeepSeek Harness 桌面端的活动 profile 一致）；在其他 profile 安装时需同步修改该路径。
 - 统一发布打包命令：`npm run release`；tag 构建先把版本戳记到项目和插件清单，再构建桌面端与独立 DSH `.tgz`，并为全部产物生成校验和。只调试插件时运行 `npm run build --prefix agent-integrations/dsh-workbench` 和 `node scripts/release/pack-dsh-plugin.mjs ./dist`。
 - 数字版本 tag 同时触发 GitHub Release 和 DSH npm 发布，二者使用相同 tag 版本；旧式 `dsh-plugin-v<版本>` 标签仍兼容。

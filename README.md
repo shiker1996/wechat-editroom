@@ -67,8 +67,8 @@ Windows 桌面版提供原生窗口、菜单、快捷键、首次使用引导和
 1. 从 [GitHub Releases](https://github.com/shiker1996/wechat-editroom/releases/latest) 下载 Windows 安装包。
 2. 安装并启动，按应用内引导设置工作区和模型。
 3. 添加一个 RSS/Atom 来源，先测试连接。
-4. 创建今天的创作记录，完成采集和选题。
-5. 生成文章草稿，确认后再排版或制作图文。
+4. 在默认首页「热点雷达」查看推荐事件，按需启用来源自动采集。选择事件或选题后创建创作记录。
+5. 在选题总览查看文章与图文选题池，进入对应创作流程。每日早报可直接选择雷达事件生成。
 
 Windows 桌面版不需要单独安装 Node.js。你也不必一开始装齐所有采集器：先用 RSS/Atom 跑通流程，RSSHub、Chrome 等能力等需要时再添加。使用 Codex、WorkBuddy 或 DSH 时，可直接按 [Agent 接入指南](./docs/agent-usage-guide.md)操作；默认使用 Agent 当前会话模型，不需要另配见字模型。
 

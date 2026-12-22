@@ -18,7 +18,7 @@
 2. 组装单例：`Store`（`data/workbench.db`）、`JobManager`（采集任务）、`ModelGateway`、`AiJobManager`，构造函数传参，无 DI 框架。
 3. 路由注册是**顺序链式**：`/api/` 请求先依次经过 `server/platform/http/routes/` 的 11 个路由模块（返回 falsy 则继续），最后由顶层入口决定 404。路由模块只负责 HTTP 适配，业务编排通过显式上下文调用 feature 或平台应用服务。
 4. 静态资源只服务 `public/`，路径越界检查 + `no-store`，无 SPA fallback。
-5. 引导时异步自启 RSSHub（失败只记日志不阻塞）；端口被占用时探测既有实例 `/api/overview`，已运行则提示退出。除 RSSHub 外无常驻守护，后台任务均为请求触发。
+5. 引导时异步自启 RSSHub（失败只记日志不阻塞）；端口被占用时探测既有实例 `/api/overview`，已运行则提示退出。非演示模式启动雷达调度与持久化推理队列，服务退出时停止。创作记录任务仍由请求触发。
 
 ## HTTP 层（server/platform/http/routes/）
 
@@ -67,7 +67,8 @@
 ### 核心实体关系（创作记录 / 热点 / 事件 / 选题）
 
 - **创作记录（`batches`）→ 热点（`hotspots`）**：一批采集 N 条热点，热点 = 一条报道 = 一个原始 URL；每条热点最多一份原文快照（`hotspot_sources`，按 `hotspot_id` 单行覆盖）。
-- **事件无实体表**：由 `clusterItems`（`server/features/research/application/research-pipeline.mjs`）按热点的 `eventKey` 标签在读取时实时聚类派生；`event_id = 'E' + sha1(eventKey)[:10]`，由指纹哈希决定，与输入顺序、成员增减无关，重算稳定。事件的持久化产物是事件卡文件（`topics/<创作记录>/sources/event-cards.json`，按 `event_id` 关联）与突发创作记录的 `breaking_analyses` 表。
+- **雷达事件**：独立于创作记录保存在雷达素材、事件卡、选题及关联表中。`server/features/collection/application/radar.mjs` 管理增量采集、归组、评估与选题，选定后经 `/api/batches/curated` 导入创作记录。每日早报直接读取指定范围内已就绪的雷达事件。
+- **创作记录事件无独立实体表**：由 `clusterItems`（`server/features/research/application/research-pipeline.mjs`）按热点的 `eventKey` 标签在读取时实时聚类派生；`event_id = 'E' + sha1(eventKey)[:10]`，由指纹哈希决定，与输入顺序、成员增减无关，重算稳定。事件的持久化产物是事件卡文件（`topics/<创作记录>/sources/event-cards.json`，按 `event_id` 关联）与突发创作记录的 `breaking_analyses` 表。
 - **选题（`candidates`）**：普通选题经 `candidates.hotspot_id` 单指一个热点；综合（composite）选题经 `candidate_hotspots` 关联多个热点（成员关系，决定选题归属哪些事件）。选题的"关联事件" = 其成员热点聚类落到的事件（`eventGroupsForCandidate`）。
 - **候选级补充来源（`candidate_sources`）**：编辑会中作者粘贴的外部报道链接，抓取快照按 `(candidate_row_id, url)` 覆盖存储；不属于任何热点/事件，由 `eventGroupsForCandidate` 以"用户补充来源"合成分组注入事实基座（与 `hotspot_sources` 的热点级快照并列）。
 - **对话资源目录**：`url.fetch` 成功后将正文回填到资源目录；`cap_content_passage_retrieve` 根据 `resourceIds` 解析同一资源的正文，不再要求模型把抓取结果重新拼成另一种资源。资源解析失败属于确定性工具错误，会通过 Agent 错误事件返回。
@@ -107,6 +108,12 @@
 - `policy.mjs`：技能能力白名单、`external-write` 需显式授权、路径输入必须落在允许根目录内（realpath 防穿越）。
 - `capability-slots.mjs`：6 个信息能力槽位（web-page / web-search / news-search / repository / document / local-project），是管线调用信息工具的入口。
 - 远程插件（`remote-adapter.mjs` / `remote-package-manager.mjs`）：纯声明式 Manifest，HTTPS + 超时 + 响应上限 + 内网拒绝，不允许分发可执行代码；凭据按 profile 隔离存储，不入库。
+
+## 工作台导航与数据边界
+
+- 热点雷达独立保存采集素材，自动归组与创作价值评估通过持久化队列执行。采集源管理统一展示来源启停和雷达设置。
+- 雷达选定的事件、选题或素材可导入创作记录。选题总览按当前记录分别读取文章池和图文池，两池独立评审。
+- 每日早报直接选取时间范围内的雷达事件，使用独立的每日存储容器。创作管理可合并展示早报与普通创作记录。
 
 ## 采集边界
 
