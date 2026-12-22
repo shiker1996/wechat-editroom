@@ -7,6 +7,7 @@ import { isResearchEligibleHotspot } from '../domain/hotspot-pipeline-scope.mjs'
 import { tagsOf } from '../domain/hotspot-clustering.mjs';
 import { resolveStableBatchEvents } from './stable-event-service.mjs';
 import { isFreshForBatch, runResearchPipeline } from './research-pipeline.mjs';
+import { creativeHistory } from './creative-history.mjs';
 
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const conflict = (message) => Object.assign(new Error(message), { statusCode: 409 });
@@ -41,13 +42,20 @@ async function advanceUnlocked({ store, batchId, workspaceRoot, maxAgeHours, tas
   try { cards = JSON.parse(fs.readFileSync(path.join(sourcesDir, 'event-cards.json'), 'utf8')).items; } catch {}
   const cardIds = new Set((cards || []).map((item) => String(item.event_id)));
   if (events.some((event) => !cardIds.has(String(event.event_id)))) throw conflict('请先通过外部 Agent 提交全部稳定事件事实卡');
-  const inputHash = digest({ batchId, account: getAccountContext({ workspaceRoot, refresh: true }), hotspots: eligible.map((item) => [item.id, item.title, item.raw_json,
-    item.published_at, item.created_at]), cards: (cards || []).map((item) => [item.event_id, item]) });
   const ledgerPath = path.join(sourcesDir, 'external-research-stage-results.json');
-  let ledger = { batchId, inputHash, runId: randomUUID(), responses: [], pending: null, completed: null };
+  let ledger = null;
   if (!reset && fs.existsSync(ledgerPath)) {
     try { ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8')); }
     catch { throw conflict('外部研判记录损坏，请确认后重置'); }
+  }
+  // 历史在 ledger 创建时冻结，后续内容日历/反馈变化不能让已开始的任务失效。
+  const history = ledger && typeof ledger === 'object' && !Array.isArray(ledger) && ledger.history
+    ? ledger.history : creativeHistory(store);
+  const inputHash = digest({ batchId, history, account: getAccountContext({ workspaceRoot, refresh: true }), hotspots: eligible.map((item) => [item.id, item.title, item.raw_json,
+    item.published_at, item.created_at]), cards: (cards || []).map((item) => [item.event_id, item]) });
+  if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)) {
+    if (!reset && fs.existsSync(ledgerPath)) throw conflict('外部研判记录损坏，请确认后重置');
+    ledger = { batchId, inputHash, history, runId: randomUUID(), responses: [], pending: null, completed: null };
   }
   if (ledger.batchId !== batchId || ledger.inputHash !== inputHash || !ledger.runId || !Array.isArray(ledger.responses)) {
     throw conflict('批次热点或事件卡已变化，请先重置外部研判记录');
@@ -57,6 +65,10 @@ async function advanceUnlocked({ store, batchId, workspaceRoot, maxAgeHours, tas
     fs.writeFileSync(temporary, JSON.stringify(ledger, null, 2), 'utf8');
     fs.renameSync(temporary, ledgerPath);
   };
+  if (!ledger.history) {
+    ledger.history = history;
+    saveLedger();
+  }
   const checkpointPath = path.join(sourcesDir, 'discussion-research-stage3-input.json');
   const checkpointFingerprint = () => {
     let snapshot;
@@ -102,7 +114,7 @@ async function advanceUnlocked({ store, batchId, workspaceRoot, maxAgeHours, tas
       }
       const task = { taskId: `${batchId}:${ledger.runId}:${index}`, batchId, stageId: request.stageId || request.purpose,
         purpose: request.purpose, messages: request.messages, jsonMode: request.jsonMode, tools: request.tools || [] };
-      if (!ledger.checkpoint && request.stageId === 'discussion-research.topic_generation') {
+      if (!ledger.checkpoint && ['discussion-research.mainline', 'discussion-research.topic_generation'].includes(request.stageId)) {
         ledger.checkpoint = { offset: index, fingerprint: checkpointFingerprint() };
       }
       ledger.pending = { taskId: task.taskId, requestHash, jsonMode: request.jsonMode };
@@ -112,7 +124,7 @@ async function advanceUnlocked({ store, batchId, workspaceRoot, maxAgeHours, tas
   };
   try {
     const result = await runResearchPipeline({ gateway, store, batchId, provider: 'external', workspaceRoot, maxAgeHours,
-      resumeFrom: ledger.checkpoint ? 'topic_generation' : '' });
+      resumeFrom: ledger.checkpoint ? 'topic_generation' : '', creativeHistorySnapshot: ledger.history });
     ledger.completed = result;
     saveLedger();
     return { status: 'completed', batchId, result };

@@ -144,7 +144,7 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
   await page.click('summary[title="工作台"]');
   await page.click('[data-view="dashboard"]');
   await page.waitForFunction(() => !document.body.classList.contains("mobile-rail-open"));
-  await page.waitForSelector("#dashboard-resume", { visible: true });
+  await page.waitForFunction(() => ["#record-workspace", "#record-empty"].some(selector => { const node = document.querySelector(selector); return node && !node.hidden; }));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   assert.equal(await page.$eval('[data-nav-group="settings"]', (group) => group.open), false);
   await page.evaluate(() => window.go("sources"));

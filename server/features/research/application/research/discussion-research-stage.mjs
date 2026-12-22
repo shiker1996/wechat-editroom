@@ -1,7 +1,12 @@
+import { curatedNoteParts } from "../../../../../public/src/core/curated-note.js";
+import { applyExpressionDecisions, attachMainlines, filterIntentCommentRefs, normalizeMainlines } from '../../domain/creative-recommendation.mjs';
+import { creativeHistory } from '../creative-history.mjs';
 import { parseModelJson as parseSharedModelJson } from '../../../../platform/llm/model-json.mjs';
 import { selectionPrompt } from '../../../../platform/skills/skill-prompt.mjs';
 import { dimensionPartsOf } from '../../domain/hotspot-dimensions.mjs';
 import { normalizeResearchSearchTask, RESEARCH_SEARCH_POLICY, RESEARCH_SEARCH_RELATION_AXES } from '../../domain/research-search.mjs';
+import { getAccountContext } from '../../../../platform/application/account-context-service.mjs';
+import { formatAccountContext } from '../../../../shared/domain/account-context-model.mjs';
 
 const text = (value, max = 500) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const list = (value) => Array.isArray(value) ? value : [];
@@ -621,9 +626,16 @@ const PHASE_INSTRUCTIONS = {
 export function buildDiscussionResearchModelMessages({ workspaceRoot, input = {}, retry = false, phase = 'all' } = {}) {
   const { prompt, bundle } = selectionPrompt({ workspaceRoot, skillName: 'discussion-researcher' });
   let phaseInstruction = PHASE_INSTRUCTIONS[phase] || PHASE_INSTRUCTIONS.all;
+  if (phase === 'mainline') {
+    phaseInstruction = '仅提炼事实主线，暂不写选题或标题。根据 events 和 research_digest，为单事件或有已知关系的多事件提炼可解释的变化、冲突或影响。多事件主线必须引用连接这些事件的 relation_ids。区分已核实事实与待核边界，缺少依据时省略。输出 JSON {"mainlines":[{"event_ids":["事件ID"],"relation_ids":[],"claim":"主线判断","evidence_basis":"已有事实和来源依据","uncertainty":"待核边界"}]}。';
+  }
   if (phase === 'topic_generation') {
-    phaseInstruction = '每条候选必须额外返回 freshness_date，格式 YYYY-MM-DD，且必须能从事件卡事实/时间线或研判来源摘要、摘录中找到；不得用来源网页发布日期或抓取日期代替触发事实发生/更新时间，也不得从网页发布日期推断旧事件发生日。程序将按 freshness_window_hours 校验日期，并核对 freshness_source_ids 是否属于候选事件。\n\n' + phaseInstruction.replace('同一事件或事件关系只保留一条最有证据、最可回答的候选；不能靠标题换词凑数。角度脑暴时可比较不同解释路径，但只将选定的具体问题带入后续评分。', '同一事件或事件关系可以形成多个核心问题不同且有证据支持的选题，不能仅换标题。每个选题必须输出 expression_format（article、event_cards、tool_cards 之一）和 format_reason（说明该角度为何适合此形式）。article 用于深入解释和论证，event_cards 用于事实、时间线和对比，tool_cards 用于具体工具的用途、操作和限制。工具角度必须提供 repository_url，取自关联事件已有的 GitHub 仓库来源；没有可核对仓库时选择其他形式。一个事件可产生不同形式的选题，多个事件的选题必须有共同主线。');
-    phaseInstruction += '\n输出的每个 topic_candidates 对象必须包含 expression_format、format_reason。expression_format 只能为 article、event_cards、tool_cards。工具图文还必须提供来源中已有的 repository_url，例如 https://github.com/owner/repo。形式由具体角度决定，允许同一事件形成多个不同角度。';
+    phaseInstruction = '每条候选必须额外返回 freshness_date，格式 YYYY-MM-DD，且必须能从事件卡事实/时间线或研判来源摘要、摘录中找到；不得用来源网页发布日期或抓取日期代替触发事实发生/更新时间，也不得从网页发布日期推断旧事件发生日。程序将按 freshness_window_hours 校验日期，并核对 freshness_source_ids 是否属于候选事件。\n\n' + phaseInstruction.replace('同一事件或事件关系只保留一条最有证据、最可回答的候选；不能靠标题换词凑数。角度脑暴时可比较不同解释路径，但只将选定的具体问题带入后续评分。', '同一事件或事件关系可以形成多个核心问题不同且有证据支持的选题，不能仅换标题。角度脑暴时可以比较不同解释路径。本阶段只形成表达角度，不决定 article、event_cards 或 tool_cards 的表达形式。');
+    phaseInstruction += '\ncreative_context.user_creative_intent 是用户填写的跨事件整体创作意图（旧雷达记录按导入标记拆出的用户自述也归入此类），creative_context.event_comments 是用户填写的事件级创作意图；两者都是作者意图，不能作为事实证据。selection_context 是系统自动生成的导入说明（旧版合并备注按导入标记拆出的说明也归入此类），只作背景，不得当作已确认的用户意图或事实。account_context 用于判断账号匹配。结合事件内及事件间主线，说明采用或无法采用哪些用户意图。输出每个候选的 intent_comment_ids（实际采用的 event_comments.radar_event_id 数组）和 intent_reason（同时说明对 user_creative_intent 与事件批注的采用或未采用）。没有用户意图时结合账号定位和事实推断。不要输出 expression_format、format_reason、repository_url、value_dimensions 或 editorial_value，这些由后续独立阶段处理。';
+    phaseInstruction += '\n使用已提供的 mainlines：每个候选输出 mainline_id 和 mainline_event_ids（候选引用的主线事件范围）。候选的 event_ids 可以只覆盖主线中的部分事件，但必须全部属于该主线的事件范围，不要在本阶段重写或新增另一套主线。结合 creative_context.history 的历史标题与反馈推演角度，避免重复；反馈样本不足时仅作参考，不推断因果。所有事实仍须由输入材料支持。';
+  }
+  if (phase === 'expression_decision') {
+    phaseInstruction = '现在只执行第 4 阶段：表达形式决策。输入 angle_candidates 是上一阶段已经形成的角度，mainlines 是主线，creative_context 只用于判断作者意图，events 提供事实及可用仓库 URL。为每个 candidate_id 独立选择且仅选择一种表达形式：article（适合深入解释和论证）、event_cards（适合事实、时间线和对比图解）、tool_cards（适合具体工具的用途、操作和限制）；不得因事件含 GitHub 来源就让所有角度选工具图文，不得改写候选事件或新增候选。输出 JSON {"decisions":[{"candidate_id":"MR-T-001","expression_format":"article|event_cards|tool_cards","format_reason":"选择理由","repository_url":"仅 tool_cards 时填候选关联事件已有的 GitHub 仓库 URL","value_dimensions":{},"value_reason":"评分依据"}]}。每个 angle_candidates 的 candidate_id 必须返回恰好一条 decision。article 不填 value_dimensions，沿用既有文章评分和资格门禁；event_cards 的 value_dimensions 必须包含 reader_value、evidence、account_fit、visual_clarity；tool_cards 必须包含 reader_value、evidence、account_fit、practical_use、usability，并必须提供可核对 repository_url，没有关联仓库时不得选 tool_cards。所有 value_dimensions 各项为 0–100 数字，依据不足给低分并在 value_reason 说明。用户意图只表示作者想表达什么，不能作为事实证据。';
   }
   if (phase === 'single_event' && input?.policy?.native_web_search === false) {
     phaseInstruction = phaseInstruction.replace(
@@ -1014,9 +1026,10 @@ function normalizeRelation(raw, selectedIds, allSources, index, allowedPairKeys 
 
 function normalizeTopic(raw, selectedIds, allSources, allowedRelations, index, allowedSignals = new Set(), sourceMap = new Map(), {
   requireBasis = false, allowedMaterials = new Set(), materialMap = new Map(),
-  sourceEvents = new Map(), eventDates = new Map(), asOf = '', freshnessWindowHours = 168,
+  sourceEvents = new Map(), eventDates = new Map(), asOf = '', freshnessWindowHours = 168, intentComments = [],
 } = {}) {
   const eventIds = [...new Set(list(raw?.event_ids).map((item) => text(item, 100)).filter(Boolean))];
+  const intentCommentRefs = filterIntentCommentRefs(raw?.intent_comment_ids, eventIds, intentComments);
   const title = text(raw?.candidate_title || raw?.title, 260);
   const coreQuestion = text(raw?.core_question || raw?.discussion_question, 500);
   const angle = text(raw?.angle, 500);
@@ -1068,6 +1081,15 @@ function normalizeTopic(raw, selectedIds, allSources, allowedRelations, index, a
     expression_format: ['article', 'event_cards', 'tool_cards'].includes(raw?.expression_format) ? raw.expression_format : '',
     format_reason: text(raw?.format_reason, 500),
     repository_url: text(raw?.repository_url, 500),
+    intent_comment_ids: intentCommentRefs.ids,
+    rejected_intent_comment_ids: intentCommentRefs.rejected,
+    intent_reason: text(raw?.intent_reason, 500),
+    mainline: text(raw?.mainline, 500),
+    mainline_event_ids: list(raw?.mainline_event_ids).map(String).filter(id=>selectedIds.has(id)).slice(0,30),
+    editorial_value: raw?.editorial_value == null ? null : Math.max(0,Math.min(100,Number(raw.editorial_value)||0)),
+    mainline_id: text(raw?.mainline_id, 80),
+    value_dimensions: raw?.value_dimensions && typeof raw.value_dimensions === 'object' ? raw.value_dimensions : {},
+    value_reason: text(raw?.value_reason, 500),
     core_question: coreQuestion,
     angle,
     thesis_seed: thesis,
@@ -1275,12 +1297,13 @@ function normalizeTopicPhaseOutput(raw, input) {
   const allowedMaterials = new Set(materials.map((material) => material.material_id).filter(Boolean));
   const materialMap = new Map(materials.map((material) => [material.material_id, material]));
   const freshnessMaps = eventSourceAndDateMaps(input, normalizationContext);
+  const intentComments = list(input?.creative_context?.event_comments);
   const allowedSignals = new Set(list(normalizationContext?.internalResearch || input?.internal_research).flatMap((item) => [
     ...list(item.anomalies), ...list(item.conflicts), ...list(item.divergences),
   ].map((signal) => signal.signal_id)));
   const topics = list(raw?.topic_candidates).map((item, index) => normalizeTopic(item, selectedIds, allSources, allowedRelations, index, allowedSignals, sourceMap, {
     requireBasis: false, allowedMaterials, materialMap, ...freshnessMaps, asOf: input?.as_of,
-    freshnessWindowHours: input?.policy?.freshness_window_hours,
+    freshnessWindowHours: input?.policy?.freshness_window_hours, intentComments,
   })).filter(Boolean).slice(0, TOPIC_CANDIDATE_LIMIT);
   return { topics, coverage: normalizeTopicCoverage(raw, events, topics) };
 }
@@ -1337,7 +1360,7 @@ async function completeDiscussionPhase({ gateway, provider, batchId, workspaceRo
       tools: toolChoice === 'auto' || toolChoice?.type === 'web_search' ? [{ type: 'web_search' }] : [],
       toolChoice,
       stageId: `discussion-research.${phase}`,
-      thinking: phase === 'topic_generation' || lightweightPhase ? false : !isInternalPhase,
+      thinking: ['topic_generation', 'mainline', 'expression_decision'].includes(phase) || lightweightPhase ? false : !isInternalPhase,
       temperature: 0.1,
       maxOutputTokens: Math.min(isInternalPhase || lightweightPhase ? 5000 : 9000, Number(providerConfig.maxOutputTokens) || 18000),
       messages: messages.messages,
@@ -1355,7 +1378,9 @@ async function completeDiscussionPhase({ gateway, provider, batchId, workspaceRo
       },
     });
     try {
-      return parseSharedModelJson(result, { store, label: '讨论研判第' + (phase === 'internal' ? '1' : phase === 'inter_event' ? '2' : '3') + '阶段模型' });
+      const phaseLabel = phase === 'internal' ? '1' : phase === 'inter_event' ? '2' : phase === 'topic_generation' ? '3'
+        : phase === 'expression_decision' ? '4' : phase;
+      return parseSharedModelJson(result, { store, label: '讨论研判第' + phaseLabel + '阶段模型' });
     } catch (error) {
       lastError = error;
       onProgress(attempt ? '讨论研判第' + phase + '阶段输出格式不合规，正在重试' : '讨论研判第' + phase + '阶段输出格式不合规');
@@ -2113,9 +2138,59 @@ export async function verifyDiscussionResearch({ gateway, store, events = [], ba
   };
 }
 
-export async function generateDiscussionResearchTopics({ gateway, store, events = [], baseReport = {}, internalResearch = [], relations = [], verifiedResearchMaterials = [], researchReports = [], internalSearchEvidence = {}, relationSearchEvidence = {}, relationSearchTasks = [], referenceEvents = [], batchId, provider, workspaceRoot, onProgress = () => {}, onModelRequest = () => {}, onModelResponse = () => {} } = {}) {
+export function creativeContextForBatch(store, batchId, workspaceRoot, events = [], historySnapshot = null) {
+  const batch = store?.getBatch?.(batchId);
+  const notes = new Map();
+  for (const hotspot of batch?.hotspots || []) {
+    let raw;
+    try { raw = JSON.parse(hotspot.raw_json || '{}'); } catch { continue; }
+    if (raw.radarCreativeNote) {
+      const id = String(raw.radarEventId || hotspot.id);
+      const note = notes.get(id) || { radar_event_id: id, title: raw.radarEventTitle || hotspot.title,
+        event_ids: [], comment: text(raw.radarCreativeNote, 4000) };
+      for (const event of events) if ((event.articles || []).some(article=>Number(article.hotspot_id)===Number(hotspot.id))
+        && !note.event_ids.includes(event.event_id)) note.event_ids.push(event.event_id);
+      notes.set(id,note);
+    }
+  }
+  const curated = batch?.curation_mode === 'radar';
+  const { intent, context: selectionContext } = curatedNoteParts(batch || {});
+  return { account_context: formatAccountContext(getAccountContext({ workspaceRoot })).slice(0, 12000),
+    user_creative_intent: text(intent || (!curated ? String(batch?.note || '').trim() : ''), 8000),
+    selection_context: text(selectionContext, 8000),
+    event_comments: [...notes.values()], history: historySnapshot || creativeHistory(store) };
+}
+
+async function prepareMainlines({ topicInput, events, relations, gateway, provider, batchId, workspaceRoot, store, providerConfig, onProgress, onModelRequest, onModelResponse }) {
+  onProgress('提炼单事件与关联事件主线');
+  const input = { phase: 'mainline', as_of: topicInput.as_of, events: topicInput.events, research_digest: topicInput.research_digest };
+  const raw = await completeDiscussionPhase({ gateway, provider, batchId, workspaceRoot, store, phase: 'mainline',
+    input, providerConfig, onProgress, onModelRequest, onModelResponse });
+  const mainlines = normalizeMainlines(raw, topicInput.events, relations);
+  topicInput.mainlines = mainlines;
+  return mainlines;
+}
+
+async function prepareExpressionDecisions({ topicInput, topics, gateway, provider, batchId, workspaceRoot, store, providerConfig, onProgress, onModelRequest, onModelResponse }) {
+  onProgress('第 4 阶段：逐条决策表达形式');
+  const angleCandidates = topics.map(topic => ({
+    candidate_id: topic.candidate_id, candidate_title: topic.candidate_title, event_ids: topic.event_ids,
+    mainline_id: topic.mainline_id, mainline: topic.mainline, core_question: topic.core_question,
+    angle: topic.angle, thesis_seed: topic.thesis_seed, target_reader: topic.target_reader,
+    reader_payoff: topic.reader_payoff, relation_ids: topic.relation_ids,
+  }));
+  const input = { phase: 'expression_decision', as_of: topicInput.as_of,
+    creative_context: topicInput.creative_context, mainlines: topicInput.mainlines,
+    events: topicInput.events, angle_candidates: angleCandidates };
+  const raw = await completeDiscussionPhase({ gateway, provider, batchId, workspaceRoot, store, phase: 'expression_decision',
+    input, providerConfig, onProgress, onModelRequest, onModelResponse });
+  return applyExpressionDecisions(topics, raw);
+}
+
+export async function generateDiscussionResearchTopics({ gateway, store, events = [], baseReport = {}, internalResearch = [], relations = [], verifiedResearchMaterials = [], researchReports = [], internalSearchEvidence = {}, relationSearchEvidence = {}, relationSearchTasks = [], referenceEvents = [], batchId, provider, workspaceRoot, onProgress = () => {}, onModelRequest = () => {}, onModelResponse = () => {}, creativeHistorySnapshot = null } = {}) {
   const selectedEvents = events.filter((event) => new Set(list(baseReport.scope?.items).map((item) => String(item.event_id))).has(idOf(event)));
   const topicInput = buildTopicResearchModelInput({ events: selectedEvents, baseReport, internalResearch, relations, verifiedResearchMaterials, researchReports, internalSearchEvidence, relationSearchEvidence, relationSearchTasks, referenceEvents, store });
+  topicInput.creative_context = creativeContextForBatch(store, batchId, workspaceRoot, selectedEvents, creativeHistorySnapshot);
   Object.defineProperty(topicInput, '__normalization_context', {
     value: { internalResearch, relations, verifiedResearchMaterials, researchReports },
     enumerable: false,
@@ -2134,10 +2209,16 @@ export async function generateDiscussionResearchTopics({ gateway, store, events 
     } };
   }
   const providerConfig = gateway?.config?.providers?.[provider || gateway?.config?.defaultProvider] || {};
+  const mainlines = await prepareMainlines({ topicInput, events: selectedEvents, relations, gateway, provider, batchId,
+    workspaceRoot, store, providerConfig, onProgress, onModelRequest, onModelResponse });
+  if (!mainlines.length) {
+    return { topics: [], coverage: normalizeTopicCoverage({}, selectedEvents, []), topicInput,
+      audit: { no_mainlines: true, coverage_required: selectedEvents.length } };
+  }
   onProgress('第 3 阶段：基于已验证研判素材生成候选选题');
   const raw = await completeDiscussionPhase({ gateway, provider, batchId, workspaceRoot, store, phase: 'topic_generation', input: topicInput, providerConfig, onProgress, onModelRequest, onModelResponse });
   const normalized = normalizeTopicPhaseOutput(raw, topicInput);
-  let topics = normalized.topics;
+  let topics = attachMainlines(normalized.topics, mainlines);
   let coverage = normalizeTopicCoverage(raw, selectedEvents, topics);
   let coverageRepairAttempted = false;
   let coverageRepairEventCount = 0;
@@ -2187,6 +2268,8 @@ export async function generateDiscussionResearchTopics({ gateway, store, events 
       coverage_repair: true,
       target_event_ids: [...repairIds],
     };
+    repairTopicInput.creative_context = topicInput.creative_context;
+    repairTopicInput.mainlines = mainlines.filter(line => line.event_ids.some(id => repairIds.has(id)));
     Object.defineProperty(repairTopicInput, '__normalization_context', {
       value: { internalResearch: repairInternalResearch, relations: [], verifiedResearchMaterials: repairMaterials, researchReports: repairReports },
       enumerable: false,
@@ -2194,7 +2277,7 @@ export async function generateDiscussionResearchTopics({ gateway, store, events 
     if (repairTopicInput.events.length) {
       const repairRaw = await completeDiscussionPhase({ gateway, provider, batchId, workspaceRoot, store, phase: 'topic_generation', input: repairTopicInput, providerConfig, onProgress, onModelRequest, onModelResponse });
       const repaired = normalizeTopicPhaseOutput(repairRaw, repairTopicInput);
-      const mergedTopics = mergeTopicOutputs(topics, repaired.topics);
+      const mergedTopics = mergeTopicOutputs(topics, attachMainlines(repaired.topics, repairTopicInput.mainlines));
       const coverageHints = new Map([...coverage, ...repaired.coverage].map((item) => [item.event_id, {
         event_id: item.event_id,
         status: item.status,
@@ -2213,11 +2296,26 @@ export async function generateDiscussionResearchTopics({ gateway, store, events 
       topics = mergedTopics;
     }
   }
+  const expressionDecisionRequested = topics.length;
+  const expressionResult = topics.length
+    ? await prepareExpressionDecisions({ topicInput, topics, gateway, provider, batchId, workspaceRoot, store,
+      providerConfig, onProgress, onModelRequest, onModelResponse })
+    : { topics: [], decisions: [], rejected: [], missing: [] };
+  topics = expressionResult.topics;
   const actualRelationTopicCount = topics.filter((topic) => relationIdsOfTopic(topic).length).length;
   return {
     topics,
     coverage,
     topicInput,
+    expression_decisions: expressionResult.decisions,
+    expression_decision_audit: {
+      status: expressionDecisionRequested === 0 ? 'skipped'
+        : expressionResult.missing.length ? 'incomplete' : 'complete',
+      requested: expressionDecisionRequested,
+      decided: expressionResult.decisions.length,
+      missing: expressionResult.missing,
+      rejected: expressionResult.rejected,
+    },
     audit: {
       // 关系型选题只做结果统计，不再作为阶段 3 的硬门禁或补生成条件。
       required: 0,
@@ -2235,7 +2333,7 @@ export async function generateDiscussionResearchTopics({ gateway, store, events 
   };
 }
 
-export async function generateDiscussionResearch({ gateway, store, events = [], baseReport = {}, batchId, provider, workspaceRoot, onProgress = () => {}, onModelRequest = () => {}, internalSearchEvidence = {}, relationSearchEvidence = {}, relationSearchTasks = [], referenceEvents = [] } = {}) {
+export async function generateDiscussionResearch({ gateway, store, events = [], baseReport = {}, batchId, provider, workspaceRoot, onProgress = () => {}, onModelRequest = () => {}, internalSearchEvidence = {}, relationSearchEvidence = {}, relationSearchTasks = [], referenceEvents = [], creativeHistorySnapshot = null } = {}) {
   const scope = new Map(list(baseReport.scope?.items).map((item) => [String(item.event_id), item]));
   const selectedEvents = events.filter((event) => scope.has(idOf(event)));
   if (!selectedEvents.length) return baseReport;
@@ -2264,18 +2362,30 @@ export async function generateDiscussionResearch({ gateway, store, events = [], 
 
   let topics = [];
   let topicCoverage = [];
+  let expressionResult = { topics: [], decisions: [], rejected: [], missing: [] };
   const verifiedResearchMaterials = buildVerifiedResearchMaterials({ internalResearch, relations });
   const topicInput = buildTopicResearchModelInput({ events: selectedEvents, baseReport, internalResearch, relations, verifiedResearchMaterials, internalSearchEvidence, relationSearchEvidence, relationSearchTasks, referenceEvents, store });
+  topicInput.creative_context = creativeContextForBatch(store, batchId, workspaceRoot, selectedEvents, creativeHistorySnapshot);
   Object.defineProperty(topicInput, '__normalization_context', {
     value: { internalResearch, relations, verifiedResearchMaterials },
     enumerable: false,
   });
   if (topicInput.events.length && verifiedResearchMaterials.some((item) => item.status === 'verified' || item.status === 'needs_review')) {
+    const mainlines = await prepareMainlines({ topicInput, events: selectedEvents, relations, gateway, provider, batchId,
+      workspaceRoot, store, providerConfig, onProgress, onModelRequest });
+    if (!mainlines.length) return { ...baseReport, research_source: 'model', internal_signals: internalResearch,
+      relations, verified_research_materials: verifiedResearchMaterials, topic_candidates: [],
+      topic_coverage: normalizeTopicCoverage({}, selectedEvents, []), mainlines };
     onProgress('第 3 阶段候选选题生成');
     const raw = await completeDiscussionPhase({ gateway, provider, batchId, workspaceRoot, store, phase: 'topic_generation', input: topicInput, providerConfig, onProgress, onModelRequest });
     const normalized = normalizeTopicPhaseOutput(raw, topicInput);
-    topics = normalized.topics;
-    topicCoverage = normalized.coverage;
+    topics = attachMainlines(normalized.topics, mainlines);
+    topicCoverage = normalizeTopicCoverage(raw, selectedEvents, topics);
+    if (topics.length) {
+      expressionResult = await prepareExpressionDecisions({ topicInput, topics, gateway, provider, batchId, workspaceRoot,
+        store, providerConfig, onProgress, onModelRequest });
+      topics = expressionResult.topics;
+    }
   } else {
     onProgress('第 3 阶段候选选题生成：没有足够研判依据，跳过模型生成');
   }
@@ -2289,6 +2399,10 @@ export async function generateDiscussionResearch({ gateway, store, events = [], 
     verified_research_materials: verifiedResearchMaterials,
     reference_events: referenceEvents,
     topic_candidates: topics,
+    expression_decisions: expressionResult.decisions,
+    expression_decision_audit: { requested: expressionResult.decisions.length + expressionResult.missing.length,
+      decided: expressionResult.decisions.length, missing: expressionResult.missing, rejected: expressionResult.rejected },
+    mainlines: topicInput.mainlines || [],
     topic_coverage: topicCoverage,
     model_research: {
       status: 'completed',

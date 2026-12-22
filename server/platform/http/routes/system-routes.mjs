@@ -154,7 +154,7 @@ export async function handleSystemRoutes(context) {
         json(response,200,await radar.enrich(input.eventId,models));
       } else if(request.method==='POST' && pathname==='/api/radar/evaluate'){
         json(response,202,radar.enqueueInference('evaluate','manual'));
-      } else if(request.method==='POST' && ['/api/radar/pick','/api/radar/event-pick','/api/radar/configure','/api/radar/refresh','/api/radar/item-role','/api/radar/topics','/api/radar/topic-select','/api/radar/feedback','/api/radar/follow','/api/radar/follow-seen'].includes(pathname)){
+      } else if(request.method==='POST' && ['/api/radar/pick','/api/radar/event-pick','/api/radar/configure','/api/radar/refresh','/api/radar/item-role','/api/radar/topics','/api/radar/topic-select','/api/radar/feedback','/api/radar/creative-note','/api/radar/follow','/api/radar/follow-seen'].includes(pathname)){
         const input=await body(request);
         if(pathname==='/api/radar/pick') json(response,200,radar.pick(input.id,input.picked));
         else if(pathname==='/api/radar/event-pick') json(response,200,await radar.pickEventWithTopics(input.eventId,input.picked,models));
@@ -163,6 +163,7 @@ export async function handleSystemRoutes(context) {
         else if(pathname==='/api/radar/item-role') json(response,200,radar.setItemRole(input.id,input.role));
         else if(pathname==='/api/radar/topics') json(response,200,await radar.topics(input.eventId,models));
         else if(pathname==='/api/radar/topic-select') json(response,200,radar.selectTopic(Number(input.id),input.selected!==false));
+        else if(pathname==='/api/radar/creative-note') json(response,200,radar.saveCreativeNote(input.eventId,input.content));
         else if(pathname==='/api/radar/feedback') json(response,200,radar.feedback(input.eventId,input.verdict,input.reason));
         else if(pathname==='/api/radar/follow') json(response,200,radar.follow(input.eventId,input.follow!==false));
         else json(response,200,radar.markSeen(input.eventId));

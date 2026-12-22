@@ -1,4 +1,4 @@
-export function persistSocialExpressions({ store, batchId, candidates, routes }) {
+export function persistSocialExpressions({ store, batchId, candidates, routes, recommendations = new Map() }) {
   // Remove only generated, unselected social tracks from previous runs.
   store.saveSocialPreselection(batchId, []);
   const results = [];
@@ -22,9 +22,10 @@ export function persistSocialExpressions({ store, batchId, candidates, routes })
       material_type: tool ? 'repository' : 'event', content_class: tool ? 'github_project' : 'news_event',
       content_route: 'social_only', article_eligible: 0, angle: item.angle || '',
       thesis: item.thesis || '', editorial_category: item.editorialCategory || item.category || '',
-      classification_reason: route.reason || '',
+      classification_reason: [route.reason, item.topic_candidate?.mainline, item.topic_candidate?.intent_reason].filter(Boolean).join('；'),
     });
-    store.updateCandidateTrack(candidate.id, 'social_cards', { status: 'pooled', pool_role: role, output_mode: mode });
+    store.updateCandidateTrack(candidate.id, 'social_cards', { status: 'pooled', pool_role: role, output_mode: mode,
+      score: recommendations.get(item.candidate_id)?.score ?? null });
     const editorial = store.getCardEditorial(candidate.id);
     if (!editorial?.status || editorial.status === 'DISCUSS') {
       store.saveCardEditorial(candidate.id, { ...editorial, output_mode: mode, status: 'DISCUSS' });

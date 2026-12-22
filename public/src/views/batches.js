@@ -27,13 +27,15 @@ function renderBatchRow(batch) {
     : ({ active: "进行中", completed: "已完成", archived: "已归档" }[lifecycle] || lifecycle);
   const note = daily
     ? "每日早报：早报文章与图文成片交付；可进入每日早报查看或继续编辑。"
-    : (batch.note || "暂无值班备注");
+    : batch.curation_mode === "radar"
+      ? (batch.user_creative_intent || (batch.selection_context ? "已导入选题，未填写补充创作思路" : batch.note || "暂无补充创作思路"))
+      : (batch.note || "暂无值班备注");
   const openAttr = daily
     ? `data-daily-record="${escapeHtml(batch.id)}" role="button" tabindex="0" aria-label="查看每日早报：${escapeHtml(recordTitle(batch))}"`
     : `data-batch="${escapeHtml(batch.id)}"`;
   const action = daily
     ? `<button type="button" class="text-button ledger-overview-link" data-daily-record="${escapeHtml(batch.id)}">查看每日早报 →</button>`
-    : `<button type="button" class="text-button ledger-overview-link" data-batch-overview="${escapeHtml(batch.id)}">查看选题总览 →</button>`;
+    : `<button type="button" class="text-button ledger-overview-link" data-batch-overview="${escapeHtml(batch.id)}">打开创作记录 →</button>`;
   return `<article class="ledger-row${daily ? " ledger-daily" : ""}" ${openAttr}>
     <div class="ledger-date">${escapeHtml(batch.batch_date.slice(5).replace("-", " / "))}</div>
     <div class="ledger-title"><b>${escapeHtml(recordTitle(batch))}</b><small>${escapeHtml(note)}</small>${action}</div>
@@ -53,7 +55,7 @@ function renderBatchList() {
     const lifecycle = recordLifecycle(batch);
     const matchesStatus = lifecycleFilter === "all" || lifecycle === lifecycleFilter;
     const kind = batch.batch_type === "daily" ? "每日早报" : "创作记录";
-    const haystack = `${recordTitle(batch)} ${batch.note || ""} ${batch.batch_date || ""} ${kind}`.toLocaleLowerCase("zh-CN");
+    const haystack = `${recordTitle(batch)} ${batch.note || ""} ${batch.user_creative_intent || ""} ${batch.selection_context || ""} ${batch.batch_date || ""} ${kind}`.toLocaleLowerCase("zh-CN");
     return matchesStatus && (!query || haystack.includes(query));
   });
   $("#batch-list").innerHTML = filtered.length

@@ -139,10 +139,11 @@ export const JIANZI_TOOLS = [
   { name: 'jianzi_radar_source_refresh', description: '立即采集一个已启用且可抓取的来源，会访问外部站点并触发后台分析。', inputSchema: { type: 'object', properties: { key: radarKey }, required: ['key'] }, readOnlyHint: false, openWorldHint: true },
   { name: 'jianzi_radar_topics_generate', description: '调用工作台模型为事件生成或读取选题拆解，可能产生模型费用。仅在用户要求使用工作台模型时调用。', inputSchema: { type: 'object', properties: { eventId: radarEventId }, required: ['eventId'] }, readOnlyHint: false, openWorldHint: true },
   { name: 'jianzi_radar_topic_select', description: '设置雷达选题是否加入选题篮。', inputSchema: { type: 'object', properties: { topicId: { type: 'integer', minimum: 1 }, selected: { type: 'boolean' } }, required: ['topicId','selected'] }, readOnlyHint: false },
+  { name: 'jianzi_radar_creative_note', description: '保存事件创作批注，供后续创作记录研判使用。空文本清除批注。', inputSchema: { type: 'object', properties: { eventId: radarEventId, content: string('作者观点或创作要求。',{ maxLength: 4000 }) }, required: ['eventId','content'] }, readOnlyHint: false },
   { name: 'jianzi_radar_feedback', description: '记录或清除事件创作反馈，会触发创作价值重评。', inputSchema: { type: 'object', properties: { eventId: radarEventId, verdict: { type: 'string', enum: ['useful','not_interested','clear'] }, reason: string('反馈原因。',{ maxLength: 500 }) }, required: ['eventId','verdict'] }, readOnlyHint: false },
   { name: 'jianzi_radar_follow', description: '设置事件关注状态。', inputSchema: { type: 'object', properties: { eventId: radarEventId, follow: { type: 'boolean' } }, required: ['eventId','follow'] }, readOnlyHint: false },
   { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。研判形成具体角度后分流到文章、事件图文或工具图文池。无需创建采集快照。', inputSchema: { type: 'object', additionalProperties: false, properties: {
-    title: string('创作记录标题。'), date: string('YYYY-MM-DD。'), note: string('备注。'),
+    title: string('创作记录标题。'), date: string('YYYY-MM-DD。'), note: string('用户填写的跨事件整体创作意图；系统会自动另行保存导入说明。'),
     eventIds: radarIds, topicIds: numericIds, itemIds: numericIds
   }, anyOf: [{ required: ['eventIds'] }, { required: ['topicIds'] }, { required: ['itemIds'] }] }, readOnlyHint: false },
   { name: 'jianzi_topic_overview', description: '读取指定创作记录的文章和图文选题池，分别返回两池候选及状态。', inputSchema: { type: 'object', properties: { batchId: string('创作记录 ID。',{ minLength: 1 }) }, required: ['batchId'] }, readOnlyHint: true },
@@ -688,6 +689,9 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
     case 'jianzi_radar_topic_select':
       if (typeof input.selected !== 'boolean') throw Object.assign(new Error('selected 必须是布尔值'), { code: 'INVALID_ARGUMENT' });
       return client.post('/api/radar/topic-select', { id: positiveId(input.topicId, 'topicId'), selected: input.selected });
+    case 'jianzi_radar_creative_note':
+      if(typeof input.content!=='string'||input.content.length>4000)throw Object.assign(new Error('批注须为不超过 4000 字的文本'),{code:'INVALID_ARGUMENT'});
+      return client.post('/api/radar/creative-note',{eventId:requireText(input.eventId,'eventId',120),content:input.content});
     case 'jianzi_radar_feedback':
       if (!['useful','not_interested','clear'].includes(input.verdict)) throw Object.assign(new Error('反馈选项无效'), { code: 'INVALID_ARGUMENT' });
       return client.post('/api/radar/feedback', { eventId: requireText(input.eventId, 'eventId', 120), verdict: input.verdict, reason: String(input.reason || '').slice(0,500) });

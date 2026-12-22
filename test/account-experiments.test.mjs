@@ -210,7 +210,7 @@ test('反馈快照新字段可持久化并完整回读，v49 迁移可修复缺�
   assert.ok(columns.has('account_scope_json'));
   assert.ok(columns.has('account_baseline_json'));
   assert.ok(columns.has('experiment_suggestions_json'));
-  assert.equal(migrated.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 56);
+  assert.equal(migrated.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 58);
   const afterMigration = migrated.getLatestContentFeedbackSnapshot();
   assert.deepEqual(afterMigration.experiment_suggestions, {});
   migrated.close();

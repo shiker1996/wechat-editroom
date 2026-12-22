@@ -1,3 +1,4 @@
+import { curatedNoteParts } from '../../../../public/src/core/curated-note.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { G_SOCIAL_MATERIAL_CAPS, isFreshForBatch, clusterItems, preselection, selectSocialCandidates, selectSocialPool, buildHotspotAtlas, loadStableBatchEvents } from '../../../features/research/index.mjs';
@@ -35,12 +36,24 @@ function cacheJson(file, value) {
   } catch { /* Cache writes are optional; callers can still return the computed response. */ }
 }
 
-function mergeCuratedNote(base, blocks = []) {
+function mergeCuratedText(base, blocks = []) {
   let note = String(base || '').trim();
   for (const block of blocks) {
     const value = String(block || '').trim();
     if (!value || note.includes(value)) continue;
     note = note ? `${note}\n${value}` : value;
+  }
+  return note;
+}
+
+function mergeCuratedIntent(base, value) {
+  let note = String(base || '').trim();
+  const seen = new Set(note.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
+  for (const raw of String(value || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || seen.has(line)) continue;
+    seen.add(line);
+    note = note ? `${note}\n${line}` : line;
   }
   return note;
 }
@@ -94,9 +107,13 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
       const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? '') ? input.date : new Date().toISOString().slice(0, 10);
       const first = selection.events[0] || {};
       const defaultTitle = `创作记录｜${first.topic?.title || first.eventTitle || '雷达选题'}`;
+      const userCreativeIntent = String(input.note || '').trim();
+      const selectionContext = (Array.isArray(selection.noteBlocks) ? selection.noteBlocks : []).join('\n').trim();
       const batch = store.createBatch({
         date, title: String(input.title || '').trim() || defaultTitle,
-        note: mergeCuratedNote(input.note, selection.noteBlocks),
+        note: userCreativeIntent,
+        userCreativeIntent,
+        selectionContext,
         requestedTracks: tracks.length ? tracks : ['article'], curationMode: 'radar',
       });
       const imported = importCuratedRadarSelection({ store, batch, selection });
@@ -123,8 +140,13 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
       const selection = prepared?.selection || radar?.curatedSelection?.(input.radarLink);
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
       const imported = importCuratedRadarSelection({ store, batch, selection });
-      const note = mergeCuratedNote(mergeCuratedNote(batch.note, input.note), selection.noteBlocks);
-      if (note !== (batch.note || '')) store.updateBatch(batch.id, { note });
+      const previous = curatedNoteParts(batch);
+      const userCreativeIntent = mergeCuratedIntent(previous.intent, input.note);
+      const selectionContext = mergeCuratedText(previous.context, selection.noteBlocks);
+      if (userCreativeIntent !== (batch.user_creative_intent || '') || selectionContext !== (batch.selection_context || '')
+        || userCreativeIntent !== (batch.note || '')) {
+        store.updateBatch(batch.id, { user_creative_intent: userCreativeIntent, selection_context: selectionContext, note: userCreativeIntent });
+      }
       radar?.linkBatch?.(batch.id, selection.link);
       return respond(json, response, 200, { ...store.getBatch(batch.id), radar_selection: { ...imported, topicWarnings: prepared?.warnings || [], events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }

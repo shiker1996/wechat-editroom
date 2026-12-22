@@ -178,7 +178,8 @@ test('新版早报批次进入 batch-switcher，历史早报仍挂在原批次�
   assert.match(dashboard,/escapeHtml\(type\)/);
   assert.match(main,/selected\?\.batch_type === "daily" && \["dashboard", "overview"\]\.includes\(current\)/);
   assert.match(main,/state\.pendingDailyBatchId = value;\s*await go\("daily"\)/,'从创作总览/选题总览选择早报批次进入每日早报');
-  assert.match(main,/state\.activeBatchId = value;\s*await go\(current==="overview"/,'其他视图选择批次保持原有重载当前视图行为');
+  assert.match(main,/state\.activeBatchId = value;\s*await go\(current === "dashboard" && value \? `dashboard\/record\/\$\{encodeURIComponent\(value\)\}`/,'创作总览切换批次进入对应记录工作区');
+  assert.match(main,/current==="overview" && location\.hash\.startsWith\("#overview\/"\)/,'选题总览保留当前子页');
   assert.match(daily,/state\.pendingDailyBatchId/);
   assert.match(daily,/requestDaily\(range,\{batchId:archiveBatchId\}\)/);
   assert.match(stateFile,/pendingDailyBatchId: ""/);

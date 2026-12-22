@@ -23,10 +23,13 @@ function saveRadarItem(radar, index) {
   }]);
 }
 
-test('数据库 v56 支持创作批次模式且不改变普通批次默认值', (t) => {
+test('数据库 v58 支持创作批次模式且不改变普通批次默认值', (t) => {
   const { store } = setup(t);
-  assert.equal(WORKBENCH_SCHEMA_VERSION, 56);
-  assert.equal(store.db.prepare('SELECT MAX(version) version FROM schema_migrations').get().version, 56);
+  assert.equal(WORKBENCH_SCHEMA_VERSION, 58);
+  assert.equal(store.db.prepare('SELECT MAX(version) version FROM schema_migrations').get().version, 58);
+  const columns = new Set(store.db.prepare('PRAGMA table_info(batches)').all().map((column) => column.name));
+  assert.equal(columns.has('user_creative_intent'), true);
+  assert.equal(columns.has('selection_context'), true);
   const regular = store.createBatch({ date: '2026-12-21', title: '普通批次' });
   assert.equal(regular.curation_mode, '');
   assert.equal(regular.stage, 'collect');
@@ -61,7 +64,7 @@ test('雷达选题选择保留命题与来源，只导入指定素材并绕过�
   assert.deepEqual(selection.link.eventIds, [eventId]);
   assert.deepEqual(selection.link.itemIds, [targetItem.id]);
 
-  const batch = store.createBatch({ date: '2026-12-21', title: '创作批次｜测试', note: selection.note, curationMode: 'radar' });
+  const batch = store.createBatch({ date: '2026-12-21', title: '创作批次｜测试', selectionContext: selection.noteBlocks.join('\n'), curationMode: 'radar' });
   store.addHotspots(batch.id, 'radar-curated', selection.items);
   const imported = store.getBatch(batch.id).hotspots[0];
   assert.equal(imported.source, `radar:${targetItem.id}`);
@@ -94,7 +97,7 @@ test('创作批次模式下指定事件全部进入深研，不受热度、分�
   assert.ok(regularScope.scope.selected_count <= 1, '常规批次仍受 Top-K/机会筛选约束');
 });
 
-test('创作批次接口可新建、重复导入幂等，并保留雷达关联与选题备注', async (t) => {
+test('创作批次接口分存用户创作思路与导入说明，重复导入幂等并保留雷达关联', async (t) => {
   const { store, radar } = setup(t);
   saveRadarItem(radar, 1);
   const event = radar.list('events').items[0];
@@ -111,22 +114,35 @@ test('创作批次接口可新建、重复导入幂等，并保留雷达关联�
     });
     return { status, data };
   };
-  const created = await call('POST', '/api/batches/curated', { title: '我的深度创作批次', date: '2026-12-21', radarLink: { eventIds: [eventId] } });
+  const created = await call('POST', '/api/batches/curated', { title: '我的深度创作批次', date: '2026-12-21',
+    note: '重点比较使用成本', radarLink: { eventIds: [eventId] } });
   assert.equal(created.status, 201);
   assert.equal(created.data.curation_mode, 'radar');
   assert.equal(created.data.title, '我的深度创作批次');
   assert.equal(created.data.hotspots.length, 1);
   assert.equal(created.data.radar_selection.added, 1);
-  assert.match(created.data.note, /选题：测试选题/);
-  assert.match(created.data.note, /命题：测试命题/);
+  assert.equal(created.data.note, '重点比较使用成本');
+  assert.equal(created.data.user_creative_intent, '重点比较使用成本');
+  assert.match(created.data.selection_context, /选题：测试选题/);
+  assert.match(created.data.selection_context, /命题：测试命题/);
+  assert.doesNotMatch(created.data.selection_context, /重点比较使用成本/);
   assert.deepEqual(store.db.prepare('SELECT event_id FROM radar_event_links WHERE batch_id=?').all(created.data.id).map((row) => row.event_id), [eventId]);
 
-  const again = await call('POST', `/api/batches/${encodeURIComponent(created.data.id)}/radar-selection`, { radarLink: { eventIds: [eventId] } });
+  const again = await call('POST', `/api/batches/${encodeURIComponent(created.data.id)}/radar-selection`, {
+    radarLink: { eventIds: [eventId] }, note: '重点比较使用成本\n再核对权限边界' });
   assert.equal(again.status, 200);
   assert.equal(again.data.hotspots.length, 1);
   assert.equal(again.data.radar_selection.added, 0);
   assert.equal(again.data.radar_selection.skipped, 1);
-  assert.equal((again.data.note.match(/选题：测试选题/g) || []).length, 1, '重复导入不重复追加备注');
+  assert.equal(again.data.user_creative_intent, '重点比较使用成本\n再核对权限边界');
+  assert.equal(again.data.note, again.data.user_creative_intent);
+  assert.equal((again.data.selection_context.match(/选题：测试选题/g) || []).length, 1, '重复导入不重复追加导入说明');
+  assert.equal(again.data.selection_context.includes('再核对权限边界'), false, '导入说明不混入用户思路');
+
+  const repeated = await call('POST', `/api/batches/${encodeURIComponent(created.data.id)}/radar-selection`, {
+    radarLink: { eventIds: [eventId] }, note: '重点比较使用成本\n再核对权限边界' });
+  assert.equal(repeated.data.user_creative_intent, '重点比较使用成本\n再核对权限边界');
+  assert.equal(repeated.data.selection_context, again.data.selection_context);
 
   const breaking = store.createBreakingBatch({ date: '2026-12-21', title: '突发快评', urls: ['https://example.org/breaking'] });
   const rejected = await call('POST', `/api/batches/${encodeURIComponent(breaking.id)}/radar-selection`, { radarLink: { eventIds: [eventId] } });
@@ -142,6 +158,30 @@ test('常规研判管线只在创作批次模式旁路初筛和 Top-K', async ()
   assert.match(pipeline, /selectionMode: curatedResearch \? 'curated'/);
   assert.match(pipeline, /curatedResearch \? clusters\.length : discussionResearchTopK/);
   assert.match(pipeline, /status: batch\.batch_type === "breaking" \? "skipped_breaking" : curatedResearch \? "skipped_curated"/);
+});
+
+test('升级前雷达记录追加选题时先按导入标记拆分，再独立合并用户思路与导入说明', async (t) => {
+  const { store } = setup(t);
+  const batch = store.createBatch({ date: '2026-12-21', title: '旧雷达记录', note: '旧用户思路\n选题：旧选题\n雷达事件：旧事件', curationMode: 'radar' });
+  store.db.prepare("UPDATE batches SET user_creative_intent='', selection_context='' WHERE id=?").run(batch.id);
+  let status, result;
+  const radar = { curatedSelection: () => ({
+    items: [{ id: 1, sourceKey: 'radar:1', sourceGroup: 'radar-curated', sourceType: 'radar',
+      title: '新素材', url: 'https://example.org/new', publishedAt: new Date().toISOString() }],
+    events: [{ eventId: 'e2', eventTitle: '新事件', itemIds: [1] }],
+    noteBlocks: ['选题：新选题\n雷达事件：新事件'], link: {},
+  }) };
+  await handleBatchRoutes({ request: { method: 'POST' }, pathname: `/api/batches/${encodeURIComponent(batch.id)}/radar-selection`,
+    store, radar, body: async () => ({ radarLink: { eventIds: ['e2'] }, note: '新的整体要求' }),
+    json: (_, code, data) => { status = code; result = data; } });
+  assert.equal(status, 200, JSON.stringify(result));
+  assert.equal(result.user_creative_intent, '旧用户思路\n新的整体要求');
+  assert.doesNotMatch(result.user_creative_intent, /选题：/);
+  assert.match(result.selection_context, /选题：旧选题/);
+  assert.match(result.selection_context, /雷达事件：旧事件/);
+  assert.match(result.selection_context, /选题：新选题/);
+  assert.doesNotMatch(result.selection_context, /旧用户思路/);
+  assert.equal(result.note, '旧用户思路\n新的整体要求');
 });
 
 test('仓库素材创建记录后等待研判，不提前固定路线', async (t) => {

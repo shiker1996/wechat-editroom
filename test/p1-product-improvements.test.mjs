@@ -28,9 +28,8 @@ test("创作管理支持生命周期筛选、标题搜索，并把每日早报�
   assert.match(batches,/data-daily-record=/);
 });
 
-test("效率反馈展示采集到研判耗时与最近批次基线",()=>{
-  assert.match(dashboard,/采集到研判耗时/);
-  assert.match(dashboard,/collectToResearchDurationMs/);
-  assert.match(dashboard,/efficiencyBaseline/);
-  assert.match(dashboard,/近 \$\{baseline\.sampleSize\} 批均值/);
+test("工作台查询保留采集到研判耗时与最近批次基线",()=>{
+  const queries = fs.readFileSync(new URL('../server/platform/persistence/queries/workbench-query-service.mjs', import.meta.url), 'utf8');
+  assert.match(queries,/collectToResearchDurationMs/);
+  assert.match(queries,/efficiencyBaseline/);
 });

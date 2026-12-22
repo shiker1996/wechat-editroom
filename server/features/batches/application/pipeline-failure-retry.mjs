@@ -45,7 +45,7 @@ export async function retryPipelineFailure({ failureId, batchId, provider, store
     else if (failure.stage === 'event-card') { const eventId = failure.detail?.eventId || failure.object_key.replace(/^event:/, ''); result = await ensureBatchEventCards({ gateway, store, batchId, provider, eventIds: [eventId], maxAgeHours: store.getBatch(batchId)?.max_age_hours || 168, workspaceRoot: config.workspaceRoot, onProgress }); if (result.failed.some((item) => item.event_id === eventId) || !result.clusters.some((item) => item.event_id === eventId && item.card)) throw new Error('该事件重试后仍未生成有效事件卡'); }
     else if (failure.stage === 'research' && failure.object_type === 'stage') {
       const phase = String(failure.detail?.phase || '');
-      const stage3Failure = phase === 'topic_generation' || /阶段\s*3/.test(String(failure.error_message || ''));
+      const stage3Failure = ['topic_generation', 'expression_decision'].includes(phase) || /阶段\s*[34]/.test(String(failure.error_message || ''));
       result = await researchRunner({ gateway, store, batchId, provider, maxAgeHours: store.getBatch(batchId)?.max_age_hours || 168, workspaceRoot: config.workspaceRoot, onProgress, ...(stage3Failure ? { resumeFrom: 'topic_generation' } : {}) });
     }
     else throw new Error('该失败类型暂不支持单条重试');

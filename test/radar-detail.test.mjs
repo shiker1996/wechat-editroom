@@ -127,7 +127,7 @@ test('schema v56 owns radar_details and daily budget tables',()=>{
   try{
     const names=store.db.prepare("select name from sqlite_master where type='table' and name in ('radar_details','radar_detail_budget') order by name").all().map(row=>row.name);
     assert.deepEqual(names,['radar_detail_budget','radar_details']);
-    assert.equal(store.db.prepare('select max(version) v from schema_migrations').get().v,56);
+    assert.ok(store.db.prepare('select 1 from schema_migrations where version=56').get());
   }finally{store.close();}
 });
 

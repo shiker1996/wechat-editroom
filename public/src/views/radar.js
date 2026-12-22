@@ -540,6 +540,12 @@ function eventCard(event,index,opened,{drawer=false}={}){
       </div>
     </header>
     ${actions}
+    <section class="radar-drawer-section" data-creative-note-form>
+      <h3>创作批注</h3>
+      <p>记录希望表达的观点、关注点或创作要求，创建记录时将带入研判。</p>
+      <textarea rows="4" maxlength="4000" aria-label="创作批注" placeholder="例如，我更关心工具的使用成本和适用边界">${esc(event.creativeNote||"")}</textarea>
+      <button type="button" class="primary-button" data-save-creative-note="${esc(event.id)}">保存批注</button>
+    </section>
     ${drawerNav(event,card,reportStats)}
     ${drawerOverview(event,card,progress,history,reportStats)}
     <section class="radar-drawer-section" data-drawer-section="reports">
@@ -589,7 +595,10 @@ function refreshEventDrawer(){
   if(!eventDrawer?.open||!drawerEventId)return;
   const event=visible.find(item=>String(item.id)===String(drawerEventId));
   if(!event){closeEventDrawer();return;}
+  const note=eventDrawer.querySelector("[data-creative-note-form] textarea");
+  const draft=note&&note.value!==note.defaultValue?note.value:null;
   renderEventDrawer(event);
+  if(draft!==null)eventDrawer.querySelector("[data-creative-note-form] textarea").value=draft;
 }
 
 // During a rolling upgrade an older server treats unknown modes as latest.
@@ -958,6 +967,12 @@ async function handleRadarClick(e){
       toast(follow?"已关注事件；有新素材归入时会在这里提示":"已取消关注");
     }
     if(d.followSeen){await post("follow-seen",{eventId:d.followSeen});toast("已把当前素材标为已看");}
+    if(d.saveCreativeNote){
+      const content=b.closest("[data-creative-note-form]").querySelector("textarea").value;
+      await post("creative-note",{eventId:d.saveCreativeNote,content});
+      b.closest("[data-creative-note-form]").querySelector("textarea").defaultValue=content;
+      toast("创作批注已保存");
+    }
     if(d.feedback){
       const active=b.getAttribute("aria-pressed")==="true";
       await post("feedback",{eventId:d.event,verdict:active?"clear":d.feedback});

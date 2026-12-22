@@ -11,9 +11,12 @@ const topics = fs.readFileSync(path.join(root, "public/src/views/topics.js"), "u
 const editorial = fs.readFileSync(path.join(root, "public/src/views/editorial.js"), "utf8");
 const styles = readStyles(root);
 
-test("流水线按状态只突出一个下一步，并把重试收进高级操作", () => {
-  assert.match(batch, /const pipelinePrimaryAction = researchDone[\s\S]*data-view-research[\s\S]*data-ai-tag[\s\S]*data-ai-event-cards[\s\S]*data-ai-research/);
-  assert.match(batch, /class="pipeline-next"[\s\S]*pipelinePrimaryAction[\s\S]*class="pipeline-retry-menu"/);
+test("创作工作区突出当前下一步并移除高级操作", () => {
+  assert.match(batch, /const pipelinePrimaryAction = researchDone[\s\S]*data-ai-tag[\s\S]*data-ai-event-cards[\s\S]*data-ai-research/);
+  assert.match(batch, /record-header-actions[\s\S]*pipelinePrimaryAction/);
+  assert.doesNotMatch(batch, /record-header-actions[\s\S]*?\$\{advancedActions\}/);
+  assert.doesNotMatch(batch, /高级操作|重新打标全部|重新生成全部事件卡/);
+  assert.doesNotMatch(batch, /data-view-research|查看选题总览|管理记录/);
   assert.match(styles, /\.pipeline-actions\s*\{[^}]*display:flex/);
 });
 

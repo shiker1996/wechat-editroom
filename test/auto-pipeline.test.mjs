@@ -88,10 +88,10 @@ test('一键流程按实际阶段点亮步骤，不被批次旧结果提前点�
   assert.match(ui, /autoPhase === "research" \? "active" : autoPhase \? ""/);
 });
 
-test('继续生成事件卡走增量，高级操作才允许全量重建', () => {
+test('继续生成事件卡走增量，全量重建不再提供页面入口', () => {
   const ui = fs.readFileSync(new URL('../public/src/views/batch-drawer.js', import.meta.url), 'utf8');
   assert.match(ui, /data-ai-event-cards>.*继续生成事件卡/);
-  assert.match(ui, /data-ai-event-cards-force[^>]*>重新生成全部事件卡/);
+  assert.doesNotMatch(ui, /data-ai-event-cards-force[^>]*>重新生成全部事件卡/);
   assert.match(ui, /force: type === "retag" \|\| type === "event-cards-force"/);
   assert.match(ui, /startBatchAi\("event-cards-force"\)/);
   assert.doesNotMatch(ui, /type === "event-cards" && state\.currentBatch\?\.event_cards\?\.count > 0/);

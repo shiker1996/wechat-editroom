@@ -51,8 +51,19 @@ test('外部研判在无模型配置时领取原 pipeline 任务并在提交后�
   assert.equal(first.status, 'pending');
   assert.equal(first.jsonMode, true);
   assert.ok(first.messages.some((message) => message.role === 'system'));
+  const stageLedgerPath = path.join(dir, 'external-research-stage-results.json');
+  assert.equal(JSON.parse(fs.readFileSync(stageLedgerPath, 'utf8')).history.recent_content.length, 0);
+  // 任务开始后再写入历史，不能使已冻结的 ledger 任务失效或改变其请求重放指纹。
+  const originalListCalendarContent = store.listCalendarContent.bind(store);
+  const lateHistoryTitle = '任务开始后新增的历史内容';
+  store.listCalendarContent = () => [...originalListCalendarContent({ limit: 60 }), {
+    content_type: 'article', title: lateHistoryTitle, batch_date: date, updated_at: new Date().toISOString(),
+  }];
   const again = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root, maxAgeHours: 168 });
   assert.equal(again.taskId, first.taskId);
+  const frozenLedger = JSON.parse(fs.readFileSync(stageLedgerPath, 'utf8'));
+  assert.equal(frozenLedger.history.recent_content.some((row) => row.title === lateHistoryTitle), false,
+    '已开始任务必须继续使用 ledger 创建时冻结的历史');
   const next = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
     maxAgeHours: 168, taskId: first.taskId, output: { items: [] } });
   assert.equal(next.status, 'pending');
@@ -97,7 +108,7 @@ test('外部研判在无模型配置时领取原 pipeline 任务并在提交后�
   const topic = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
     maxAgeHours: 168, taskId: next.taskId, output: report });
   assert.equal(topic.status, 'pending');
-  assert.equal(topic.stageId, 'discussion-research.topic_generation');
+  assert.equal(topic.stageId, 'discussion-research.mainline');
   const checkpointFile = path.join(dir, 'discussion-research-stage3-input.json');
   const checkpointText = fs.readFileSync(checkpointFile, 'utf8');
   const alteredCheckpoint = JSON.parse(checkpointText);
@@ -106,8 +117,11 @@ test('外部研判在无模型配置时领取原 pipeline 任务并在提交后�
   await assert.rejects(advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root, maxAgeHours: 168 }),
     /阶段快照已变化/);
   fs.writeFileSync(checkpointFile, checkpointText);
+  const topicGeneration = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
+    maxAgeHours: 168, taskId: topic.taskId, output: { mainlines: [{ event_ids: [events[0].event_id], claim: '工具已发布，效果待验证', evidence_basis: '公开公告' }] } });
+  assert.equal(topicGeneration.stageId, 'discussion-research.topic_generation');
   const completed = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
-    maxAgeHours: 168, taskId: topic.taskId, output: { topic_candidates: [],
+    maxAgeHours: 168, taskId: topicGeneration.taskId, output: { topic_candidates: [],
       event_coverage: [{ event_id: events[0].event_id, status: 'uncovered', candidate_indexes: [], reason: '证据不足' }] } });
   assert.equal(completed.status, 'completed');
   assert.ok(fs.existsSync(path.join(dir, 'social-card-ranking.json')));
@@ -130,16 +144,34 @@ test('外部研判在无模型配置时领取原 pipeline 任务并在提交后�
     maxAgeHours: 168, taskId: restarted.taskId, output: { items: [] } });
   const nextTopic = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
     maxAgeHours: 168, taskId: nextReport.taskId, output: report });
-  const brainstorm = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
-    maxAgeHours: 168, taskId: nextTopic.taskId, output: { topic_candidates: [{
+  const nextAngles = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
+    maxAgeHours: 168, taskId: nextTopic.taskId, output: { mainlines: [{ event_ids: [events[0].event_id], claim: '工具发布', evidence_basis: '公告' }] } });
+  const expressionTask = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
+    maxAgeHours: 168, taskId: nextAngles.taskId, output: { topic_candidates: [{
       candidate_title: '开发者工具发布后如何验证可用性', event_ids: [events[0].event_id],
+      mainline_id: 'ML-001',
       core_question: '如何验证新工具适用场景？', angle: '从开发者的使用成本切入', thesis_seed: '工具发布后仍需验证实际可用性',
       target_reader: '开发者', click_reason: '判断新工具是否适合自己的工作', title_hook: '如何验证可用性',
       reader_payoff: '获得核验工具实际使用成本的思路', reader_entry_score: 16,
       material_ids: [`RM-discussion_report-${events[0].event_id}`], timeliness_status: 'current',
       freshness_date: date, freshness_basis: '发布公告记录了近期动作', freshness_source_ids: [`hotspot:${hotspot.id}`],
-      answerability_status: 'answerable', answerability_basis: '公告与事件研判提供了核验依据' }],
-    event_coverage: [{ event_id: events[0].event_id, status: 'covered', candidate_indexes: [1] }] } });
+      answerability_status: 'answerable', answerability_basis: '公告与事件研判提供了核验依据' },
+      { candidate_title: '开发者工具发布功能图解', event_ids: [events[0].event_id], mainline_id: 'ML-001',
+        core_question: '发布了哪些功能？', angle: '功能清单', thesis_seed: '按公开公告整理功能',
+        target_reader: '开发者', click_reason: '了解新功能', title_hook: '开发者工具',
+        reader_payoff: '了解功能范围', reader_entry_score: 16,
+        material_ids: [`RM-discussion_report-${events[0].event_id}`], timeliness_status: 'current',
+        freshness_date: date, freshness_basis: '公告记录近期发布', freshness_source_ids: [`hotspot:${hotspot.id}`],
+        answerability_status: 'answerable', answerability_basis: '公告列出功能' }],
+    event_coverage: [{ event_id: events[0].event_id, status: 'covered', candidate_indexes: [1, 2] }] } });
+  assert.equal(expressionTask.status, 'pending');
+  assert.equal(expressionTask.stageId, 'discussion-research.expression_decision');
+  const brainstorm = await advanceExternalResearch({ store, batchId: batch.id, workspaceRoot: root,
+    maxAgeHours: 168, taskId: expressionTask.taskId, output: { decisions: [
+      { candidate_id: 'MR-T-001', expression_format: 'article', format_reason: '需要解释验证方法' },
+      { candidate_id: 'MR-T-002', expression_format: 'event_cards', format_reason: '适合图解发布功能',
+        value_dimensions: { reader_value: 80, evidence: 80, account_fit: 80, visual_clarity: 80 }, value_reason: '功能清单可图解' },
+    ] } });
   assert.equal(brainstorm.status, 'pending');
   assert.equal(brainstorm.stageId, 'hotspot-brainstorm-explore');
   assert.equal(eliminationWrites, previousEliminationWrites);

@@ -186,9 +186,8 @@ test('所有页面不再提供全局新建记录入口，创作记录统一从�
   assert.doesNotMatch(main,/id: "new-batch"|new-batch-button|isDailyBriefView|command === "new-batch"/,'命令面板与桌面命令不再提供全局新建批次');
   assert.match(main,/event\.key\.toLowerCase\(\) === "n"\) \{\s*event\.preventDefault\(\);\s*\/\/ 创作记录统一从热点雷达创建[\s\S]*?return;\s*\}/,'Ctrl+N 不再触发新建记录，只阻止默认新窗口');
   assert.doesNotMatch(drawer,/openNewBatch|function createBatch|new-batch-button|dashboard-new|new-breaking-button|#batch-form/,'通用新建批次弹窗的 JS 创建与绑定均已移除');
-  assert.match(drawer,/if \(!state\.overview\?\.latest\) \{[\s\S]*?await window\.go\("radar"\);\s*return;/,'工作台无批次时主按钮跳转热点雷达');
-  assert.match(dashboard,/action = "radar", label = "去热点雷达开始创作 →", route = "radar"/,'工作台无创作记录时主按钮指向热点雷达');
-  assert.match(dashboard,/今天还没有创作记录，去热点雷达选择事件后即可建立并开始采集与研判/);
+  assert.match(html,/id="record-empty"[\s\S]*?data-go="radar">去热点雷达/,'无创作记录时引导到热点雷达');
+  assert.match(dashboard,/record-empty/);
   assert.match(firstRun,/data-first-run-route="radar">去热点雷达开始创作/, '首次使用向导引导到热点雷达');
   assert.match(firstRun,/还没有创作记录，去热点雷达选事件后建立/);
   assert.doesNotMatch(desktop,/new-batch|新建今日批次/,'桌面原生菜单不再提供新建批次');

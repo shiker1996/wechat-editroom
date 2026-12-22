@@ -14,6 +14,8 @@ export function applyWorkbenchSchema(db) {
         lifecycle_status TEXT NOT NULL DEFAULT 'active',
         stage TEXT NOT NULL DEFAULT 'collect',
         note TEXT NOT NULL DEFAULT '',
+        user_creative_intent TEXT NOT NULL DEFAULT '',
+        selection_context TEXT NOT NULL DEFAULT '',
         daily_sequence INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

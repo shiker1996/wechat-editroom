@@ -19,20 +19,14 @@ test("总览记录标题去掉重复时间戳，同时保留有意义的自定�
   assert.equal(batchDisplayTitle({ title: "2026-12-16 · GitHub 项目选题研判" }), "2026-12-16 · GitHub 项目选题研判");
   assert.equal(batchDisplayTitle({ title: "离职一年被前司AI客服追杀" }), "离职一年被前司AI客服追杀");
   assert.equal(batchDisplayTitle({ title: "" }), "未命名创作记录");
-  assert.match(dashboard, /escapeHtml\(batchDisplayTitle\(batch\)\)/);
+  assert.match(batchDrawer, /escapeHtml\(batchDisplayTitle\(batch\)\)/);
 });
 
-test("总览把阻塞项排在最前，并让主按钮直接处理失败任务", () => {
-  const failure = dashboard.indexOf('label: "失败任务"');
-  const gate = dashboard.indexOf('label: "成稿门禁"');
-  const pending = dashboard.indexOf('label: "待确认选题"');
-  assert.ok(failure > -1 && gate > failure && pending > gate, "失败任务、成稿门禁应排在待确认选题前");
-  assert.match(dashboard, /classList\.toggle\("has-failures"/);
-  assert.match(dashboard, /`处理 \$\{failedRuns\} 个失败任务 →`/);
-  assert.match(dashboard, /if \(failedRuns\) \{[\s\S]*?action = "failures";[\s\S]*?`处理 \$\{failedRuns\} 个失败任务 →`/);
-  assert.match(dashboard, /primary\.dataset\.dashboardAction = action/);
-  assert.match(batchDrawer, /state\.overview\.current\?\.failedRuns/);
-  assert.match(batchDrawer, /statusFilter\.value = "failed"/);
+test("总览将记录操作集中在顶部并保留失败重试", () => {
+  assert.match(batchDrawer, /record-header-actions[\s\S]*?pipelinePrimaryAction/);
+  assert.match(batchDrawer, /record-header-actions[\s\S]*?lifecycleActions/);
+  assert.match(batchDrawer, /data-retry-pipeline-failure/);
+  assert.doesNotMatch(batchDrawer, /查看选题总览|管理记录/);
 });
 
 test("项目提供独立的移动端抽屉入口，并在切页/转桌面宽度时关闭", () => {
