@@ -252,7 +252,7 @@ function renderArchive() {
   const banner=document.getElementById("daily-archive-banner");
   if(!select)return;
   const history=Array.isArray(dailyData?.history)?dailyData.history:[];
-  const groups=[{source:"radar",label:"雷达每日早报"},{source:"batch",label:"历史批次早报"}];
+  const groups=[{source:"radar",label:"雷达每日早报"},{source:"batch",label:"历史创作记录早报"}];
   select.innerHTML=history.length?groups.map((group)=>{
     const items=history.filter((item)=>item.source===group.source);
     if(!items.length)return "";
@@ -266,7 +266,7 @@ function renderArchive() {
   if(latestButton)latestButton.hidden=!isPast;
   if(banner){
     if(isPast){
-      const sourceLabel=dailyData.archive.source==="batch"?"历史批次早报":"雷达每日早报";
+      const sourceLabel=dailyData.archive.source==="batch"?"历史创作记录早报":"雷达每日早报";
       banner.hidden=false;
       banner.innerHTML=`<span>正在查看往期早报 · <b>${escapeHtml(dailyData.batch?.batchDate||"")}</b> · ${escapeHtml(sourceLabel)}</span><span>调整事件后可生成今日早报，或返回最新早报。</span>`;
     }else{

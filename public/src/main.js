@@ -22,7 +22,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261222-workspace-design-2";
+const styleVersion = "20261222-source-compact-1";
 const styleModules = {
   radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
@@ -103,7 +103,7 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-radar-group-quick-1";
+const moduleVersion = "20261222-source-compact-1";
 
 const titles = {
   radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览",
@@ -113,7 +113,7 @@ const titles = {
   logs: "任务日志", calendar: "内容日历", "material-inbox": "素材箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
 };
 
-// 已下线的独立选题池页面与批次事件页保留旧链接兜底：统一回到聚合后的选题总览。
+// 已下线的独立选题池页面与创作记录事件页保留旧链接兜底：统一回到聚合后的选题总览。
 const retiredViewRoutes = { topics: "overview", "social-topics": "overview/social", "overview/events": "overview" };
 function normalizeRoute(route) {
   const value = String(route || "");
@@ -161,13 +161,13 @@ async function go(route) {
   $$(".view").forEach((item) => item.classList.toggle("active", item.id === sectionId));
   document.getElementById("page-title").textContent = titles[view];
   // 主视图共享同一个文档滚动容器。进入新视图时必须从页面顶部开始，
-  // 但批次切换等“刷新当前视图”的操作仍保留用户正在查看的位置。
+  // 但创作记录切换等“刷新当前视图”的操作仍保留用户正在查看的位置。
   if (isViewChange) {
     const scroller = document.scrollingElement || document.documentElement;
     scroller.scrollTop = 0;
     scroller.scrollLeft = 0;
   }
-  // 保留浏览器前进/后退能力；hash 相同（如批次切换重载当前视图）不重复压栈
+  // 保留浏览器前进/后退能力；hash 相同（如创作记录切换重载当前视图）不重复压栈
   const targetHash=`#${normalizedRoute}`;
   if (location.hash !== targetHash) {
     if (navigatingFromHistory) history.replaceState(null, "", targetHash);
@@ -282,10 +282,10 @@ function showDesktopShortcuts() {
 
 const commandPaletteItems = [
   { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 发现台 新热点 资讯 选题篮" },
-  { id: "dashboard", label: "创作总览", group: "工作区", keywords: "继续创作 当前批次 今日工作 总览" },
-  { id: "batches", label: "创作管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
+  { id: "dashboard", label: "创作总览", group: "工作区", keywords: "继续创作 当前创作记录 今日工作 总览" },
+  { id: "batches", label: "创作管理", group: "工作区", shortcut: "Ctrl 2", keywords: "创作记录 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
-  { id: "overview", label: "选题总览", group: "工作区", keywords: "热点发现 热点全景 批次事件 文章选题池 图文选题池" },
+  { id: "overview", label: "选题总览", group: "工作区", keywords: "热点发现 热点全景 创作记录事件 文章选题池 图文选题池" },
   { id: "sources", label: "采集源", group: "工作区", shortcut: "Ctrl 3", keywords: "采集 rsshub reddit github" },
   { id: "editor", label: "文章编辑器", group: "工作区", shortcut: "Ctrl 4", keywords: "写作 文章 编辑" },
   { id: "logs", label: "任务日志", group: "工作区", keywords: "运行 日志" },
@@ -460,7 +460,7 @@ function bindGlobal() {
     const selected = state.batches.find((batch) => batch.id === value);
     const current = document.querySelector(".nav-item.active")?.dataset.view || "radar";
     if (selected?.batch_type === "daily" && ["dashboard", "overview"].includes(current)) {
-      // 从创作总览 / 选题总览切到新版早报批次时进入每日早报，查看该期文章与图文交付。
+      // 从创作总览 / 选题总览切到新版早报创作记录时进入每日早报，查看该期文章与图文交付。
       state.pendingDailyBatchId = value;
       await go("daily");
       return;
@@ -525,7 +525,7 @@ function bindGlobal() {
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "n") {
       event.preventDefault();
-      // 创作批次统一从热点雷达创建：Ctrl+N 不再新建批次，只阻止浏览器/桌面默认新窗口。
+      // 创作记录统一从热点雷达创建：Ctrl+N 不再新建创作记录，只阻止浏览器/桌面默认新窗口。
       return;
     }
     if (event.key !== "Escape") return;
@@ -625,7 +625,7 @@ async function onReady() {
   bindBatchDrawer();
   bindCommandPalette();
   // preload 已经建立 IPC 监听、全局 DOM 事件也已绑定，此时即可接收原生菜单命令。
-  // 不等待模型、批次和首屏视图接口，避免菜单命令被暂存到下一次页面重载。
+  // 不等待模型、创作记录和首屏视图接口，避免菜单命令被暂存到下一次页面重载。
   window.desktopBridge?.ready?.();
   try {
     await waitForBaseStyle();
@@ -640,7 +640,7 @@ async function onReady() {
   const route = normalizeRoute(location.hash.slice(1));
   const view = route.split("/")[0];
   const current = view === "models" ? "logs" : (view in titles ? route : "radar");
-  // 批次切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求
+  // 创作记录切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求
   if (current !== "dashboard") {
     try { await loadOverview(); } catch (error) { toast("工作台加载失败：" + error.message, "error"); }
   }

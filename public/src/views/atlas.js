@@ -345,17 +345,17 @@ function dimensionGroups(events) {
 
 async function loadAtlas() {
   const batch = state.batches.find((b) => b.id === state.activeBatchId);
-  if (!batch) return toast("请先选择一个批次");
+  if (!batch) return toast("请先选择一条记录");
   const graph = document.getElementById("event-graph");
   if (graph) {
     graph.setAttribute("aria-busy", "true");
-    graph.innerHTML = '<div class="empty-state">正在加载批次事件…</div>';
+    graph.innerHTML = '<div class="empty-state">正在加载创作记录事件…</div>';
   }
   try {
     state.atlas = await request(`/api/batches/${encodeURIComponent(batch.id)}/overview`);
     resetGraphView({ autoFocus: true });
     renderAtlas();
-  } catch (err) { toast("加载批次事件失败: " + err.message, "error"); }
+  } catch (err) { toast("加载创作记录事件失败: " + err.message, "error"); }
   finally { graph?.removeAttribute("aria-busy"); }
 }
 
@@ -372,7 +372,7 @@ function renderGraph(events) {
     .filter((node) => node.type === lens)
     .sort((a, b) => (b.score || 0) - (a.score || 0) || String(a.label).localeCompare(String(b.label), "zh-CN"));
   if (!dimNodes.length) {
-    container.innerHTML = `<div class="empty-state">当前批次没有「${LENS_LABELS[lens]}」维度的分组。该维度依赖打标扩展字段，重新打标后可补齐。</div>`;
+    container.innerHTML = `<div class="empty-state">当前创作记录没有「${LENS_LABELS[lens]}」维度的分组。该维度依赖打标扩展字段，重新打标后可补齐。</div>`;
     return;
   }
   const lensEdges = graph.edges.filter((edge) => edge.to.startsWith(`${lens}:`));
@@ -598,7 +598,7 @@ function eventDetailHtml(event) {
 
 function openEventDetail(eventId) {
   const event = state.atlas?.events?.find((item) => item.event_id === eventId);
-  if (!event) return toast("没有找到该事件，请先刷新批次事件");
+  if (!event) return toast("没有找到该事件，请先刷新创作记录事件");
   const dialog = document.getElementById("event-detail-dialog");
   const title = document.getElementById("event-detail-title");
   const content = document.getElementById("event-detail-content");
@@ -663,7 +663,7 @@ function renderAtlas() {
 
 async function createCompositeFromEvent(batchId, eventId, tracks = ['article']) {
   const event = state.atlas?.events?.find((item) => item.event_id === eventId);
-  if (!event) return toast("没有找到该事件，请先刷新批次事件");
+  if (!event) return toast("没有找到该事件，请先刷新创作记录事件");
   const contentClass = socialContentClassOf(event);
   const socialMaterialType = socialMaterialTypeOf(event);
   const socialPresentation = socialPoolPresentation(socialMaterialType, { eventSocial: true });
@@ -690,7 +690,7 @@ async function createCompositeFromEvent(batchId, eventId, tracks = ['article']) 
 
 async function createCompositeFromHotlist(batchId, eventId, tracks = ['article']) {
   const item = state.atlas?.eventHotlist?.find((entry) => entry.eventId === eventId);
-  if (!item) return toast("没有找到该热榜事件，请先刷新批次事件");
+  if (!item) return toast("没有找到该热榜事件，请先刷新创作记录事件");
   const socialMaterialType = socialMaterialTypeOf(item);
   const socialPresentation = socialPoolPresentation(socialMaterialType, { eventSocial: true });
   const hotspotIds = item.hotspotIds || [];
@@ -722,7 +722,7 @@ async function offerPoolExit(tracks, message, { eventSocial = false, socialMater
 async function createCompositeFromDimension(batchId, nodeId, tracks = ['article']) {
   const graph = state.atlas?.graph;
   const node = graph?.nodes.find((item) => item.id === nodeId);
-  if (!node || node.type === "event") return toast("没有找到该维度分组，请先刷新批次事件");
+  if (!node || node.type === "event") return toast("没有找到该维度分组，请先刷新创作记录事件");
   const eventIds = graph.edges.filter((edge) => edge.to === nodeId).map((edge) => edge.from.replace(/^event:/, ""));
   const hotspotIds = [...new Set(eventIds.flatMap((eventId) => (state.atlas.events || []).find((event) => event.event_id === eventId)?.hotspot_ids || []))];
   if (hotspotIds.length < 2) return toast("该维度分组关联的热点不足以创建综合选题");

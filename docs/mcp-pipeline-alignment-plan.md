@@ -8,7 +8,7 @@
 
 | 流程 | 当前行为 | 与内部流程的关系 |
 |---|---|---|
-| 批次研判 | MCP 可保存标签和事件卡，并通过 `jianzi_research_stage_prepare` / `jianzi_research_stage_submit` 驱动原研判 pipeline；工作台继续执行评分、校验和入池。 | 研判阶段由内部 pipeline 推进，外部 Agent 提供模型输出。 |
+| 创作记录研判 | MCP 可保存标签和事件卡，并通过 `jianzi_research_stage_prepare` / `jianzi_research_stage_submit` 驱动原研判 pipeline；工作台继续执行评分、校验和入池。 | 研判阶段由内部 pipeline 推进，外部 Agent 提供模型输出。 |
 | 外部文章成稿 | Agent 抓取候选原文、依据锁定简报和事实材料写作、自审，可选调用本地 Markdown 审计，然后通过 `jianzi_article_document_save` 保存草稿；用户确认后再保存终稿。 | 不经过内部 `runArticlePipeline` 的事实基座、直写、审稿、按需调字数和标题锁定阶段。文章本地审计只给提醒，不替代事实核验或审稿。 |
 | 内部文章成稿 | `runArticlePipeline` 记录五个阶段：事实基座、直写、审稿、按需字数调整、标题锁定；自动链不执行 SEO 改写。 | 仅内部模型生成路径执行这条阶段流水线。 |
 | 排版、封面、图文 | 外部 Agent 生成设计方案和 HTML 后提交；工作台执行对应的产物校验，图文提交包含故事板页数和浏览器溢出审计，并负责截图及归档。 | 生成模型可以不同；提交侧门禁和归档由工作台处理。 |

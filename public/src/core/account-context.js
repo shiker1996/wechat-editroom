@@ -139,7 +139,7 @@ export async function saveAccountContextForm(form) {
   if (message) message.textContent = "正在写入本机配置…";
   try {
     const result = await request("/api/system/account-context", { method: "PUT", body: JSON.stringify(readAccountContextForm(form)) });
-    if (message) message.textContent = "已保存。新的账号定位会用于后续批次和选题评估。";
+    if (message) message.textContent = "已保存。新的账号定位会用于后续创作记录和选题评估。";
     return result;
   } catch (error) {
     if (message) message.textContent = error.message || "保存失败，请检查必填项。";

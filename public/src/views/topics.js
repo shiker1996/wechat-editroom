@@ -117,7 +117,7 @@ function relationView(item, titleById, referenceTitleById = new Map()) {
 }
 
 function researchContextHtml(context) {
-  if (!context) return '<p class="muted">本批次尚未生成阶段 0 讨论研判产物。</p>';
+  if (!context) return '<p class="muted">本创作记录尚未生成阶段 0 讨论研判产物。</p>';
   const scope = context.scope?.events || [];
   const signals = context.internal_research || context.internal_signals || [];
   const relations = context.inter_event_research || context.relations || [];
@@ -142,7 +142,7 @@ function researchContextHtml(context) {
   ], (item) => item).filter(Boolean);
   const eventNames = uniqueBy(scope.map((item) => item.title).filter(Boolean), (item) => item);
   const referenceEvents = context.reference_events || [];
-  const referenceHtml = referenceEvents.length ? `<section class="candidate-research-involved"><h3>外部参考材料</h3><p class="muted">这些材料只用于支持对比、趋势或反例关系，不属于本批次 Top-K 事件，也不能直接当作本文事实。</p><ul>${referenceEvents.map((item) => `<li>${escapeHtml(item.title || item.reference_id || "未命名参考")}${item.evidence_level ? `（${escapeHtml(item.evidence_level)}）` : ""}</li>`).join("")}</ul></section>` : "";
+  const referenceHtml = referenceEvents.length ? `<section class="candidate-research-involved"><h3>外部参考材料</h3><p class="muted">这些材料只用于支持对比、趋势或反例关系，不属于本创作记录 Top-K 事件，也不能直接当作本文事实。</p><ul>${referenceEvents.map((item) => `<li>${escapeHtml(item.title || item.reference_id || "未命名参考")}${item.evidence_level ? `（${escapeHtml(item.evidence_level)}）` : ""}</li>`).join("")}</ul></section>` : "";
   const stageLabel = topicCandidates.length ? "已形成候选选题" : "研判中";
   const signalCard = (item) => `<article class="candidate-research-signal"><span class="research-signal-label">${escapeHtml(researchSignalLabels[item.kind] || item.label || "研判点")}</span><p>${escapeHtml(item.statement || item.question || "暂无说明")}</p>${item.expected ? `<small>预期：${escapeHtml(item.expected)}</small>` : ""}${item.question && item.statement !== item.question ? `<small>可继续追问：${escapeHtml(item.question)}</small>` : ""}${item.eventTitles?.length ? `<small>涉及：${escapeHtml(item.eventTitles.join("、"))}</small>` : ""}</article>`;
   const signalSection = (title, kind, empty) => { const values = signalGroups.filter((item) => item.kind === kind); return `<section class="research-subsection"><div class="research-section-head"><h4>${title}</h4><span>${values.length} 条</span></div>${values.length ? `<div class="candidate-research-signal-grid">${values.map(signalCard).join("")}</div>` : `<p class="muted">${empty}</p>`}</section>`; };
@@ -279,7 +279,7 @@ function renderCandidates(candidates, track = activeTrack()) {
     : `<div class="empty-state">${candidates.length
       ? `当前${track === "article" ? (articleType === "independent" ? "自主写作" : "热点事件") : ""}筛选下暂无候选，切换筛选查看其他选题。`
       : track === "article"
-        ? '暂无文章候选。可在下方「AI 预选意见」把尚未入池的事件加入候选；如需新增选题，请从热点雷达把事件加入创作批次后重新研判。'
+        ? '暂无文章候选。可在下方「AI 预选意见」把尚未入池的事件加入候选；如需新增选题，请从热点雷达把事件加入创作记录后重新研判。'
         : '暂无图文候选。可在下方「AI 图文预选意见」手动加入，或等待事件研判产生达到 G_social 入池线的候选。'}</div>`;
 }
 
@@ -349,7 +349,7 @@ function bindSelectionTraceDetails(container) {
         const stageStatus = (status) => ({ passed: "通过", blocked: "阻断", not_selected: "未入选", not_reached: "未执行", not_applicable: "不适用", unreported: "待核对" }[status] || status || "未记录");
         content.innerHTML = stages.length
           ? `<ol>${stages.map((stage) => `<li><b>${escapeHtml(stage.stage)}</b> · ${escapeHtml(stageStatus(stage.status))}${stage.reason ? `：${escapeHtml(stage.reason)}` : ""}</li>`).join("")}</ol>`
-          : '<span class="muted">当前批次没有可用的阶段产物。</span>';
+          : '<span class="muted">当前创作记录没有可用的阶段产物。</span>';
         details.dataset.loaded = "true";
       } catch (error) {
         content.textContent = `读取失败：${error.message}`;

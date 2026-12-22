@@ -360,23 +360,30 @@ body.chat-immersive .tutorial-writing-workspace { animation: none; transform: no
 .storyboard-continuation-badge{display:inline-block;margin-left:6px;padding:2px 6px;border:1px solid var(--system-storyboard-continuation-badge-border);background:var(--system-storyboard-continuation-badge-surface);color:var(--system-storyboard-ai-restructure-text);font-size:10px;letter-spacing:0;text-transform:none;vertical-align:middle}.storyboard-reflow-preview{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;margin:0 0 12px;padding:12px 14px;border:1px solid var(--system-storyboard-reflow-preview-border);border-left:4px solid var(--system-storyboard-ai-restructure-text);background:var(--system-storyboard-ai-restructure-surface);color:var(--ink);font-size:11px;line-height:1.5}.storyboard-reflow-preview>div:first-child{display:grid;gap:2px}.storyboard-reflow-preview>div:first-child span{color:var(--muted)}.storyboard-reflow-preview-pages{display:flex;flex-wrap:wrap;gap:5px;grid-column:1/-1}.storyboard-reflow-preview-pages span{padding:3px 6px;border:1px dashed var(--system-storyboard-continuation-badge-border);color:var(--system-storyboard-ai-restructure-text);background:var(--surface)}.storyboard-reflow-preview .text-button{grid-column:2;grid-row:1;align-self:start;color:var(--system-storyboard-ai-restructure-text)}.storyboard-page-ai-action [data-storyboard-ai-status]{min-width:190px}.storyboard-page-ai-action button:disabled{opacity:.6;cursor:wait}
 @media(max-width:720px){.configuration-catalog-actions{width:100%;margin-left:0;flex-wrap:wrap}.configuration-catalog-actions .outline-button{flex:1 1 150px}}
 
-/* 雷达采集设置：从热点雷达迁入采集源管理，沿用同一套采集模式、来源角色与立即采集操作。 */
-#view-sources .radar-settings, #view-sources .radar-source-settings { min-height: 0; margin: 0 0 16px; padding: 18px 22px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-#view-sources .radar-settings > summary { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; cursor: pointer; font-weight: 650; }
-#view-sources .radar-settings > summary span { color: var(--muted); font-size: 11px; font-weight: 400; }
-#view-sources .radar-settings[open] > summary { margin-bottom: 6px; }
-#view-sources .radar-settings-intro { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.65; }
-#view-sources .radar-settings-intro .text-button { margin-left: 4px; font-size: 12px; }
-#view-sources .radar-source-list { display: grid; }
-#view-sources .radar-source { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 14px 0; border-top: 1px solid var(--line); }
-#view-sources .radar-source-id { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-#view-sources .radar-source.is-disabled .radar-source-id { opacity: .68; }
-#view-sources .radar-source-id small { display: block; color: var(--muted); font-size: 11px; line-height: 1.6; }
-#view-sources .radar-source-hint { color: var(--blue); font-size: 11px; line-height: 1.55; }
-#view-sources .radar-source.is-disabled .radar-source-hint { color: var(--muted); }
-#view-sources .radar-source-controls { display: flex; align-items: end; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-#view-sources .radar-source-controls label { display: grid; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 600; }
-#view-sources .radar-source-controls select { min-width: 110px; width: auto; max-width: 190px; min-height: 34px; padding-block: 4px; font-size: 12px; }
-#view-sources .radar-source-controls button { min-height: 34px; padding: 5px 10px; font-size: 12px; }
-@media(max-width:900px){#view-sources .radar-source{grid-template-columns:1fr;gap:10px}#view-sources .radar-source-controls{justify-content:flex-start}}
-@media(max-width:640px){#view-sources .radar-source-controls label{flex:1 1 120px}#view-sources .radar-source-controls select{width:100%;max-width:none}}
+
+
+#view-sources .subscription-row { grid-template-columns: 78px minmax(0, 1fr) auto auto; gap: 6px 10px; padding: 10px 14px; }
+#view-sources .subscription-row:hover { padding-left: 14px; }
+#view-sources .subscription-identity b { margin: 0 0 3px; }
+#view-sources .subscription-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; min-width: 0; }
+#view-sources .subscription-meta code { max-width: 100%; font-size: 11px; }
+#view-sources .subscription-meta small { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+#view-sources .subscription-meta small:not(.source-health) { padding: 1px 4px; background: var(--paper-deep); }
+#view-sources .subscription-actions { gap: 8px; white-space: nowrap; }
+#view-sources .subscription-row .source-radar-settings { grid-column: 1 / -1; min-width: 0; }
+#view-sources .source-radar-settings > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; width: fit-content; cursor: pointer; font-size: 11px; color: var(--muted); }
+#view-sources .source-radar-settings > summary::before { content: ''; width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); margin-right: 2px; }
+#view-sources .source-radar-settings[open] > summary::before { transform: rotate(45deg); }
+#view-sources .source-radar-settings > summary span { font-weight: 650; color: var(--ink); }
+#view-sources .source-radar-settings > summary small { font-size: 11px; }
+#view-sources .source-radar-details { display: grid; gap: 5px; padding: 8px 10px; margin-top: 6px; border-left: 2px solid var(--line); background: var(--surface); }
+#view-sources .source-radar-details > small { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; line-height: 1.5; }
+#view-sources .radar-source-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+#view-sources .radar-source-controls label { display: grid; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
+#view-sources .radar-source-controls select { min-width: 105px; width: auto; max-width: 190px; min-height: 32px; padding-block: 4px; font-size: 12px; }
+#view-sources .radar-source-controls button { min-height: 32px; padding: 4px 9px; font-size: 12px; }
+#view-sources .source-radar-load-status { color: var(--danger, var(--red)); font-size: 12px; }
+#view-sources .subscription-row.disabled { opacity: 1; filter: none; }
+#view-sources .subscription-row.disabled .subscription-identity { opacity: .7; }
+@media(max-width:760px){#view-sources .subscription-row{grid-template-columns:78px minmax(0,1fr)}#view-sources .subscription-actions{justify-content:flex-start}}
+@media(max-width:640px){#view-sources .radar-source-controls label{flex:1 1 110px}#view-sources .radar-source-controls select{width:100%;max-width:none;min-width:0}}

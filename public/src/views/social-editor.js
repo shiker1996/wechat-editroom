@@ -130,9 +130,9 @@ async function loadSocialSkillControls(data){
 // 工具图文 / 自定义图文 / 事件图文三个导航入口共用本模块，以 currentMode 区分
 let currentMode='tools';
 const MODE_LAYOUT={
-  tools:{empty:'当前批次没有工具图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
-  custom:{empty:'当前批次没有自定义图文，请点击上方「创建自定义图文」添加。'},
-  event:{empty:'当前批次没有事件图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
+  tools:{empty:'当前创作记录没有工具图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
+  custom:{empty:'当前创作记录没有自定义图文，请点击上方「创建自定义图文」添加。'},
+  event:{empty:'当前创作记录没有事件图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
 };
 function applyModeLayout(){
   const layout=MODE_LAYOUT[currentMode]||MODE_LAYOUT.tools;
@@ -795,7 +795,7 @@ function bindCustomSocialForm(){
   };
   async function sendCustomChat(){
     const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-    if(!batch){toast('请先选择批次');return;}
+    if(!batch){toast('请先选择记录');return;}
     const input=document.getElementById('custom-chat-input');
     const answer=input?.value?.trim()||'';
     const button=document.getElementById('custom-chat-send');
@@ -850,7 +850,7 @@ function bindCustomSocialForm(){
   document.getElementById('custom-social-cancel')?.addEventListener('click',()=>{clearPendingMaterials();panel.hidden=true;});
   document.getElementById('custom-social-submit')?.addEventListener('click',async()=>{
     const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-    if(!batch){toast('请先选择批次');return;}
+    if(!batch){toast('请先选择记录');return;}
     const submit=document.getElementById('custom-social-submit');submit.disabled=true;submit.textContent='正在创建并抓取素材…';
     try{
       const data=await request(`/api/batches/${encodeURIComponent(batch.id)}/custom-social-candidates`,{method:'POST',body:JSON.stringify({
@@ -920,7 +920,7 @@ function bindRepositorySocialForm(){
   document.getElementById('repository-social-cancel')?.addEventListener('click',close);
   submit.addEventListener('click',async()=>{
     const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-    if(!batch){toast('请先选择批次');return;}
+    if(!batch){toast('请先选择记录');return;}
     const repo=validate();if(!repo)return;
     submit.disabled=true;submit.textContent='正在添加…';
     try{

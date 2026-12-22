@@ -47,7 +47,7 @@ function renderProjects() {
       <div><span class="custom-writing-mode">${mode}</span><h4>${escapeHtml(item.title||item.candidate_id)}</h4><p>${escapeHtml(String(item.job_error||item.job_progress||"事实基座已保存，可继续生成").slice(0,180))}</p></div>
       <div class="custom-writing-project-meta"><span class="status-pill ${status.tone}">${status.label}</span><small>${new Date(item.document_updated_at||item.updated_at).toLocaleString("zh-CN")}</small>${action}</div>
     </article>`;
-  }).join(""):'<div class="empty-state">当前批次还没有自主文章。选择下方文章类型后开始创建。</div>';
+  }).join(""):'<div class="empty-state">当前创作记录还没有自主文章。选择下方文章类型后开始创建。</div>';
 }
 
 async function loadProjects() {
@@ -248,7 +248,7 @@ function appendMessage(role, content, pending = false) {
 
 async function sendChat() {
   const batch = state.batches.find((item) => item.id === state.activeBatchId);
-  if (!batch) throw new Error("请先选择批次");
+  if (!batch) throw new Error("请先选择记录");
   const input = document.getElementById("tutorial-chat-input");
   const answer = input.value.trim();
   if (!answer && history.length) return;
@@ -336,7 +336,7 @@ async function poll(id) {
 async function submit() {
   if (writingGenerating) return;
   const batch = state.batches.find((item) => item.id === state.activeBatchId);
-  if (!batch) throw new Error("请先选择批次");
+  if (!batch) throw new Error("请先选择记录");
   writingGenerating = true;
   const retrying = Boolean(candidateId && writingFailed);
   writingFailed = false;

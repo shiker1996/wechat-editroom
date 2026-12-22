@@ -14,11 +14,11 @@ const main = read("public/src/main.js");
 const officeStyles = read("public/styles/office-workspaces.css");
 const tokensBase = read("public/styles/tokens-base.css");
 
-test("总览批次标题去掉重复时间戳，同时保留有意义的自定义标题", () => {
+test("总览记录标题去掉重复时间戳，同时保留有意义的自定义标题", () => {
   assert.equal(batchDisplayTitle("2026-12-20 18:23:17 · 每日选题 #01"), "每日选题 #01");
   assert.equal(batchDisplayTitle({ title: "2026-12-16 · GitHub 项目选题研判" }), "2026-12-16 · GitHub 项目选题研判");
   assert.equal(batchDisplayTitle({ title: "离职一年被前司AI客服追杀" }), "离职一年被前司AI客服追杀");
-  assert.equal(batchDisplayTitle({ title: "" }), "未命名批次");
+  assert.equal(batchDisplayTitle({ title: "" }), "未命名创作记录");
   assert.match(dashboard, /escapeHtml\(batchDisplayTitle\(batch\)\)/);
 });
 
@@ -92,7 +92,7 @@ test("office 主题的正文/操作色达到 4.5:1 的可读对比度", () => {
 });
 
 test("静态样式版本在页面、运行时和构建脚本间一致", () => {
-  const version = "20261222-workspace-design-2";
+  const version = "20261222-source-compact-1";
   assert.ok(html.includes(`common.css?v=${version}`));
   assert.ok(main.includes(`const styleVersion = "${version}"`));
   assert.ok(read("scripts/build/build-styles.mjs").includes(`const styleVersion = '${version}'`));

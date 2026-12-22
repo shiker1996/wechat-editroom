@@ -90,7 +90,7 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
       const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? '') ? input.date : new Date().toISOString().slice(0, 10);
       const first = selection.events[0] || {};
-      const defaultTitle = `创作批次｜${first.topic?.title || first.eventTitle || '雷达选题'}`;
+      const defaultTitle = `创作记录｜${first.topic?.title || first.eventTitle || '雷达选题'}`;
       const batch = store.createBatch({
         date, title: String(input.title || '').trim() || defaultTitle,
         note: mergeCuratedNote(input.note, selection.noteBlocks),
@@ -107,10 +107,10 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
     const batch = store.getBatch(batchId);
     if (!batch) return respond(json, response, 404, { error: '批次不存在' });
     if (batch.batch_type !== 'regular' || batch.curation_mode !== 'radar') {
-      return respond(json, response, 400, { error: '只能把雷达选题加入创作批次；突发专题和常规采集批次不接收该操作' });
+      return respond(json, response, 400, { error: '只能把雷达选题加入创作记录；突发专题和常规采集批次不接收该操作' });
     }
     if (store.listCandidates?.(batch.id).length) {
-      return respond(json, response, 409, { error: '该创作批次已经开始生成候选，请新建创作批次或移除候选后再追加选题' });
+      return respond(json, response, 409, { error: '该创作记录已经开始生成候选，请新建创作记录或移除候选后再追加选题' });
     }
     try {
       const input = await body(request);

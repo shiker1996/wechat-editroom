@@ -130,7 +130,7 @@ test('创作批次接口可新建、重复导入幂等，并保留雷达关联�
   const breaking = store.createBreakingBatch({ date: '2026-12-21', title: '突发快评', urls: ['https://example.org/breaking'] });
   const rejected = await call('POST', `/api/batches/${encodeURIComponent(breaking.id)}/radar-selection`, { radarLink: { eventIds: [eventId] } });
   assert.equal(rejected.status, 400);
-  assert.match(rejected.data.error, /只能把雷达选题加入创作批次/);
+  assert.match(rejected.data.error, /只能把雷达选题加入创作记录/);
 });
 
 test('常规研判管线只在创作批次模式旁路初筛和 Top-K', async () => {

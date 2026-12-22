@@ -382,6 +382,29 @@ test('同一批次同来源同标题会更新而不重复', () => {
   }
 });
 
+test('热点档案只归档采集来源热点，排除每日早报、手动补入与创作选题导入', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'newsroom-hotspot-archive-'));
+  let store;
+  try {
+    store = new Store(path.join(tempRoot, 'test.db'));
+    const record = store.createBatch({ date: '2026-12-22', title: '创作记录｜档案过滤' });
+    store.addHotspots(record.id, 'reddit', [{ id: 't3_archive', title: '采集来源热点', url: 'https://example.org/collected' }]);
+    store.addHotspots(record.id, 'radar-curated', [{ id: 'radar:archive', title: '选题导入素材', url: 'https://example.org/curated' }]);
+    store.addManualHotspot(record.id, { title: '手动补入选题', url: 'https://example.org/manual' });
+    const daily = store.createBatch({ date: '2026-12-22', title: '每日早报｜2026-12-22', batchType: 'daily' });
+    store.addHotspots(daily.id, 'manual', [{ id: 'daily:archive', title: '每日早报｜2026-12-22', url: 'https://example.org/daily' }]);
+
+    const archived = store.listHotspots({});
+    assert.deepEqual(archived.map((item) => item.title), ['采集来源热点']);
+    assert.equal(store.listHotspots({ q: '每日早报' }).length, 0, '每日早报容器不进入热点档案');
+    assert.equal(store.listHotspots({ q: '选题' }).length, 0, '创作选题/手动补入不进入热点档案');
+    assert.equal(store.listHotspots({ source: 'reddit' }).length, 1, '采集来源热点仍可检索');
+  } finally {
+    store?.close();
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('不同具体订阅源的同标题热点不会互相覆盖', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'newsroom-store-'));
   let store;

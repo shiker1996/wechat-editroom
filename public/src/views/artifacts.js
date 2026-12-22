@@ -40,14 +40,14 @@ async function loadArtifacts() {
       ["本周", stats.thisWeek, "篇"],
     ].map(([label, value, note]) => `<div class="article-stat"><strong>${value}</strong><span>${label}<br><small>${note}</small></span></div>`).join("");
   }
-  const batchLabel = state.batches.find((b) => b.id === state.activeBatchId)?.batch_date || "全部批次";
+  const batchLabel = state.batches.find((b) => b.id === state.activeBatchId)?.batch_date || "全部创作记录";
   const list = document.getElementById("artifact-list");
   list.innerHTML = items.length
     ? items.map((item) => {
         const ext = item.name.split(".").pop().toUpperCase();
         return `<article class="artifact-card" data-artifact="${item.id}"><div class="artifact-card-flags"><span class="file-tab">${escapeHtml(ext)}</span>${item.track?`<span class="artifact-track">${item.track==='social_cards'?'图文':'文章'} · ${escapeHtml(item.candidate_id||'')}</span>`:''}</div><h3>${escapeHtml(item.kind)}</h3><p>${escapeHtml(item.name)}</p>${item.hotspot_title?`<small class="artifact-topic">${escapeHtml(item.hotspot_title)}</small>`:''}<footer><span>${Math.max(1, Math.round(item.size / 1024))} KB</span><time>${formatDate(item.modified_at)}</time></footer></article>`;
       }).join("")
-    : `<div class="empty-state"><strong>${escapeHtml(batchLabel)}</strong> 下没有产物。尝试切换到其他批次或重新扫描工作区。</div>`;
+    : `<div class="empty-state"><strong>${escapeHtml(batchLabel)}</strong> 下没有产物。尝试切换到其他创作记录或重新扫描工作区。</div>`;
 }
 
 export default async function loadArtifactsView() {

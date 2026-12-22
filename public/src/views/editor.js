@@ -720,7 +720,7 @@ async function loadWritingDesk() {
   const select = document.getElementById("writing-candidate");
   if (!select) return;
   const writingOptions=[
-    ...(dailyFinal?[`<option value="daily">早报 · ${escapeHtml(dailyFinal.title||"批次早报")}</option>`]:[]),
+    ...(dailyFinal?[`<option value="daily">早报 · ${escapeHtml(dailyFinal.title||"创作记录早报")}</option>`]:[]),
     ...state.candidates.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title)}</option>`),
   ];
   select.innerHTML = writingOptions.length

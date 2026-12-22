@@ -65,16 +65,16 @@ function selectPool(track, { focus = false } = {}) {
 }
 
 function poolShell(batch) {
-  const lifecycle = ({ active: "进行中", completed: "已完成", archived: "已归档" })[batch.lifecycle_status] || "当前批次";
+  const lifecycle = ({ active: "进行中", completed: "已完成", archived: "已归档" })[batch.lifecycle_status] || "当前创作记录";
   return `<div class="pool-heading">
     <div>
       <span class="kicker">${esc(batch.batch_date || "")} · ${esc(lifecycle)}</span>
       <h2>${esc(batch.title || batch.id)}</h2>
-      <p class="pool-heading-note">同一批次的文章与图文候选在这里统一评审。用下方页签切换候选、评分与预选意见（页签悬停可看状态摘要与最高分）；需要新增或调整入池范围时，请从热点雷达或创作管理重新研判。</p>
+      <p class="pool-heading-note">同一创作记录的文章与图文候选在这里统一评审。用下方页签切换候选、评分与预选意见（页签悬停可看状态摘要与最高分）；需要新增或调整入池范围时，请从热点雷达或创作管理重新研判。</p>
     </div>
     <div class="pool-heading-actions"><button type="button" class="ghost-button" data-pool-refresh>刷新选题</button></div>
   </div>
-  <nav class="pool-tabs" role="tablist" aria-label="选题池切换">
+  <nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">
     <button type="button" role="tab" id="pool-tab-article" aria-controls="pool-panel-article" aria-selected="true" data-pool-tab="article">文章选题池<span data-pool-tab-count="article">—</span></button>
     <button type="button" role="tab" id="pool-tab-social_cards" aria-controls="pool-panel-social_cards" aria-selected="false" tabindex="-1" data-pool-tab="social_cards">图文选题池<span data-pool-tab-count="social_cards">—</span></button>
     <span class="pool-tabs-note">两池独立评审，互不替代</span>
@@ -82,7 +82,7 @@ function poolShell(batch) {
   <section class="candidate-board pool-board" id="pool-panel-article" role="tabpanel" aria-labelledby="pool-tab-article" data-pool-panel="article">
     <div class="workspace-head"><div><span class="kicker">ARTICLE SHORTLIST</span><h3>文章候选</h3></div><span class="panel-count" id="candidate-count">0 条</span></div>
     <div class="scope-tabs" id="article-type-tabs" aria-label="文章类型筛选"><button type="button" class="active" data-article-type="all">全部</button><button type="button" data-article-type="hotspot">热点事件</button><button type="button" data-article-type="independent">自主写作</button></div>
-    <div class="topic-pool-hint">文章与图文互不替代，移出本池不会删除候选主体或另一个池。需要补充文章候选时，可在下方「AI 预选意见」加入，或从热点雷达／创作管理重新研判当前批次。</div>
+    <div class="topic-pool-hint">文章与图文互不替代，移出本池不会删除候选主体或另一个池。需要补充文章候选时，可在下方「AI 预选意见」加入，或从热点雷达／创作管理重新研判当前创作记录。</div>
     <details class="score-guide"><summary>评分怎么看？</summary><div><span><b>事件热度 T</b>事件语义价值、平台影响与近期扩散，不包含国内关联加分</span><span><b>研判价值 J</b>事件内反常、利益冲突、发散点，以及事件间前后/回应/对比/趋势关系</span><span><b>文章化质量 A</b>由历史表现 H、受众潜力 B、账号契合 P 合成的文章可写性判断</span><span><b>国内关联 DOM</b>中国关联度折算为 0–100；缺失时对其余权重归一化</span><span><b>素材适配 M</b>素材策略与可用度；未分类或缺失时取中性 50</span><span><b>竞争扣分 C</b>同题饱和与重复事件扣分，总扣分封顶</span><span><b>最终选题分 F</b>综合排序依据；缺失事件热度 T 时不产出正式 F</span></div><small>默认公式（以账号配置为准）：A = H×50% + B×30% + P×20%；F = A×50% + T×20% + J×10% + DOM×10% + M×10% − C。突发专题文章池不套用此公式，单独显示其双评分与 H/B/P/S/D 构成。</small></details>
     <div id="candidate-list" class="candidate-list"><div class="empty-state">正在读取文章候选…</div></div>
     <div class="ranking-panel" id="ranking-panel" hidden>
@@ -149,7 +149,7 @@ export default async function loadTopicOverview() {
   const root = document.getElementById("pool-overview");
   if (!root) return;
   if (!batch) {
-    root.innerHTML = `<div class="pool-heading"><div><span class="kicker">TOPIC OVERVIEW</span><h2>选题汇总</h2><p class="pool-heading-note">文章选题池与图文选题池聚合在这里；选择批次后即可查看、研判和进入创作。</p></div></div><div class="empty-state">还没有选择批次。<button class="text-button" data-go="batches">打开创作管理 →</button></div>`;
+    root.innerHTML = `<div class="pool-heading"><div><span class="kicker">TOPIC OVERVIEW</span><h2>选题汇总</h2><p class="pool-heading-note">文章选题池与图文选题池聚合在这里；选择记录后即可查看、研判和进入创作。</p></div></div><div class="empty-state">还没有选择记录。<button class="text-button" data-go="batches">打开创作管理 →</button></div>`;
     return;
   }
   selectedTrack = hashTrack();

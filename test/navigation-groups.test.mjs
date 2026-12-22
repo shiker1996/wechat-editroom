@@ -97,7 +97,7 @@ test('运行配置页区分服务状态、环境参数与本地恢复', () => {
   assert.doesNotMatch(system,/selectConfigTab\("extensions"\)/);
 });
 
-test('选题总览聚合双池完整功能，独立池页与批次事件页下线并保留旧地址回落', () => {
+test('选题总览聚合双池完整功能，独立池页与创作记录事件页下线并保留旧地址回落', () => {
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const main = fs.readFileSync(new URL('../public/src/main.js', import.meta.url), 'utf8');
   const overview = fs.readFileSync(new URL('../public/src/views/topic-overview.js', import.meta.url), 'utf8');
@@ -114,7 +114,7 @@ test('选题总览聚合双池完整功能，独立池页与批次事件页下�
   assert.match(html, /data-go="overview\/social">图文选题<\/button>/);
   assert.doesNotMatch(html, /data-go="overview">发现热点/);
   assert.doesNotMatch(html, /data-go="overview\/events"/);
-  assert.doesNotMatch(html, />批次事件</);
+  assert.doesNotMatch(html, />创作记录事件</);
   assert.doesNotMatch(html, /id="view-topics"/);
   assert.doesNotMatch(html, /id="view-social-topics"/);
   assert.doesNotMatch(html, /id="batch-atlas"/);
@@ -123,7 +123,7 @@ test('选题总览聚合双池完整功能，独立池页与批次事件页下�
   assert.match(overview, /loadTopicPool\("article"\)[\s\S]*loadTopicPool\("social_cards"\)/);
   assert.match(overview, /setActivePoolTrack\(selectedTrack\)/);
   assert.doesNotMatch(overview, /pool-overview-card|data-pool-summary-count|data-pool-summary-note|pool-overview-cards/, '选题总览不再重复渲染上方双池切换卡片');
-  assert.match(overview, /<nav class="pool-tabs" role="tablist" aria-label="选题池切换">[\s\S]*data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*<\/nav>/, '只保留一组文章/图文选题池页签');
+  assert.match(overview, /<nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">[\s\S]*data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*<\/nav>/, '只保留一组文章/图文选题池页签');
   assert.equal((overview.match(/data-pool-tab="article"/g) || []).length, 1, '文章池切换入口只出现一次');
   assert.equal((overview.match(/data-pool-tab="social_cards"/g) || []).length, 1, '图文池切换入口只出现一次');
   assert.match(overview, /data-pool-tab-count="article"/);

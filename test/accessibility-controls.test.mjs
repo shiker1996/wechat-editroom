@@ -14,7 +14,7 @@ const atlas = fs.readFileSync(path.join(root, "public/src/views/atlas.js"), "utf
 
 test("纯图标按钮具有明确可访问名称", () => {
   assert.match(html, /class="close-button preview-close" aria-label="关闭产物预览"/);
-  assert.match(drawer, /data-close-drawer aria-label="关闭批次详情"/);
+  assert.match(drawer, /data-close-drawer aria-label="关闭创作记录详情"/);
   assert.match(subscriptions, /aria-label="删除订阅源：\$\{escapeHtml\(item\.label\)\}"/);
 });
 

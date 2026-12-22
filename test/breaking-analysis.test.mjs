@@ -145,7 +145,7 @@ test('查看研判为突发候选读取事实基座，不再显示空阶段 0 / 
   assert.match(topics,/candidate\.breaking_analysis\s*\?/);
   assert.match(editorial,/renderEditorialResearch\(candidate\.research_context, adoptedResearchPoints, candidate\.breaking_analysis\)/);
   assert.match(shared,/已确认事实[\s\S]*尚未核实的主张[\s\S]*来源审计与待补材料/);
-  assert.match(shared,/不运行常规批次的阶段 0 讨论研判/);
+  assert.match(shared,/不运行常规创作记录的阶段 0 讨论研判/);
 });
 
 test('突发快评/图文方向只提供工具图文与社交图文，复选框不被弹窗通用输入样式拉宽',()=>{
@@ -156,7 +156,7 @@ test('突发快评/图文方向只提供工具图文与社交图文，复选框�
   assert.match(ui,/function syncBreakingDirections[\s\S]*?tool\.disabled\s*=\s*!github/);
   assert.match(html,/name="requestedTrack" value="tool_cards" disabled[\s\S]*name="requestedTrack" value="social_cards" checked/);
   assert.doesNotMatch(html,/name="requestedTrack" value="article"/);
-  assert.match(html,/把选题「加入创作批次」，走常规批次联网深研/);
+  assert.match(html,/把选题「加入创作记录」，走常规创作记录联网深研/);
   assert.match(css,/\.breaking-track-choice label\s*\{[^}]*white-space:nowrap/);
   assert.match(css,/\.breaking-track-choice input\[type="checkbox"\]\s*\{[^}]*width:16px[^}]*min-height:16px/);
   assert.match(common,/\.breaking-track-choice input\[type="checkbox"\][^}]*width:16px/);

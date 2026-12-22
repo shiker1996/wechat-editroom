@@ -96,7 +96,7 @@ async function loadEditorialRoom(selectedId) {
   if (!batch) {
     if (loading) loading.hidden = true;
     if (empty) {
-      empty.innerHTML = '请先选择或建立一个批次。';
+      empty.innerHTML = '请先选择或建立一条记录。';
       empty.hidden = false;
     }
     return;
@@ -131,7 +131,7 @@ async function loadEditorialRoom(selectedId) {
   }
   else {
     if (loading) loading.hidden = true;
-    if (empty) empty.innerHTML = '当前批次还没有文章候选。<a href="#overview">前往选题总览查看文章池</a>';
+    if (empty) empty.innerHTML = '当前创作记录还没有文章候选。<a href="#overview">前往选题总览查看文章池</a>';
     if (empty) empty.hidden = false;
     if (fields) fields.hidden = true;
   }
@@ -467,7 +467,7 @@ function renderEventCards(events) {
       <details><summary>来源增量</summary><ul>${fill(card.source_increment, (item) => `<li><b>${escapeHtml(item.source || "来源")}</b>${escapeHtml(item.adds || "")}</li>`)}</ul></details>
       <details><summary>来源分歧</summary><ul>${fill(card.disagreements, (item) => `<li>${escapeHtml(typeof item === "string" ? item : JSON.stringify(item))}</li>`)}</ul></details>
       <details><summary>待核内容</summary><ul>${fill(card.unverified, (item) => `<li>${escapeHtml(item)}</li>`)}</ul></details>`
-      : '<p class="muted">事件卡尚未生成，可在批次中执行打标后自动生成。</p>'}
+      : '<p class="muted">事件卡尚未生成，可在创作记录中执行打标后自动生成。</p>'}
       <details><summary>事件来源（${(event.hotspots || []).length}）</summary><ul class="event-source-list">${sources}</ul></details>
     </div>`;
   }).join("");

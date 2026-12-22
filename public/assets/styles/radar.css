@@ -19,8 +19,6 @@
 :is(#view-radar, #radar-event-drawer) .radar-hero-stats strong { color: var(--white); font: 600 34px/1.05 var(--display); font-variant-numeric: tabular-nums; }
 :is(#view-radar, #radar-event-drawer) .radar-hero-stats small { color: color-mix(in srgb, var(--white) 66%, transparent); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
 :is(#view-radar, #radar-event-drawer) .radar-tabs, :is(#view-radar, #radar-event-drawer) .radar-toolbar, :is(#view-radar, #radar-event-drawer) .radar-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-:is(#view-radar, #radar-event-drawer) .radar-tabs { padding: 7px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); }
-:is(#view-radar, #radar-event-drawer) .radar-tabs button { min-height: 36px; padding: 7px 13px; }
 :is(#view-radar, #radar-event-drawer) .radar-toolbar { margin: 2px 0 4px; }
 :is(#view-radar, #radar-event-drawer) .radar-toolbar [data-curated-basket] { margin-left: auto; }
 :is(#view-radar, #radar-event-drawer) .radar-toolbar [data-reload] { padding-inline: 4px; }
@@ -179,8 +177,6 @@
   :is(#view-radar, #radar-event-drawer) .radar-hero::after { display: none; }
   :is(#view-radar, #radar-event-drawer) .radar-hero-stats > div { padding: 13px 10px; }
   :is(#view-radar, #radar-event-drawer) .radar-hero-stats strong { font-size: 26px; }
-  :is(#view-radar, #radar-event-drawer) .radar-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  :is(#view-radar, #radar-event-drawer) .radar-tabs button { padding-inline: 6px; white-space: normal; }
   :is(#view-radar, #radar-event-drawer) .radar-toolbar [data-curated-basket], :is(#view-radar, #radar-event-drawer) .radar-toolbar [data-create] { width: 100%; margin-left: 0; }
   :is(#view-radar, #radar-event-drawer) .radar-context { flex-direction: column; gap: 7px; }
   :is(#view-radar, #radar-event-drawer) .radar-event-head { grid-template-columns: 26px minmax(0, 1fr); gap: 8px; }
@@ -298,7 +294,7 @@
 :is(#view-radar, #radar-event-drawer) .radar-news-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 4px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 :is(#view-radar, #radar-event-drawer) .radar-news-time { margin-right: 2px; color: var(--muted); font: 600 11px var(--mono); font-variant-numeric: tabular-nums; }
 :is(#view-radar, #radar-event-drawer) .radar-news-meta em { padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-subtle); color: var(--muted); font-size: 10px; font-style: normal; line-height: 1.55; white-space: nowrap; }
-:is(#view-radar, #radar-event-drawer) .radar-news-meta em.radar-news-suggestion { border-color: var(--ink-strong); background: var(--ink-strong); color: var(--white); font-weight: 700; }
+:is(#view-radar, #radar-event-drawer) .radar-news-meta em.radar-news-suggestion { border-color: var(--ink-strong); background: var(--ink-strong); color: var(--paper); font-weight: 700; }
 :is(#view-radar, #radar-event-drawer) .radar-news-meta em.radar-news-suggestion.is-pending { border-color: var(--line); background: var(--surface-subtle); color: var(--muted); font-weight: 500; }
 :is(#view-radar, #radar-event-drawer) .radar-news-meta em.radar-news-risk { color: var(--warning-text, var(--danger)); }
 :is(#view-radar, #radar-event-drawer) .radar-news-meta em.is-followed { border-color: color-mix(in srgb, var(--blue) 40%, var(--line)); color: var(--blue); }
@@ -592,12 +588,10 @@
 #view-radar .radar-hero h2 { font-size: 28px; line-height: 1.3; letter-spacing: -.025em; margin: var(--space-2) 0; }
 #view-radar .radar-hero p { font-size: var(--type-body); line-height: 1.6; }
 #view-radar .radar-hero .kicker { font-size: var(--type-caption); letter-spacing: .08em; }
-#view-radar .radar-tabs button { border-radius: var(--radius-control); font-size: var(--type-label); min-height: 40px; }
 #view-radar .radar-hero-stats { border-radius: var(--radius-control); overflow: hidden; }
 @media (max-width:760px) {
   #view-radar .radar-hero { padding: var(--space-4); gap: var(--space-3); }
   #view-radar .radar-hero h2 { font-size: 24px; }
-  #view-radar .radar-tabs button { min-height: 44px; }
 }
 
 /* The hero keeps an inverse surface in all three themes. */

@@ -189,7 +189,7 @@ function topicsPanel(event){
         ${topic.readerBenefit?`<small>读者收益：${esc(topic.readerBenefit)}</small>`:""}
         ${topic.angle?`<details><summary>切入角度</summary><p>${esc(topic.angle)}</p></details>`:""}</div></div>
       <div class="radar-topic-actions">
-        <button class="ghost-button" data-curated-topic="${topic.id}" data-curated-event="${esc(event.id)}">用此选题建创作批次</button>
+        <button class="ghost-button" data-curated-topic="${topic.id}" data-curated-event="${esc(event.id)}">用此选题建创作记录</button>
         <button class="${topic.selected?"primary-button":"ghost-button"}" data-topic-select="${topic.id}" data-selected="${topic.selected?1:0}">${topic.selected?"已采用 · 移出":"采用这个选题"}</button>
       </div>
     </article>`).join("")}
@@ -250,7 +250,7 @@ function groupQuickActions(dimension,value,count){
   const def=dimensionDefs[dimension];
   if(!def||!value||!count)return "";
   const quickCounts=[5,10,15].filter(n=>n<count);
-  return `<span class="radar-group-quick" role="group" aria-label="${esc(def.label)}「${esc(value)}」快捷创建创作批次"><span>快捷建批次</span>${quickCounts.map(n=>`<button type="button" class="ghost-button" data-quick-group-dimension="${esc(dimension)}" data-quick-group-value="${esc(value)}" data-quick-group-limit="${n}" aria-label="用${esc(def.label)}「${esc(value)}」前 ${n} 个事件快捷创建创作批次">前 ${n}</button>`).join("")}<button type="button" class="ghost-button" data-quick-group-dimension="${esc(dimension)}" data-quick-group-value="${esc(value)}" data-quick-group-limit="all" aria-label="用${esc(def.label)}「${esc(value)}」全部 ${count} 个事件快捷创建创作批次">本组全部 · ${count}</button></span>`;
+  return `<span class="radar-group-quick" role="group" aria-label="${esc(def.label)}「${esc(value)}」快捷创建创作记录"><span>快捷创作</span>${quickCounts.map(n=>`<button type="button" class="ghost-button" data-quick-group-dimension="${esc(dimension)}" data-quick-group-value="${esc(value)}" data-quick-group-limit="${n}" aria-label="用${esc(def.label)}「${esc(value)}」前 ${n} 个事件快捷创建创作记录">前 ${n}</button>`).join("")}<button type="button" class="ghost-button" data-quick-group-dimension="${esc(dimension)}" data-quick-group-value="${esc(value)}" data-quick-group-limit="all" aria-label="用${esc(def.label)}「${esc(value)}」全部 ${count} 个事件快捷创建创作记录">本组全部 · ${count}</button></span>`;
 }
 
 function dimensionPanel(data,tab){
@@ -512,7 +512,7 @@ function eventCard(event,index,opened,{drawer=false}={}){
     ${tag?.riskLevel&&tag.riskLevel!=="未评估"?`<span class="radar-chip radar-chip-risk">${esc(tag.riskLevel)}风险</span>`:""}
     ${event.tagStatus==="failed"?`<span class="radar-chip radar-chip-pending" title="${esc(event.tagError||"近期标签生成失败，下次分析会重试")}">待打标</span>`:""}`;
   const actions=`<div class="radar-event-actions radar-drawer-actions">
-    <button class="${event.newProgress?"ghost-button":"primary-button"}" data-curated-event="${esc(event.id)}">加入创作批次</button>
+    <button class="${event.newProgress?"ghost-button":"primary-button"}" data-curated-event="${esc(event.id)}">加入创作记录</button>
     <button class="ghost-button" data-follow="${event.followed?0:1}" data-event="${esc(event.id)}" aria-pressed="${event.followed}">${event.followed?"取消关注":"关注事件"}</button>
     <button class="ghost-button" data-pick-event="${esc(event.id)}" data-picked="${allPicked?1:0}">${allPicked?"移出事件素材":"选用事件素材"}</button>
     ${event.newProgress?`<button class="ghost-button" data-follow-up="${esc(event.id)}">跟进新进展</button>`:""}
@@ -620,18 +620,18 @@ function summary(data,tab){
     <p>同一事实、进展、相关评论和共同提及会按证据归组；<strong>同一批 ${Number(data.catalog?.tagLimit||100)} 个事件</strong>同时自动打上分类、地区、风险及主体/动作/场合标签，并维护事件卡（优先推荐前 20、近 72 小时热榜前 20 与已关注事件，再按时间补最近事件）。历史事件不批量补标。</p>
     <small>${judged}${data.catalog?` · 已打标 ${data.catalog.tagged||0} 个 · 事件卡 ${data.catalog.cards||0} 张`:""}。${data.cardOnly?"榜单只展示事件卡就绪的事件；无卡事件不进入事件全景。":""}最多分析最新 250 条；事件 ID 仅在当前归组内稳定。</small>`;
   if(tab==="following")return `<strong>我的关注 · ${data.followCount||0} 个事件 · ${data.progressCount||0} 个有新进展</strong>
-    <p>关注时记住当时的素材；之后同一事件新增素材，会在卡片顶部提示。关联到创作批次后，可直接打开创作档案或带着新进展继续创作。</p>
+    <p>关注时记住当时的素材；之后同一事件新增素材，会在卡片顶部提示。关联到创作记录后，可直接打开创作档案或带着新进展继续创作。</p>
     <small>${judged}。新素材归入事件由自动分析队列更新。</small>`;
   if(tab==="latest")return `<strong>近 24 小时首次发现 · ${data.items.length} 条</strong><p>这里只看新发现的原始素材；是否属于同一事件，到「事件」或「热榜」里查看。</p>`;
-  if(tab==="all")return `<strong>全部素材 · 持续保存、不随批次删除</strong><p>每条素材可查看来源角色，也可覆盖单条角色，再决定是否放入选题篮。</p>`;
-  return `<strong>选题篮 · 已选 ${data.count||0} 条素材</strong><p>采用事件选题会把对应素材一起选入。快评、贴文和图文走「建立突发快评/图文」；要写长文章就加入「创作批次」，由常规批次完成打标、事件卡、联网深研、事件信号与关系后再进编辑室。</p>`;
+  if(tab==="all")return `<strong>全部素材 · 持续保存、不随创作记录删除</strong><p>每条素材可查看来源角色，也可覆盖单条角色，再决定是否放入选题篮。</p>`;
+  return `<strong>选题篮 · 已选 ${data.count||0} 条素材</strong><p>采用事件选题会把对应素材一起选入。快评、贴文和图文走「建立突发快评/图文」；要写长文章就加入「创作记录」，由常规创作记录完成打标、事件卡、联网深研、事件信号与关系后再进编辑室。</p>`;
 }
 
 function emptyState(data){
   if(mode==="recommend")return `<div class="radar-empty"><span class="kicker">START WITH VALUE</span><h3>${data.judged?"还没有适合推荐的价值评分":"先把素材归到同一事件"}</h3><p>${data.judged?"后台队列会按账号定位评估新增或变化的事件，完成后这里会自动出现推荐。":"新素材到达后会自动归组并评估创作价值，完成后这里会自动出现推荐。"}</p></div>`;
   if(mode==="following")return `<div class="radar-empty"><span class="kicker">FOLLOW THE STORY</span><h3>还没有关注事件</h3><p>在推荐、热榜或事件全景点开事件，在右侧事件抽屉里点「关注事件」。之后有新素材进入该事件时，会在这里提示。</p><button class="ghost-button" data-tab="recommend">去为我推荐</button></div>`;
-  if(mode==="basket")return `<div class="radar-empty"><span class="kicker">TOPIC BASKET</span><h3>选题篮还是空的</h3><p>点开事件，在右侧事件抽屉里「选用事件素材」、采纳拆解出的选题，或在素材旁点「加入选题篮」。之后可建立突发快评/图文，或把已选选题加入创作批次走常规完整研判。</p><button class="ghost-button" data-tab="recommend">去挑选事件</button></div>`;
-  return `<div class="radar-empty"><span class="kicker">NO SIGNALS YET</span><h3>暂无素材</h3><p>展开上方采集设置，给一个来源选择自动模式或点击立即采集；外部工具也可直接推送到热点雷达。</p></div>`;
+  if(mode==="basket")return `<div class="radar-empty"><span class="kicker">TOPIC BASKET</span><h3>选题篮还是空的</h3><p>点开事件，在右侧事件抽屉里「选用事件素材」、采纳拆解出的选题，或在素材旁点「加入选题篮」。之后可建立突发快评/图文，或把已选选题加入创作记录走常规完整研判。</p><button class="ghost-button" data-tab="recommend">去挑选事件</button></div>`;
+  return `<div class="radar-empty"><span class="kicker">NO SIGNALS YET</span><h3>暂无素材</h3><p>前往采集源管理，为来源选择自动发现模式或立即采集。外部工具也可直接推送素材。</p></div>`;
 }
 
 function groupHeader(data,tab){
@@ -688,22 +688,22 @@ export default async function renderRadar(){
         <div><span>关注进展</span><strong>${data.progressCount??0}</strong><small>${data.followCount??0} 个关注事件</small></div>
       </div>
     </header>
-    <nav class="radar-tabs" aria-label="热点雷达视图">
+    <nav class="radar-tabs workspace-tablist" aria-label="热点雷达视图">
       ${Object.entries(tabs).map(([key,label])=>{
         const active=tab===key;
         const badge=key==="basket"?` · ${data.count||0}`:key==="following"&&data.progressCount?` · ${data.progressCount}`:"";
-        return `<button class="${active?"primary-button":"ghost-button"}" data-tab="${key}" aria-pressed="${active}">${label}${badge}</button>`;
+        return `<button data-tab="${key}" aria-pressed="${active}">${label}${badge}</button>`;
       }).join("")}
     </nav>
     <div class="radar-toolbar">
-      ${currentBatch?`<button class="ghost-button radar-continue-batch" data-continue-batch="${esc(currentBatch.id)}" title="继续当前批次：${esc(currentBatch.title||"")}">继续当前批次 →</button>`:""}
+      ${currentBatch?`<button class="ghost-button radar-continue-batch" data-continue-batch="${esc(currentBatch.id)}" title="继续当前创作记录：${esc(currentBatch.title||"")}">继续当前创作记录 →</button>`:""}
       <button class="text-button" data-reload>刷新列表</button>
-      <button class="text-button" data-go="sources">采集源管理 →</button>
-      <button class="ghost-button" data-curated-basket ${data.count?"":"disabled"}>建立创作批次 · ${data.count||0}</button>
+      <button class="text-button" data-go="sources">采集源与雷达设置 →</button>
+      <button class="ghost-button" data-curated-basket ${data.count?"":"disabled"}>建立创作记录 · ${data.count||0}</button>
       <button class="primary-button" data-create ${data.count?"":"disabled"}>建立突发快评/图文 · ${data.count||0}</button>
     </div>
-    ${quickPickable&&quickAvailable?`<div class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作批次">
-      <span class="radar-quick-pick-copy"><b>快捷建批次</b><small>按当前榜单顺序选择前几个事件，包含各自全部素材</small></span>
+    ${quickPickable&&quickAvailable?`<div class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作记录">
+      <span class="radar-quick-pick-copy"><b>快捷创作</b><small>按当前榜单顺序选择前几个事件，包含各自全部素材</small></span>
       <span class="radar-quick-pick-actions">${[5,10,15].map(count=>`<button type="button" class="ghost-button" data-quick-curated="${count}">前 ${count} 个事件</button>`).join("")}</span>
     </div>`:""}
     ${activityNotice()}
@@ -766,7 +766,7 @@ async function composeCurated(){
   if(!items.length)return toast("选题篮为空");
   await openCuratedBatch({
     title:topics[0]?.title||items[0].title,
-    summary:`已选 ${items.length} 条素材${topics.length?` · ${topics.length} 个选题`:""}。全部素材将进入常规批次深研，不再做 Top-K 筛选。`,
+    summary:`已选 ${items.length} 条素材${topics.length?` · ${topics.length} 个选题`:""}。全部素材将进入常规创作记录深研，不再做 Top-K 筛选。`,
     radarLink:{itemIds:items.map(i=>i.id),topicIds:topics.map(t=>t.id).filter(Number.isSafeInteger)},
   });
 }
@@ -776,7 +776,7 @@ async function composeCuratedFromEvent(event){
   const topic=event.topics?.find(t=>t.selected)||event.topics?.[0];
   await openCuratedBatch({
     title:topic?.title||event.title,
-    summary:`1 个事件 · ${event.items.length} 条素材${topic?` · 选题「${topic.title}」`:""}。全部素材将进入常规批次深研，不再做 Top-K 筛选。`,
+    summary:`1 个事件 · ${event.items.length} 条素材${topic?` · 选题「${topic.title}」`:""}。全部素材将进入常规创作记录深研，不再做 Top-K 筛选。`,
     radarLink:{eventIds:[String(event.id)]},
   });
 }
@@ -787,7 +787,7 @@ async function composeCuratedFromTopic(topicId,eventId){
   if(!event||!topic)return toast("选题已变化，请刷新列表后重试", "error");
   await openCuratedBatch({
     title:topic.title,
-    summary:`1 个选题「${topic.title}」及其对应素材将进入常规批次深研，不再做 Top-K 筛选。`,
+    summary:`1 个选题「${topic.title}」及其对应素材将进入常规创作记录深研，不再做 Top-K 筛选。`,
     radarLink:{topicIds:[Number(topicId)]},
   });
 }
@@ -802,11 +802,11 @@ async function composeCuratedFromRanking(count){
     pool=data.items||[];
   }
   const picked=(pool||[]).filter(event=>event?.id&&event.items?.length).slice(0,requested);
-  if(!picked.length)return toast("当前榜单没有可用于创作批次的事件");
+  if(!picked.length)return toast("当前榜单没有可用于创作记录的事件");
   const materials=picked.reduce((sum,event)=>sum+(event.items?.length||0),0);
   await openCuratedBatch({
     title:`榜单前 ${picked.length} 个事件`,
-    summary:`已从当前榜单选择前 ${picked.length} 个事件 · ${materials} 条素材，全部进入常规批次深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}${picked.length<requested?"\n当前榜单可用事件不足，已选择全部。":""}`,
+    summary:`已从当前榜单选择前 ${picked.length} 个事件 · ${materials} 条素材，全部进入常规创作记录深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}${picked.length<requested?"\n当前榜单可用事件不足，已选择全部。":""}`,
     radarLink:{eventIds:picked.map(event=>String(event.id))},
   });
 }
@@ -821,7 +821,7 @@ async function composeCuratedFromGroup(dimension,value,limit){
   }
   if(!events.length)events=(currentData?.items||[]).filter(event=>(event.tags?.[def.tagKey]||[]).includes(value));
   const pool=events.filter(event=>event?.id);
-  if(!pool.length)return toast(`当前${def.label}分组没有可用于创作批次的事件`);
+  if(!pool.length)return toast(`当前${def.label}分组没有可用于创作记录的事件`);
   const requested=limit==="all"?pool.length:Math.min(Math.max(Number(limit)||0,1),pool.length);
   const picked=pool.slice(0,requested);
   const materials=picked.reduce((sum,event)=>sum+(event.items?.length||0),0);
@@ -829,7 +829,7 @@ async function composeCuratedFromGroup(dimension,value,limit){
   const scope=all?`全部 ${pool.length} 个事件`:`前 ${picked.length} 个事件（共 ${pool.length} 个）`;
   await openCuratedBatch({
     title:`${def.label} · ${value} · ${all?`全部 ${pool.length} 个事件`:`前 ${picked.length} 个事件`}`,
-    summary:`已从事件全景选择${def.label}「${value}」：${scope} · ${materials} 条素材，全部进入常规批次深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}`,
+    summary:`已从事件全景选择${def.label}「${value}」：${scope} · ${materials} 条素材，全部进入常规创作记录深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}`,
     radarLink:{eventIds:picked.map(event=>String(event.id))},
   });
 }

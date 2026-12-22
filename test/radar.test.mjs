@@ -12,9 +12,9 @@ function setup(t,collect=async()=>[],options={}){
 }
 const item={title:'消息',url:'https://example.org/a?utm_source=demo#x'};
 
-test('雷达工具栏「建立创作批次」按无值属性存在性触发，不被 falsy 跳过',()=>{
+test('雷达工具栏「建立创作记录」按无值属性存在性触发，不被 falsy 跳过',()=>{
   const source=fs.readFileSync(new URL('../public/src/views/radar.js',import.meta.url),'utf8');
-  assert.match(source,/data-curated-basket \$\{data\.count\?"":"disabled"\}>建立创作批次/);
+  assert.match(source,/data-curated-basket \$\{data\.count\?"":"disabled"\}>建立创作记录/);
   assert.match(source,/const curatedBasket="curatedBasket" in d;/);
   assert.match(source,/if\(curatedBasket\|\|d\.curatedEvent\|\|d\.curatedTopic\)\{/);
   assert.match(source,/if\(curatedBasket\)await composeCurated\(\);/);
@@ -385,33 +385,33 @@ test('列表口径与统计默认折叠，采集设置统一迁入采集源管�
   assert.match(radar,/<details class="radar-context-details" \$\{contextOpen\?"open":""\}>/);
   assert.match(radar,/data-context-toggle-copy/);
   assert.match(radar,/radar-context-summary-meta/);
-  assert.match(radar,/data-go="sources">采集源管理 →/,'雷达保留去采集源管理的入口');
+  assert.match(radar,/data-go="sources">采集源与雷达设置 →/,'雷达保留去采集源管理的入口');
   assert.match(radar,/root\.addEventListener\("toggle",[\s\S]*?contextOpen=details\.open/,'展开状态跨自动刷新保留');
-  assert.match(html,/id="radar-source-settings"[\s\S]*?data-radar-source-list/,'采集源管理页包含雷达采集设置面板');
-  assert.ok(html.indexOf('id="view-sources"')<html.indexOf('id="radar-source-settings"'));
-  assert.match(sources,/import \{ bindRadarSourceSettings, loadRadarSourceSettings \} from "\.\/radar-source-settings\.js"/);
-  assert.match(sources,/bindRadarSourceSettings\(settings\)/);
-  assert.match(sources,/loadRadarSourceSettings\(settings\)/);
-  assert.match(sources,/renderSubscriptions\(\); await loadRadarSourceSettings\(\)/,'订阅源启停后刷新雷达采集设置');
-  assert.match(settings,/export async function loadRadarSourceSettings/);
-  assert.match(settings,/export function bindRadarSourceSettings/);
-  assert.match(settings,/request\("\/api\/radar\/sources"\)/);
+  assert.doesNotMatch(html,/id="radar-source-settings"/,'不再单独展示雷达来源面板');
+  assert.match(html,/id="subscription-list"/);
+  assert.match(sources,/import \{ radarControls, radarSourceMeta \}/);
+  assert.match(sources,/request\("\/api\/radar\/sources"\)/);
+  assert.match(sources,/byKey\.get\(key\)/,'通过来源键关联雷达配置');
+  assert.match(sources,/renderRadarSettings\(item\.radar\)/);
+  assert.match(sources,/\/api\/radar\/configure/);
+  assert.match(sources,/\/api\/radar\/refresh/);
+  assert.match(settings,/export function radarControls/);
   assert.match(settings,/data-source-mode=/);
   assert.match(settings,/data-source-role=/);
-  assert.match(settings,/data-refresh=/);
+  assert.match(settings,/data-radar-refresh=/);
   assert.match(routes,/pathname==='\/api\/radar\/sources'[\s\S]*?radar\.status\(\)/,'雷达来源设置通过独立 GET 接口读取');
   assert.doesNotMatch(radarCss,/\.radar-settings|\.radar-source-controls|\.radar-source-id/,'旧设置样式已从雷达样式包移除');
-  assert.match(systemCss,/#view-sources \.radar-settings, #view-sources \.radar-source-settings \{/,'设置样式随页面迁入 system 样式包');
+  assert.match(systemCss,/#view-sources \.subscription-row \.source-radar-settings \{/,'设置样式随页面迁入 system 样式包');
   assert.match(systemCss,/#view-sources \.radar-source-controls/);
 });
 
-test('推荐/热榜/升温最快榜单支持快捷选择前 5/10/15 个事件创建创作批次',()=>{
+test('推荐/热榜/升温最快榜单支持快捷选择前 5/10/15 个事件创建创作记录',()=>{
   const read=(file)=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
   const radar=read('../public/src/views/radar.js');
   const radarCss=read('../public/assets/styles/radar.css');
   for (const needle of [
     'const quickPickable=["recommend","hot","rising"].includes(mode);',
-    'class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作批次"',
+    'class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作记录"',
     '[5,10,15].map(count=>`<button type="button" class="ghost-button" data-quick-curated="${count}">前 ${count} 个事件</button>`)',
     'async function composeCuratedFromRanking(count){',
     'title:`榜单前 ${picked.length} 个事件`',
@@ -427,7 +427,7 @@ test('推荐/热榜/升温最快榜单支持快捷选择前 5/10/15 个事件创
   assert.match(radarCss,/\.curated-batch-selection \{[\s\S]*?white-space: pre-line/);
 });
 
-test('事件全景按主体/动作/场合分组提供快捷创建创作批次',()=>{
+test('事件全景按主体/动作/场合分组提供快捷创作创作记录',()=>{
   const read=(file)=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
   const radar=read('../public/src/views/radar.js');
   const radarCss=read('../public/assets/styles/radar.css');
@@ -448,4 +448,16 @@ test('事件全景按主体/动作/场合分组提供快捷创建创作批次',(
   ]) assert.ok(radar.includes(needle), `事件全景快捷建批次缺少：${needle}`);
   assert.match(radarCss,/\.radar-group-quick \{/);
   assert.match(radarCss,/\.radar-dimension-quick \{/);
+});
+
+test('热点档案只归档采集来源热点，不混入每日早报与创作选题',()=>{
+  const read=(file)=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
+  const repo=read('../server/platform/persistence/repositories/hotspot-repository.mjs');
+  const hotspots=read('../public/src/views/hotspots.js');
+  const html=read('../public/index.html');
+  assert.match(repo,/b\.batch_type<>'daily'/,'热点档案排除每日早报容器');
+  assert.match(repo,/h\.source_group NOT IN \('manual','radar-curated'\)/,'热点档案排除手动补入与创作选题导入');
+  assert.match(hotspots,/共 \$\{total\} 条采集热点/);
+  assert.match(html,/只归档采集来源的热点素材，不包含每日早报与创作选题导入/);
+  assert.match(html,/id="batch-result-count"/);
 });

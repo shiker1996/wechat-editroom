@@ -173,7 +173,7 @@ test('新版早报批次进入 batch-switcher，历史早报仍挂在原批次�
   assert.doesNotMatch(dashboard,/<optgroup/,'切换器按创建时间倒序平铺，不再分组');
   assert.match(dashboard,/const ordered = \[\.\.\.activeBatches\]\.sort\(\(a,b\) =>/);
   assert.match(dashboard,/Date\.parse\(b\.created_at\) \|\| 0\) - \(Date\.parse\(a\.created_at\) \|\| 0\)/,'切换器按创建时间倒序排列');
-  assert.match(dashboard,/const type=batch\.batch_type==="daily"\?"每日早报":"创作批次"/,'每个选项带批次类型前缀');
+  assert.match(dashboard,/const type=batch\.batch_type==="daily"\?"每日早报":"创作记录"/,'每个选项带创作记录类型前缀');
   assert.match(dashboard,/ordered\.map\(batch => \{/);
   assert.match(dashboard,/escapeHtml\(type\)/);
   assert.match(main,/selected\?\.batch_type === "daily" && \["dashboard", "overview"\]\.includes\(current\)/);
@@ -182,7 +182,9 @@ test('新版早报批次进入 batch-switcher，历史早报仍挂在原批次�
   assert.match(daily,/state\.pendingDailyBatchId/);
   assert.match(daily,/requestDaily\(range,\{batchId:archiveBatchId\}\)/);
   assert.match(stateFile,/pendingDailyBatchId: ""/);
-  assert.match(batches,/const manageable=state\.batches\.filter\(\(batch\)=>batch\.batch_type!=="daily"\)/,'创作管理台账仍只列创作批次');
+  assert.match(batches,/const all = \[\.\.\.state\.batches\]\.sort/,'创作管理合并展示含每日早报的全量创作记录');
+  assert.match(batches,/recordTime\(b\) - recordTime\(a\)/,'创作管理按时间倒序');
+  assert.match(batches,/data-daily-record=/,'每日早报在创作管理中可进入每日早报页');
   assert.match(routes,/const includeDaily = \['1', 'true'\]\.includes/);
   assert.match(repo,/list\(limit = 60, \{ includeDaily = false \} = \{\}\)/);
   assert.match(repo,/WHERE b\.batch_type<>'daily' ORDER BY batch_date DESC, created_at DESC LIMIT \?`\)\.all\(limit\)/,'limit 只约束创作批次');

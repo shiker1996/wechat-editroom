@@ -32,10 +32,10 @@
 | `media-routes.mjs` | 配图工作区、排版 `/ai/typeset`、AI 视觉文章封面、文档列表、可视化规划与决策 |
 | `article-routes.mjs` | 编辑会（同步与流式）、writer / stage 技能选择、文档修订、来源抓取、`/ai/draft`、`/ai/article` |
 | `social-card-routes.mjs` | 卡片编辑会、卡片页 CRUD / layout、social-cards 文件与 ZIP、渠道、仓库巡检、`/ai/social-card` |
-| `batch-routes.mjs` | 批次 CRUD、采集、排名、社交排名、热点全景和删除影响评估 |
+| `batch-routes.mjs` | 创作记录 CRUD、采集、排名、社交排名、热点全景和删除影响评估 |
 | `candidate-routes.mjs` | 候选池、综合候选、突发素材、自定义图文、自主写作和候选轨道 |
 | `task-routes.mjs` | 打标、研究、自动化、事件卡、日报与任务查询 |
-| `route-helpers.mjs` | 路由响应、批次装饰、事件卡关联、事件事实和文件写入辅助 |
+| `route-helpers.mjs` | 路由响应、创作记录装饰、事件卡关联、事件事实和文件写入辅助 |
 
 路由目录另含 `system-restore-transactions.mjs`（恢复事务辅助）和 README；它们不计入 11 个 HTTP 路由模块。
 
@@ -64,20 +64,20 @@
 - 整库导入与 `foreign_key_check` 由 `DatabaseRestoreService` 承担，生成快照等领域数据由对应 Repository 存取。
 - 同目录：`config.mjs`（部署参数与内置默认值）、`env.mjs`、`workspace-paths.mjs`（`articles/`、`topics/`、`social-cards/` 等产物目录）。模型服务商运行配置由 `extension_settings` 统一持久化；外观主题偏好保存在工作区 `data/appearance-theme.txt`，由浏览器和桌面端共用服务读取与写入。
 
-### 核心实体关系（批次 / 热点 / 事件 / 选题）
+### 核心实体关系（创作记录 / 热点 / 事件 / 选题）
 
-- **批次（`batches`）→ 热点（`hotspots`）**：一批采集 N 条热点，热点 = 一条报道 = 一个原始 URL；每条热点最多一份原文快照（`hotspot_sources`，按 `hotspot_id` 单行覆盖）。
-- **事件无实体表**：由 `clusterItems`（`server/features/research/application/research-pipeline.mjs`）按热点的 `eventKey` 标签在读取时实时聚类派生；`event_id = 'E' + sha1(eventKey)[:10]`，由指纹哈希决定，与输入顺序、成员增减无关，重算稳定。事件的持久化产物是事件卡文件（`topics/<批次>/sources/event-cards.json`，按 `event_id` 关联）与突发批次的 `breaking_analyses` 表。
+- **创作记录（`batches`）→ 热点（`hotspots`）**：一批采集 N 条热点，热点 = 一条报道 = 一个原始 URL；每条热点最多一份原文快照（`hotspot_sources`，按 `hotspot_id` 单行覆盖）。
+- **事件无实体表**：由 `clusterItems`（`server/features/research/application/research-pipeline.mjs`）按热点的 `eventKey` 标签在读取时实时聚类派生；`event_id = 'E' + sha1(eventKey)[:10]`，由指纹哈希决定，与输入顺序、成员增减无关，重算稳定。事件的持久化产物是事件卡文件（`topics/<创作记录>/sources/event-cards.json`，按 `event_id` 关联）与突发创作记录的 `breaking_analyses` 表。
 - **选题（`candidates`）**：普通选题经 `candidates.hotspot_id` 单指一个热点；综合（composite）选题经 `candidate_hotspots` 关联多个热点（成员关系，决定选题归属哪些事件）。选题的"关联事件" = 其成员热点聚类落到的事件（`eventGroupsForCandidate`）。
 - **候选级补充来源（`candidate_sources`）**：编辑会中作者粘贴的外部报道链接，抓取快照按 `(candidate_row_id, url)` 覆盖存储；不属于任何热点/事件，由 `eventGroupsForCandidate` 以"用户补充来源"合成分组注入事实基座（与 `hotspot_sources` 的热点级快照并列）。
 - **对话资源目录**：`url.fetch` 成功后将正文回填到资源目录；`cap_content_passage_retrieve` 根据 `resourceIds` 解析同一资源的正文，不再要求模型把抓取结果重新拼成另一种资源。资源解析失败属于确定性工具错误，会通过 Agent 错误事件返回。
 
 ## 后台任务
 
-- `server/platform/jobs/job-manager.mjs`：非 AI **采集任务**，内存 Map 按批次防重，并行跑 Reddit（CDP）与 RSSHub / GitHub 采集，逐源写 `source_runs` / `subscription_runs`。
-- `server/platform/jobs/ai-job-manager.mjs`：**AI 任务调度器**，只负责排队、并发上限、批次/候选互斥、thinking 日志、状态持久化与统一异常收口。
-- `server/platform/jobs/ai-job-handlers.mjs`：12 类 AI 任务的显式注册表，集中声明合法任务类型、批次级互斥类型以及各流水线参数映射。
-- `server/platform/jobs/auto-pipeline.mjs`：`auto` 复合流程，普通批次串联打标 → 事件卡 → 研判，突发批次转入突发事实分析。
+- `server/platform/jobs/job-manager.mjs`：非 AI **采集任务**，内存 Map 按创作记录防重，并行跑 Reddit（CDP）与 RSSHub / GitHub 采集，逐源写 `source_runs` / `subscription_runs`。
+- `server/platform/jobs/ai-job-manager.mjs`：**AI 任务调度器**，只负责排队、并发上限、创作记录/候选互斥、thinking 日志、状态持久化与统一异常收口。
+- `server/platform/jobs/ai-job-handlers.mjs`：12 类 AI 任务的显式注册表，集中声明合法任务类型、创作记录级互斥类型以及各流水线参数映射。
+- `server/platform/jobs/auto-pipeline.mjs`：`auto` 复合流程，普通创作记录串联打标 → 事件卡 → 研判，突发创作记录转入突发事实分析。
 - 持久化：内存与 `ai_runs` 表双写，`GET /api/jobs/:id` 先查内存再回退数据库。**重启后任务视为结束，不做断点续跑**；逐行内存日志不恢复，数据库审计仍在。
 - `server/features/research/llm/tasks.mjs`：研究业务模型任务单元（热点打标 `tagBatch`、快速起草 `draftArticle`）。
 
@@ -151,7 +151,7 @@ Agent Harness 改造把运行时概念收敛为四种对象分工：**Skill**（
 
 > 上图展示 Adapter → Facade → Skill 解析 → 输入门禁 → 快照冻结 →（agent-skill：模型循环 + Tool Broker）/（stage-skill：确定性阶段）→ 结果返回的完整时序。
 
-业务迁移状态：编辑会、自主写作、自定义图文与共享 AI 视觉文档经 `runSkill`（agent-skill）启动；文章、日报、社交卡 Pipeline 的 `Gateway.complete` 阶段经 `bindPipelineHarnessGateway` 以 `stage-skill` 运行并各自创建独立 Agent Run；批次 AI Job 建立 `batch-job:<type>` 根 Run 生命周期，`ai_runs` 仍作页面兼容状态来源。
+业务迁移状态：编辑会、自主写作、自定义图文与共享 AI 视觉文档经 `runSkill`（agent-skill）启动；文章、日报、社交卡 Pipeline 的 `Gateway.complete` 阶段经 `bindPipelineHarnessGateway` 以 `stage-skill` 运行并各自创建独立 Agent Run；创作记录 AI Job 建立 `batch-job:<type>` 根 Run 生命周期，`ai_runs` 仍作页面兼容状态来源。
 
 ## 素材简报（material-brief）
 
@@ -168,9 +168,9 @@ Agent Harness 改造把运行时概念收敛为四种对象分工：**Skill**（
 
 ## 两条流水线
 
-### 批次自动化管线
+### 创作记录自动化管线
 
-![批次自动化管线](./diagrams/batchPipeline.png)
+![创作记录自动化管线](./diagrams/batchPipeline.png)
 
 整个管线从采集到发布经历：采集 → 打标 → 聚类/事件解析 → 研判评分 → 编辑会 → 成稿 → 排版/封面/社交卡片。
 
@@ -209,7 +209,7 @@ Agent Harness 改造把运行时概念收敛为四种对象分工：**Skill**（
 
 | 目录 | 内容 |
 |---|---|
-| `server/features/` | 按业务能力组织的垂直入口与用例：研究、图文、文章、采集、批次、内容规划、素材和内容反馈 |
+| `server/features/` | 按业务能力组织的垂直入口与用例：研究、图文、文章、采集、创作记录、内容规划、素材和内容反馈 |
 | `server/platform/` | HTTP、配置、环境、Store、任务、LLM、工具、集成和插件运行时 |
 | `server/shared/domain/` | 跨业务复用的规则、事实模型与 Schema；保持纯业务依赖方向 |
 | `server/platform/http/routes/` | 已抽出的 HTTP 路由模块 |

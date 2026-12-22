@@ -9,7 +9,7 @@ const NEXT_ACTION_LABELS = Object.freeze({
   recheck_review: '重新审核或人工确认',
   save_document: '保存终稿并完成审核',
   inspect_artifacts: '检查已生成产物',
-  inspect_context: '检查输入与批次上下文',
+  inspect_context: '检查输入与创作记录上下文',
 });
 
 export function recoveryActionLabel(failure = {}) {

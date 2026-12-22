@@ -27,7 +27,7 @@
 | 项目级 MCP 与 Skills | 安装在见字项目内。各客户端共用业务工具与流程规则；Codex、WorkBuddy 有安装预设，其他支持本机 MCP 的客户端可手动连接。 |
 | 见字工作台内部模型 | 可选。只有用户明确选择工作台内部 AI 路径时才需要；默认外部 Agent 用当前会话完成研判、成稿、排版、封面和图文生成。 |
 
-外部 Agent 使用当前会话模型完成分析和生成。MCP 的校验职责按产物类型区分：文章保存接口负责保存文档；`jianzi_article_local_audit` 可选地提醒 Markdown 结构、长度和标题风险，不替代事实核验或审稿，也不会因这些提醒阻止保存。排版、封面和图文提交则由工作台执行各自的结构/内容门禁；图文生成可使用浏览器审计，提交后截图并归档。因此默认外部 Agent 流程不要求配置见字内部模型。账号画像、采集源配置和批次数据仍由工作台保存和管理。
+外部 Agent 使用当前会话模型完成分析和生成。MCP 的校验职责按产物类型区分：文章保存接口负责保存文档；`jianzi_article_local_audit` 可选地提醒 Markdown 结构、长度和标题风险，不替代事实核验或审稿，也不会因这些提醒阻止保存。排版、封面和图文提交则由工作台执行各自的结构/内容门禁；图文生成可使用浏览器审计，提交后截图并归档。因此默认外部 Agent 流程不要求配置见字内部模型。账号画像、采集源配置和创作记录数据仍由工作台保存和管理。
 
 ### 外部 Agent 的流程续接
 
@@ -37,7 +37,7 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 
 ### DeepSeek Harness 桌面端：在原生面板中使用见字 MCP
 
-官方 DeepSeek Harness 桌面应用（[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)）可安装见字内容工作台插件。插件在 DSH 原生面板展示工作流入口、批次与选题、内容日历和产物抽屉；按钮只把任务草稿放入原生会话，用户发送后，DSH Agent 通过插件附带的 `jianzi_*` MCP 工具操作见字本机服务。面板不会嵌入见字网页；写作和内容生成使用当前 DSH 会话模型，默认不需要配置见字内部模型。
+官方 DeepSeek Harness 桌面应用（[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)）可安装见字内容工作台插件。插件在 DSH 原生面板展示工作流入口、创作记录与选题、内容日历和产物抽屉；按钮只把任务草稿放入原生会话，用户发送后，DSH Agent 通过插件附带的 `jianzi_*` MCP 工具操作见字本机服务。面板不会嵌入见字网页；写作和内容生成使用当前 DSH 会话模型，默认不需要配置见字内部模型。
 
 操作时，DSH 当前会话需打开见字项目目录，见字工作台服务也需在同一台电脑运行。项目级 Skills 提供具体流程规则；MCP 提供业务读写、健康检查和产物查询。未连接时可从面板准备启动任务；若需从空目录初始化项目，使用「检查环境」流程，Agent 必须先说明并征求克隆确认，不覆盖已有文件，也不会擅自安装 RSSHub。
 
@@ -95,7 +95,7 @@ npm run jianzi -- doctor --json
 
 例如可以这样提出请求：
 
-> 请从 `https://github.com/shiker1996/wechat-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用，再带我设置账号画像和采集源。每个来源先测试，不要自动启动批次采集。默认使用 WorkBuddy 当前会话生成，不配置见字内部模型。
+> 请从 `https://github.com/shiker1996/wechat-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用，再带我设置账号画像和采集源。每个来源先测试，不要自动启动创作记录采集。默认使用 WorkBuddy 当前会话生成，不配置见字内部模型。
 
 项目克隆完成后，WorkBuddy 还可以读取仓库中的 Skill 与连接器说明，继续完成下文配置。WorkBuddy 的 MCP 进程必须运行在能访问项目文件和本机工作台的同一台电脑上。
 
@@ -181,7 +181,7 @@ npm run jianzi -- account update --file .\account-context.json
 
 ### 内容反馈与反哺草案
 
-MCP Agent 可用 `jianzi_content_feedback_import` 导入你明确上传的公众号后台表格。它先合并导入、自动索引并匹配指标，再关联本批次已确认的本地正文/图文文案，之后才刷新内容反馈快照和策略建议。返回值包含 `content_links` 的成功、缺少本地文件和失败计数；如果本批次正文关联不完整，先处理关联问题，不要拿旧快照代替新导入内容生成草案。支持 CSV/TSV、旧版 XLS 原始字节，或 Agent 从附件准确提取的完整 CSV/TSV 文本；XLSX 二进制需先转换，表头必须符合所选导入类型。导入、正文关联和快照刷新不会改写账号配置、技能或 Prompt。导入工具会返回结构化 `next_action`；若用户本轮同时要求生成草案，关联完成且证据范围可用时，Agent 应直接继续调用生成工具，不必再问用户是否继续。
+MCP Agent 可用 `jianzi_content_feedback_import` 导入你明确上传的公众号后台表格。它先合并导入、自动索引并匹配指标，再关联本创作记录已确认的本地正文/图文文案，之后才刷新内容反馈快照和策略建议。返回值包含 `content_links` 的成功、缺少本地文件和失败计数；如果本创作记录正文关联不完整，先处理关联问题，不要拿旧快照代替新导入内容生成草案。支持 CSV/TSV、旧版 XLS 原始字节，或 Agent 从附件准确提取的完整 CSV/TSV 文本；XLSX 二进制需先转换，表头必须符合所选导入类型。导入、正文关联和快照刷新不会改写账号配置、技能或 Prompt。导入工具会返回结构化 `next_action`；若用户本轮同时要求生成草案，关联完成且证据范围可用时，Agent 应直接继续调用生成工具，不必再问用户是否继续。
 
 需要 AI 调整时，再调用 `jianzi_content_feedback_adjustment_generate` 生成文章或图文草案，并用 `jianzi_content_feedback_adjustments_list` 查看。草案只保存为待确认记录。查看 diff 后，只有你明确要求应用时，Agent 才能调用 `jianzi_content_feedback_adjustment_confirm`；也可用 `jianzi_content_feedback_adjustment_reject` 拒绝草案。其他常用工具：`jianzi_content_feedback_get`、`jianzi_content_feedback_strategy`。
 
@@ -189,11 +189,11 @@ MCP Agent 可用 `jianzi_content_feedback_import` 导入你明确上传的公众
 
 建议先让 Agent 盘点可用能力和现有配置，再决定启用哪些来源：
 
-> 检查当前支持的采集器、采集源和配置状态。告诉我每种来源需要的前置条件和凭据；不要先启动批次采集。我们确认来源和配置后，再逐个保存并测试。
+> 检查当前支持的采集器、采集源和配置状态。告诉我每种来源需要的前置条件和凭据；不要先启动创作记录采集。我们确认来源和配置后，再逐个保存并测试。
 
 Codex 会先读取采集器列表、能力目录、配置结构和现有来源。不同来源可能需要 RSS/Atom 地址、RSSHub 路由、Reddit 登录环境或服务商凭据。Codex 应根据工作台提供的字段结构询问必要信息，不应猜字段或输出密钥。
 
-保存来源前，先核对来源类型、名称、地址/路由和启用状态。每个来源保存后单独测试，再回读来源列表，说明成功、失败和仍缺少的前置条件。测试通过不代表已经执行批次采集；是否采集由你决定。
+保存来源前，先核对来源类型、名称、地址/路由和启用状态。每个来源保存后单独测试，再回读来源列表，说明成功、失败和仍缺少的前置条件。测试通过不代表已经执行创作记录采集；是否采集由你决定。
 
 CLI 查询入口：
 
@@ -220,15 +220,15 @@ npm run jianzi -- sources test --id <采集源ID>
 
 ### 6.1 采集与研判
 
-> 新建一个今天的科技热点批次，使用已配置的来源采集。完成后告诉我哪些来源失败、有哪些候选热点；先给我研判结果，不要自动把所有热点都加入文章候选。
+> 新建一个今天的科技热点创作记录，使用已配置的来源采集。完成后告诉我哪些来源失败、有哪些候选热点；先给我研判结果，不要自动把所有热点都加入文章候选。
 
-可通过 CLI 查看批次、创建批次、启动采集和查看排名：
+可通过 CLI 查看创作记录、创开始创作、启动采集和查看排名：
 
 ```powershell
 npm run jianzi -- batch list --json
 npm run jianzi -- batch create --title "科技热点"
-npm run jianzi -- batch collect --batch <批次ID>
-npm run jianzi -- batch ranking --batch <批次ID>
+npm run jianzi -- batch collect --batch <创作记录ID>
+npm run jianzi -- batch ranking --batch <创作记录ID>
 ```
 
 外部 Agent 完成热点打标和全部事件事实卡后，调用 `jianzi_research_stage_prepare`。工作台返回原研判 pipeline 下一次模型调用的 `messages`、`jsonMode`、`tools` 和 `taskId`；Agent 根据这些输入生成原始结果，再调用 `jianzi_research_stage_submit`。重复到返回 `completed`，工作台会按原有规则生成文章候选池和图文预选池。这个过程无需在工作台配置模型。中途更改热点或事件卡时，用 `prepare` 的 `reset: true` 重新开始。
@@ -236,15 +236,15 @@ npm run jianzi -- batch ranking --batch <批次ID>
 同一流程也可通过 CLI 执行，JSON 阶段的文件填写 JSON 对象，单事件研判报告填写 Markdown：
 
 ```powershell
-npm run jianzi -- research prepare --batch <批次ID>
-npm run jianzi -- research submit --batch <批次ID> --task <任务ID> --file <输出文件>
+npm run jianzi -- research prepare --batch <创作记录ID>
+npm run jianzi -- research submit --batch <创作记录ID> --task <任务ID> --file <输出文件>
 ```
 
-AI 自动研判可使用 `npm run jianzi -- batch auto --batch <批次ID>`。命令返回后台任务时，使用 `npm run jianzi -- job wait --job <任务ID> --timeout 240` 等待，并根据任务最终状态报告结果。
+AI 自动研判可使用 `npm run jianzi -- batch auto --batch <创作记录ID>`。命令返回后台任务时，使用 `npm run jianzi -- job wait --job <任务ID> --timeout 240` 等待，并根据任务最终状态报告结果。
 
 ### 6.2 文章成稿、排版与封面
 
-> 从批次 `<批次ID>` 的候选中，结合账号画像比较选题。对选中的候选，先调用项目原文抓取工具并核对结果，再向我说明事实依据、未知项和风险；我确认编辑判断后锁题并生成待审草稿。请明确告知草稿状态，等我审阅并确认文章内容后再标记终稿、继续生成 AI 排版和封面。编辑判断确认不等于终稿确认。
+> 从创作记录 `<创作记录ID>` 的候选中，结合账号画像比较选题。对选中的候选，先调用项目原文抓取工具并核对结果，再向我说明事实依据、未知项和风险；我确认编辑判断后锁题并生成待审草稿。请明确告知草稿状态，等我审阅并确认文章内容后再标记终稿、继续生成 AI 排版和封面。编辑判断确认不等于终稿确认。
 
 默认由 Codex 当前会话完成文章、排版和封面。文章通过 `jianzi_article_document_save` 保存；可选调用 `jianzi_article_local_audit` 获取确定性提醒，但仍由外部 Agent 完成事实核验和审稿，并按流程等待用户确认后再保存终稿。排版与封面提交会由工作台执行相应门禁并归档。只有用户明确要求见字内部 AI 时，才调用内部生成工具并确认模型已配置。排版、封面或图文提交成功后，从工具结果 `artifactEntries` 取出预览入口，在最终回复中附上可点击链接；异步任务则从 `jianzi_job_wait` 结果读取入口。
 
@@ -256,13 +256,13 @@ AI 自动研判可使用 `npm run jianzi -- batch auto --batch <批次ID>`。命
 
 ### 6.4 自主写作与自定义图文
 
-用户已有主题、不需要从热点池选题时，外部 Agent 可在一个已有或新建批次中直接创建自主写作项目：
+用户已有主题、不需要从热点池选题时，外部 Agent 可在一个已有或新建创作记录中直接创建自主写作项目：
 
-> 在当前批次创建一篇关于 `<主题>` 的使用教程。读者是 `<读者>`，适用环境是 `<版本/环境>`，至少列出两步操作和三条有来源等级的事实要点。创建项目后由你当前会话写稿，不调用见字内部模型。
+> 在当前创作记录创建一篇关于 `<主题>` 的使用教程。读者是 `<读者>`，适用环境是 `<版本/环境>`，至少列出两步操作和三条有来源等级的事实要点。创建项目后由你当前会话写稿，不调用见字内部模型。
 
 MCP 调用 `jianzi_independent_article_create` 建立文章候选和事实基座，工具会延迟内部生成；教程模式要求运行环境、至少两个步骤，核心要点至少三条并标明 `【体验】`、`【素材】` 或 `【建议】`。心得经验模式还要求明确核心观点。随后使用文章文档工具保存稿件，并按文章流程审阅、确认后再排版。
 
-同样，自选主题制作教程、清单或观点图文时，调用 `jianzi_custom_social_create` 创建自定义图文候选和事实基座。至少提供三条带来源等级的核心要点；外部 Agent 再读取事实与门禁、制定并锁定故事板、生成视觉 HTML，逐页审计后通过 `jianzi_card_visual_submit` 提交。该路径不要求先有批次热点，也不调用见字内部模型。
+同样，自选主题制作教程、清单或观点图文时，调用 `jianzi_custom_social_create` 创建自定义图文候选和事实基座。至少提供三条带来源等级的核心要点；外部 Agent 再读取事实与门禁、制定并锁定故事板、生成视觉 HTML，逐页审计后通过 `jianzi_card_visual_submit` 提交。该路径不要求先有创作记录热点，也不调用见字内部模型。
 
 ## 7. 常用 CLI 命令
 
@@ -274,7 +274,7 @@ npm run jianzi -- doctor --json
 npm run jianzi -- account profile
 npm run jianzi -- batch list --json
 npm run jianzi -- candidate get --candidate <候选ID>
-npm run jianzi -- article documents --batch <批次ID> --candidate <候选ID> --kind final
+npm run jianzi -- article documents --batch <创作记录ID> --candidate <候选ID> --kind final
 npm run jianzi -- job get --job <任务ID>
 ```
 

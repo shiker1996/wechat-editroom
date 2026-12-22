@@ -2,7 +2,10 @@ import { $, $$ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { escapeHtml, toast, confirmAction } from "../core/ui.js";
 import { state } from "../core/state.js";
-import { bindRadarSourceSettings, loadRadarSourceSettings } from "./radar-source-settings.js";
+import { radarControls, radarSourceMeta } from "./radar-source-settings.js?v=20261222-source-compact-1";
+
+let radarSources = [];
+let radarLoadError = "";
 
 const LEGACY_KINDS = new Set(["direct", "twitter", "rsshub", "github"]);
 const CREATABLE_PLUGINS = new Set(["reddit-collector", "feed-collector", "rsshub-collector", "x-search-collector", "tech-twitter-collector", "wechat-account-collector", "paper-radar-collector", "declarative-web-page", "browser-web-page"]);
@@ -37,15 +40,29 @@ function unifiedItems() {
   return (state.collectionSources || []).map((item) => {
     const plugin = pluginById(item.plugin_id);
     return {
-    id: item.id, kind: item.source_type, value: unifiedValue(item), label: item.label,
+    id: item.id, key: item.source_key, kind: item.source_type, value: unifiedValue(item), label: item.label,
     enabled: Boolean(item.enabled), managed: item.origin === "managed", pluginId: item.plugin_id,
     config: item.config || {}, unified: true, pluginAvailable: plugin?.available !== false, pluginNeedsConfiguration: plugin?.executionStatus === "needs_configuration", health: item.health || (item.last_test_status ? { status: item.last_test_status, error: item.last_test_error } : null),
   };});
 }
 function allItems() {
   const unified = unifiedItems();
-  const keys = new Set(unified.map((item) => `${item.kind}:${item.value}`));
-  return [...unified, ...(state.subscriptions?.items || []).filter((item) => !keys.has(`${item.kind}:${item.value}`))];
+  const identities = new Set(unified.map((item) => `${item.kind}:${item.value}`));
+  const items = [...unified, ...(state.subscriptions?.items || []).filter((item) => !identities.has(`${item.kind}:${item.value}`))];
+  const byKey = new Map(radarSources.map((source) => [source.key, source]));
+  const matched = new Set();
+  for (const item of items) {
+    const key = item.key || `${item.kind}:${item.value}`;
+    item.radar = byKey.get(key);
+    if (item.radar) matched.add(key);
+  }
+  for (const source of radarSources) {
+    if (matched.has(source.key) || (!source.fetchable && source.mode !== "push")) continue;
+    items.push({ key: source.key, kind: source.type, value: source.key, label: source.name,
+      enabled: source.enabled, managed: true, radarOnly: true, radar: source,
+      health: source.error ? { status: "failed", error: source.error } : source.checked ? { status: "success", item_count: source.added } : null });
+  }
+  return items;
 }
 function currentPluginId() {
   const kind = $("#subscription-kind").value;
@@ -134,8 +151,23 @@ function legacyPayload() { return { kind: $("#subscription-kind").value, value: 
 function formPayload() { return currentPluginId() ? dynamicPayload() : legacyPayload(); }
 function itemStatus(item) { if (item.pluginAvailable === false) return "failed"; if (!item.enabled) return "disabled"; return item.health?.status === "success" ? "success" : item.health ? "failed" : "idle"; }
 
+function renderRadarSettings(source) {
+  const meta = radarSourceMeta(source);
+  const key = escapeHtml(source.key);
+  return `<details class="source-radar-settings" data-radar-settings-key="${key}">
+    <summary><span>雷达设置</span><small>${escapeHtml(source.enabled === false ? "来源已停用" : meta.modeLabel)} · ${escapeHtml(meta.roleLabel)}</small></summary>
+    <div class="source-radar-details">${radarControls(source)}
+      <small>${escapeHtml(meta.hint)}</small>
+      <small>${escapeHtml(meta.time)} · 新增 ${source.added || 0} 条 · 读取 ${source.scanned || 0} 条${source.duration_ms ? " · 耗时 " + escapeHtml(meta.duration) : ""}${source.error ? " · " + escapeHtml(source.error) : ""}</small>
+    </div>
+  </details>`;
+}
+
 function renderSubscriptions() {
+  const openRadarSettings = new Set([...document.querySelectorAll("#subscription-list [data-radar-settings-key][open]")].map((element) => element.dataset.radarSettingsKey));
   const all = allItems();
+  $("#radar-source-load-status").hidden = !radarLoadError;
+  $("#radar-source-load-status").querySelector("span").textContent = radarLoadError ? `雷达设置读取失败：${radarLoadError}` : "";
   const summary = { total: all.length, success: 0, failed: 0, disabled: 0 };
   all.forEach((item) => { const status = itemStatus(item); if (status in summary) summary[status]++; });
   $("#subscription-summary").innerHTML = [["ALL SOURCES", summary.total, "全部来源", "total"], ["HEALTHY", summary.success, "运行正常", "success"], ["ATTENTION", summary.failed, "需要处理", "failed"], ["PAUSED", summary.disabled, "已暂停", "disabled"]].map(([name, value, note, tone]) => `<article class="summary-${tone}"><small>${name}</small><strong>${value}</strong><span>${note}</span></article>`).join("");
@@ -153,8 +185,11 @@ function renderSubscriptions() {
     const healthText = item.pluginAvailable === false ? item.pluginNeedsConfiguration ? "请先在系统配置中完成该采集器设置" : "插件不可用 · 来源配置已保留" : status === "disabled" ? "已暂停" : status === "success" ? `最近成功 · ${item.health?.item_count || 0} 条` : status === "failed" ? `最近失败 · ${item.health?.error || "未返回详情"}` : "尚无采集记录";
     const identity = item.unified ? `data-source-id="${item.id}"` : `data-kind="${escapeHtml(item.kind)}" data-value="${escapeHtml(item.value)}"`;
     const wechatSettings = item.unified && item.kind === "wechat" ? `<details class="source-config-editor"><summary>编辑采集配置</summary><form data-source-config-form data-source-id="${item.id}"><label>回溯窗口（小时）<input name="maxAgeHours" type="number" min="1" max="8760" required value="${Number(item.config?.maxAgeHours) || 168}"></label><small>只采集最近指定小时内发布的文章。缩短窗口可减少每天重复入库。</small><button type="submit" class="text-button">保存配置</button></form></details>` : "";
-    return `<article class="subscription-row health-${hc} ${item.enabled ? "" : "disabled"}" style="--row:${index}"><span class="subscription-kind ${escapeHtml(item.kind)}">${escapeHtml(LABELS[item.kind] || item.kind)}</span><div class="subscription-identity"><b>${escapeHtml(item.label)}</b><code>${escapeHtml(item.value)}</code><small>${escapeHtml(pluginById(item.pluginId)?.name || (item.unified ? item.pluginId : "内置兼容来源"))}</small><small class="source-health ${hc}">${escapeHtml(healthText)}</small>${wechatSettings}</div>${item.managed ? '<span class="story-meta">系统采集入口</span>' : `<label class="source-switch"><input type="checkbox" data-source-toggle ${identity} ${item.enabled ? "checked" : ""}><i></i><span>${item.enabled ? "启用" : "暂停"}</span></label>`}<div class="subscription-actions">${item.managed ? '<span class="story-meta">随系统任务执行</span>' : `<button class="text-button" data-source-test ${identity}>测试</button><button class="source-remove" data-source-remove ${identity} aria-label="删除订阅源：${escapeHtml(item.label)}">×</button>`}</div></article>`;
+    return `<article class="subscription-row health-${hc} ${item.enabled ? "" : "disabled"}" style="--row:${index}"><span class="subscription-kind ${escapeHtml(item.kind)}">${escapeHtml(LABELS[item.kind] || item.kind)}</span><div class="subscription-identity"><b>${escapeHtml(item.label)}</b><div class="subscription-meta"><code title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</code><small>${escapeHtml(pluginById(item.pluginId)?.name || (item.unified ? item.pluginId : "内置兼容来源"))}</small><small class="source-health ${hc}">${escapeHtml(healthText)}</small></div>${wechatSettings}</div>${item.managed ? `<span class="story-meta">${item.radarOnly && item.radar?.mode === "push" ? "外部推送" : "系统采集入口"}</span>` : `<label class="source-switch"><input type="checkbox" data-source-toggle ${identity} ${item.enabled ? "checked" : ""}><i></i><span>${item.enabled ? "启用" : "暂停"}</span></label>`}<div class="subscription-actions">${item.managed ? '<span class="story-meta">内置来源</span>' : `<button class="text-button" data-source-test ${identity}>测试</button><button class="source-remove" data-source-remove ${identity} aria-label="删除订阅源：${escapeHtml(item.label)}">×</button>`}</div>${item.radar ? renderRadarSettings(item.radar) : ""}</article>`;
   }).join("") : `<div class="empty-state source-empty"><b>${all.length ? "没有匹配的订阅源" : "还没有订阅源"}</b><span>${all.length ? "换个关键词，或清除当前筛选条件。" : "从左侧选择一种来源并完成首次添加。"}</span>${filtered ? '<button type="button" class="text-button" data-clear-source-filters>清除筛选</button>' : ""}</div>`;
+  document.querySelectorAll("#subscription-list [data-radar-settings-key]").forEach((element) => {
+    element.open = openRadarSettings.has(element.dataset.radarSettingsKey);
+  });
 }
 async function loadSubscriptions() {
   const [plugins, sources] = await Promise.all([request("/api/collector-plugins"), request("/api/collection-sources")]);
@@ -163,6 +198,7 @@ async function loadSubscriptions() {
   const ordinary = creatable.filter((item) => !WEB_PLUGINS.has(item.id));
   const advancedWeb = creatable.filter((item) => WEB_PLUGINS.has(item.id));
   $("#subscription-plugin").innerHTML = `<optgroup label="推荐"><option value="web-auto">网页自动采集</option>${ordinary.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</optgroup>${advancedWeb.length ? `<optgroup label="高级手动配置">${advancedWeb.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</optgroup>` : ""}`;
+  await loadRadarSources();
   renderSourceTypeFilter(); updateComposer(); renderSubscriptions();
 }
 function renderSourceTypeFilter() {
@@ -171,7 +207,22 @@ function renderSourceTypeFilter() {
   filter.innerHTML = '<option value="all">全部类型</option>' + kinds.map((kind) => `<option value="${escapeHtml(kind)}">${escapeHtml(TYPE_LABELS[kind] || kind)}</option>`).join("");
   filter.value = kinds.includes(current) ? current : "all";
 }
-async function reloadSources() { const result = await request("/api/collection-sources"); state.collectionSources = result.items || []; renderSourceTypeFilter(); renderSubscriptions(); await loadRadarSourceSettings(); }
+async function loadRadarSources() {
+  try {
+    const result = await request("/api/radar/sources");
+    radarSources = Array.isArray(result.sources) ? result.sources : [];
+    radarLoadError = "";
+  } catch (error) {
+    radarSources = [];
+    radarLoadError = error.message;
+  }
+}
+async function reloadSources() {
+  const result = await request("/api/collection-sources");
+  state.collectionSources = result.items || [];
+  await loadRadarSources();
+  renderSourceTypeFilter(); renderSubscriptions();
+}
 async function testSource(payload, button, id = null) {
   const output = $("#subscription-test-result"); button.disabled = true; output.className = "subscription-test-result testing"; output.textContent = "正在连接并解析采集源…";
   try { const result = await request(id ? `/api/collection-sources/${id}/test` : payload.pluginId ? "/api/collection-sources/test" : "/api/subscriptions/test", { method: "POST", body: JSON.stringify(payload) }); const items = Array.isArray(result.items) ? result.items.slice(0, 5) : []; output.className = "subscription-test-result ok"; output.innerHTML = `<strong>连接成功 · ${escapeHtml(result.title || result.sourceLabel || "采集源可用")} · ${result.itemCount ?? items.length} 条</strong>${result.matched != null ? `<small>页面匹配到 ${Number(result.matched)} 个候选元素</small>` : ""}${items.length ? `<ol>${items.map((item) => `<li><a href="${escapeHtml(item.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title || "未命名条目")}</a><code>${escapeHtml(item.url || "未返回链接")}</code></li>`).join("")}</ol>` : '<small>该采集器未返回条目预览，请结合条目数量判断。</small>'}`; return result; }
@@ -206,6 +257,25 @@ async function removeSource(button) {
   await reloadSources(); toast("采集源已删除");
 }
 
+async function saveRadarSetting(field) {
+  const isMode = field.matches("[data-source-mode]");
+  const key = isMode ? field.dataset.sourceMode : field.dataset.sourceRole;
+  field.disabled = true;
+  try {
+    await request("/api/radar/configure", { method: "POST", body: JSON.stringify({ key, ...(isMode ? { mode: field.value } : { role: field.value }) }) });
+    toast(isMode ? "采集模式已保存" : "来源角色已保存");
+  } catch (error) { toast(error.message, "error"); }
+  await loadRadarSources(); renderSourceTypeFilter(); renderSubscriptions();
+}
+async function refreshRadarSource(button) {
+  button.disabled = true; button.textContent = "采集中…";
+  try {
+    const result = await request("/api/radar/refresh", { method: "POST", body: JSON.stringify({ key: button.dataset.radarRefresh }) });
+    toast(`采集完成，新增 ${result.added} 条素材`);
+  } catch (error) { toast(error.message, "error"); }
+  await loadRadarSources(); renderSourceTypeFilter(); renderSubscriptions();
+}
+
 let bound = false;
 function bindSubscriptions() {
   if (bound) return; bound = true;
@@ -215,10 +285,17 @@ function bindSubscriptions() {
   $("#test-subscription").addEventListener("click", (event) => testSource(formPayload(), event.currentTarget).catch(() => {}));
   const clearFilters = () => { $("#source-search").value = ""; $("#source-type-filter").value = "all"; $("#source-status-filter").value = "all"; renderSubscriptions(); };
   $("#source-search").addEventListener("input", renderSubscriptions); $("#source-type-filter").addEventListener("change", renderSubscriptions); $("#source-status-filter").addEventListener("change", renderSubscriptions); $("#source-filter-clear").addEventListener("click", clearFilters);
-  document.addEventListener("change", (event) => { if (event.target.closest("#view-sources") && event.target.matches("[data-source-toggle]")) toggleSource(event.target).catch((error) => toast(error.message, "error")); });
+  document.addEventListener("change", (event) => {
+    if (!event.target.closest("#view-sources")) return;
+    if (event.target.matches("[data-source-toggle]")) toggleSource(event.target).catch((error) => toast(error.message, "error"));
+    if (event.target.matches("[data-source-mode],[data-source-role]")) saveRadarSetting(event.target);
+  });
   document.addEventListener("click", (event) => {
     if (!event.target.closest("#view-sources")) return;
     if (event.target.closest("[data-clear-source-filters]")) clearFilters();
+    if (event.target.closest("[data-source-settings-reload]")) loadRadarSources().then(() => { renderSourceTypeFilter(); renderSubscriptions(); });
+    const refresh = event.target.closest("[data-radar-refresh]");
+    if (refresh) refreshRadarSource(refresh);
     const assist = event.target.closest("#assist-static-source"); if (assist) assistStaticSource(assist).catch((error) => toast(error.message, "error"));
     const apply = event.target.closest("[data-apply-source-candidate]"); if (apply) { const output = $("#source-assist-result"); applyCandidate(output?._candidates?.[Number(apply.dataset.applySourceCandidate)]?.config, output?._targetPluginId); }
     const test = event.target.closest("[data-source-test]"); if (test) testSource(test.dataset.sourceId ? {} : { kind: test.dataset.kind, value: test.dataset.value }, test, test.dataset.sourceId || null).then(reloadSources).catch(() => {});
@@ -233,7 +310,5 @@ function bindSubscriptions() {
 
 export default async function loadSubscriptionsView() {
   bindSubscriptions();
-  const settings = document.getElementById("radar-source-settings");
-  bindRadarSourceSettings(settings);
-  await Promise.all([loadSubscriptions(), loadRadarSourceSettings(settings)]);
+  await loadSubscriptions();
 }

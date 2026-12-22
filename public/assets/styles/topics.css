@@ -438,12 +438,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .pool-heading h2 { margin:4px 0 0; font:600 23px/1.4 var(--display); overflow-wrap:anywhere; }
 .pool-heading-note { margin:8px 0 0; max-width:800px; color:var(--muted); font-size:12px; line-height:1.65; }
 .pool-heading-actions { display:flex; align-items:center; gap:8px; }
-.pool-tabs { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:4px; margin:0 0 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-subtle); }
-.pool-tabs [role="tab"] { display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border:0; border-radius:8px; background:transparent; color:var(--muted); font:600 13px/1.4 var(--display); cursor:pointer; }
-.pool-tabs [role="tab"]:hover { color:var(--ink-strong); }
-.pool-tabs [role="tab"][aria-selected="true"] { color:var(--white); background:var(--green); }
 .pool-tabs [data-pool-tab-count] { min-width:18px; padding:1px 5px; border-radius:999px; background:var(--paper); color:var(--muted); font:600 10px/1.5 var(--mono); text-align:center; }
-.pool-tabs [role="tab"][aria-selected="true"] [data-pool-tab-count] { background:transparent; color:var(--white); padding-inline:2px; }
 .pool-tabs-note { margin-left:auto; padding:0 10px; color:var(--muted); font-size:10px; line-height:1.5; }
 .pool-board { margin-bottom:16px; }
 .pool-board[hidden] { display:none; }
@@ -455,10 +450,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #view-overview .pool-heading h2 { font: 650 28px/1.3 var(--display); letter-spacing: -.025em; }
 #view-overview .pool-heading-note { font-size: var(--type-body); line-height: 1.6; }
 #view-overview .pool-board { border-radius: var(--radius-panel); border: 1px solid var(--line); }
-#view-overview .pool-tabs { border-radius: var(--radius-panel); gap: var(--space-2); }
-#view-overview .pool-tabs button { border-radius: var(--radius-control); min-height: 40px; font-size: var(--type-label); }
 #view-overview .pool-tabs-note { font-size: var(--type-caption); }
 @media (max-width:760px) {
   #view-overview .pool-heading h2 { font-size: 24px; }
-  #view-overview .pool-tabs button { min-height: 44px; }
 }
