@@ -22,10 +22,48 @@ from html.parser import HTMLParser
 
 MAX_BYTES = 3_000_000
 BLOCK_TAGS = {"script", "style", "noscript", "svg", "canvas", "nav", "footer", "header", "form", "aside"}
+DOH_ENDPOINTS = ("https://dns.google/resolve", "https://cloudflare-dns.com/dns-query")
+FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
 
 
 def clean(value: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(value or "")).strip()
+
+
+def is_fake_ip(ip: ipaddress._BaseAddress) -> bool:
+    return ip.version == 4 and ip in FAKE_IP_NETWORK
+
+
+def public_doh_addresses(hostname: str, timeout: float = 4.0) -> list[ipaddress._BaseAddress]:
+    """Verify a proxy fake-IP hostname through independent public HTTPS DNS."""
+    last_error: Exception | None = None
+    for endpoint in DOH_ENDPOINTS:
+        try:
+            addresses: list[ipaddress._BaseAddress] = []
+            for record_type in ("A", "AAAA"):
+                query = urllib.parse.urlencode({"name": hostname, "type": record_type})
+                request = urllib.request.Request(
+                    f"{endpoint}?{query}",
+                    headers={"Accept": "application/dns-json", "User-Agent": "WriteAssistant/1.0 DNS verify"},
+                )
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    payload = json.load(response)
+                if int(payload.get("Status", -1)) != 0:
+                    raise ValueError(f"DNS 状态 {payload.get('Status')}")
+                for answer in payload.get("Answer", []):
+                    if answer.get("type") in (1, 28) and answer.get("data"):
+                        addresses.append(ipaddress.ip_address(answer["data"]))
+            unique = list(dict.fromkeys(addresses))
+            if not unique:
+                raise ValueError("没有 A/AAAA 记录")
+            return unique
+        except Exception as error:  # noqa: BLE001 - try the next fixed HTTPS resolver
+            last_error = error
+    raise ValueError(f"独立公网 DNS 查询失败：{last_error or '无可用服务'}")
+
+
+def is_private_ip(ip: ipaddress._BaseAddress) -> bool:
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified or is_fake_ip(ip)
 
 
 def validate_url(value: str) -> str:
@@ -36,9 +74,22 @@ def validate_url(value: str) -> str:
         addresses = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
     except socket.gaierror as error:
         raise ValueError(f"域名解析失败：{error}") from error
-    for address in addresses:
-        ip = ipaddress.ip_address(address[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+    ips = [ipaddress.ip_address(address[4][0].split("%", 1)[0]) for address in addresses]
+    literal_host = False
+    try:
+        ipaddress.ip_address(parsed.hostname or "")
+        literal_host = True
+    except ValueError:
+        pass
+    if ips and not literal_host and all(is_fake_ip(ip) for ip in ips):
+        try:
+            ips = public_doh_addresses(parsed.hostname)
+        except Exception as error:  # noqa: BLE001 - fail closed when verification is unavailable
+            raise ValueError(f"目标域名使用本机代理 fake-IP，但独立公网 DNS 复核失败：{error}") from error
+        if not ips or any(is_private_ip(ip) for ip in ips):
+            raise ValueError("目标域名经独立公网 DNS 复核仍解析到了本机、内网或保留地址")
+    for ip in ips:
+        if is_private_ip(ip):
             raise ValueError("拒绝访问本机、内网或保留地址")
     return value
 

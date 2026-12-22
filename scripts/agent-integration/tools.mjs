@@ -87,7 +87,41 @@ function safeImageResult(result) {
     .map(([key, value]) => [key, safeImageResult(value)]));
 }
 
+const radarEventId = string('雷达事件 ID。',{ minLength: 1, maxLength: 120 });
+const radarKey = string('雷达来源 key，从来源列表获取。',{ minLength: 1, maxLength: 2048 });
+const radarIds = { type: 'array', items: radarEventId, minItems: 1, maxItems: 100, uniqueItems: true };
+const numericIds = { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 1, maxItems: 100, uniqueItems: true };
+const dateRangeFields = { from: { type: 'integer', minimum: 1, description: '起始时间，Unix 毫秒时间戳。' }, to: { type: 'integer', minimum: 1, description: '结束时间，Unix 毫秒时间戳。' }, preset: { type: 'string', enum: ['24h','48h','72h','7d'] } };
+
 export const JIANZI_TOOLS = [
+  { name: 'jianzi_radar_items', description: '查询独立于批次的热点雷达素材或事件。分页从 0 开始，more 表示还有下一页。推荐、热榜和升温视图依赖已完成的事件卡与评估。', inputSchema: { type: 'object', properties: {
+    mode: { type: 'string', enum: ['recommend','hot','rising','events','following','latest','all','basket'] },
+    page: { type: 'integer', minimum: 0, maximum: 1000000 }, category: string('可选账号分类。'),
+    dimension: { type: 'string', enum: ['who','what','where'] }, value: string('维度值。'),
+    groupBy: { type: 'string', enum: ['who','what','where'] }, grouped: { type: 'boolean' }
+  } }, readOnlyHint: true },
+  { name: 'jianzi_radar_queue', description: '读取雷达自动归组和评估队列状态。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_radar_sources', description: '读取雷达来源、模式、角色和最近采集状态。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_radar_source_configure', description: '按用户要求调整雷达来源模式、角色或间隔。同时指定 auto 或 heat 模式和间隔 0 可启用自适应，其他值由工作台校验。', inputSchema: { type: 'object', properties: {
+    key: radarKey, mode: { type: 'string', enum: ['auto','heat','manual','push'] },
+    role: { type: 'string', enum: ['fact','heat','opinion','mixed'] }, minutes: { type: 'integer', enum: [0,5,15,30,60,120,180,240] }
+  }, required: ['key'] }, readOnlyHint: false },
+  { name: 'jianzi_radar_source_refresh', description: '立即采集一个已启用且可抓取的来源，会访问外部站点并触发后台分析。', inputSchema: { type: 'object', properties: { key: radarKey }, required: ['key'] }, readOnlyHint: false, openWorldHint: true },
+  { name: 'jianzi_radar_topics_generate', description: '调用工作台模型为事件生成或读取选题拆解，可能产生模型费用。仅在用户要求使用工作台模型时调用。', inputSchema: { type: 'object', properties: { eventId: radarEventId }, required: ['eventId'] }, readOnlyHint: false, openWorldHint: true },
+  { name: 'jianzi_radar_topic_select', description: '设置雷达选题是否加入选题篮。', inputSchema: { type: 'object', properties: { topicId: { type: 'integer', minimum: 1 }, selected: { type: 'boolean' } }, required: ['topicId','selected'] }, readOnlyHint: false },
+  { name: 'jianzi_radar_feedback', description: '记录或清除事件创作反馈，会触发创作价值重评。', inputSchema: { type: 'object', properties: { eventId: radarEventId, verdict: { type: 'string', enum: ['useful','not_interested','clear'] }, reason: string('反馈原因。',{ maxLength: 500 }) }, required: ['eventId','verdict'] }, readOnlyHint: false },
+  { name: 'jianzi_radar_follow', description: '设置事件关注状态。', inputSchema: { type: 'object', properties: { eventId: radarEventId, follow: { type: 'boolean' } }, required: ['eventId','follow'] }, readOnlyHint: false },
+  { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。导入全部选中素材，随后在该记录上走常规研判和创作流程。无需创建采集快照。', inputSchema: { type: 'object', properties: {
+    title: string('创作记录标题。'), date: string('YYYY-MM-DD。'), note: string('备注。'),
+    eventIds: radarIds, topicIds: numericIds, itemIds: numericIds
+  }, anyOf: [{ required: ['eventIds'] }, { required: ['topicIds'] }, { required: ['itemIds'] }] }, readOnlyHint: false },
+  { name: 'jianzi_topic_overview', description: '读取指定创作记录的文章和图文选题池，分别返回两池候选及状态。', inputSchema: { type: 'object', properties: { batchId: string('创作记录 ID。',{ minLength: 1 }) }, required: ['batchId'] }, readOnlyHint: true },
+  { name: 'jianzi_daily_get', description: '读取每日早报范围内可用事件及早报归档。使用事件 ID 和范围生成早报。', inputSchema: { type: 'object', properties: { ...dateRangeFields, batchId: string('可选早报归档批次 ID。') } }, readOnlyHint: true },
+  { name: 'jianzi_daily_generate', description: '调用工作台模型生成每日早报文章或图文，可能产生模型费用。须明确指定服务商和范围内 2 至 12 个事件。返回任务 ID，用 jianzi_job_wait 查询。', inputSchema: { type: 'object', properties: {
+    ...dateRangeFields, date: string('早报日期 YYYY-MM-DD。'), provider: string('工作台模型服务商 ID。',{ minLength: 1 }),
+    eventIds: { ...radarIds, minItems: 2, maxItems: 12 }, outputKind: { type: 'string', enum: ['article','social'] },
+    stageSkills: { type: 'object', additionalProperties: { type: 'string' } }
+  }, required: ['provider','eventIds'] }, readOnlyHint: false, openWorldHint: true },
   { name: 'jianzi_doctor', description: '检查见字工作台连接、项目版本与 MCP/插件兼容性、Node 运行时、核心功能及已安装项目 Skill 副本是否与源目录一致。若返回 skillCopies.status=stale，先调用 jianzi_skills_sync；同步后重新载入 Skill（建议开始新会话），再继续业务工具。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
   { name: 'jianzi_skills_sync', description: '将当前项目 agent-integrations/skills 的最新内容同步到已安装的 Codex .agents/skills 和 WorkBuddy .codebuddy/skills 副本，并写入来源版本与 SHA-256 指纹。同步会覆盖这些目录中由项目管理的同名 Skill；完成后需重新载入 Skill，建议开始新会话。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: false },
   { name: 'jianzi_workbench_start', description: '当用户要求启动已停止的本机见字工作台，或 jianzi_doctor 报告服务未运行时，调用项目官方启动脚本并等待服务 ready，再执行健康检查。不会打开浏览器或修改业务数据。源码 MCP 默认使用当前项目根目录；打包/独立 MCP 可传项目绝对路径 projectRoot，或设置 JIANZI_PROJECT_ROOT。', inputSchema: { type: 'object', properties: { projectRoot: string('见字项目的本机绝对路径。源码集成可省略；DSH/npm 包未配置 JIANZI_PROJECT_ROOT 时必须提供。') } }, readOnlyHint: false },
@@ -337,6 +371,9 @@ async function withArtifactEntry(client, result, type, candidateId = null) {
   const entries = {
     articlePreview: { label: '文章预览', path: '/#preview' },
     cover: { label: '文章封面', path: '/#cover' },
+    daily: { label: '每日早报', path: '/#daily' },
+    radar: { label: '热点雷达', path: '/#radar' },
+    overview: { label: '选题总览', path: '/#overview' },
   };
   let entry = entries[type];
   if (type === 'socialCards') {
@@ -359,7 +396,23 @@ async function withArtifactEntry(client, result, type, candidateId = null) {
 }
 
 function artifactTypeForJob(job) {
-  return ({ typeset: 'articlePreview', 'article-image-pipeline':'articlePreview', 'cover-image': 'cover', 'social-card-beautify': 'socialCards' })[String(job?.type || '')] || '';
+  return ({ daily: 'daily', typeset: 'articlePreview', 'article-image-pipeline':'articlePreview', 'cover-image': 'cover', 'social-card-beautify': 'socialCards' })[String(job?.type || '')] || '';
+}
+
+function requireText(value, field, max = 2048) {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) throw Object.assign(new Error(field + ' 必须是有效文本'), { code: 'INVALID_ARGUMENT' });
+  return value.trim();
+}
+function checkedIds(value, field, numeric = false, min = 1, max = 100) {
+  if (!Array.isArray(value) || value.length < min || value.length > max) throw Object.assign(new Error(field + ' 数量无效'), { code: 'INVALID_ARGUMENT' });
+  const result = value.map(item => numeric ? positiveId(item, field) : requireText(item, field, 120));
+  if (new Set(result).size !== result.length) throw Object.assign(new Error(field + ' 不可重复'), { code: 'INVALID_ARGUMENT' });
+  return result;
+}
+function queryPath(pathname, fields) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
+  return pathname + (query.size ? '?' + query.toString() : '');
 }
 
 export async function executeJianziTool(client, name, input = {}, context = {}) {
@@ -537,6 +590,52 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
     case 'jianzi_collection_source_create': return safeSource(await client.post('/api/collection-sources', { pluginId: input.pluginId, label: input.label, config: input.config || {}, enabled: input.enabled !== false }));
     case 'jianzi_collection_source_update': return safeSource(await client.patch(`/api/collection-sources/${encodeURIComponent(String(input.sourceId || ''))}`, { label: input.label, config: input.config, enabled: input.enabled }));
     case 'jianzi_collection_source_test': return client.post(`/api/collection-sources/${encodeURIComponent(String(input.sourceId || ''))}/test`, {});
+    case 'jianzi_radar_items': {
+      const modes = ['recommend','hot','rising','events','following','latest','all','basket'];
+      const mode = input.mode || 'recommend', page = input.page ?? 0;
+      if (!modes.includes(mode) || !Number.isSafeInteger(page) || page < 0 || page > 1000000) throw Object.assign(new Error('雷达视图或页码无效'), { code: 'INVALID_ARGUMENT' });
+      return client.get(queryPath('/api/radar/items', { mode, page, category: input.category, dimension: input.dimension, value: input.value, groupBy: input.groupBy, grouped: input.grouped ? 1 : undefined }));
+    }
+    case 'jianzi_radar_queue': return client.get('/api/radar/queue');
+    case 'jianzi_radar_sources': return redactSensitive(await client.get('/api/radar/sources'));
+    case 'jianzi_radar_source_configure': {
+      const key = requireText(input.key, 'key');
+      const patch = Object.fromEntries(['mode','role','minutes'].filter(k => input[k] !== undefined).map(k => [k,input[k]]));
+      if (!Object.keys(patch).length) throw Object.assign(new Error('请指定模式、角色或间隔'), { code: 'INVALID_ARGUMENT' });
+      if (patch.minutes === 0 && !['auto','heat'].includes(patch.mode)) throw Object.assign(new Error('使用自适应间隔时请同时指定 auto 或 heat 模式'), { code: 'INVALID_ARGUMENT' });
+      return client.post('/api/radar/configure', { key, ...patch });
+    }
+    case 'jianzi_radar_source_refresh': return client.post('/api/radar/refresh', { key: requireText(input.key, 'key') });
+    case 'jianzi_radar_topics_generate': return client.post('/api/radar/topics', { eventId: requireText(input.eventId, 'eventId', 120) });
+    case 'jianzi_radar_topic_select':
+      if (typeof input.selected !== 'boolean') throw Object.assign(new Error('selected 必须是布尔值'), { code: 'INVALID_ARGUMENT' });
+      return client.post('/api/radar/topic-select', { id: positiveId(input.topicId, 'topicId'), selected: input.selected });
+    case 'jianzi_radar_feedback':
+      if (!['useful','not_interested','clear'].includes(input.verdict)) throw Object.assign(new Error('反馈选项无效'), { code: 'INVALID_ARGUMENT' });
+      return client.post('/api/radar/feedback', { eventId: requireText(input.eventId, 'eventId', 120), verdict: input.verdict, reason: String(input.reason || '').slice(0,500) });
+    case 'jianzi_radar_follow':
+      if (typeof input.follow !== 'boolean') throw Object.assign(new Error('follow 必须是布尔值'), { code: 'INVALID_ARGUMENT' });
+      return client.post('/api/radar/follow', { eventId: requireText(input.eventId, 'eventId', 120), follow: input.follow });
+    case 'jianzi_radar_curated_create': {
+      const radarLink = {};
+      for (const field of ['eventIds','topicIds','itemIds']) {
+        if (input[field] !== undefined) radarLink[field] = checkedIds(input[field], field, field !== 'eventIds');
+      }
+      if (!Object.keys(radarLink).length) throw Object.assign(new Error('请选择雷达事件、选题或素材'), { code: 'INVALID_ARGUMENT' });
+      return withArtifactEntry(client, await client.post('/api/batches/curated', { title: input.title, date: input.date, note: input.note, radarLink }), 'overview');
+    }
+    case 'jianzi_topic_overview': {
+      const id = encodeURIComponent(requireText(input.batchId, 'batchId', 120));
+      const [article, social_cards] = await Promise.all(['article','social_cards'].map(track => client.get('/api/batches/' + id + '/candidates?track=' + track + '&kind=all')));
+      return { batchId: input.batchId, article, social_cards };
+    }
+    case 'jianzi_daily_get': return client.get(queryPath('/api/daily', { from: input.from, to: input.to, preset: input.preset, batchId: input.batchId }));
+    case 'jianzi_daily_generate': {
+      const provider = requireText(input.provider, 'provider', 120);
+      const eventIds = checkedIds(input.eventIds, 'eventIds', false, 2, 12);
+      if (input.outputKind && !['article','social'].includes(input.outputKind)) throw Object.assign(new Error('早报形式无效'), { code: 'INVALID_ARGUMENT' });
+      return client.post('/api/daily', { provider, eventIds, from: input.from, to: input.to, preset: input.preset, date: input.date, outputKind: input.outputKind || 'article', stageSkills: input.stageSkills });
+    }
     case 'jianzi_batches_list': return client.get(`/api/batches?limit=${Math.min(100, Math.max(1, Number(input.limit) || 30))}`);
     case 'jianzi_batch_create': return client.post('/api/batches', { date: input.date, title: input.title, note: input.note });
     case 'jianzi_batch_collect': return client.post(`/api/batches/${batch}/collect`, { maxAgeHours: input.maxAgeHours });

@@ -767,6 +767,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   const accountContext = getAccountContext({ workspaceRoot });
   const editorialCategories = editorialCategoriesFor(accountContext);
   if(batch.batch_type==='breaking')throw new Error('突发专题必须执行事实基座与双评分分析，不能进入常规 8+2 研判');
+  const curatedResearch = batch.curation_mode === 'radar';
   if (!batch.hotspots.length) throw new Error('当前批次没有热点，请先完成采集');
   const scopedHotspots=batch.hotspots.filter(isResearchEligibleHotspot);
   const eligibleHotspots=scopedHotspots.filter((item)=>isFreshForBatch(item,batch.batch_date,maxAgeHours));
@@ -882,7 +883,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   }
   const readerImpactScreeningPath = path.join(sourcesDir, "reader-impact-screening.json");
   let readerScreening = resumeSnapshot?.reader_screening || null;
-  if (!readerScreening && batch.batch_type !== "breaking") {
+  if (!readerScreening && batch.batch_type !== "breaking" && !curatedResearch) {
     const screeningScope = buildDiscussionResearch({ events: clusters, eventHeatRanking, topK: DISCUSSION_RESEARCH_SCREEN_LIMIT,
       selectionMode: 'global_heat', readerRecallLimit: 0, directProjectLimit: 0, categories: editorialCategories });
     const screeningIds = new Set(screeningScope.scope.items.map((item) => item.event_id));
@@ -893,13 +894,13 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       accountContext: formatAccountContext(getAccountContext({ workspaceRoot })), onProgress,
     });
   }
-  if (!readerScreening) readerScreening = { status: batch.batch_type === "breaking" ? "skipped_breaking" : "unavailable", input_count: 0, screened_count: 0, items: [], audit: [] };
+  if (!readerScreening) readerScreening = { status: batch.batch_type === "breaking" ? "skipped_breaking" : curatedResearch ? "skipped_curated" : "unavailable", input_count: 0, screened_count: 0, items: [], audit: [] };
   writeFile(readerImpactScreeningPath, JSON.stringify({ schema_version: 2, generated_at: new Date().toISOString(), batch_id: batch.id, ...readerScreening }, null, 2));
   const currentDiscussionResearchBase = buildDiscussionResearch({
-    events: clusters, eventHeatRanking, batchId: batch.id, topK: discussionResearchTopK,
+    events: clusters, eventHeatRanking, batchId: batch.id, topK: curatedResearch ? clusters.length : discussionResearchTopK,
     readerScreening: readerScreening.items, readerScreeningStatus: readerScreening.status,
     readerRecallLimit: DISCUSSION_RESEARCH_READER_RECALL_LIMIT, freshnessWindowHours: maxAgeHours, categories: editorialCategories,
-    selectionMode: batch.batch_type === 'breaking' ? 'heat_quota' : 'opportunity',
+    selectionMode: curatedResearch ? 'curated' : batch.batch_type === 'breaking' ? 'heat_quota' : 'opportunity',
   });
   const discussionResearchBase = resumeSnapshot?.base_report || currentDiscussionResearchBase;
   const topkResearchScopePath = path.join(sourcesDir, 'topk-research-scope.json');
@@ -911,7 +912,9 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     ...discussionResearchBase.policy,
     ...discussionResearchBase.scope,
   }, null, 2));
-  onProgress(`阶段 0 完成：${discussionResearchBase.scope.selected_count} 个事件进入深研，其中选题机会初筛通过 ${discussionResearchBase.scope.reader_opportunity_selected_count || 0} 个`);
+  onProgress(curatedResearch
+    ? `阶段 0 完成：创作批次已指定 ${discussionResearchBase.scope.selected_count} 个事件，全部进入深研（跳过 Top-K 筛选）`
+    : `阶段 0 完成：${discussionResearchBase.scope.selected_count} 个事件进入深研，其中选题机会初筛通过 ${discussionResearchBase.scope.reader_opportunity_selected_count || 0} 个`);
   const discussionResearchInputPath = path.join(sourcesDir, 'discussion-research-input.json');
   const discussionResearchReportsPath = path.join(sourcesDir, 'discussion-research-reports.md');
   const researchDigestPath = path.join(sourcesDir, 'research-digest.json');
@@ -927,7 +930,9 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     purpose: 'discussion-research',
     provider,
     phases: discussionResearchModelRequests,
-    note: '常规批次先在有限热榜范围轻量识别选题机会，再在配置预算内择优深研；海外事件国内相关度至少 4 分，direct_practical 项目独立补入。突发专题和历史快照按原范围执行。每个深研事件一次模型交互，围绕主要问题返回精简 Markdown；程序记录模型输入、原生联网调用和响应审计。正文抓取延迟到编辑室，阶段 3 关闭联网。',
+    note: curatedResearch
+      ? '创作批次由用户从热点雷达显式选入选题，全部作为指定事件进入深研，不执行轻量初筛、Top-K 或热度配额淘汰；其余深研与报告契约同常规批次。每个深研事件一次模型交互，围绕主要问题返回精简 Markdown；程序记录模型输入、原生联网调用和响应审计。正文抓取延迟到编辑室，阶段 3 关闭联网。'
+      : '常规批次先在有限热榜范围轻量识别选题机会，再在配置预算内择优深研；海外事件国内相关度至少 4 分，direct_practical 项目独立补入。突发专题和历史快照按原范围执行。每个深研事件一次模型交互，围绕主要问题返回精简 Markdown；程序记录模型输入、原生联网调用和响应审计。正文抓取延迟到编辑室，阶段 3 关闭联网。',
   }, null, 2));
   const recordDiscussionResearchModelRequest = (pass, request) => {
     const modelMessages = Array.isArray(request.messages?.messages) ? request.messages.messages : [];
@@ -1192,9 +1197,9 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   writeFile(topicCandidateReportPath, topicCandidatesMarkdown({ candidates: topicCandidatesWithRoles, selection: topicSelection, coverage: topicCoverage }));
   if (topicCoverage.length) onProgress(`阶段 3 事件覆盖：${topicCoverage.filter((item) => item.status === 'covered').length} 个有候选，${topicCoverage.filter((item) => item.status === 'uncovered').length} 个明确未形成，${topicCoverage.filter((item) => item.status === 'unreported').length} 个未报告或关联无效`);
   onProgress(`阶段 3 选题资格门禁完成：${topicSelection.all.length} 条候选，其中 ${topicSelection.selected.length} 条有研判依据，进入具体角度展开；最终名额待评分后确定`);
-  const projectReaderValueCandidates = selectProjectReaderValueCandidates({ clusters, eventHeatRanking, topK: discussionResearchTopK });
+  const projectReaderValueCandidates = selectProjectReaderValueCandidates({ clusters, eventHeatRanking, topK: curatedResearch ? clusters.length : discussionResearchTopK });
   const projectReaderValue = await evaluateProjectReaderValue({ gateway, workspaceRoot, projects: projectReaderValueCandidates,
-    provider, batchId, topK: discussionResearchTopK });
+    provider, batchId, topK: curatedResearch ? clusters.length : discussionResearchTopK });
   writeFile(path.join(sourcesDir, 'project-reader-value-input.json'), JSON.stringify({
     schema_version: 1, generated_at: new Date().toISOString(), batch_id: batch.id,
     top_k: projectReaderValue.topK, candidates: projectReaderValueCandidates,
@@ -1387,7 +1392,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       const candidate=store.listCandidates(batchId,'article').find((item)=>Number(item.hotspot_id)===Number(record.source.hotspotId)
         || (item.composite && store.candidateHotspots(item.id).some((hotspot)=>Number(hotspot.id)===Number(record.source.hotspotId))));
       if(!candidate)continue;
-      if(tracks.includes('social_cards'))store.addCandidateTracks(candidate.id,['social_cards'],{status:'pooled',pool_role:'突发专题',output_mode:'wechat-event-cards'});
+      if(tracks.includes('social_cards')||tracks.includes('tool_cards'))store.addCandidateTracks(candidate.id,['social_cards'],{status:'pooled',pool_role:'突发专题',output_mode:tracks.includes('tool_cards')?'wechat-tool-cards':'wechat-event-cards'});
       if(!tracks.includes('article'))store.removeCandidateTrack(candidate.id,'article');
     }
   } else {

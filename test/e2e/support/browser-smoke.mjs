@@ -40,7 +40,7 @@ export async function runBrowserSmoke({ baseUrl, routes, diagnosticsDir = null }
 
   try {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(() => document.querySelector('#view-dashboard.view.active') !== null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('#view-radar.view.active') !== null, { timeout: 30000 });
     await delay(150);
 
     const results = [];
@@ -49,11 +49,15 @@ export async function runBrowserSmoke({ baseUrl, routes, diagnosticsDir = null }
         if (typeof window.go !== 'function') throw new Error('工作台路由函数未初始化');
         await window.go(target.route);
       }, route);
-      await page.waitForFunction(({ view, selector }) => {
-        const section = document.querySelector(`#view-${view}`);
-        const element = document.querySelector(selector);
-        return Boolean(section?.classList.contains('active') && element && !element.hidden);
-      }, { timeout: 30000 }, route);
+      try {
+        await page.waitForFunction(({ view, selector }) => {
+          const section = document.querySelector(`#view-${view}`);
+          const element = document.querySelector(selector);
+          return Boolean(section?.classList.contains('active') && element && !element.hidden);
+        }, { timeout: 30000 }, route);
+      } catch (error) {
+        throw new Error(`路由「${route.name}」(${route.route}) 未在 30s 内就绪：${error.message}`);
+      }
       await delay(150);
       const snapshot = await page.evaluate(({ view, selector }) => ({
         title: document.querySelector('#page-title')?.textContent?.trim() || '',
@@ -116,7 +120,7 @@ export async function runBrowserMainlineFlow({ baseUrl, socialCandidateId, facts
   attachPageDiagnostics(page);
   try {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(() => document.querySelector('#view-dashboard.view.active') !== null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('#view-radar.view.active') !== null, { timeout: 30000 });
     await page.evaluate(() => window.go('social-editor'));
     await page.waitForSelector(`[data-social-candidate="${Number(socialCandidateId)}"]`, { visible: true, timeout: 30000 });
     await page.click(`[data-social-candidate="${Number(socialCandidateId)}"]`);

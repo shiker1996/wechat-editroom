@@ -6,6 +6,44 @@ import { candidateMode } from "./social-editor-model.js";
 
 let resumeBound = false;
 let resumeRequest = 0;
+let currentPoolSummary = { article: 0, social_cards: 0 };
+
+async function renderPoolSummary() {
+  const node = $("#dashboard-pool-summary");
+  if (!node) return;
+  const batchId = state.activeBatchId;
+  if (!batchId) {
+    node.hidden = true;
+    node.innerHTML = "";
+    currentPoolSummary = { article: 0, social_cards: 0 };
+    return;
+  }
+  const [articleResult, socialResult] = await Promise.allSettled([
+    request(`/api/batches/${encodeURIComponent(batchId)}/candidates?track=article`),
+    request(`/api/batches/${encodeURIComponent(batchId)}/candidates?track=social_cards`),
+  ]);
+  if (state.activeBatchId !== batchId) return;
+  const article = articleResult.status === "fulfilled" && Array.isArray(articleResult.value) ? articleResult.value : [];
+  const social = socialResult.status === "fulfilled" && Array.isArray(socialResult.value) ? socialResult.value : [];
+  currentPoolSummary = { article: article.length, social_cards: social.length };
+  if (!article.length && !social.length) {
+    node.hidden = true;
+    node.innerHTML = "";
+    return;
+  }
+  const articleTitle = article[0]?.event_conclusion || article[0]?.hotspot_title || article[0]?.candidate_id || "未命名选题";
+  const socialTitle = social[0]?.hotspot_title || social[0]?.candidate_id || "未命名图文";
+  node.hidden = false;
+  node.innerHTML = `<div class="dashboard-pool-head"><span class="kicker">TOPIC OVERVIEW</span><b>当前创作记录选题</b><span>文章与图文两池独立评审，进入选题总览查看研判、AI 预选与创作入口。</span></div>
+    <div class="dashboard-pool-links">
+      <button type="button" class="dashboard-pool-link" data-go="overview">
+        <span class="dashboard-pool-link-copy"><small>文章选题池 · ${article.length} 篇候选</small><b>${article.length ? escapeHtml(articleTitle) : "暂无文章候选"}</b><em>${article.length ? "查看评分、研判与 AI 预选" : "进入选题总览，从 AI 预选意见加入候选"}</em></span><strong>进入文章池 →</strong>
+      </button>
+      <button type="button" class="dashboard-pool-link is-social" data-go="overview/social">
+        <span class="dashboard-pool-link-copy"><small>图文选题池 · ${social.length} 个候选</small><b>${social.length ? escapeHtml(socialTitle) : "暂无图文候选"}</b><em>${social.length ? "查看 G_social、研判与 AI 预选" : "进入图文池，从 AI 图文预选意见加入"}</em></span><strong>进入图文池 →</strong>
+      </button>
+    </div>`;
+}
 
 async function renderResume() {
   const node = $("#dashboard-resume");
@@ -30,7 +68,7 @@ async function renderResume() {
   const socialNode = document.getElementById("dashboard-social-resume");
   if (socialNode) socialNode.innerHTML = "";
   if (!batchId) {
-    node.innerHTML = '<p class="muted">暂无可继续的文稿。可以先发现热点或记录素材。</p>';
+    node.innerHTML = '<p class="muted">暂无可继续的文稿。可以先查看选题总览或记录素材。</p>';
     return;
   }
   node.innerHTML = '<p class="muted">正在读取文稿…</p>';
@@ -61,7 +99,7 @@ async function renderResume() {
       const kind = doc.kind === "draft" ? "draft" : "final";
       const title = doc.title || doc.hotspot_title || "未命名文稿";
       return `<button type="button" class="creator-resume-item" data-resume-candidate="${escapeHtml(candidate)}" data-resume-kind="${kind}"><span><b>${escapeHtml(title)}</b><small>${kind === "draft" ? "初稿" : "终稿"} · ${escapeHtml(formatTime(doc.updated_at, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }))}</small></span><em>继续编辑 →</em></button>`;
-    }).join("") : '<p class="muted">当前批次还没有文稿。可以先选择选题或使用素材开始创作。</p>';
+    }).join("") : '<p class="muted">当前创作记录还没有文稿。可以先选择选题或使用素材开始创作。</p>';
   } catch {
     if (sequence === resumeRequest) node.innerHTML = '<p class="muted">文稿读取失败，请打开文章编辑器查看。</p>';
   }
@@ -79,7 +117,7 @@ export function activeBatch() {
 export function batchDisplayTitle(batchOrTitle) {
   const raw = (typeof batchOrTitle === "string" ? batchOrTitle : batchOrTitle?.title || "").trim();
   const cleaned = raw.replace(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?\s*[·\-—]\s*/, "").trim();
-  return cleaned || raw || "未命名批次";
+  return (cleaned || raw || "未命名创作记录").replace(/创作批次/g, "创作记录");
 }
 
 export function localDate(date = new Date()) {
@@ -89,21 +127,35 @@ export function localDate(date = new Date()) {
 export function renderBatchSwitcher() {
   const switcher = $("#batch-switcher");
   const activeBatches = state.batches.filter((batch) => (batch.lifecycle_status || "active") === "active");
-  switcher.innerHTML = activeBatches.length
-    ? activeBatches.map((batch) => `<option value="${escapeHtml(batch.id)}" ${batch.id === state.activeBatchId ? "selected" : ""}>${escapeHtml(batch.batch_date)} · ${escapeHtml(batchDisplayTitle(batch))}</option>`).join("")
-    : state.batches.length ? '<option value="">选择批次</option>' : '<option value="">暂无批次</option>';
+  const ordered = [...activeBatches].sort((a,b) =>
+    (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) ||
+    String(b.batch_date || "").localeCompare(String(a.batch_date || "")) || String(b.id).localeCompare(String(a.id)));
+  switcher.innerHTML = ordered.length ? ordered.map(batch => {
+    const daily=batch.batch_type==="daily";
+    const title=daily?"每日早报":batchDisplayTitle(batch).replace(/^创作记录｜/, "");
+    const type=batch.batch_type==="daily"?"每日早报":"创作记录";
+    return `<option value="${escapeHtml(batch.id)}" ${batch.id === state.activeBatchId ? "selected" : ""}>${escapeHtml(batch.batch_date)} · ${escapeHtml(type)}${daily?"":" · "+escapeHtml(title)}</option>`;
+  }).join("") : state.batches.length ? '<option value="">选择记录</option>' : '<option value="">暂无记录</option>';
+  const current=activeBatch();
+  if(current && !activeBatches.includes(current)){
+    const label=new Option((current.batch_type === "daily" ? "正在查看每日早报 · " : "正在查看历史创作记录 · ")+batchDisplayTitle(current),"");
+    label.disabled=true;
+    label.hidden=true;
+    switcher.prepend(label);
+    label.selected=true;
+  }
 }
 
 function renderLatest(batch) {
   const node = $("#latest-batch");
-  if (!batch) { node.className = "empty-state"; node.textContent = "还没有批次，先建立今天的编辑任务。"; return; }
+  if (!batch) { node.className = "empty-state"; node.textContent = "还没有创作记录，先建立今天的编辑任务。"; return; }
   const [stageName, progress] = stages[batch.stage] ?? [batch.stage, 5];
   node.classList.remove("empty-state");
   const displayTitle = batchDisplayTitle(batch);
-  node.innerHTML = `<article class="latest-row" data-batch="${escapeHtml(batch.id)}" role="button" tabindex="0" aria-label="打开批次：${escapeHtml(displayTitle)}">
+  node.innerHTML = `<article class="latest-row" data-batch="${escapeHtml(batch.id)}" role="button" tabindex="0" aria-label="打开创作记录：${escapeHtml(displayTitle)}">
     <div class="date-block">${formatDate(batch.batch_date)}<small>${escapeHtml(batch.batch_date)}</small></div>
     <div><h4>${escapeHtml(displayTitle)}</h4><p>${stageName} · ${batch.hotspot_count} 条热点 · ${batch.artifact_count} 份产物</p><div class="progress-line"><i style="width:${progress}%"></i></div></div>
-    <span class="outline-button" aria-hidden="true">打开批次</span>
+    <span class="outline-button" aria-hidden="true">打开创作记录</span>
   </article>`;
 }
 
@@ -131,11 +183,11 @@ function renderEfficiency(overview) {
   const baseline = overview.efficiencyBaseline || {};
   const baselineNote = (value, formatter = (item) => String(item)) => baseline.sampleSize && value != null
     ? `近 ${baseline.sampleSize} 批均值 ${formatter(value)}`
-    : "暂无历史批次基线";
+    : "暂无历史创作记录基线";
   const cards = [
     { label: "采集到研判耗时", value: data.collectToResearchDurationMs == null ? "—" : formatDuration(data.collectToResearchDurationMs), note: baselineNote(baseline.collectToResearchDurationMs, formatDuration), go: "sources" },
     { label: "AI 任务成功率", value: data.aiSuccessRate == null ? "—" : `${data.aiSuccessRate}%`, note: baselineNote(baseline.aiSuccessRate, (value) => `${value}%`), go: "logs" },
-    { label: "选题推进率", value: data.candidateConversionRate == null ? "—" : `${data.candidateConversionRate}%`, note: baselineNote(baseline.candidateConversionRate, (value) => `${value}%`), go: "topics" },
+    { label: "选题推进率", value: data.candidateConversionRate == null ? "—" : `${data.candidateConversionRate}%`, note: baselineNote(baseline.candidateConversionRate, (value) => `${value}%`), go: "overview" },
     { label: "产物输出", value: String(data.artifactCount ?? 0), note: baselineNote(baseline.artifactCount), go: "artifacts" },
   ];
   const node = $("#dashboard-efficiency");
@@ -152,7 +204,7 @@ function renderAttention(overview) {
   // 先处理阻塞项，再展示正常状态。这样即使用户只看首屏前几行，也能先看到需要行动的信号。
   const signals = [
     {
-      label: "失败任务", value: current.failedRuns ?? 0, note: current.failedRuns ? "需要查看错误并重试" : "当前批次运行正常",
+      label: "失败任务", value: current.failedRuns ?? 0, note: current.failedRuns ? "需要查看错误并重试" : "当前创作记录运行正常",
       tone: current.failedRuns ? "bad" : "ok", go: "logs",
     },
     {
@@ -161,14 +213,14 @@ function renderAttention(overview) {
     },
     {
       label: "待确认选题", value: current.pendingArticleCandidates ?? 0, note: "文章候选等待编辑判断",
-      tone: current.pendingArticleCandidates ? "active" : "ok", go: "topics",
+      tone: current.pendingArticleCandidates ? "active" : "ok", go: "overview",
     },
     {
       label: "采集状态", value: current.sourceTotal ? `${current.sourceOk} / ${current.sourceTotal}` : "未采集",
       note: current.sourceTotal && current.sourceOk >= current.sourceTotal ? "采集源运行正常" : "有来源未完成或尚未运行",
       tone: current.sourceTotal && current.sourceOk >= current.sourceTotal ? "ok" : "warn", go: "sources",
     },
-    { label: "当前流程", value: stageName, note: latest ? batchDisplayTitle(latest) : "建立今日批次后开始", tone: latest ? "active" : "warn", batch: latest?.id },
+    { label: "当前流程", value: stageName, note: latest ? batchDisplayTitle(latest) : "去热点雷达开始创作后开始", tone: latest ? "active" : "warn", batch: latest?.id },
   ];
   $("#dashboard-attention").innerHTML = signals.map((item) => `<button class="attention-card ${item.tone}" ${item.batch ? `data-batch="${escapeHtml(item.batch)}"` : `data-go="${item.go}"`}>
     <span>${item.label}</span><strong>${escapeHtml(String(item.value))}</strong><small>${escapeHtml(item.note)}</small>
@@ -192,14 +244,16 @@ function renderRecentActivity(batches = [], overview = {}) {
 }
 
 export default async function loadOverview() {
-  const [overview, batches] = await Promise.all([request("/api/overview"), request("/api/batches?limit=500")]);
+  const [overview, batches] = await Promise.all([request("/api/overview"), request("/api/batches?limit=500&includeDaily=1")]);
   state.overview = overview;
   state.batches = batches;
-  if (!state.activeBatchId && batches.length) state.activeBatchId = batches[0].id;
-  await renderResume();
+  const regularBatches = batches.filter((batch) => batch.batch_type !== "daily");
+  if (regularBatches.length && !batches.some((batch) => batch.id === state.activeBatchId)) state.activeBatchId = regularBatches[0].id;
+  await Promise.all([renderResume(), renderPoolSummary()]);
   renderBatchSwitcher();
-  const current = overview.current || {};
-  const latest = overview.latest;
+  const selectedDaily = activeBatch()?.batch_type === "daily" ? activeBatch() : null;
+  const current = selectedDaily ? {} : (overview.current || {});
+  const latest = selectedDaily || overview.latest;
   const displayTitle = latest ? batchDisplayTitle(latest) : "";
   const failedRuns = Number(current.failedRuns || 0);
   const blockedBriefs = Number(current.blockedBriefs || 0);
@@ -216,24 +270,43 @@ export default async function loadOverview() {
   if (statusDot) statusDot.className = latest ? (failedRuns ? "is-warning" : "is-active") : "is-idle";
   if (progressValue) progressValue.textContent = `${progress}%`;
   if (progressFill) progressFill.style.width = `${progress}%`;
-  if (batchMeta) batchMeta.textContent = latest
-    ? `${stageName} · ${latest.hotspot_count ?? 0} 条热点 · ${latest.artifact_count ?? 0} 份产物`
-    : "尚未建立批次";
+  if (batchMeta) batchMeta.textContent = selectedDaily
+    ? `每日早报 · ${latest.artifact_count ?? 0} 份产物`
+    : latest ? `${stageName} · ${latest.hotspot_count ?? 0} 条热点 · ${latest.artifact_count ?? 0} 份产物` : "尚未建立创作记录";
   const contextLabel = $("#desktop-context-label");
-  if (contextLabel) contextLabel.textContent = latest ? `当前批次 · ${displayTitle}` : "本机工作区";
+  if (contextLabel) contextLabel.textContent = latest ? `当前创作记录 · ${displayTitle}` : "本机工作区";
   const dashboardBrief = $("#dashboard-brief");
   if (dashboardBrief) {
     const issues = [];
     if (failedRuns) issues.push(`${failedRuns} 个失败任务需要重试`);
     if (blockedBriefs) issues.push(`${blockedBriefs} 份简报未通过门禁`);
-    dashboardBrief.textContent = latest
-      ? `${displayTitle} 正在${stageName}阶段；${issues.length ? `当前有 ${issues.join("，")}。` : "当前没有阻塞。"}`
-      : "今天还没有编辑批次，建立后即可开始采集与研判。";
+    dashboardBrief.textContent = selectedDaily
+      ? `${displayTitle} 是每日早报容器；可继续编辑早报文章，或到每日早报查看图文成片交付。`
+      : latest ? `${displayTitle} 正在${stageName}阶段；${issues.length ? `当前有 ${issues.join("，")}。` : "当前没有阻塞。"}` : "今天还没有创作记录，去热点雷达选择事件后即可建立并开始采集与研判。";
   }
   const primary = $("#dashboard-primary-action");
   if (primary) {
-    primary.textContent = !latest ? "建立今日批次 →" : failedRuns ? `处理 ${failedRuns} 个失败任务 →` : "查看当前批次 →";
-    primary.dataset.dashboardAction = !latest ? "new" : failedRuns ? "failures" : "batch";
+    const poolTotal = currentPoolSummary.article + currentPoolSummary.social_cards;
+    let action = "radar", label = "去热点雷达开始创作 →", route = "radar";
+    if (selectedDaily) {
+      action = "daily"; label = "查看每日早报 →"; route = "daily";
+    } else if (latest) {
+      if (failedRuns) {
+        action = "failures";
+        label = `处理 ${failedRuns} 个失败任务 →`;
+      } else if (poolTotal > 0) {
+        action = "overview";
+        route = currentPoolSummary.article > 0 ? "overview" : "overview/social";
+        label = "查看选题总览 →";
+      } else {
+        action = "batch";
+        label = "查看当前创作记录 →";
+      }
+    }
+    primary.textContent = label;
+    primary.dataset.dashboardAction = action;
+    if (route) primary.dataset.dashboardRoute = route;
+    else delete primary.dataset.dashboardRoute;
   }
   $("#metrics").innerHTML = [
     ["文章", overview.articleInProgress, "生产中"],
@@ -242,7 +315,7 @@ export default async function loadOverview() {
     ["产物", overview.artifacts, "可追溯"],
   ].map(([label, value, note]) => `<article class="home-summary-item"><span>${label}</span><strong>${value}</strong><small>${note}</small></article>`).join("");
   renderAttention(overview);
-  renderRecentActivity(batches, overview);
+  renderRecentActivity(regularBatches, overview);
   renderLatest(overview.latest);
   renderSources(overview.sourceHealth);
   renderEfficiency(overview);

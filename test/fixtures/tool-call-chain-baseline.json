@@ -379,6 +379,12 @@
       "optionalCapabilities": []
     },
     {
+      "id": "morning-brief-storyboard",
+      "name": "每日早报故事板",
+      "requiredCapabilities": [],
+      "optionalCapabilities": []
+    },
+    {
       "id": "project-reader-value",
       "name": "项目读者价值研判",
       "requiredCapabilities": [],

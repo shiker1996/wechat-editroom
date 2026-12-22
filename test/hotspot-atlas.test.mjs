@@ -56,8 +56,8 @@ test('事件关系图使用固定视窗、缩放平移和确定性维度排序',
   assert.match(ui, /graphView\.scale=1\.22/);
   assert.match(ui, /priorityRank/);
   assert.match(ui, /localeCompare\(String\(b\.label\), "zh-CN"\)/);
-  assert.match(html, /data-graph-zoom="reset"/);
-  assert.match(html, /data-graph-lens="what"[^>]*>动作/);
+  assert.doesNotMatch(html, /data-graph-zoom="reset"/);
+  assert.doesNotMatch(html, /data-graph-lens="what"/);
   assert.match(css, /\.event-graph \{[^}]*height:500px/);
   assert.match(css, /\.atlas-relation-panel \{[^}]*overflow:hidden/);
   assert.match(css, /\.discussion-relation-item \{[^}]*display:grid/);
@@ -65,10 +65,8 @@ test('事件关系图使用固定视窗、缩放平移和确定性维度排序',
   assert.match(css, /\.event-hotlist-summary \{[^}]*padding:10px 20px/);
   assert.match(commonCss, /\.event-hotlist-summary \{[^}]*padding:10px 20px/);
   assert.doesNotMatch(systemCss, /\.event-hotlist-summary/);
-  assert.match(html, /data-atlas-insight-tab="relations"/);
-  assert.match(html, /data-atlas-insight-tab="dimensions"/);
-  assert.match(html, /data-atlas-insight-panel="relations"/);
-  assert.match(html, /data-atlas-insight-panel="dimensions" hidden/);
+  assert.doesNotMatch(html, /data-atlas-insight-tab=/);
+  assert.doesNotMatch(html, /id="batch-atlas"/);
   assert.match(css, /\.atlas-insight-tabs \{[^}]*display:flex/);
   assert.match(ui, /function renderAtlasInsightTabs\(\)/);
   assert.match(ui, /state\.atlasInsightTab = tab === "dimensions" \? "dimensions" : "relations"/);

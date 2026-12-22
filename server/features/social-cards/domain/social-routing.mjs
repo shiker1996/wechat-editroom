@@ -41,7 +41,11 @@ export function socialRouteForContentClass(contentClass, channel = 'wechat') {
 }
 
 export function contentTypeForSocialRoute(candidate = {}) {
-  if (candidate.output_mode?.includes('custom-cards')) return 'custom';
+  const trackMode = Array.isArray(candidate.tracks)
+    ? candidate.tracks.find((item) => item.track === 'social_cards')?.output_mode || ''
+    : '';
+  const mode = String(candidate.output_mode || trackMode || '');
+  if (mode.includes('custom-cards') || candidate.material_type === 'custom' || candidate.material_type === 'morning_brief') return 'custom';
   return isRepositoryCandidate(candidate) ? 'repository' : 'event';
 }
 

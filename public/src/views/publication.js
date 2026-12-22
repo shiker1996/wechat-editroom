@@ -38,13 +38,13 @@ function renderPublicationList() {
   const items = visiblePublicationItems();
   const emptyText = publicationQuery.trim() || publicationFilter !== "all"
     ? "没有符合当前筛选的发布候选。可以切回“全部”，或前往产物中心查看所有中间产物。"
-    : "点击“建立发布索引”，扫描本机文章终稿、批次早报和图文发布文案。";
+    : "点击“建立发布索引”，扫描本机文章终稿、每日早报和图文发布文案。";
   list.innerHTML = items.length ? items.map((item) => {
     const state = publicationState(item);
     return `<article class="article-index-row ${item.status === "ambiguous" ? "is-ambiguous" : ""}">
       <div class="article-index-main"><div class="article-index-kicker"><time>${escapeHtml(item.article_date || "无日期")}</time><span>${escapeHtml(item.version_label || item.artifact_type)}</span><em class="article-index-status ${item.status}">${escapeHtml(articleStatus(item.status))}</em><em class="publication-state publication-state-${state.id}">${state.label}</em></div>
         <h3>${escapeHtml(item.title || "未识别标题")}</h3><p>${escapeHtml(item.relative_path || item.file_path || item.name || "")}</p>
-        <div class="article-index-links">${item.artifact_type === "图文发布文案" ? "<span>图文发布文案</span>" : item.artifact_type === "早报终稿" ? "<span>批次早报</span>" : ""}${item.document_id ? "<span>文档已关联</span>" : ""}${item.plan_id ? `<span>计划：${escapeHtml(item.plan_title || "已关联")}</span>` : ""}${item.column_name ? `<span>栏目：${escapeHtml(item.column_name)}</span>` : ""}${item.evidence_paths?.length ? `<span>证据线索 ${item.evidence_paths.length} 个</span>` : ""}${item.metric_match_count ? `<span class="article-index-performance">公众号：${formatMetric(item.metric_reads)} 阅读 · ${formatMetric(item.metric_shares)} 分享 · ${formatMetric(item.metric_follows)} 关注</span>` : "<span>尚未关联公众号数据</span>"}${item.metric_match_count && item.content_url ? `<a href="${escapeHtml(item.content_url)}" target="_blank" rel="noopener">打开发布页 ↗</a>` : ""}</div>
+        <div class="article-index-links">${item.artifact_type === "图文发布文案" ? "<span>图文发布文案</span>" : item.artifact_type === "早报终稿" ? "<span>每日早报</span>" : ""}${item.document_id ? "<span>文档已关联</span>" : ""}${item.plan_id ? `<span>计划：${escapeHtml(item.plan_title || "已关联")}</span>` : ""}${item.column_name ? `<span>栏目：${escapeHtml(item.column_name)}</span>` : ""}${item.evidence_paths?.length ? `<span>证据线索 ${item.evidence_paths.length} 个</span>` : ""}${item.metric_match_count ? `<span class="article-index-performance">公众号：${formatMetric(item.metric_reads)} 阅读 · ${formatMetric(item.metric_shares)} 分享 · ${formatMetric(item.metric_follows)} 关注</span>` : "<span>尚未关联公众号数据</span>"}${item.metric_match_count && item.content_url ? `<a href="${escapeHtml(item.content_url)}" target="_blank" rel="noopener">打开发布页 ↗</a>` : ""}</div>
       </div>${item.artifact_id ? `<button type="button" class="text-button article-index-open" data-article-artifact="${item.artifact_id}">打开产物</button>` : ""}
     </article>`;
   }).join("") : `<div class="empty-state">${emptyText}</div>`;

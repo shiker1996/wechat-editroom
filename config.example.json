@@ -52,6 +52,14 @@
     "rssFallbackMinChars": 200,
     "githubMinChars": 200
   },
+  "radarEnrich": {
+    "perEventFetchLimit": 0,
+    "dailyFetchLimit": 0,
+    "failureCooldownMs": 3600000,
+    "maxContentChars": 30000,
+    "maxBulkEvents": 9,
+    "maxConcurrentEvents": 3
+  },
   "aiJobs": { "maxConcurrent": 2 },
   "conversationAgent": {
     "maxModelSteps": 6,

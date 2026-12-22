@@ -83,7 +83,7 @@
 
 ### 2.1 研究流水线与事件研判
 
-- `server/features/research/llm/tasks.mjs`：硬编码基础标签/评分/成稿相关 prompt；部分任务会使用账号适配器包裹基础提示词。文件内不同任务分别负责热点打标、事件分析或写作相关输出，输入按批次和事实材料动态构造。
+- `server/features/research/llm/tasks.mjs`：硬编码基础标签/评分/成稿相关 prompt；部分任务会使用账号适配器包裹基础提示词。文件内不同任务分别负责热点打标、事件分析或写作相关输出，输入按创作记录和事实材料动态构造。
 - `server/features/research/application/event-research-analysis.mjs`：主提示词通常来自事件深度分析技能；缺技能时有“事件深度分析器、仅严格 JSON”的短回退提示词。
 - `server/features/research/application/research/event-card-stage.mjs`：事件卡生成任务的 system 指令与 schema 约束，结合事件及来源材料生成结构化卡片。
 - `server/features/research/application/research/editorial-exploration.mjs`：探索阶段 brainstorm prompt 和综合 synthesis prompt；按候选组装素材、观点方向、评分维度和输出结构。

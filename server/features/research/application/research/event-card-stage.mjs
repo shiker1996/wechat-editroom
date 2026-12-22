@@ -171,6 +171,25 @@ export async function ensureBatchEventCards({ gateway, store, batchId, provider,
   const clusters = stableEvents.filter((event) => !skippedEventIds.has(event.event_id));
   const cached = regenerate ? null : readEventCardsFile(eventCardsPath);
   const cachedCards = new Map((cached?.items || []).map((item) => [item.event_id, item]));
+  // Curated radar batches carry an already-generated event card on each
+  // imported hotspot. Reuse it for the regular stable event instead of calling
+  // the event-card model again; fall back to generation when no card is attached.
+  if (batch.curation_mode === 'radar' && !regenerate) {
+    const seededByHotspot = new Map();
+    for (const item of tagged) {
+      try {
+        const raw = JSON.parse(item.raw_json || '{}');
+        if (raw.radarCard?.conclusion && Array.isArray(raw.radarFacts) && raw.radarFacts.length >= 5) seededByHotspot.set(Number(item.id), raw.radarCard);
+      } catch {}
+    }
+    if (seededByHotspot.size) {
+      for (const event of clusters) {
+        if (cachedCards.has(event.event_id)) continue;
+        const card = (event.articles || []).map((article) => seededByHotspot.get(Number(article.hotspot_id ?? article.id))).find(Boolean);
+        if (card) cachedCards.set(event.event_id, { ...card, radarSeeded: true });
+      }
+    }
+  }
   const clusterIds = new Set(clusters.map((event) => String(event.event_id)));
   const failedById = new Map((cached?.failed || []).filter((item) => clusterIds.has(String(item.event_id))).map((item) => [String(item.event_id), item]));
   const requestedEventIds=Array.isArray(eventIds)?new Set(eventIds.map(String)):null;

@@ -94,7 +94,7 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
 
   // 工作台启动后会按固定间隔轮询任务状态，因此不能用 networkidle0 作为首屏完成条件。
   await page.goto(`${url}/#dashboard`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.getElementById("page-title")?.textContent === "工作台总览");
+  await page.waitForFunction(() => document.getElementById("page-title")?.textContent === "创作总览");
 
   await page.click('summary[title="选题与素材"]');
   await page.click('[data-view="material-inbox"]');

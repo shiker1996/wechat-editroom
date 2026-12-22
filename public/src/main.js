@@ -8,8 +8,9 @@ import { bindQuickMaterialCapture } from "./core/quick-material.js";
 import { bindFirstRunWizard, openFirstRunWizard, shouldOpenFirstRunWizard } from "./core/first-run.js";
 
 const viewModules = {
-  dashboard: "./views/dashboard.js", batches: "./views/batches.js", overview: "./views/atlas.js",
-  topics: "./views/topics.js", daily: "./views/daily.js", tutorial: "./views/tutorial.js", "social-topics": "./views/topics.js", "social-editor": "./views/social-editor.js", "social-custom": "./views/social-editor.js", "social-event": "./views/social-editor.js", editorial: "./views/editorial.js",
+  radar: "./views/radar.js",
+  dashboard: "./views/dashboard.js", batches: "./views/batches.js", overview: "./views/topic-overview.js",
+  daily: "./views/daily.js", tutorial: "./views/tutorial.js", "social-editor": "./views/social-editor.js", "social-custom": "./views/social-editor.js", "social-event": "./views/social-editor.js", editorial: "./views/editorial.js",
   editor: "./views/editor.js", preview: "./views/preview.js", cover: "./views/cover.js", publication: "./views/publication.js",
   hotspots: "./views/hotspots.js", artifacts: "./views/artifacts.js",
   system: "./views/system.js", account: "./views/account.js", skills: "./views/skills.js", sources: "./views/subscriptions.js",
@@ -21,24 +22,24 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261221-settings-collapse-1";
+const styleVersion = "20261222-source-hierarchy-1";
 const styleModules = {
+  radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
   topics: "/assets/styles/topics.css",
   editor: "/assets/styles/editor.css",
   system: "/assets/styles/system.css",
   office: "/assets/styles/office.css",
 };
-const styleOrder = ["social", "topics", "editor", "system", "office"];
+const styleOrder = ["radar", "social", "topics", "editor", "system", "office"];
 const viewStyles = {
+  radar: ["radar"],
   overview: ["topics"],
-  topics: ["topics"],
-  "social-topics": ["topics", "social"],
   "social-editor": ["topics", "social", "editor", "system"],
   "social-custom": ["topics", "social", "editor", "system"],
   "social-event": ["topics", "social", "editor", "system"],
   editorial: ["topics", "editor", "system"],
-  daily: ["editor", "system"],
+  daily: ["social", "editor", "system"],
   tutorial: ["editor", "system"],
   editor: ["editor", "system"],
   preview: ["editor", "system"],
@@ -102,21 +103,28 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261221-creator-layout-1";
+const moduleVersion = "20261222-radar-overview-dedupe-1";
 
 const titles = {
-  dashboard: "工作台总览", batches: "批次管理", overview: "热点发现",
-  topics: "文章选题池", daily: "批次早报", tutorial: "自主写作", "social-topics": "图文选题池", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
+  radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览",
+  daily: "每日早报", tutorial: "自主写作", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
   preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
   logs: "任务日志", calendar: "内容日历", "material-inbox": "素材箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
 };
 
+// 已下线的独立选题池页面与创作记录事件页保留旧链接兜底：统一回到聚合后的选题总览。
+const retiredViewRoutes = { topics: "overview", "social-topics": "overview/social", "overview/events": "overview" };
+function normalizeRoute(route) {
+  const value = String(route || "");
+  return retiredViewRoutes[value] || value;
+}
+
 async function go(route) {
   // 切换视图时退出任何沉浸式对话，避免全屏层残留并清除 body.chat-immersive
   exitImmersiveChats();
   if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false, { restoreFocus: false });
-  const rawRoute = String(route || "");
+  const rawRoute = normalizeRoute(route);
   const rawView = rawRoute.split("/")[0];
   const view = rawView === "models" ? "logs" : rawView;
   const normalizedRoute = rawView === "models" ? "logs" : rawRoute;
@@ -129,11 +137,13 @@ async function go(route) {
     console.error(error);
     toast("部分视图样式加载失败，请刷新后重试", "error");
   }
+  // A newer navigation may have started while this view's styles loaded.
+  if (navigationId !== navigationSequence) return;
   if(view!=="editor")document.body.classList.remove("editor-focus");
   const previousView = document.querySelector(".nav-item.active,.nav-utility.active")?.dataset.view;
   const isViewChange = previousView !== view;
   const bs = document.getElementById("batch-switcher");
-  if (bs) bs.classList.toggle("visible", ["dashboard","overview","topics","daily","tutorial","social-topics","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
+  if (bs) bs.classList.toggle("visible", ["dashboard","overview","tutorial","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
   let activeNavItem = null;
   $$(".nav-item").forEach((item) => {
     const active = item.dataset.view === view;
@@ -153,13 +163,13 @@ async function go(route) {
   $$(".view").forEach((item) => item.classList.toggle("active", item.id === sectionId));
   document.getElementById("page-title").textContent = titles[view];
   // 主视图共享同一个文档滚动容器。进入新视图时必须从页面顶部开始，
-  // 但批次切换等“刷新当前视图”的操作仍保留用户正在查看的位置。
+  // 但创作记录切换等“刷新当前视图”的操作仍保留用户正在查看的位置。
   if (isViewChange) {
     const scroller = document.scrollingElement || document.documentElement;
     scroller.scrollTop = 0;
     scroller.scrollLeft = 0;
   }
-  // 保留浏览器前进/后退能力；hash 相同（如批次切换重载当前视图）不重复压栈
+  // 保留浏览器前进/后退能力；hash 相同（如创作记录切换重载当前视图）不重复压栈
   const targetHash=`#${normalizedRoute}`;
   if (location.hash !== targetHash) {
     if (navigatingFromHistory) history.replaceState(null, "", targetHash);
@@ -170,6 +180,7 @@ async function go(route) {
   if (modPath) {
     try {
       const mod = await import(`${modPath}?v=${moduleVersion}`);
+      if (navigationId !== navigationSequence) return;
       if (mod.default) await mod.default(view);
     } catch (err) {
       console.error(`ESM 视图 ${view} 加载失败:`, err);
@@ -273,15 +284,15 @@ function showDesktopShortcuts() {
 }
 
 const commandPaletteItems = [
-  { id: "dashboard", label: "工作台总览", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 今日工作 总览" },
-  { id: "batches", label: "批次管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
+  { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 发现台 新热点 资讯 选题篮" },
+  { id: "dashboard", label: "创作总览", group: "工作区", keywords: "继续创作 当前创作记录 今日工作 总览" },
+  { id: "batches", label: "创作管理", group: "工作区", shortcut: "Ctrl 2", keywords: "创作记录 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
-  { id: "overview", label: "热点发现", group: "选题与素材", keywords: "热点全景 选题" },
+  { id: "overview", label: "选题总览", group: "工作区", keywords: "热点发现 热点全景 创作记录事件 文章选题池 图文选题池" },
   { id: "sources", label: "采集源", group: "工作区", shortcut: "Ctrl 3", keywords: "采集 rsshub reddit github" },
   { id: "editor", label: "文章编辑器", group: "工作区", shortcut: "Ctrl 4", keywords: "写作 文章 编辑" },
   { id: "logs", label: "任务日志", group: "工作区", keywords: "运行 日志" },
   { id: "system", label: "运行与配置", group: "设置", keywords: "模型 配置 环境" },
-  { id: "new-batch", label: "新建今日批次", group: "操作", shortcut: "Ctrl N", keywords: "创建 批次" },
   { id: "quick-material", label: "快速记素材", group: "操作", shortcut: "Ctrl ⇧ M", keywords: "素材 记录" },
   { id: "onboarding", label: "首次使用说明", group: "帮助", keywords: "向导 帮助 入门" },
   { id: "toggle-rail", label: "收起 / 展开侧栏", group: "视图", shortcut: "Ctrl B", keywords: "布局 sidebar" },
@@ -361,12 +372,11 @@ function bindCommandPalette() {
 
 async function runDesktopCommand(command) {
   if (command === "material-inbox" || command === "overview") return go(command);
-  const routes = { dashboard: "dashboard", batches: "batches", sources: "sources", editor: "editor", logs: "logs", system: "system" };
+  const routes = { radar: "radar", dashboard: "dashboard", batches: "batches", sources: "sources", editor: "editor", logs: "logs", system: "system" };
   if (routes[command]) return go(routes[command]);
   if (command === "toggle-rail") return toggleRail();
   if (command === "shortcuts") return showDesktopShortcuts();
   if (command === "onboarding") return openFirstRunWizard({ force: true });
-  if (command === "new-batch") return document.getElementById("new-batch-button")?.click();
   if (command === "quick-material") return document.getElementById("quick-material-button")?.click();
 }
 
@@ -436,7 +446,6 @@ function bindGlobal() {
         syncImmersiveMode();
       }
     }
-    if (event.target.closest("[data-close-batch-dialog]")) document.getElementById("batch-dialog").close();
     if (event.target.closest("[data-close-drawer]")) document.getElementById("batch-drawer").close();
     if (event.target.closest("[data-close-breaking-dialog]")) document.getElementById("breaking-batch-dialog").close();
     if (event.target.closest("#close-production-job")) document.getElementById("production-job-dialog").close();
@@ -449,10 +458,18 @@ function bindGlobal() {
       go("editorial").then(() => window.loadEditorialRoom?.(id));
     }
   });
-  document.getElementById("batch-switcher").addEventListener("change", (event) => {
-    state.activeBatchId = event.target.value;
-    const current = document.querySelector(".nav-item.active")?.dataset.view || "dashboard";
-    go(current);
+  document.getElementById("batch-switcher").addEventListener("change", async (event) => {
+    const value = event.target.value;
+    const selected = state.batches.find((batch) => batch.id === value);
+    const current = document.querySelector(".nav-item.active")?.dataset.view || "radar";
+    if (selected?.batch_type === "daily" && ["dashboard", "overview"].includes(current)) {
+      // 从创作总览 / 选题总览切到新版早报创作记录时进入每日早报，查看该期文章与图文交付。
+      state.pendingDailyBatchId = value;
+      await go("daily");
+      return;
+    }
+    state.activeBatchId = value;
+    await go(current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);
   });
   document.getElementById("rail-toggle")?.addEventListener("click", toggleRail);
   document.getElementById("mobile-rail-toggle")?.addEventListener("click", () => {
@@ -480,7 +497,7 @@ function bindGlobal() {
   else setRailCollapsed(savedRailCollapsed);
   window.desktopBridge?.onCommand(dispatchDesktopCommand);
   window.addEventListener("hashchange", () => {
-    const route = location.hash.slice(1);
+    const route = normalizeRoute(location.hash.slice(1));
     const view = route.split("/")[0];
     if (view === "models" || view in titles) {
       navigatingFromHistory = true;
@@ -505,13 +522,13 @@ function bindGlobal() {
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && /^[1-4]$/.test(event.key)) {
       event.preventDefault();
-      const routes = { "1": "dashboard", "2": "batches", "3": "sources", "4": "editor" };
+      const routes = { "1": "radar", "2": "batches", "3": "sources", "4": "editor" };
       void go(routes[event.key]);
       return;
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "n") {
       event.preventDefault();
-      document.getElementById("new-batch-button")?.click();
+      // 创作记录统一从热点雷达创建：Ctrl+N 不再新建创作记录，只阻止浏览器/桌面默认新窗口。
       return;
     }
     if (event.key !== "Escape") return;
@@ -544,7 +561,7 @@ async function pollJobNotifications() {
       const previous = jobNoticeState.get(job.id);
       jobNoticeState.set(job.id, job.status);
       if (!previous || previous === job.status || !["completed", "failed", "interrupted", "cancelled"].includes(job.status)) continue;
-      const labels = { tag: "打标", retag: "重新打标", research: "事件研判", article: "成稿", daily: "批次早报", tutorial: "教程成稿", typeset: "排版", "social-card": "图文生成", "cover-image": "封面图生成" };
+      const labels = { tag: "打标", retag: "重新打标", research: "事件研判", article: "成稿", daily: "每日早报", tutorial: "教程成稿", typeset: "排版", "social-card": "图文生成", "cover-image": "封面图生成" };
       const label = job.run_kind === "source" ? `来源采集 · ${job.type || "source"}` : (labels[job.type] || job.type || "后台任务");
       const statusText = job.status === "completed" ? "已完成" : job.status === "interrupted" ? "已中断" : job.status === "cancelled" ? "已取消" : "失败";
       toast(`${label}任务${statusText}${job.error && job.status !== "cancelled" ? `：${job.error}` : ""}`, job.status === "completed" ? "success" : job.status === "cancelled" ? "" : "error");
@@ -611,7 +628,7 @@ async function onReady() {
   bindBatchDrawer();
   bindCommandPalette();
   // preload 已经建立 IPC 监听、全局 DOM 事件也已绑定，此时即可接收原生菜单命令。
-  // 不等待模型、批次和首屏视图接口，避免菜单命令被暂存到下一次页面重载。
+  // 不等待模型、创作记录和首屏视图接口，避免菜单命令被暂存到下一次页面重载。
   window.desktopBridge?.ready?.();
   try {
     await waitForBaseStyle();
@@ -623,14 +640,16 @@ async function onReady() {
   startClock();
   pollJobNotifications();
   // 首屏视图激活：切导航/视图样式、设置标题、加载 ESM 视图（go 内部已处理 batch-switcher 显隐）
-  const route = location.hash.slice(1);
+  const route = normalizeRoute(location.hash.slice(1));
   const view = route.split("/")[0];
-  const current = view === "models" ? "logs" : (view in titles ? route : "dashboard");
-  // 批次切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求
+  const current = view === "models" ? "logs" : (view in titles ? route : "radar");
+  const initialNavigation = navigationSequence;
+  const initialHash = location.hash;
+  // 创作记录切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求
   if (current !== "dashboard") {
     try { await loadOverview(); } catch (error) { toast("工作台加载失败：" + error.message, "error"); }
   }
-  await go(current);
+  if (initialNavigation === 0 && navigationSequence === initialNavigation && location.hash === initialHash) await go(current);
   if (shouldOpenFirstRunWizard()) setTimeout(() => openFirstRunWizard(), 260);
 }
 if (document.readyState === "loading") {

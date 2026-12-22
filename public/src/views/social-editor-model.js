@@ -68,7 +68,7 @@ export function socialScoreView(score, contentType) {
   const data = score?.score || {};
   const labels = data.scoreModel === 'g_social-v1'
     ? { factSupport: '事实支撑', visualPotential: '图文表现', readerValue: '读者价值', contentClarity: '内容清晰', productionReadiness: '生产就绪', saturationPenalty: '饱和扣分', riskPenalty: '风险扣分', missingEvidencePenalty: '证据扣分' }
-    : contentType === 'event'
+    : (score?.score?.scoreProfile === 'event' || contentType === 'event')
     ? { informationDensity: '信息密度', visualNarrative: '视觉叙事', conflictEmotion: '冲突情绪', timeliness: '时效性', audienceRelevance: '受众相关', evidenceCompleteness: '证据完整', singleSource: '单源扣分', unverifiedAllegation: '未核实扣分' }
     : contentType === 'custom' ? {}
       : { toolClarity: '工具明确', scenarioValue: '场景价值', demonstrability: '可演示', visualPotential: '拆页潜力', saveSearchValue: '收藏搜索', sourceCompleteness: '来源完整', factGapPenalty: '事实扣分', permissionRiskPenalty: '权限扣分' };

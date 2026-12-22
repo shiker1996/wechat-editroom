@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filterRecentItems, parseFeed } from '../plugins/feed/collector.mjs';
+import { parseFeedDocument } from '../plugins/shared/feed-normalization.mjs';
 import { fetchWithBoundedRetry } from '../plugins/shared/source-http.mjs';
 
 test('Feed 插件独立解析 RSS 与 CDATA', () => {
@@ -22,6 +23,13 @@ test('Feed 文本仅解码一层 XML 实体并移除 HTML 标签边界', () => {
   const [item] = parseFeed(xml, 'https://example.com/feed.xml');
   assert.equal(item.summary, 'scriptalert(1)/script &lt;img&gt;');
   assert.doesNotMatch(item.summary, /[<>]/);
+});
+
+test('Feed 正文提取处理带引号的标签、未闭合标签和嵌套实体', () => {
+  const xml = '<rss><channel><item><title>测试</title><link>https://example.com/a</link><description><![CDATA[<p title="a > b">正文</p><b>下一段</b> &amp;lt;img&amp;gt; &#x1F600; <broken]]></description></item></channel></rss>';
+  const { items } = parseFeedDocument(xml, 'feed', { preferBody: true });
+  assert.equal(items[0].summary.replace(/\s+/g, ' '), '正文 下一段 &lt;img&gt; 😀');
+  assert.doesNotMatch(items[0].summary, /[<>]/);
 });
 
 test('Feed 逐条过滤无链接条目并按规范链接去重', () => {

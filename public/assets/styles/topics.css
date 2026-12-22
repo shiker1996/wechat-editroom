@@ -23,6 +23,10 @@
 .article-score-strip { grid-template-columns:repeat(8,minmax(0,1fr)); }
 .article-score-strip span { text-transform:none; }
 .article-score-strip span:last-child { color:var(--white); background:var(--chrome-rail); }
+.breaking-score-strip { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.breaking-score-strip span { text-transform:none; }
+.breaking-score-strip span:last-child { color:var(--white); background:var(--chrome-rail); }
+.breaking-score-note { margin-top:10px; }
 @media (max-width:760px) {
   .candidate-actions { align-items:flex-end; }
   .candidate-action-cluster { align-items:flex-end; flex-direction:column; }
@@ -422,4 +426,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   #usage-panel:not([open]) summary small{display:none}
   #usage-panel:not([open]) summary{flex-wrap:wrap}
   #usage-panel .usage-tools select{flex-basis:100%}
+}
+
+/* 突发专题方向选择：覆盖 .modal input 的全宽文本输入样式，原生复选框保持紧凑内联。 */
+.breaking-track-choice label { white-space:nowrap; cursor:pointer; }
+.breaking-track-choice input[type="checkbox"] { flex:0 0 auto; width:16px; height:16px; min-width:16px; min-height:16px; margin:0; padding:0; border:0; border-radius:0; background:transparent; }
+
+/* 选题汇总：文章与图文双池聚合工作台 */
+.pool-heading { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:12px 20px; margin:4px 0 16px; }
+.pool-heading > div:first-child { min-width:0; flex:1 1 360px; }
+.pool-heading h2 { margin:4px 0 0; font:600 23px/1.4 var(--display); overflow-wrap:anywhere; }
+.pool-heading-note { margin:8px 0 0; max-width:800px; color:var(--muted); font-size:12px; line-height:1.65; }
+.pool-heading-actions { display:flex; align-items:center; gap:8px; }
+.pool-tabs [data-pool-tab-count] { min-width:18px; padding:1px 5px; border-radius:999px; background:var(--paper); color:var(--muted); font:600 10px/1.5 var(--mono); text-align:center; }
+.pool-tabs-note { margin-left:auto; padding:0 10px; color:var(--muted); font-size:10px; line-height:1.5; }
+.pool-board { margin-bottom:16px; }
+.pool-board[hidden] { display:none; }
+.pool-board .ranking-panel { border-top:5px solid var(--yellow); }
+
+@media(max-width:760px){.pool-tabs-note { display:none; } body:has(#view-overview.active) .top-actions .batch-switcher.visible {display:block;flex:1 0 100%;max-width:100%;width:100%;}}
+
+/* Topic overview follows the shared workspace scale. */
+#view-overview .pool-heading h2 { font: 650 28px/1.3 var(--display); letter-spacing: -.025em; }
+#view-overview .pool-heading-note { font-size: var(--type-body); line-height: 1.6; }
+#view-overview .pool-board { border-radius: var(--radius-panel); border: 1px solid var(--line); }
+#view-overview .pool-tabs-note { font-size: var(--type-caption); }
+@media (max-width:760px) {
+  #view-overview .pool-heading h2 { font-size: 24px; }
 }

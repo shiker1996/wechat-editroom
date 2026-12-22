@@ -79,3 +79,28 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 @media (prefers-reduced-motion: reduce) {
   .primary-button, .ink-button, .ghost-button, .outline-button { transition: none; }
 }
+:root .workspace-tablist {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:4px;
+  border:1px solid var(--line); border-radius:var(--radius-panel);
+  background:var(--surface-subtle);
+}
+:root .workspace-tablist > button,
+:root .workspace-tablist > [role="tab"] {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:40px; padding:8px 14px; border:1px solid transparent;
+  border-radius:var(--radius-control); background:transparent;
+  color:var(--muted); font:600 var(--type-label)/1.4 var(--body); cursor:pointer;
+}
+:root .workspace-tablist > button:hover,
+:root .workspace-tablist > [role="tab"]:hover {
+  color:var(--ink-strong); background:var(--surface-hover);
+}
+:root .workspace-tablist > :is(button,[role="tab"]):is(.active,[aria-selected="true"],[aria-pressed="true"]) {
+  color:var(--action-ink); background:var(--action-bg); border-color:var(--line);
+}
+:root .workspace-tablist > :is(button,[role="tab"]):focus-visible {
+  outline:2px solid var(--focus); outline-offset:2px;
+}
+@media(max-width:760px) {
+  :root .workspace-tablist > button,:root .workspace-tablist > [role="tab"] { min-height:44px; }
+}

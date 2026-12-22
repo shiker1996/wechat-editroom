@@ -2,6 +2,14 @@ const CHANNEL_ALIASES = new Map([
   ['x', 'x'], ['twitter', 'x'], ['x_search', 'x'],
   ['wechat', 'wechat'], ['mp', 'wechat'], ['mp_account', 'wechat'], ['公众号', 'wechat'],
 ]);
+const SOURCE_ROLES = new Set(['fact', 'heat', 'opinion', 'mixed']);
+
+function roleOf(value) {
+  if (value == null || value === '') return undefined;
+  const role = String(value).trim();
+  if (!SOURCE_ROLES.has(role)) throw new Error('role 只支持 fact、heat、opinion 或 mixed');
+  return role;
+}
 
 function text(value, max = 500) {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -43,6 +51,7 @@ function canonicalUrl(value) {
  */
 export function normalizeExternalIngest(input = {}) {
   const channel = channelOf(input.channel);
+  const role = roleOf(input.role);
   const sourceId = sourcePart(input.sourceId || input.sourceName, channel);
   const sourceName = text(input.sourceName || sourceId, 160);
   const sourceKey = `${channel}:external:${sourceId}`;
@@ -61,7 +70,7 @@ export function normalizeExternalIngest(input = {}) {
     if (seen.has(identity)) { duplicates += 1; continue; }
     seen.add(identity);
     const externalId = text(row?.externalId || row?.id || url || title, 300);
-    items.push({
+    const entry = {
       id: externalId,
       externalId,
       title,
@@ -80,7 +89,10 @@ export function normalizeExternalIngest(input = {}) {
         capturedAt: new Date().toISOString(),
       },
       raw: row?.raw && typeof row.raw === 'object' ? row.raw : row,
-    });
+    };
+    const itemRole = roleOf(row?.role);
+    if (itemRole) entry.role = itemRole;
+    items.push(entry);
   }
-  return { channel, sourceId, sourceName, sourceKey, items, duplicates };
+  return { channel, sourceId, sourceName, sourceKey, role, items, duplicates };
 }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import nodePath from 'node:path';
 import crypto from 'node:crypto';
-import { evaluateEditorialReadiness, normalizeRejectedAngles } from '../../../features/articles/index.mjs';
+import { buildBreakingEditorialContext, ensureBreakingEditorialFacts, evaluateEditorialReadiness, normalizeRejectedAngles } from '../../../features/articles/index.mjs';
 import { evaluateDocumentTitleGate, titleLintArtifactName } from '../../../features/articles/application/article-title-gate.mjs';
 import { createRequestHarnessGateway, resolveSkillToolPolicy } from '../../skills/pipeline-runtime.mjs';
 import { listArticleStageSkillSlots, resolveArticleStageSkills } from '../../skills/entry-routing.mjs';
@@ -323,11 +323,13 @@ export async function handleArticleRoutes(context) {
   const lockMatch = pathname.match(/^\/api\/candidates\/(\d+)\/lock$/);
   if (lockMatch && request.method === 'POST') {
     await body(request);
-    const candidate = store.getCandidate(Number(lockMatch[1]));
+    const candidateId = Number(lockMatch[1]);
+    const candidate = ensureBreakingEditorialFacts({ store, candidateId }) || store.getCandidate(candidateId);
     if (!candidate) return json(response, 404, { error: '候选不存在' });
     const editorial = candidate.editorial;
-    const events = candidateEventGroups(candidate);
-    const researchContext = readDiscussionResearchContext({ workspaceRoot: root, batchId: candidate.batch_id, candidate, events });
+    const breakingContext = buildBreakingEditorialContext({ store, candidate });
+    const events = breakingContext?.events || candidateEventGroups(candidate);
+    const researchContext = breakingContext?.researchContext || readDiscussionResearchContext({ workspaceRoot: root, batchId: candidate.batch_id, candidate, events });
     const readiness = evaluateEditorialReadiness({ candidate: { ...candidate, research_context: researchContext }, editorial });
     if (!readiness.ready) return json(response, 409, { error: `编辑底稿未就绪，仍缺：${readiness.missing.join('、')}` });
     // 锁题只依赖当前已保存且通过表单门禁的编辑决策。

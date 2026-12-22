@@ -79,11 +79,11 @@ function eventCardJson(payload) {
     const project = JSON.stringify(event).includes('github.com/example/e2e-tool');
     return {
       event_id: event.event_id,
-      conclusion: project ? '固定仓库条目可进入图文验证链路。' : '固定来源条目可进入文章验证链路。',
+      conclusion: project ? `固定仓库条目可进入图文验证链路：${event.representative_title || event.title || ''}` : `固定来源条目可进入文章验证链路：${event.representative_title || event.title || ''}`,
       background: '这是仅用于自动化回归的固定事件卡。',
       confirmed_facts: ['固定 RSS 返回了该条目。'],
       source_increment: [], disagreements: [], timeline: [{ time: '2026-09-12', fact: '固定采集任务返回该条目。' }],
-      unverified: [], angles: ['验证采集结果是否继续驱动下游产物'],
+      unverified: ['具体性能数据尚未核实。'], angles: ['验证采集结果是否继续驱动下游产物'],
       classification: project
         ? { content_class: 'github_project', confidence: 0.99, status: 'classified', reason: 'URL 指向 GitHub 项目', evidence: ['github URL'], article_eligible: false, social_eligible: true, default_route: 'social_cards' }
         : { content_class: 'news_event', confidence: 0.99, status: 'classified', reason: '固定 RSS 文章条目', evidence: ['RSS URL'], article_eligible: true, social_eligible: false, default_route: 'article' },
@@ -217,9 +217,77 @@ function fixtureVisualAppend(request, { includePageInner = false, omitEndMarkerF
   return request('cap_filesystem_project_document_write', { operation: 'append', content }, '写入四页固定测试视觉 HTML');
 }
 
+function radarFactsFor(row) {
+  if (String(row.title).includes('回应桌面助手')) {
+    return [['星河科技', '回应', '桌面助手 1.0', '争议回应', '争议回应', row.title]];
+  }
+  if (String(row.title).includes('桌面助手')) {
+    return [['星河科技', '发布', '桌面助手 1.0', '产品发布', '产品发布', row.title]];
+  }
+  return [['远山零售', '裁撤', '旧业务', '组织调整', '组织调整', row.title]];
+}
+
+function radarFactsJson(payload) {
+  const rows = parseEmbeddedJson(userContent(payload)) || [];
+  return Object.fromEntries(rows.map((row) => [row.id, radarFactsFor(row)]));
+}
+
+function radarRelationsJson(payload) {
+  const input = parseEmbeddedJson(userContent(payload));
+  const pairs = Array.isArray(input) ? input : (input?.pairs || []);
+  return { pairs: pairs.map(([index, a, b]) => {
+    const related = a.subject === b.subject && a.object === b.object;
+    const progress = related && (a.quote.includes('回应') || b.quote.includes('回应'));
+    return [index, !related ? 'no' : progress ? 'progress' : 'same', related ? 0.96 : 0.1,
+      related ? '星河科技发布桌面助手 1.0' : '', related ? (progress ? '同一产品发布后的官方回应' : '同一主体的同一次发布') : ''];
+  }) };
+}
+
+function radarValueJson(payload) {
+  const input = parseEmbeddedJson(userContent(payload));
+  return { scores: (input?.events || []).map((event) => {
+    const good = String(event.title).includes('桌面助手');
+    return good
+      ? { eventId: event.eventId, audienceFit: 90, usefulness: 85, informationGain: 80, differentiation: 75, evidenceAccess: 70, historyNovelty: 80, formatFit: 85, category: 'AI产品', format: '文章', reason: '直接服务核心开发者读者，可以据公开信息完成验证' }
+      : { eventId: event.eventId, audienceFit: 40, usefulness: 35, informationGain: 30, differentiation: 30, evidenceAccess: 40, historyNovelty: 30, formatFit: 40, category: '商业变化', format: '文章', reason: '与当前核心内容支柱的关联较弱' };
+  }) };
+}
+
+function radarTopicsJson(payload) {
+  const input = parseEmbeddedJson(userContent(payload));
+  const title = input?.event?.title || '热点事件';
+  return { topics: [
+    { title: `实测 ${title}：开发者先核对哪三件事`, thesis: '把发布信息变成可执行的验证清单', angle: '上手验证', readerBenefit: '减少选型时间', format: '文章', score: 88, reason: '贴合核心读者' },
+    { title: `一张图读懂 ${title} 的能力边界`, thesis: '用同一标准比较新旧版本', angle: '图解', readerBenefit: '快速判断适用场景', format: '图文', score: 82, reason: '便于收藏和转发' },
+  ] };
+}
+
+function radarCatalogTagsJson(payload) {
+  const input = parseEmbeddedJson(userContent(payload)) || {};
+  const categories = Array.isArray(input.categories) && input.categories.length ? input.categories : ['产品与技术动态'];
+  return { items: (input.events || []).map((event) => {
+    const good = String(event.title || '').includes('桌面助手');
+    return {
+      eventId: event.eventId,
+      category: good ? (categories.includes('AI产品') ? 'AI产品' : categories[0]) : (categories.includes('商业变化') ? '商业变化' : categories[0]),
+      marketScope: '国内', riskLevel: '低',
+      subjects: [good ? '星河科技' : '远山零售'],
+      actions: [good ? '发布' : '裁员'],
+      occasions: [good ? '产品发布' : '组织调整'],
+      keywords: good ? ['桌面助手', '发布'] : ['组织调整', '裁员'],
+      reason: '固定雷达近期标签夹具',
+    };
+  }) };
+}
+
 function jsonForRequest(payload, visualState) {
   const text = JSON.stringify(payload.messages || []);
   if (/当前 Agent 阶段：单一 AI 视觉生成/.test(text)) return aiVisualAgentJson(payload, visualState);
+  if (/为热点雷达的“事件组”生成统一事件标签/.test(text)) return radarCatalogTagsJson(payload);
+  if (/创作价值与传播热度是两个独立维度/.test(text)) return radarValueJson(payload);
+  if (/你是公众号选题策划/.test(text)) return radarTopicsJson(payload);
+  if (/为新闻素材逐条提取事件事实/.test(text)) return radarFactsJson(payload);
+  if (/判断每一对新闻事实/.test(text)) return radarRelationsJson(payload);
   if (/你是公众号与小红书图文设计师/.test(text)) {
     const input = (payload.messages || [])
       .filter((message) => message?.role === 'user')
@@ -306,6 +374,11 @@ function replayIdForRequest(payload) {
   const tools = Array.isArray(payload.tools) ? payload.tools : [];
   const toolName = tools[0]?.function?.name || '';
   if (toolName) return `tool:${toolName}`;
+  if (/为热点雷达的“事件组”生成统一事件标签/.test(text)) return 'radar-catalog-tags';
+  if (/创作价值与传播热度是两个独立维度/.test(text)) return 'radar-value';
+  if (/你是公众号选题策划/.test(text)) return 'radar-topics';
+  if (/为新闻素材逐条提取事件事实/.test(text)) return 'radar-facts';
+  if (/判断每一对新闻事实/.test(text)) return 'radar-relations';
   if (/当前 Agent 阶段：单一 AI 视觉生成/.test(text)) return 'social-card-ai-visual-generation';
   if (/你是公众号与小红书图文设计师/.test(text)) return 'social-card-design-scheme';
   if (/为这篇公众号文章生成\s*5 个发布标题|生成 5 个发布标题|唯一推荐标题/.test(text)) return 'article-title-plan';
@@ -379,7 +452,7 @@ export async function startFakeGitHub() {
   return { baseUrl: `http://127.0.0.1:${port}`, requests, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-export async function startFakeModel({ mode = 'normal' } = {}) {
+export async function startFakeModel({ mode = 'normal', radarDelayMs = 0 } = {}) {
   const requests = [];
   const visualState = { phase: 'start' };
   const server = http.createServer(async (request, response) => {
@@ -388,6 +461,9 @@ export async function startFakeModel({ mode = 'normal' } = {}) {
     response.setHeader('connection', 'close');
     if (request.method !== 'POST' || !request.url?.endsWith('/chat/completions')) { response.writeHead(404); response.end(); return; }
     const payload = await readJson(request);
+    if (Number(radarDelayMs) > 0 && /创作价值与传播热度是两个独立维度|你是公众号选题策划|为新闻素材逐条提取事件事实|判断每一对新闻事实/.test(JSON.stringify(payload.messages || []))) {
+      await new Promise((resolve) => setTimeout(resolve, Number(radarDelayMs)));
+    }
     if (mode === 'http-error') {
       response.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
       response.end(JSON.stringify({ error: { message: 'fixture model failure' } }));

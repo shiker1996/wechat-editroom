@@ -36,7 +36,7 @@ test('桌面壳提供原生菜单、工作区目录和安全的渲染器桥接',
   assert.match(main, /webContents\.send\('desktop-command', message\)/);
   assert.match(main, /desktop-command-trace/);
   assert.match(main, /buildApplicationMenu\(\);/);
-  assert.match(main, /new-batch/);
+  assert.doesNotMatch(main, /new-batch|新建今日批次/, '桌面菜单不再提供全局新建批次');
   assert.match(main, /quick-material/);
   assert.match(main, /onboarding/);
   assert.match(main, /contextIsolation: true/);

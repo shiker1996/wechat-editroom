@@ -26,7 +26,7 @@
 
 完整工作台仍然在本地运行，数据默认保存在本机。
 
-项目地址：https://github.com/shiker1996/wechat-editroom
+项目地址：https://github.com/shiker1996/jianzi-editroom
 
 如果你也在做公众号、技术内容或 AI 内容生产，欢迎 Star，并告诉我你最想接入的内容来源。
 
@@ -46,7 +46,7 @@
 
 https://wechat-newsroom-guide.vercel.app/
 
-GitHub：https://github.com/shiker1996/wechat-editroom
+GitHub：https://github.com/shiker1996/jianzi-editroom
 
 欢迎 Star，也欢迎反馈你希望接入的 RSS、网页或其他内容来源。
 
@@ -68,8 +68,8 @@ GitHub：https://github.com/shiker1996/wechat-editroom
 
 ## 发布前检查
 
-- [ ] README 中的仓库地址为 `shiker1996/wechat-editroom`。
+- [ ] README 中的仓库地址为 `shiker1996/jianzi-editroom`。
 - [ ] 在线教程链接可访问。
-- [ ] 教程视频和截图没有内部路径、敏感标题或未审核批次。
+- [ ] 教程视频和截图没有内部路径、敏感标题或未审核创作记录。
 - [ ] 教程视频和截图与当前桌面工作台界面一致。
 - [ ] Issue 能收集到用户的使用场景、系统环境和复现步骤。

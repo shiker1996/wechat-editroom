@@ -6,7 +6,24 @@
 - `POST /api/security/confirmation`：在 CSRF 校验通过后签发 60 秒、一次性、绑定操作类型的敏感操作确认 token。
 - `GET /api/appearance-theme`：读取当前工作区持久化的外观主题标识，返回 `{ "theme": "office|harbor|dark", "persisted": true|false }`；未设置或值无效时回退到 `office`。
 - `PUT /api/appearance-theme`：持久化外观主题标识，请求正文为 `{ "theme": "office|harbor|dark" }`，成功返回 `{ "theme", "persisted": true }`，无效主题返回 `400 APPEARANCE_THEME_INVALID`。
-- `POST /api/ingest/items`：外部采集入口。请求头使用 `Authorization: Bearer <token>`；token 从 `collection.ingestToken` 或环境变量 `WORKBENCH_INGEST_TOKEN` 配置。JSON 正文为 `{ "batchId", "channel": "x|wechat", "sourceId", "sourceName?", "items": [{ "title", "url?", "summary?", "author?", "publishedAt?", "externalId?", "raw?" }] }`，`items` 每次 1–50 条，重复 URL/标题会在本批次内去重。成功返回 `202`，包含 `accepted`、`duplicates`、`batchId`、`channel`、`sourceKey`、`sourceName` 和 `sourceRunId`；无效 token 返回 `401`，未配置 token 返回 `503`，批次或条目无效返回 `400`。
+- `GET /api/radar/items` 查询热点雷达。mode 为 recommend（按账号创作价值推荐）、hot（72 小时热榜）、rising（72 小时升温最快）、events（7 天事件全景）、following（我的关注）、latest（最近 24 小时发现）、all 或 basket；可按 category 过滤事件分类，events 等分组视图还支持 `dimension=who|what|where` 与 `value` 过滤主体/动作场合分组。存在事件卡目录后，recommend/hot/rising/events 榜单只返回事件卡就绪的事件，并带 `cardOnly=true`、`totalCarded`；分类计数、维度与分页总数只统计这些事件。`mode=events` 传 `grouped=1&groupBy=who|what|where` 时额外返回 `grouped:{dimension,groups:[{value,count,events}],otherEvents,taggedCount,groupedEventCount}`，用于按维度分组的时间线；仍保留原分页 `items`。page 从 0 开始，每页 50 条。事件附带 `value`（独立创作价值）、`valueStale`、`score`（独立热度）、`suggestion`（编辑建议）、`followed`、`newItems`、`topics`、`linkedBatches`，以及近期目录生成的 `tags`（分类/地区/风险/主体/动作/场合）、`eventCard`（仅最近事件，含 `revision`、`updatedAt`、`evidenceItemCount` 的版本化卡片）和稳定身份 `canonicalId`；顶层返回 `categories`、`categoryFacets`、`dimensions`、`catalog` 计数（`tagLimit` 与 `cardLimit` 同为共享范围上限 100，标签与事件卡使用同一批事件）。素材附带来源角色。顶层 `queue` 返回推理队列状态，`ai.usage` 只反映最近窗口实际调用次数。
+- `GET /api/radar/sources` 读取雷达采集设置所需的全部内置与外部采集源状态：包含停用来源、可抓取性、模式（`manual/auto/heat/push`）、来源角色（`fact/heat/opinion/mixed`）、最近一次采集结果与下次到期时间；供「采集源管理」列表的行内雷达设置使用。默认折叠，展开可查看下次采集、最近结果和完整地址。
+- `GET /api/radar/queue` 读取持久化推理队列：`running`、`queued`、`last`、`counts` 与 `active`。消费者自动执行归组和创作价值评估，不设模型调用次数预算；任务有退避重试，服务启动时恢复中断任务。
+- `POST /api/radar/ingest` 使用下方外部采集相同的鉴权和条目格式，省略 batchId，每条必须有 HTTP(S) 链接。可在顶层传 `role` 作为该来源默认角色，在单条传 `role` 覆盖；值为 `fact|heat|opinion|mixed`。202 返回 added、duplicates、queue；采集只写入素材并生产 `analyze` 任务，模型调用由后台消费者执行。
+- `POST /api/radar/enrich` 接收 `{eventId}`，仅补指定雷达事件。传入 `{eventId:[...]}` 批量时默认最多 9 个事件、并发 3 个（`radarEnrich.maxBulkEvents/maxConcurrentEvents`），返回逐事件 `results` 和合计 `cards`；返回 `attempted/fetched/reused/cached/failed/limited` 和 `cards`。正文抓取走现有 `fetchUrlContent` URL 抓取能力链（`sourceFetch` 与 URL 抓取插件配置决定 RSS/GitHub/Python/Firecrawl 路由，含工具执行审计）。抓取预算由 `radarEnrich.perEventFetchLimit`（默认 0 不限制；N 为每次点击每事件最多尝试 N 个链接）、`dailyFetchLimit`（默认 0 不限制；N 为每 UTC 日全站尝试 N 次）、`failureCooldownMs`（默认 3600000，0 不冷却）控制；事件卡使用现有模型。
+- `POST /api/radar/analyze` 入队一次归组任务，立即返回 202 与 `{ queued: true, deduplicated, job, queue }`。等待中的同类任务会合并；已有归组运行时再次收到新素材会保留一条后续任务。实际归组复用逐条事实及候选关系缓存，结果见队列最近任务。
+- `POST /api/radar/evaluate` 入队一次创作价值评估任务，立即返回 202；自动消费者每次最多新评 120 个事件，尚有候选时自动续批，返回摘要保存在任务 `result`。该接口不会同步等待模型。
+- `POST /api/radar/pick` 使用 {id, picked} 设置单条素材的选题篮状态，picked 为布尔值。
+- `POST /api/radar/event-pick` 使用 {eventId, picked} 一次选择或移出事件当前全部素材。
+- `POST /api/radar/item-role` 使用 {id, role} 覆盖单条素材角色，role 为 `fact|heat|opinion|mixed`，空字符串恢复跟随来源。
+- `POST /api/radar/topics` 使用 {eventId} 按账号定位将事件拆为 1–3 个持久化创作选题；返回 `{ eventId, topics }`，重复调用保留已采用选题。
+- `POST /api/radar/topic-select` 使用 {id, selected} 采用或取消采用一个选题；采用时把该选题对应事件的素材加入选题篮。
+- `POST /api/radar/feedback` 使用 {eventId, verdict, reason?} 记录编辑偏好；verdict 为 `useful`、`not_interested` 或 `clear`。反馈会即时微调推荐顺序并自动入队重评，不修改原始创作价值。
+- `POST /api/radar/follow` 使用 {eventId, follow} 关注或取消关注事件；关注时记录当前素材作为已看基线。
+- `POST /api/radar/follow-seen` 使用 {eventId} 将关注事件当前全部素材标为已看，清除新进展提示。
+- `POST /api/radar/configure` 使用 `{ key, mode?, role?, minutes? }` 设置来源。mode 为 `auto|heat|manual|push`；auto/heat 默认使用按近七天新增产出每日调整的自适应频率，同时传 auto/heat 模式与 `minutes: 0` 可启用自适应，传正数（5、15、30、60、120、180、240）可固定间隔。仅传 `{key, minutes}` 的旧调用中，0 切换为手动，正数切换为自动发现。role 为 `fact|heat|opinion|mixed`；修改 role 会自动入队重评，只改模式或间隔不会。
+- `POST /api/radar/refresh` 使用 {key} 立即刷新指定可抓取来源，返回 added、duplicates 及该次运行记录；产生的新素材会自动入队归组和评估。雷达列表的 sources 包含全部采集源及其 enabled/fetchable 状态：已启用的内置采集源可刷新，停用来源只展示，外部推送来源不可主动抓取。key 从该列表获取。详见[热点雷达](docs/workflows/radar.md)。
+- `POST /api/ingest/items`：外部采集入口。请求头使用 `Authorization: Bearer <token>`；token 从 `collection.ingestToken` 或环境变量 `WORKBENCH_INGEST_TOKEN` 配置。JSON 正文为 `{ "batchId", "channel": "x|wechat", "sourceId", "sourceName?", "items": [{ "title", "url?", "summary?", "author?", "publishedAt?", "externalId?", "raw?" }] }`，`items` 每次 1–50 条，重复 URL/标题会在本创作记录内去重。成功返回 `202`，包含 `accepted`、`duplicates`、`batchId`、`channel`、`sourceKey`、`sourceName` 和 `sourceRunId`；无效 token 返回 `401`，未配置 token 返回 `503`，创作记录或条目无效返回 `400`。
 - `GET /api/system/log-governance`：读取模型调用和工具审计的留存配置。
 - `PUT /api/system/log-governance`：保存留存配置；可附带 `cleanup:true` 立即清理过期记录并将其压缩归档到 `data/audit-archive/`（需管理员确认）。字段为 `modelCallsLimit`、`modelCallsDays`、`toolExecutionsDays`、`archiveEnabled`。
 - `POST /api/system/account-context/assist`：根据账号名称、简介、当前画像草案和对话历史执行一轮画像助手对话，返回回复及更新后的草案。
@@ -54,15 +71,14 @@
 | 页面（视图） | 加载模块 |
 |---|---|
 | 今日值班 | `public/src/views/dashboard.js` |
-| 每日批次 | `public/src/views/batches.js`、`batch-drawer.js` |
-| 热点全景 | `public/src/views/atlas.js` |
-| 文章池 / 图文池 | `public/src/views/topics.js` |
+| 每日创作记录 | `public/src/views/batches.js`、`batch-drawer.js` |
+| 选题总览（文章选题池 + 图文选题池） | `public/src/views/topic-overview.js`、`topics.js` |
 | 编辑室 | `public/src/views/editorial.js` |
 | 文章编辑器 | `public/src/views/editor.js` |
 | 排版预览 | `public/src/views/preview.js` |
 | 图文编辑室 | `public/src/views/social-editor.js` |
 | 自主写作 | `public/src/views/tutorial.js` |
-| 批次早报 | `public/src/views/daily.js` |
+| 每日早报 | `public/src/views/daily.js` |
 | 热点档案 | `public/src/views/hotspots.js` |
 | 产物柜 | `public/src/views/artifacts.js` |
 | 设置与采集 | `public/src/views/system.js` |
@@ -80,7 +96,7 @@
 - 创建资源通常返回 `201`，启动后台任务通常返回 `202`；输入错误返回 `400`，资源不存在返回 `404`，状态或依赖冲突返回 `409`。
 - 后台任务启动响应包含任务 ID；用 `GET /api/jobs/:id` 轮询。服务重启后逐行内存日志不会恢复，但数据库中的运行审计仍可通过 `GET /api/jobs` 查询。
 - 本 API 面向本机单用户工作台，没有通用登录、会话或公网鉴权。插件安装和备份恢复使用专用确认头，只是防误操作门禁，不是多用户授权机制。
-- 路径参数中的批次 ID、技能 ID、插件 ID 和文件名应 URL 编码。文档中的 `:id` 为路径占位符。
+- 路径参数中的创作记录 ID、技能 ID、插件 ID 和文件名应 URL 编码。文档中的 `:id` 为路径占位符。
 
 ---
 
@@ -171,39 +187,47 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 
 ---
 
-## 批次管理
+## 创作管理
 
 ### GET /api/overview
-首页概览数据（批次总数、热点总数、产物总数、最新批次、来源健康）
+首页概览数据（创作记录总数、热点总数、产物总数、最新创作记录、来源健康）
 → 今日值班
 
 ### GET /api/batches
-批次列表
-→ 今日值班、每日批次
+创作记录列表。默认排除 `batch_type='daily'` 的新版每日早报容器（兼容调用）；传 `includeDaily=1` 时在 `limit` 个创作记录之外附带全部新版每日早报容器，用于 `batch-switcher` 与创作管理按创建时间倒序合并展示（选项带「创作记录 / 每日早报」类型前缀，不占创作记录名额）。创作管理把创作记录与新版每日早报合并按时间倒序展示，每日早报行可点击进入每日早报页；历史早报继续挂在原普通创作记录下，不做迁移。
+→ 创作管理、全局创作记录切换器
 
 ### POST /api/batches
-创建新批次 { date, title, note }
-→ 每日批次（新建对话框）
+创建新创作记录 { date, title, note }。保留给外部 Agent / 自动化兼容；界面上的创作记录统一从热点雷达创建，不再提供新建创作记录弹窗。
+→ API / 自动化调用
+
+### POST /api/batches/curated
+创建创作记录（仍是 `regular` 创作记录，`curation_mode="radar"`）并从热点雷达导入选题。请求体 `{ date?, title?, note?, radarLink }`；`radarLink` 形如 `{ eventIds?, itemIds?, topicIds? }` 或 JSON 字符串：`eventIds` 导入整事件素材（支持多个事件 ID，顺序保留；雷达「快捷创作」前 5/10/15 即按榜单顺序传多个 `eventIds`），`itemIds` 导入选题篮中指定素材，`topicIds` 仅导入该选题的 `item_ids`。服务端把素材登记为创作记录热点（来源键 `radar:<itemId>`），自动带入选题标题/命题/角度与雷达事件备注，并写入 `radar_event_links`；重复素材幂等跳过。返回创作记录详情及 `radar_selection` 导入计数。后续由常规 `ai/auto` 或 `ai/tag → ai/event-cards → ai/research` 流程执行语义打标、事件卡与全量讨论式深研；所有指定事件进入深研，不经过采集、轻量初筛或 Top-K 名额。
+→ 热点雷达（事件/选题「加入创作记录」、选题篮「建立创作记录」）
+
+### POST /api/batches/:id/radar-selection
+向尚无候选的现有创作记录追加雷达选题：请求体 `{ radarLink, note? }`，规则同 `POST /api/batches/curated`。只接受 `batch_type=regular` 且 `curation_mode=radar` 的活跃创作记录；已有候选返回 409，突发专题或普通采集创作记录返回 400。重复导入按来源键幂等并跳过已有备注块。
+→ 热点雷达（加入创作记录表单选择已有创作记录）
 
 ### POST /api/batches/breaking
-创建突发批次。请求体可包含 `{ date, title, note, urls, requestedTracks }`；`urls` 可为数组或换行文本，`requestedTracks` 缺省为 `["article"]`。突发批次与普通每日批次隔离。
+创建突发创作记录。请求体可包含 `{ date, title, note, urls, requestedTracks, radarLink }`；`urls` 可为数组或换行文本，`requestedTracks` 缺省为 `["article"]`，可取 `article`、`social_cards`（事件型社交图文）、`tool_cards`（GitHub 工具图文，要求首个素材链接是 `https://github.com/owner/repo`，且不能与 `social_cards` 同时选择）。前端「突发快评 / 图文」表单只提供 `social_cards` 与 `tool_cards`；`article` 保留给既有突发创作记录与 API 兼容，新的深度文章入口为创作记录。`radarLink` 可选，形如 `{ eventIds, itemIds }` 或 JSON 字符串，用于把创作档案关联回雷达事件；删除创作记录会移除关联，但不会删除雷达素材。突发创作记录与普通每日创作记录隔离。
 → 突发任务
 
 ### GET /api/batches/:id
-单批次详情（含热点列表、来源记录、产物、AI 运行状态）
-→ 每日批次（抽屉面板）
+单创作记录详情（含热点列表、来源记录、产物、AI 运行状态）
+→ 每日创作记录（抽屉面板）
 
 ### PATCH /api/batches/:id
-更新批次 { title, status, stage, note, lifecycleStatus: active|completed|archived }（归档是可恢复的删除）
-→ 每日批次
+更新创作记录 { title, status, stage, note, lifecycleStatus: active|completed|archived }（归档是可恢复的删除）
+→ 每日创作记录
 
 ### GET /api/batches/:id/delete-impact
-彻底删除前的影响范围预览 { batch, counts: { hotspots, candidates, documents, sourceRuns, subscriptionRuns, modelCalls, aiRuns, artifacts }, directories: [{ kind, dir, exists, files, bytes, skipped }] }；与其他批次共享的遗留目录标记 skipped
-→ 每日批次（抽屉面板 · 已归档批次）
+彻底删除前的影响范围预览 { batch, counts: { hotspots, candidates, documents, sourceRuns, subscriptionRuns, modelCalls, aiRuns, artifacts }, directories: [{ kind, dir, exists, files, bytes, skipped }] }；与其他创作记录共享的遗留目录标记 skipped
+→ 每日创作记录（抽屉面板 · 已归档创作记录）
 
 ### DELETE /api/batches/:id
-彻底删除已归档批次：级联删除子表记录（审计类表脱钩保留）并清理产物目录，不可恢复。仅 `archived` 批次可删（否则 409）；需要请求头 `x-admin-confirm: DELETE-BATCH`
-→ 每日批次（抽屉面板 · 已归档批次）
+彻底删除已归档创作记录：级联删除子表记录（审计类表脱钩保留）并清理产物目录，不可恢复。仅 `archived` 创作记录可删（否则 409）；需要请求头 `x-admin-confirm: DELETE-BATCH`
+→ 每日创作记录（抽屉面板 · 已归档创作记录）
 
 ---
 
@@ -211,8 +235,8 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 
 ### POST /api/batches/:id/collect
 启动采集 { sources: ['reddit','rsshub'], maxAgeHours?: 24|48|72|120|168 }
-传入 maxAgeHours 时持久化为批次时间窗口，采集过滤与事件研判新鲜度共用；缺省保持批次原值或全局默认 168
-→ 每日批次（抽屉面板）
+传入 maxAgeHours 时持久化为创作记录时间窗口，采集过滤与事件研判新鲜度共用；缺省保持创作记录原值或全局默认 168
+→ 每日创作记录（抽屉面板）
 
 ---
 
@@ -220,18 +244,18 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 
 ### POST /api/batches/:id/ai/tag
 语义打标 { provider, force, background }
-→ 每日批次（抽屉面板）
+→ 每日创作记录（抽屉面板）
 
 ### POST /api/batches/:id/ai/research
 热点研判（聚类、8+2 预选、脑暴）
-→ 每日批次（抽屉面板）
+→ 每日创作记录（抽屉面板）
 
 ### POST /api/batches/:id/ai/auto
 启动采集后的自动流水线，按当前状态继续打标、事件卡和研判。
-→ 每日批次
+→ 每日创作记录
 
 ### POST /api/batches/:id/ai/event-cards
-为本批次补生成或重建事件事实卡。
+为本创作记录补生成或重建事件事实卡。
 
 ### POST /api/batches/:id/pipeline-failures/:failureId/retry
 
@@ -239,12 +263,12 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 
 ### POST /api/batches/:id/pipeline-failures/:failureId/skip
 
-将可安全隔离的失败对象标为已跳过。采集源只影响当前批次；打标热点退出研究范围；事件卡对应事件退出本批次研判。批次级研判错误不能跳过。
+将可安全隔离的失败对象标为已跳过。采集源只影响当前创作记录；打标热点退出研究范围；事件卡对应事件退出本创作记录研判。创作记录级研判错误不能跳过。
 
 ### POST /api/batches/:id/pipeline-failures/:failureId/reopen
 
 把 `skipped` 或 `resolved` 记录恢复为 `open`；打标热点同步恢复研究资格，事件重新进入事件卡与研判范围。
-→ 每日批次
+→ 每日创作记录
 
 ### GET /api/batches/:id/overview
 热点全景数据（事件聚类、热词）
@@ -255,7 +279,7 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 → 热点全景
 
 ### GET /api/event-resolution-metrics?days=7
-读取最近窗口的事件归并运营指标：人工校正率、重复事件率、跨批次重复入池率，以及按批次的合并/拆分/待复核明细。
+读取最近窗口的事件归并运营指标：人工校正率、重复事件率、跨创作记录重复入池率，以及按创作记录的合并/拆分/待复核明细。
 → 热点全景、运营校准
 
 ### GET /api/topic-score-metrics?days=7
@@ -263,7 +287,7 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 → 选题池、运营校准
 
 ### GET /api/batches/:id/event-resolution-review
-读取本批次事件归并差异（待复核合并、拆分、误报候选）和已记录的人工校正决定；只读，不改变自动归并结果。
+读取本创作记录事件归并差异（待复核合并、拆分、误报候选）和已记录的人工校正决定；只读，不改变自动归并结果。
 → 热点全景
 
 ### POST /api/batches/:id/event-resolution-decisions
@@ -288,7 +312,7 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 ## 热点
 
 ### GET /api/hotspots
-热点档案查询 ?q=&source=&date=
+热点档案查询 ?q=&source=&date=。仅返回采集来源的热点素材；排除每日早报容器（`batch_type='daily'`）、手动补入（`manual`）与雷达创作选题导入（`radar-curated`），避免把早报/创作选题当成热点。
 → 热点档案
 
 ---
@@ -296,7 +320,7 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 ## 选题池
 
 ### GET /api/batches/:id/candidates
-候选列表（含评分 pool_role, brief_status）
+候选列表（含评分 pool_role, brief_status）。常规文章候选使用 v4 的 `event_value / research_value / article_value / competition_penalty / f_score`；突发专题文章候选不改写这些字段，额外附带 `breaking_score: { model: "breaking-article-v1", h, b, p, s, d, f }` 供选题池展示其独立文章适配拆解。
 → 选题池、编辑室、文章编辑器
 
 ### POST /api/batches/:id/candidates
@@ -380,14 +404,14 @@ URL 规范化为裸仓库地址（https://github.com/owner/repo）；经手工�
 向突发任务补充材料 URL，`urls` 可为数组或换行文本；材料会进入后续突发分析的来源处理链。
 
 ### POST /api/batches/:id/breaking-analysis/route
-确认后续路线与编辑决策，使任务进入文章或图文生产链。
+确认后续路线与编辑决策 `{ tracks }`，使任务进入文章或图文生产链。`article` 写文章轨道；`social_cards` 写事件图文（`wechat-event-cards`）；`tool_cards` 仅适用于 GitHub 仓库项目，写工具图文（`wechat-tool-cards`）并标记 `material_type=repository`、`content_class=github_project`，之后沿用仓库事实核验与工具图文故事板。工具图文与事件图文互斥。
 
 ---
 
 ## 编辑室
 
 ### GET /api/candidates/:id
-候选详情（含 editorial, messages, source_document）
+候选详情（含 editorial, messages, source_document）。突发专题候选额外返回 `breaking_analysis`（已保存的事实基座、来源抓取、文章/图文双评分及来源审计），并由同一分析和 `hotspot_materials` 组装 `events`（事件卡 + 来源正文/抓取失败原因）与 `research_context`（已确认事实作为 verified 材料），供编辑室和“查看研判”使用；若 `confirmed_facts` 为空会按突发事实基座幂等预置，已有内容不覆盖。常规候选继续通过阶段 0 的 `research_context` 与 `events` 提供研判。
 → 编辑室
 
 ### PATCH /api/candidates/:id
@@ -454,7 +478,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 ## 文档（编辑器）
 
 ### GET /api/batches/:id/documents
-批次全部文档列表，?candidateId=&kind= 时按候选+类型查单篇
+创作记录全部文档列表，?candidateId=&kind= 时按候选+类型查单篇
 → 文章编辑器（加载全部 / 加载草稿或终稿）
 
 ### PUT /api/batches/:id/documents
@@ -528,19 +552,19 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 统一创建文章配图本地图片。`mode` 支持 `auto`（从当前候选关联热点、已采集报道和补充来源中自动匹配并截图，无需 URL）、`capture`（指定公开网页截图，支持 `selector`、`fullPage`、`width`、`height`）、`timeline`、`datacard`、`diagram`（受限节点/连线机制示意图，可由多条已核验来源共同支撑）、`echarts`。结构化模式传入 `spec`，事实数据需由调用方核验；自动截图记录所选报道 URL、标题和匹配方式。若隔离浏览器遇到可识别的人机验证，会打开配图专用可见 Chrome 等待人工完成，最长约 85 秒。成功写入现有占位和 `image-assets.json`，不会自动上传 CDN。
 
 ### GET /api/batches/:id/daily/images
-读取批次早报配图工作区。
+读取创作记录早报配图工作区。
 
 ### POST /api/batches/:id/daily/images/:imageId
-保存批次早报本地图片。
+保存创作记录早报本地图片。
 
 ### POST /api/batches/:id/daily/images/:imageId/generate
 根据早报配图占位中的结构化 generate 规格生成本地图片。
 
 ### GET /api/batches/:id/daily/images/:imageId/local
-预览批次早报本地图片。
+预览创作记录早报本地图片。
 
 ### POST /api/batches/:id/daily/images/:imageId/cdn
-把批次早报图片上传到已配置 CDN。
+把创作记录早报图片上传到已配置 CDN。
 
 ### POST /api/batches/:id/visual-plan
 根据文稿生成声明式视觉建议，返回建议、复杂度与可执行边界。
@@ -571,7 +595,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 → 文章封面图
 
 ### POST /api/batches/:id/daily/cover/generate
-生成批次早报的 900×383 封面图 `{ provider? }`。按早报内容生成并校验独立设计方案，再由 AI 生成 HTML/CSS 并截图；不调用文生图模型。终稿取批次级 daily-final 文档，产物落 articles/<批次>/daily/images/cover.png。缺少早报终稿时返回 409。返回 202 AI 任务（type=cover-image，candidateId=null）
+生成创作记录早报的 900×383 封面图 `{ provider? }`。按早报内容生成并校验独立设计方案，再由 AI 生成 HTML/CSS 并截图；不调用文生图模型。终稿取创作记录级 daily-final 文档，产物落 articles/<创作记录>/daily/images/cover.png。缺少早报终稿时返回 409。返回 202 AI 任务（type=cover-image，candidateId=null）
 → 文章封面图
 
 ### GET /api/batches/:id/daily/cover
@@ -636,13 +660,13 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 外部 Agent 通过 MCP/CLI 完成模型生成后，可将结果提交到以下接口。工作台会校验输入并负责保存、确定性门禁、浏览器审计、截图和产物登记。所有写请求仍遵循本文件开头的本地会话与 CSRF 约定。
 
 ### POST /api/batches/:id/external/tags
-提交本批次热点打标。items 为 1–200 项；每项需提供 id、分类、marketScope（仅“国内”或“国外”，全球/跨境事件归入“国外”）、riskLevel、relevanceReason、0–12 的 chinaRelevance、主体/动作 eventParts，以及处于定义范围内的 preScores。chinaRelevance 单独描述对国内用户的影响程度和传导依据，不由 marketScope 推断。可选提供 domesticSubject（国内厂商/国内监管/国内市场/无），仅作打标依据并存入热点 tags，不进入事件评分。热点必须属于该批次。
+提交本创作记录热点打标。items 为 1–200 项；每项需提供 id、分类、marketScope（仅“国内”或“国外”，全球/跨境事件归入“国外”）、riskLevel、relevanceReason、0–12 的 chinaRelevance、主体/动作 eventParts，以及处于定义范围内的 preScores。chinaRelevance 单独描述对国内用户的影响程度和传导依据，不由 marketScope 推断。可选提供 domesticSubject（国内厂商/国内监管/国内市场/无），仅作打标依据并存入热点 tags，不进入事件评分。热点必须属于该创作记录。
 
 ### GET /api/batches/:id/external/events
-读取已打标且符合批次新鲜度条件的稳定事件聚类、关联热点、报道和已有事件卡。必须先完成热点打标。
+读取已打标且符合创作记录新鲜度条件的稳定事件聚类、关联热点、报道和已有事件卡。必须先完成热点打标。
 
 ### POST /api/batches/:id/external/event-cards
-提交事件事实卡。`items` 必须覆盖当前批次全部稳定事件且不可重复；每项用 `event_id` 指定事件并提供 `conclusion`，可附 `background`、`confirmed_facts`、`source_increment`、`disagreements`、`timeline`、`unverified` 和 `angles`。保存至 `sources/event-cards.json` 并登记为产物。
+提交事件事实卡。`items` 必须覆盖当前创作记录全部稳定事件且不可重复；每项用 `event_id` 指定事件并提供 `conclusion`，可附 `background`、`confirmed_facts`、`source_increment`、`disagreements`、`timeline`、`unverified` 和 `angles`。保存至 `sources/event-cards.json` 并登记为产物。
 
 ### GET /api/batches/:id/external/research
 读取已保存的外部 Agent 研判报告；尚未提交时返回 `exists: false`。
@@ -651,7 +675,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 提交外部 Agent 的事件研判与选题。items 为 1–200 项；每项须引用稳定 eventId 和属于该事件的一个或多个 hotspotIds，并提供 thesis、reason；可附标题、角度、读者收益、风险、推荐轨道、H/B/J/竞争扣分，以及素材策略 `direct_practical` / `event_trigger` 和 M（0–100）。T、P 与国内关联值由工作台读取事件和账号配置后计算；缺失值处理遵循账号公式配置的 v4 规则。提交前必须有覆盖全部已打标稳定事件的事件事实卡。报告保存至 sources/external-research-report.json 并登记为产物，顶层包含 `formulaVersion=v4` 与实际生效的 `formulaConfig` 快照。
 
 ### POST /api/batches/:id/external/research-stage/prepare
-外部 Agent 完成打标和事件卡后领取原研判流程的下一项模型任务；可传 `reset: true` 清除本批次外部阶段记录并重新开始。返回 `pending` 时包含任务 ID、消息和输出格式，返回 `completed` 时包含最终结果。
+外部 Agent 完成打标和事件卡后领取原研判流程的下一项模型任务；可传 `reset: true` 清除本创作记录外部阶段记录并重新开始。返回 `pending` 时包含任务 ID、消息和输出格式，返回 `completed` 时包含最终结果。
 
 ### POST /api/batches/:id/external/research-stage/submit
 提交 `{ taskId, output }` 并继续研判；JSON 阶段提交对象，文本阶段提交字符串。相同结果重试返回当前状态；输入或阶段快照变化时返回冲突。
@@ -660,7 +684,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 提交 `{ article, factBase?, articleLength?: { min, max } }`，复用文章流程的本地结构、可指定可见字数范围和标题风险检查；未传 `articleLength` 时使用默认范围。返回结果不代表完成事实核验或模型审稿。
 
 ### POST /api/batches/:id/external/typeset
-提交外部 Agent 生成的文章排版 HTML。请求需提供同批次的 `candidateId`、`html` 和 `designScheme`，候选必须已有文章终稿和通过 `jianzi_article_visual_design` 保存的视觉方案，且提交的 tokens 须与方案一致。工作台会拒绝脚本、外部样式资源或结构缺失的 HTML，再运行公众号 HTML 规范化与门禁；成功后保存并登记 `article.ai.html`。
+提交外部 Agent 生成的文章排版 HTML。请求需提供同创作记录的 `candidateId`、`html` 和 `designScheme`，候选必须已有文章终稿和通过 `jianzi_article_visual_design` 保存的视觉方案，且提交的 tokens 须与方案一致。工作台会拒绝脚本、外部样式资源或结构缺失的 HTML，再运行公众号 HTML 规范化与门禁；成功后保存并登记 `article.ai.html`。
 
 ### POST /api/candidates/:id/cover/external
 提交外部 Agent 生成的封面 HTML。候选必须已有文章终稿；请求需提供 `html`，可附 `designScheme`。工作台验证封面 HTML 后渲染为 900×383 PNG，并登记 HTML、图片和交付报告。
@@ -837,7 +861,7 @@ GET 返回脱敏后的当前运行设置；PUT 更新受支持的 `.env` 字段�
 → 技能与插件
 
 ### GET /api/creation-entry-points/:entryPoint/stage-skills
-返回指定创作入口的标题、审稿、自然化和 SEO 阶段槽位、当前默认技能、兼容候选及不可用原因，供热点事件、自主写作和批次早报的单次创作配置使用。
+返回指定创作入口的标题、审稿、自然化和 SEO 阶段槽位、当前默认技能、兼容候选及不可用原因，供热点事件、自主写作和创作记录早报的单次创作配置使用。
 
 ### GET /api/creation-entry-points/:entryPoint/skills
 按 `entryPoint`、`contentType` 和可选 `recommendedSkillId` 返回主写技能候选。
@@ -908,14 +932,18 @@ GET 返回脱敏后的当前运行设置；PUT 更新受支持的 `.env` 字段�
 ### GET /api/logs
 审计日志 ?type=ai|source|model&limit=
 → 日志
-## 批次早报
+## 创作记录早报
 
-- `GET /api/batches/:id/daily`：返回当前批次可选的事件事实卡，以及最近保存的批次早报草稿/终稿。
+- `GET /api/daily?preset=24h|48h|72h|7d&from=<ms>&to=<ms>&batchId=<id>`：读取热点雷达在指定时间范围内、事件卡已就绪的热点事件，以及每日早报文章草稿/终稿、早报图文交付定位信息（`social`，含 `candidateId/title/publishTitle/copy/images/pageCount/paradigm/storyboard/htmlUrl/zipUrl/detailUrl`）、生成记录和隐藏早报容器信息。默认读取最新一期早报，也可传 `batchId` 回看往期早报（未知/非早报创作记录返回 404）。默认近 24 小时；也支持自定义 `from`/`to`（毫秒时间戳，最长近 7 天，不能晚于当前时间）。事件时间取事件最近一条素材的发布时间/发现时间，事件按热度优先返回。`GET /api/daily` 的 `social` 只用于早报页识别“已有早报图文”与显示标题/故事板信息；**早报图文成片直接由前端复用 `social-delivery` 组件读取现有 `GET /api/candidates/:id/social-cards` 交付数据**（`images/beautifiedImages/publishTitle/copy/facts/layout/designSchemeUrl/beautifyReport/bundleUrl` 等），与工具图文、事件图文使用同一数据契约与同一展示组件。
+- **往期早报归档**：`GET /api/daily` 同时返回 `latestBatchId`、`archive`（`isPast`、`source: 'radar'|'batch'`）与 `history[]`。`history` 统一列出新版雷达早报（`batch_type='daily'` 的隐藏容器，`source='radar'`）与历史普通创作记录里保存过 `daily-final`/`daily-draft` 的旧版早报（`source='batch'`），按日期倒序、同日新版优先，每项含 `batchId/date/title/batchTitle/batchType/source/hasArticle/hasSocial/socialTitle/updatedAt`。归档只读现有 `batches`/`documents`，不改变普通创作记录列表排除 `daily` 容器的规则，也不要求把早报重新建为创作记录；往期文章可直接进入文章编辑器，新版雷达早报的图文可进入现有图文编辑器。
+- `POST /api/daily`：基于热点雷达所选事件启动每日早报生成（`type=daily`）。请求体：`{"provider":"可选模型配置名","eventIds":["事件ID", "..."],"from":<ms>,"to":<ms>,"preset":"24h|48h|72h|7d","date":"YYYY-MM-DD","outputKind":"article|social","stageSkills":{...}}`。需选择 2–12 个当前范围内事件卡就绪的事件；`outputKind` 缺省为 `article`，传 `social` 生成早报图文。后端把选中事件的事件卡事实、来源与阅读视角快照交给早报管线，不调用创作记录打标或事件卡补全。同一天复用隐藏的 `batch_type='daily'` 存储容器（`每日早报｜日期`），该容器不出现在 `/api/batches` 列表、创作记录切换器、`/api/overview` 最新创作记录或计数中。
+- 早报文章（`outputKind=article`）沿用 `daily-draft` / `daily-final` 文档、编辑器、排版与封面链路。早报图文（`outputKind=social`）**复用现有图文生成流程**：在隐藏早报创作记录中创建 `material_type='morning_brief'` 的图文候选与 `custom-fact-sheet.json` 事实基座（`content_type='morning_brief'`，含所选事件及来源）；由 `morning-brief-storyboard` 故事板技能按 `social_card_storyboard` 契约生成 `card_plan`；通过自定义事实门禁后固定选择 `daily-brief` 视觉范式并锁定故事板；随后执行现有 AI 视觉生成/修复/交付门禁，产出 `ai-beautified.html`、`ai-beautified-output/page-*.png`、`copy.txt`（公众号发布标题与配套文案）、`publish-title.txt`、`social-design-scheme.json`、布局与交付记录。**早报图文结果直接复用工具图文 / 事件图文的 `social-delivery` 图文成片组件**（`public/src/core/social-delivery-view.js`）：同一套画廊、发布标题、发布文案/事实清单/布局审计、设计与 AI 视觉状态、整组 ZIP/单页 PNG/HTML 下载；组件读取现有 `GET /api/candidates/:id/social-cards`，不另建早报专属展示数据或旁路接口。产物登记沿用现有图文 artifacts（AI 视觉 PNG、图文配套文案、早报图文故事板、早报图文清单等）。每日早报图文流程见[每日早报图文契约](docs/workflows/daily-brief.md)。任务结果 `result_json` / `GET /api/jobs/:id` 与失败记录的 `focuses` 会保留 `outputKind`，重试沿用原形式。
+- `GET /api/batches/:id/daily`：兼容旧创作记录早报，返回当前创作记录可选的事件事实卡，以及最近保存的创作记录早报草稿/终稿。
 - `GET /api/documents/:id/delivery-check` 只读检查已保存的 final 或 daily-final，返回 documentId、updatedAt、eligible（排版资格）、failure、images（total、missing、localSlots）、cover 与 layout。排版版本可为 missing、unknown、changed、pending、stale、current。详情见[交付检查契约](docs/workflows/article-delivery-check.md)。
-- `GET /api/system/usage` 只读返回留存调用统计 count、scopes（批次、候选、分阶段用量、已匹配反馈）、sources（近 14 天订阅运行）及 topic（最新账号选题建议）。不返回输入、输出或输入摘要。费率仅由浏览器保存并换算，详见[用量统计契约](docs/workflows/model-usage.md)。
-- AI 后台任务仅在批次、任务类型、模型选择、快照、Skill 选择和运行参数一致时复用排队中或运行中的任务。不同参数返回独立任务 ID。自动复审遇到文稿变更时，任务的 `failure.reasonCode` 为 `REVIEW_DOCUMENT_CHANGED`，请读取最新文稿后重新审核。
+- `GET /api/system/usage` 只读返回留存调用统计 count、scopes（创作记录、候选、分阶段用量、已匹配反馈）、sources（近 14 天订阅运行）及 topic（最新账号选题建议）。不返回输入、输出或输入摘要。费率仅由浏览器保存并换算，详见[用量统计契约](docs/workflows/model-usage.md)。
+- AI 后台任务仅在创作记录、任务类型、模型选择、快照、Skill 选择和运行参数一致时复用排队中或运行中的任务。不同参数返回独立任务 ID。自动复审遇到文稿变更时，任务的 `failure.reasonCode` 为 `REVIEW_DOCUMENT_CHANGED`，请读取最新文稿后重新审核。
 - `POST /api/batches/:id/daily`：启动关系维度早报任务。请求体：`{"provider":"模型配置名","focuses":[{"dimension":"who|what|where","key":"关系键"}]}`；支持跨维度多选，后端对关联事件取并集并去重。
-- 生成的 `daily-draft` / `daily-final` 是无候选 ID 的批次级文稿，可在文章编辑器保存版本，并通过排版接口的 `documentKind:"daily-final"` 进入公众号排版。
+- 生成的 `daily-draft` / `daily-final` 是无候选 ID 的创作记录级文稿，可在文章编辑器保存版本，并通过排版接口的 `documentKind:"daily-final"` 进入公众号排版。
 
 ## 自主写作
 
@@ -974,7 +1002,7 @@ GET 返回脱敏后的当前运行设置；PUT 更新受支持的 `.env` 字段�
 
 ### GET /api/collection-capabilities
 
-返回批次采集入口按“采集源台账中已启用来源”聚合后的可执行状态。批次页面不再重复选择 Reddit、RSSHub、GitHub；来源是否参与采集以采集源台账中的启用状态为准。每项包含 `id`、`enabledSourceCount`、`ready` 和 `reason`。
+返回创作记录采集入口按“采集源台账中已启用来源”聚合后的可执行状态。创作记录页面不再重复选择 Reddit、RSSHub、GitHub；来源是否参与采集以采集源台账中的启用状态为准。每项包含 `id`、`enabledSourceCount`、`ready` 和 `reason`。
 
 内置 `declarative-web-page` 采集器支持公开静态 HTML 页面。来源配置使用声明式 CSS 子集（标签、类、ID、属性与后代选择器），可配置标题、链接、摘要、作者、时间及有限分页；不执行页面脚本。页面请求逐跳执行公网地址校验，并限制响应类型、大小和重定向次数。
 
@@ -997,7 +1025,7 @@ GET 返回脱敏后的当前运行设置；PUT 更新受支持的 `.env` 字段�
 
 ### GET|PUT /api/system/account-context
 
-读取或保存本机 `account-context.json` 的账号画像。保存接口接受账号名称、简介、核心读者、内容支柱、写作边界、关注理由和内容承接等字段；服务端校验必填定位并原子写入，同时保留文件中未在表单编辑的评分与分发策略等高级配置。前端入口位于“发布 → 账号画像”。
+读取或保存本机 `account-context.json` 的账号画像。保存接口接受账号名称、简介、核心读者、内容支柱、写作边界、关注理由和内容承接等字段；服务端校验必填定位并原子写入，同时保留文件中未在表单编辑的评分与分发策略等高级配置。前端入口位于“发布 → 账号画像”。保存成功后会自动把雷达创作价值重评任务加入队列，不直接调用模型。
 
 ### GET /api/system/configuration/catalog
 
@@ -1142,7 +1170,7 @@ MCP `jianzi_integration_configuration_catalog/get/save/test` 仅开放采集器�
 
 ### POST /api/wechat/content-links/relink
 
-只使用本地文章索引重新关联已确认文章的正文，并按文件名和目录识别截图、日志、代码差异、图表、失败及结果证据；不会访问外部 URL。可选请求体 `{ importBatchId }` 只关联指定导入批次的已确认文章/图文匹配；指定批次时不重复索引文章产物。
+只使用本地文章索引重新关联已确认文章的正文，并按文件名和目录识别截图、日志、代码差异、图表、失败及结果证据；不会访问外部 URL。可选请求体 `{ importBatchId }` 只关联指定导入创作记录的已确认文章/图文匹配；指定创作记录时不重复索引文章产物。
 → 公众号复盘
 
 ### POST /api/wechat/content-links/:id/fetch
@@ -1227,4 +1255,4 @@ MCP `jianzi_integration_configuration_catalog/get/save/test` 仅开放采集器�
 
 导入一份后台导出文件并与历史数据合并。导入后会先自动建立本地文章索引，再执行公众号文章匹配，无需先手动进入发布中心建立索引。请求体为 `{ fileName, importType, data }`，其中 `data` 是文件 Base64；`importType` 支持 `user_growth`、`notified_articles`、`unnotified_articles`、`content_trends`、`regular_readers`。支持 HTML 表格伪 `.xls`、BIFF `.xls`、CSV/TSV。
 
-MCP 工具 `jianzi_content_feedback_import` 在调用本接口后会按新导入批次执行本地正文/图文文案关联，再调用 `POST /api/wechat/feedback/rebuild` 和 `GET /api/wechat/strategy`，返回导入行数、指标匹配、正文关联、反馈快照和策略建议。若本批次关联失败或缺少本地产物，工具会要求先解决关联问题，不建议直接按旧快照生成草案。它不生成 AI 调整草案；需要草案时再调用 `jianzi_content_feedback_adjustment_generate`。MCP 接受 Base64 原始文件或完整 CSV/TSV 文本；`.xlsx` 二进制不支持。
+MCP 工具 `jianzi_content_feedback_import` 在调用本接口后会按新导入创作记录执行本地正文/图文文案关联，再调用 `POST /api/wechat/feedback/rebuild` 和 `GET /api/wechat/strategy`，返回导入行数、指标匹配、正文关联、反馈快照和策略建议。若本创作记录关联失败或缺少本地产物，工具会要求先解决关联问题，不建议直接按旧快照生成草案。它不生成 AI 调整草案；需要草案时再调用 `jianzi_content_feedback_adjustment_generate`。MCP 接受 Base64 原始文件或完整 CSV/TSV 文本；`.xlsx` 二进制不支持。

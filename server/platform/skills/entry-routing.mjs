@@ -35,7 +35,7 @@ export const SOCIAL_CARD_SKILL_SLOTS=Object.freeze([
 export const SOCIAL_CARD_ENTRY_CONTENT_TYPES=Object.freeze({
   'social-tool':['repository'],
   'social-event':['event'],
-  'social-custom':['tutorial','list','opinion'],
+  'social-custom':['tutorial','list','opinion','morning_brief'],
 });
 
 export const SOCIAL_CARD_ENTRY_DEFAULT_SKILLS=Object.freeze({
@@ -50,6 +50,7 @@ export const SOCIAL_CARD_CONTENT_TYPE_DEFAULT_SKILLS=Object.freeze({
   tutorial:'custom-card-storyboard',
   list:'custom-card-storyboard',
   opinion:'custom-card-storyboard',
+  morning_brief:'morning-brief-storyboard',
 });
 
 // custom-card-storyboard 的 Manifest entryPoints 已与会话 Agent 对齐为 'custom-social'，

@@ -52,7 +52,7 @@ export function bindUsage() {
       const previous = scope.value;
       scopes = data.scopes.map(s => ({ ...s, key: JSON.stringify([s.batch,s.candidate,s.title]) }));
       scope.innerHTML = '<option value="">全部留存调用</option>' + scopes.map(s =>
-        '<option value="' + esc(s.key) + '">' + esc(s.title + ' · ' + (s.batch || '无批次')) + '</option>').join('');
+        '<option value="' + esc(s.key) + '">' + esc(s.title + ' · ' + (s.batch || '无创作记录')) + '</option>').join('');
       if (scopes.some(s => s.key === previous)) scope.value = previous;
       models = [...new Map(scopes.flatMap(s => s.groups.map(row => [modelKey(row),row]))).values()];
       prices.innerHTML = models.map((row,i) => '<div><b>' + esc(row.provider + ' / ' + row.model) + '</b>' +

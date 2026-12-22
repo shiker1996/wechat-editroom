@@ -20,11 +20,11 @@
 | 阶段 | 输入 | 输出/状态变化 | 关键工具 |
 | --- | --- | --- | --- |
 | 01 准备 | 无 | 检查工作台在线、RSSHub、账号画像、采集源与采集器配置；RSSHub 未装时给出手动安装步骤，不代为安装 | `jianzi_doctor`、`jianzi_collection_capabilities`、`jianzi_account_profile`、`jianzi_collection_sources_*`、`jianzi_collector_configuration_*` |
-| 02 发现与选题 | 选题方向或补充要求、可选批次 ID | 复用/创建批次、采集、打标、事件与事实卡、研判管线；给用户候选排序，等待选择后再继续 | `jianzi_batches_list`、`jianzi_batch_create`、`jianzi_batch_collect`、`jianzi_job_wait`、`jianzi_batch_tags_submit`、`jianzi_batch_events`、`jianzi_batch_event_cards_submit`、`jianzi_research_stage_prepare/submit` |
+| 02 发现与选题 | 选题方向或补充要求、可选创作记录 ID | 未指定记录时查询雷达推荐与事实卡，等待用户选择后创建创作记录。指定记录时沿用已有创作记录研判流程 | `jianzi_radar_items`、`jianzi_radar_curated_create`、`jianzi_batch_events`、`jianzi_research_stage_prepare/submit` |
 | 03 文章生产 | 用户选定的候选与补充要求 | 如有必要先加入文章候选；抓取来源、读取账号和材料，确认编辑角度，保存并回读文章草稿 | `jianzi_candidate_add`、`jianzi_candidate_source_fetch`、`jianzi_candidate_get`、`jianzi_article_document_save` |
 | 04 排版交付 | 用户确认的文章终稿 | 生成 HTML 并提交确定性排版，生成封面；当前会话提供图像生成/编辑工具时，可调用漫画增强 Skill 处理适合的原创插画层并保留文字/数据；否则按原图流程完成。返回排版与封面入口，不发布 | `jianzi_article_documents`、`jianzi_article_typeset_submit`、`jianzi_cover_submit`、`article-manga-illustrations` Skill（可选） |
-| 05 图文 | 可选批次/候选与补充要求 | 从图文榜单选工具或事件候选；抓取关联原文，repository 类型先核验 GitHub 仓库事实，读取门禁并补齐故事板；外部 Agent 与工作台内部故事板生成共用 10 种内容块的字段格式、建议长度和事实要求；用户确认故事板后，展示并保存视觉范式选择，再生成并提交图文产物 | `jianzi_batch_social_ranking`、`jianzi_candidate_add`、`jianzi_candidate_source_fetch`、`jianzi_candidate_repository_inspect`、`jianzi_card_editorial_*`、`jianzi_card_visual_paradigms`、`jianzi_card_visual_paradigm_select`、`jianzi_card_lock`、`jianzi_card_visual_submit` |
-| 06 内容反哺 | 必须有本轮上传的公众号导出表格 | 无附件时请用户上传并停止，不读取本地反馈/策略或现有草案；有附件时导入、匹配并关联该批次的本地正文/图文文案，再刷新快照；关联失败时停下说明，不生成旧数据草案 | `jianzi_content_feedback_import`、`jianzi_content_feedback_adjustment_generate` |
+| 05 图文 | 可选创作记录/候选与补充要求 | 从图文榜单选工具或事件候选；抓取关联原文，repository 类型先核验 GitHub 仓库事实，读取门禁并补齐故事板；外部 Agent 与工作台内部故事板生成共用 10 种内容块的字段格式、建议长度和事实要求；用户确认故事板后，展示并保存视觉范式选择，再生成并提交图文产物 | `jianzi_batch_social_ranking`、`jianzi_candidate_add`、`jianzi_candidate_source_fetch`、`jianzi_candidate_repository_inspect`、`jianzi_card_editorial_*`、`jianzi_card_visual_paradigms`、`jianzi_card_visual_paradigm_select`、`jianzi_card_lock`、`jianzi_card_visual_submit` |
+| 06 内容反哺 | 必须有本轮上传的公众号导出表格 | 无附件时请用户上传并停止，不读取本地反馈/策略或现有草案；有附件时导入、匹配并关联该创作记录的本地正文/图文文案，再刷新快照；关联失败时停下说明，不生成旧数据草案 | `jianzi_content_feedback_import`、`jianzi_content_feedback_adjustment_generate` |
 
 内容块说明的内部提示源为 `server/features/social-cards/prompts/content-block-types.md`；外部 Agent 通过 `agent-integrations/skills/jianzi-social-cards/references/content-block-types.md` 读取同一份规范，WorkBuddy 分发副本位于 `agent-integrations/workbuddy/skills/jianzi-social-cards/references/content-block-types.md`。
 
@@ -42,7 +42,7 @@ DSH Agent 每次业务工具调用前检查工作台 `appVersion` 是否不低�
 
 完整的启动恢复契约见[外部 Agent 工作台生命周期](external-agent-workbench-lifecycle.md)。
 
-面板自身不直接调用 MCP 工具。它通过 Host 插件注册的只读路由读取同一套实现的数据：`/jianzi/status`（`jianzi_doctor`）、`/jianzi/batches`（`jianzi_batches_list`）、`/jianzi/candidates`（`jianzi_batch_candidates`）、`/jianzi/social-ranking`（`jianzi_batch_social_ranking`）、`/jianzi/jobs`（本地 `/api/jobs`）与 `/jianzi/calendar`（`jianzi_calendar_list`）。需要执行启动时，面板通过 `uiWorkspace.startSession` 准备 DSH 原生会话草稿，由 Agent 调用 `jianzi_workbench_start`。日历 Host 路由根据 MCP 返回的文章文档 ID 或图文产物 ID，附加由实际 `client.baseUrl` 生成的只读预览链接；文章链接访问 `/api/documents/{id}/content`，图文链接访问 `/api/artifacts/{id}/preview`。内容日历和选题快捷区的已有文章/图文预览均在 DSH 面板内以抽屉展示。选中文章候选时，如果已有终稿，面板显示现有预览与独立的“仍要准备新草稿”操作，Agent 必须保留旧终稿；若只有草稿状态，则先检查现有文档，避免重复成稿；若产物状态读取失败，禁用重新生成入口并提示用户重选批次。选中图文候选时会结合资格、是否入池和是否已有已交付产物显示对应操作；已有图文显示预览与单独的“准备重新生成”操作；再次提交会写回固定产物路径，可能替换现有 HTML/PNG，因此 Agent 必须在提交前再次说明影响并取得明确确认，门禁未通过时禁止提交。快捷操作只准备携带所选标题、ID 和状态的 DSH 原生任务草稿，不直接写入业务数据；图文未入池时，Agent 必须先获得用户明确同意才能加入。
+面板自身不直接调用 MCP 工具。它通过 Host 插件注册的只读路由读取同一套实现的数据：当前面板使用 `/jianzi/status`（`jianzi_doctor`）、`/jianzi/calendar`（`jianzi_calendar_list`）、`/jianzi/radar/items`（`jianzi_radar_items`，热点雷达只读预览）与 `/jianzi/radar/queue`（`jianzi_radar_queue`，雷达分析队列提示）；`/jianzi/batches`、`/jianzi/candidates`、`/jianzi/social-ranking`、`/jianzi/jobs` 为保留的只读兼容路由，面板不再展示「选题与执行」区，也不再加载最近创作记录、候选、产物或任务列表。面板只保留重点信息：顶部状态卡、热点雷达（状态卡下方、阶段卡片上方）、六个阶段任务卡片和内容日历；阶段 03/04/05 不再从面板携带候选或记录 ID；若任务草稿中未指定，Agent 必须先列出可用候选/已确认终稿并让用户选择。面板「热点雷达」区按 `recommend / hot / rising / events` 读取雷达，展示事件卡结论（无卡时素材标题）、分类、主体、创作价值与热度；支持逐条勾选或按当前榜单顺序选前 5 / 10 / 15 个事件，点击「用所选事件准备创作记录」仅通过 `uiWorkspace.startSession` 准备 DSH 草稿，发送后由 Agent 调用 `jianzi_radar_curated_create`，面板自身不写雷达或创作记录。需要执行启动时，面板通过 `uiWorkspace.startSession` 准备 DSH 原生会话草稿，由 Agent 调用 `jianzi_workbench_start`。日历 Host 路由根据 MCP 返回的文章文档 ID 或图文产物 ID，附加由实际 `client.baseUrl` 生成的只读预览链接；文章链接访问 `/api/documents/{id}/content`，图文链接访问 `/api/artifacts/{id}/preview`，日历里的文章/图文预览仍在 DSH 面板内以抽屉展示。快捷操作只准备任务草稿，不直接写入业务数据。
 
 DSH Agent 可通过只读 MCP 工具 `jianzi_calendar_list` 查询 `/api/calendar` 的内容日历条目，按 `month`（`YYYY-MM`）可选过滤；结果包含终稿文章、已交付图文和写作计划。
 
@@ -53,7 +53,7 @@ MCP 工具定义与执行器以 `scripts/agent-integration/tools.mjs` 和 `scrip
 ## 打包与交付
 
 - 插件目录：`agent-integrations/dsh-workbench/`；插件清单图标复用 `build/brand-seal.svg`（exe 图标的矢量源）；普通用户在 DSH 插件管理器中输入 npm 包名 `jianzi-content-workbench` 安装；开发者可用统一 release 命令或单独 `npm pack` 生成 `.tgz` 本地调试。
-- DSH 运行依赖：官方 `@deepseek-ai/dsh-mcp-client`，由 Harness 安装提供；插件 peer 声明使用 `*`，不因 MCP client 版本变化阻止插件安装或加载。Cordis patch 配置 stdio transport 和插件包内 MCP 服务入口。若 MCP 工具不可用或出现 client 启动、传输、握手、协议错误，Agent 应停止业务操作，提示更新 DSH 与插件并重启；复现后请用户携带版本和脱敏日志提交 GitHub issue。
+- DSH 运行依赖官方 `@deepseek-ai/dsh-mcp-client`，Cordis patch 配置 stdio 服务入口。工具不可用时先检查按需加载与目录指纹。目录过旧时核对已安装插件，待运行任务结束后重启 DSH，再调用 `jianzi_doctor` 验证。具体步骤见 [Agent 使用指南](../agent-usage-guide.md#dsh-工具列表过旧或缺少新工具)。
 - MCP 服务入口路径在 patch 中按 profile 定位（当前写死 `profiles/desktop`，与 DeepSeek Harness 桌面端的活动 profile 一致）；在其他 profile 安装时需同步修改该路径。
 - 统一发布打包命令：`npm run release`；tag 构建先把版本戳记到项目和插件清单，再构建桌面端与独立 DSH `.tgz`，并为全部产物生成校验和。只调试插件时运行 `npm run build --prefix agent-integrations/dsh-workbench` 和 `node scripts/release/pack-dsh-plugin.mjs ./dist`。
 - 数字版本 tag 同时触发 GitHub Release 和 DSH npm 发布，二者使用相同 tag 版本；旧式 `dsh-plugin-v<版本>` 标签仍兼容。

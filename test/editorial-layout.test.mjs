@@ -103,7 +103,7 @@ test("候选题 Tab 使用两端箭头平滑滚动并隐藏原生滚动条", () 
 test("编辑室区分加载和空池状态，并展示全部文章候选", () => {
   assert.match(html, /id="editorial-loading"[^>]*role="status"/);
   assert.match(html, /id="editorial-empty" class="empty-state" hidden/);
-  assert.match(source, /当前批次还没有文章候选/);
+  assert.match(source, /当前创作记录还没有文章候选/);
   assert.match(source, /const visibleCandidates = state\.candidates/);
   assert.doesNotMatch(source, /低于成稿线|DRAFT_SCORE_THRESHOLD|editorial-hidden-note/);
   assert.doesNotMatch(topicsSource, /低于成稿线|DRAFT_SCORE_THRESHOLD|data-toggle-hidden-candidates|hiddenItems/);

@@ -7,21 +7,25 @@ const batches=fs.readFileSync(new URL("../public/src/views/batches.js",import.me
 const dashboard=fs.readFileSync(new URL("../public/src/views/dashboard.js",import.meta.url),"utf8");
 const html=fs.readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
 
-test("文章编辑器无锁定候选时禁用写作、AI 与检查工具并只保留热点发现入口",()=>{
+test("文章编辑器无锁定候选时禁用写作、AI 与检查工具并保留选题总览入口",()=>{
   assert.match(editor,/function setWritingDeskAvailability\(available\)/);
   assert.match(editor,/\.markdown-toolbar button/);
   assert.match(editor,/control\.disabled=!available/);
   assert.match(editor,/setWritingDeskAvailability\(Boolean\(writingOptions\.length\)\)/);
-  assert.match(editor,/href="#overview">前往热点发现创建选题/);
+  assert.match(editor,/href="#overview">打开选题总览查看文章候选/);
   assert.doesNotMatch(editor,/href="#editorial">文章编辑室/);
 });
 
-test("批次管理支持生命周期筛选、标题搜索和已完成待归档分组",()=>{
+test("创作管理支持生命周期筛选、标题搜索，并把每日早报与创作记录合并按时间倒序展示",()=>{
   assert.match(html,/id="batch-search"/);
-  assert.match(html,/data-batch-filter="completed" role="tab" aria-selected="false">已完成待归档/);
-  assert.match(batches,/lifecycleFilter==="all"\|\|lifecycle===lifecycleFilter/);
-  assert.match(batches,/batch\.title\|\|""/);
-  assert.match(batches,/\["completed","已完成待归档"\]/);
+  assert.match(html,/data-batch-filter="completed" role="tab" aria-selected="false">已完成/);
+  assert.match(batches,/lifecycleFilter === "all" \|\| lifecycle === lifecycleFilter/);
+  assert.match(batches,/const all = \[\.\.\.state\.batches\]\.sort/);
+  assert.match(batches,/recordTime\(b\) - recordTime\(a\)/);
+  assert.match(batches,/batch\.batch_type === "daily" \? "completed"/);
+  assert.match(batches,/data-daily-record=/);
+  assert.match(batches,/每日早报/);
+  assert.match(batches,/data-daily-record=/);
 });
 
 test("效率反馈展示采集到研判耗时与最近批次基线",()=>{

@@ -188,12 +188,12 @@ function buildApplicationMenu() {
     {
       label: '工作区',
       submenu: [
-        { label: '工作台总览', accelerator: 'CmdOrCtrl+1', click: () => sendDesktopCommand('dashboard') },
-        { label: '批次管理', accelerator: 'CmdOrCtrl+2', click: () => sendDesktopCommand('batches') },
+        { label: '热点雷达', accelerator: 'CmdOrCtrl+1', click: () => sendDesktopCommand('radar') },
+        { label: '创作总览', click: () => sendDesktopCommand('dashboard') },
+        { label: '创作管理', accelerator: 'CmdOrCtrl+2', click: () => sendDesktopCommand('batches') },
         { label: '采集源', accelerator: 'CmdOrCtrl+3', click: () => sendDesktopCommand('sources') },
         { label: '文章编辑器', accelerator: 'CmdOrCtrl+4', click: () => sendDesktopCommand('editor') },
         { type: 'separator' },
-        { label: '新建今日批次', accelerator: 'CmdOrCtrl+N', click: () => sendDesktopCommand('new-batch') },
         { label: '快速记素材', accelerator: 'CmdOrCtrl+Shift+M', click: () => sendDesktopCommand('quick-material') },
         { type: 'separator' },
         { label: '打开数据目录', click: () => { if (workspaceRootPath) void shell.openPath(workspaceRootPath); } },

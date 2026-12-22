@@ -15,8 +15,8 @@ If you are tired of copying sources, decisions, and drafts between browser tabs 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License"></a>
   <a href="./docs/user-guide.md#1-安装与启动"><img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows&amp;logoColor=white" alt="Platform: Windows 10/11"></a>
-  <a href="https://github.com/shiker1996/wechat-editroom/releases/latest"><img src="https://img.shields.io/github/v/release/shiker1996/wechat-editroom?label=latest%20release" alt="Latest release"></a>
-  <a href="https://github.com/shiker1996/wechat-editroom/releases"><img src="https://img.shields.io/github/downloads/shiker1996/wechat-editroom/total" alt="GitHub release downloads"></a>
+  <a href="https://github.com/shiker1996/jianzi-editroom/releases/latest"><img src="https://img.shields.io/github/v/release/shiker1996/jianzi-editroom?label=latest%20release" alt="Latest release"></a>
+  <a href="https://github.com/shiker1996/jianzi-editroom/releases"><img src="https://img.shields.io/github/downloads/shiker1996/jianzi-editroom/total" alt="GitHub release downloads"></a>
 </p>
 
 <p align="center">
@@ -24,9 +24,9 @@ If you are tired of copying sources, decisions, and drafts between browser tabs 
 </p>
 
 <p align="center">
-  <a href="https://github.com/shiker1996/wechat-editroom/releases/latest">Download the Windows app</a> ·
+  <a href="https://github.com/shiker1996/jianzi-editroom/releases/latest">Download the Windows app</a> ·
   <a href="https://wechat-newsroom-guide.vercel.app/">Take the online tour</a> ·
-  <a href="https://github.com/shiker1996/wechat-editroom/issues">Report an issue</a>
+  <a href="https://github.com/shiker1996/jianzi-editroom/issues">Report an issue</a>
 </p>
 
 ## Who is it for?
@@ -66,11 +66,11 @@ ChatGPT and other model tools can still be part of your workflow. 见字 connect
 
 ## Start in five minutes
 
-1. Download the latest Windows installer from [GitHub Releases](https://github.com/shiker1996/wechat-editroom/releases/latest).
+1. Download the latest Windows installer from [GitHub Releases](https://github.com/shiker1996/jianzi-editroom/releases/latest).
 2. Install and launch 见字, then choose a workspace and follow the in-app setup.
 3. Add an RSS/Atom source and test the connection.
-4. Create today’s batch and collect items for review.
-5. Draft an article, then format it or create social cards when ready.
+4. Open Hotspot Radar to review recommended events. Select events or topics to create a creative record.
+5. Review the article and social-card pools in Topic Overview. Daily briefs can use radar events directly.
 
 The Windows desktop app does not require a separate Node.js installation. You can start with an RSS/Atom source and add RSSHub, Chrome, and other optional tools later. If you use Codex, WorkBuddy, or DeepSeek Harness, follow the [Agent setup guide](./docs/agent-usage-guide.md); these workflows use the model in your current agent session, so you do not need to configure a separate 见字 model.
 

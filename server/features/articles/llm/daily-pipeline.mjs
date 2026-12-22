@@ -106,30 +106,46 @@ async function textCall(gateway, input, system, user, maxOutputTokens) {
   ] });
 }
 
-export async function runDailyPipeline({ gateway, store, batchId, provider, workspaceRoot, snapshotId=null, stageSelections=null, focuses = [], focus = null, articleLength=null, rootRunId=null, workflowRunId=null, onProgress = () => {}, attempts = {} }) {
+export async function runDailyPipeline({ gateway, store, batchId, provider, workspaceRoot, snapshotId=null, stageSelections=null, focuses = [], focus = null, articleLength=null, rootRunId=null, workflowRunId=null, onProgress = () => {}, attempts = {}, source = null, sourceEvents = null, sourceFocus = null, sourceRange = null }) {
   const batch = store.getBatch(batchId);
   if (!batch) throw new Error('批次不存在');
   if (batch.batch_type === 'breaking') throw new Error('突发专题不适合生成批次早报');
-  onProgress('早报 1/7 读取并补齐事件事实卡');
-  const cards = await ensureBatchEventCards({
-    gateway, store, batchId, provider, workspaceRoot,
-    maxAgeHours: Number(batch.max_age_hours) || 168, onProgress,
-  });
-  const options=dailyFocusOptions(cards.clusters||[]);
-  const requested=(Array.isArray(focuses)&&focuses.length?focuses:[focus]).filter(Boolean);
-  const requestedKeys=new Set(requested.map((item)=>`${item.dimension}:${item.key}`));
-  const selectedFocuses=options.filter((item)=>requestedKeys.has(`${item.dimension}:${item.key}`));
-  if(!selectedFocuses.length||selectedFocuses.length!==requestedKeys.size)throw new Error('部分所选事件关系不存在、关联事件不足 2 条，或事实卡尚未生成');
-  const newsItems = selectDailyEvents(cards.clusters || [], selectedFocuses);
-  const focusContext={
-    labels:selectedFocuses.map((item)=>item.label),
-    dimensions:[...new Set(selectedFocuses.map((item)=>item.dimension))],
-    relations:selectedFocuses,
-  };
+  const radarSource = source === 'radar' && Array.isArray(sourceEvents) && sourceEvents.length > 0;
+  let newsItems, focusContext, selectedFocuses;
+  if (radarSource) {
+    onProgress(`早报 1/7 读取热点雷达所选 ${sourceEvents.length} 个事件的事实卡与来源`);
+    newsItems = sourceEvents.map((item) => ({ ...item }));
+    const focus = sourceFocus && typeof sourceFocus === 'object' ? sourceFocus : {};
+    selectedFocuses = Array.isArray(focus.relations) ? focus.relations : [];
+    focusContext = {
+      source: 'radar',
+      labels: Array.isArray(focus.labels) ? focus.labels : [],
+      dimensions: Array.isArray(focus.dimensions) ? focus.dimensions : [],
+      relations: selectedFocuses,
+      timeRange: sourceRange || focus.timeRange || null,
+    };
+  } else {
+    onProgress('早报 1/7 读取并补齐事件事实卡');
+    const cards = await ensureBatchEventCards({
+      gateway, store, batchId, provider, workspaceRoot,
+      maxAgeHours: Number(batch.max_age_hours) || 168, onProgress,
+    });
+    const options=dailyFocusOptions(cards.clusters||[]);
+    const requested=(Array.isArray(focuses)&&focuses.length?focuses:[focus]).filter(Boolean);
+    const requestedKeys=new Set(requested.map((item)=>`${item.dimension}:${item.key}`));
+    selectedFocuses=options.filter((item)=>requestedKeys.has(`${item.dimension}:${item.key}`));
+    if(!selectedFocuses.length||selectedFocuses.length!==requestedKeys.size)throw new Error('部分所选事件关系不存在、关联事件不足 2 条，或事实卡尚未生成');
+    newsItems = selectDailyEvents(cards.clusters || [], selectedFocuses);
+    focusContext={
+      labels:selectedFocuses.map((item)=>item.label),
+      dimensions:[...new Set(selectedFocuses.map((item)=>item.dimension))],
+      relations:selectedFocuses,
+    };
+  }
 
   const workdir = path.join(batchArticlesDir(workspaceRoot, batch), 'daily');
   const factPath = path.join(workdir, '01-news-items.json');
-  writeFile(factPath, JSON.stringify({ batch_id: batchId, generated_at: new Date().toISOString(), focus:focusContext, items: newsItems }, null, 2));
+  writeFile(factPath, JSON.stringify({ batch_id: batchId, generated_at: new Date().toISOString(), source: radarSource ? 'radar' : 'batch', time_range: radarSource ? sourceRange : null, focus: focusContext, items: newsItems }, null, 2));
   const historicalSnapshot=snapshotId?store.getGenerationSnapshot?.(snapshotId):null;
   const historicalStages=historicalSnapshot?.snapshot?.selection?.stages||{};
   const resolvedStages=historicalSnapshot?historicalStages:(stageSelections||await resolveArticleStageSkills({workspaceRoot,entryPoint:'batch-daily'}));
@@ -152,8 +168,9 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   const maxTokens = Math.min(5000, providerConfig.maxOutputTokens);
 
   onProgress(`早报 2/7 围绕 ${selectedFocuses.length} 个关系归纳 ${newsItems.length} 个关联事件`);
+  const sourceContext = radarSource ? `\n统计范围：${sourceRange?.label || ""}\n来源：热点雷达事件卡（选定 ${newsItems.length} 个事件）` : '';
   const draftResult = await textCall(gateway, { provider, purpose: 'daily-drafting', batchId }, dailySkill.prompt,
-    `批次日期：${batch.batch_date}\n批次标题：${batch.title}\n\nfocus:\n${JSON.stringify(focusContext)}\n\nnews_items:\n${JSON.stringify(newsItems)}`, maxTokens);
+    `早报日期：${batch.batch_date}\n早报标题：${batch.title}${sourceContext}\n\nfocus:\n${JSON.stringify(focusContext)}\n\nnews_items:\n${JSON.stringify(newsItems)}`, maxTokens);
   let draft = cleanMarkdown(draftResult.content);
   const draftPath = path.join(workdir, '02-draft.md');
   writeFile(draftPath, draft);
@@ -165,7 +182,7 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
     batchId, candidateId: null, limit: playbook.titleStrategy.recentWindow,
   });
   const titlePurpose='daily-title-generation';
-  const fallbackTitle=draft.match(/^#\s+(.+)$/m)?.[1]||`${batch.batch_date} 大厂早报`;
+  const fallbackTitle=draft.match(/^#\s+(.+)$/m)?.[1]||`${batch.batch_date} ${radarSource?'热点早报':'大厂早报'}`;
   const titleMessages=[
     {role:'system',protected:true,content:`${titleGenerator.prompt}\n\n${resolvePrompt('articles.daily-title-output').text}\n\n${buildTitleStrategyInstruction(accountContext)}`},
     {role:'user',protected:true,content:JSON.stringify({batchDate:batch.batch_date,focus:focusContext,draft,title_strategy:formatPlaybookForStage(accountContext,{stage:'title'}),recent_titles:recentTitles})},
@@ -253,7 +270,7 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
 
   const finalPath = path.join(workdir, '03-FINAL.md');
   const gatePath = path.join(workdir, '06-quality-gate.json');
-  const title = final.match(/^#\s+(.+)$/m)?.[1]?.trim() || `${batch.batch_date} 大厂早报`;
+  const title = final.match(/^#\s+(.+)$/m)?.[1]?.trim() || `${batch.batch_date} ${radarSource?'热点早报':'大厂早报'}`;
   const finalTitleGate = evaluateFinalTitleGate({ article: final, title, titlePlan, accountContext, recentTitles });
   const finalTitleLint = finalTitleGate.titleLint;
   const titleGateFailure = finalTitleGate.issue;
@@ -274,6 +291,6 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   artifact(store, batchId, '早报质量门禁', '06-quality-gate.json', gatePath, trace);
   if(visualPlanPath)artifact(store, batchId, '图表规划', '07-visual-plan.json', visualPlanPath, trace);
   artifact(store, batchId, '早报终稿', '03-FINAL.md', finalPath, trace);
-  onProgress(`批次早报完成：${selectedFocuses.length} 个关系 · ${newsItems.length} 个关联事件 · ${count} 个可见字符`);
-  return { workdir, finalPath, title, visibleChars: count, eventCount: newsItems.length, focuses:selectedFocuses, needsEditorialReview:!quality.pass, publicationReady:quality.pass };
+  onProgress(`${radarSource?'热点早报':'批次早报'}完成：${selectedFocuses.length} 个关系 · ${newsItems.length} 个关联事件 · ${count} 个可见字符`);
+  return { workdir, finalPath, title, visibleChars: count, eventCount: newsItems.length, focuses:selectedFocuses, source: radarSource ? 'radar' : 'batch', range: radarSource ? sourceRange : null, eventIds: newsItems.map((item)=>item.event_id), needsEditorialReview:!quality.pass, publicationReady:quality.pass };
 }

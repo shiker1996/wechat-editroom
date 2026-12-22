@@ -19,7 +19,7 @@
 
 ## 反馈问题
 
-请通过 [GitHub Issues](https://github.com/shiker1996/wechat-editroom/issues) 报告无障碍障碍。请尽量提供：
+请通过 [GitHub Issues](https://github.com/shiker1996/jianzi-editroom/issues) 报告无障碍障碍。请尽量提供：
 
 - 使用的操作系统、工作台版本、浏览器或桌面版，以及辅助技术及其版本；
 - 遇到问题的页面、操作步骤、预期结果和实际结果；

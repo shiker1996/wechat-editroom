@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { skipBrowser } from './helpers/tiers.mjs';
 import os from 'node:os';
 import path from 'node:path';
-import { markdownToHtml, runTypesetPipeline, TYPESET_STAGE_CONTRACT, enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure } from '../server/features/articles/application/typeset-pipeline.mjs';
+import { markdownToHtml, runTypesetPipeline, TYPESET_STAGE_CONTRACT, enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure, htmlHasMalformedAttributes, htmlDraftIsWellFormed } from '../server/features/articles/application/typeset-pipeline.mjs';
 import { loadSkillBundle } from '../server/platform/llm/skill-runtime.mjs';
 
 test('项目排版总技能声明与执行器使用相同的六阶段契约', () => {
@@ -104,7 +104,7 @@ test('模型 HTML 响应会剥离说明文字和 Markdown 围栏', () => {
   assert.doesNotMatch(html, /以下是|```/);
 });
 
-function createTypesetFixture(t, markdown = '# 测试文章\n\n## 一个判断\n\n这是正文，包含**重点**。\n') {
+function createTypesetFixture(t, markdown = '# 测试文章\n\n## 一个判断\n\n这是正文，包含**重点**。\n', typesetHtml = '') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'write-assistant-typeset-'));
   t.after(() => fs.rmSync(root, { recursive:true, force:true }));
   const workdir = path.join(root, 'articles', '2026-07-19-c01');
@@ -126,7 +126,7 @@ function createTypesetFixture(t, markdown = '# 测试文章\n\n## 一个判断\n
       modelRequests.push(request);
       return request.purpose === 'magazine-design'
         ? ({ content:JSON.stringify({ schemeMarkdown:'# 设计方案', tokens:{ schema_version:1, colors:{ background:'#FFFFFF', accent:'#C4473A', text:'#202522', muted:'#6C736E' }, typography:{ body_px:16, line_height:1.8, h2_px:22 }, spacing:{ section_px:30, paragraph_px:16 }, image:{ radius_px:0, caption_px:13 } } }), finishReason:'stop', callId:1 })
-        : ({ content:'<!doctype html><html><head><style>article{width:720px;max-width:720px;margin:0 auto}</style></head><body><article><h1>测试文章</h1><h2>一个判断</h2><p>这是正文，包含<strong>重点</strong>。</p></article></body></html>', finishReason:'stop', callId:2 });
+        : ({ content:typesetHtml || '<!doctype html><html><head><style>article{width:720px;max-width:720px;margin:0 auto}</style></head><body><article><h1>测试文章</h1><h2>一个判断</h2><p>这是正文，包含<strong>重点</strong>。</p></article></body></html>', finishReason:'stop', callId:2 });
     },
   };
   return { root, artifacts, modelRequests, store, gateway };
@@ -189,6 +189,32 @@ test('draftMode llm 保留模型初稿路径并走浏览器内联化', async (t)
   assert.deepEqual(executions.map((item) => item.stage), ['rendered','design','images','draft','normalized','gate']);
   assert.deepEqual(modelRequests.map((item) => item.purpose), ['magazine-design', 'typeset-html']);
   assert.match(modelRequests.find((item) => item.purpose === 'typeset-html').messages[0].content, /## SKILL: wechat-md-to-draft/);
+});
+
+test('排版初稿门禁识别中文弯引号属性，不误伤正文中文引号', () => {
+  const malformed = '<img src=“https://img.example/a.png” alt=“展示“模型优先”关系” style=“width:100%”>';
+  assert.equal(htmlHasMalformedAttributes(malformed), true);
+  assert.equal(htmlDraftIsWellFormed(malformed), false);
+  assert.equal(htmlHasMalformedAttributes('<img src="https://img.example/a.png" alt="展示“模型优先”关系" style="width:100%">'), false, '合法属性内的中文引号必须保留');
+  assert.equal(htmlHasMalformedAttributes('<p>正文里的 x=“y” 与“模型优先”都只是文字。</p>'), false, '正文里的等号+中文引号不是属性');
+  assert.equal(htmlHasMalformedAttributes('<a href=“https://example.com/a”>来源</a>'), true);
+  assert.equal(htmlDraftIsWellFormed('<a href="https://example.com/a">来源</a>'), true);
+});
+
+test('AI 排版初稿使用弯引号属性时回退确定性渲染，链接与图片地址保持 ASCII 引号', async (t) => {
+  if (skipBrowser(t)) return;
+  const markdown = '# 测试文章\n\n## 一个判断\n\n这是正文，包含**重点**。\n\n[来源](https://example.com/source)\n';
+  const badHtml = '<!doctype html><html><head><style>article{width:720px;margin:0 auto}</style></head><body><article><h1>测试文章</h1><h2>一个判断</h2><p>这是正文，包含<strong>重点</strong>。</p><a href=“https://example.com/source”>来源</a></article></body></html>';
+  const { root, artifacts, store, gateway } = createTypesetFixture(t, markdown, badHtml);
+  const result = await runTypesetPipeline({ gateway, store, batchId:'batch-1', candidateId:1, provider:'fake', workspaceRoot:root, skillsWorkspaceRoot:process.cwd(), draftMode:'llm' });
+  const draft = fs.readFileSync(path.join(result.workdir, 'article.ai.draft.html'), 'utf8');
+  assert.match(draft, /<a[^>]*href="https:\/\/example\.com\/source"/, '确定性初稿的链接必须使用 ASCII 属性引号');
+  assert.doesNotMatch(draft, /href=“|src=“/, '初稿不能保留弯引号定界的属性');
+  const executions = JSON.parse(fs.readFileSync(result.stageExecutions, 'utf8'));
+  assert.match(executions.find((item) => item.stage === 'draft').detail, /非法属性引号/);
+  const html = fs.readFileSync(result.finalHtml, 'utf8');
+  assert.match(html, /href="https:\/\/example\.com\/source"/);
+  assert.ok(artifacts.some((item) => item.name === 'article.ai.html'));
 });
 
 test('Mermaid 转图后必须上传 CDN 才能继续排版', { timeout: 180000 }, async (t) => {

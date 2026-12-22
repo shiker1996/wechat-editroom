@@ -5,6 +5,7 @@ import { fetchMaterialSource } from '../../../platform/integrations/source-fetch
 import { batchTopicsDir } from '../../../platform/core/workspace-paths.mjs';
 import { delimitUntrusted, markdownInlineData } from '../../../platform/llm/context-safety.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
+import { ensureBreakingEditorialFacts } from '../domain/breaking-editorial-context.mjs';
 
 const ARTICLE_MAX={conflict:20,audienceRelevance:20,informationGain:15,emotionalTension:15,timeliness:15,impact:10,sourceReliability:5};
 const ARTICLE_PENALTY_MAX={factGap:15,unverifiedAllegation:20,saturation:10,accountMismatch:10};
@@ -114,23 +115,31 @@ export async function runBreakingAnalysisPipeline({gateway,store,batchId,provide
 export function routeBreakingAnalysis({store,batchId,tracks}){
   const batch=store.getBatch(batchId);if(!batch||batch.batch_type!=='breaking')throw new Error('突发专题不存在');
   const saved=store.getBreakingAnalysis(batchId);if(!saved?.analysis)throw new Error('请先完成突发分析');
-  const selected=[...new Set((tracks||[]).filter((value)=>['article','social_cards'].includes(value)))];if(!selected.length)throw new Error('请至少选择一个进入方向');
-  const hotspot=batch.hotspots[0];store.addCandidates(batchId,[hotspot.id],{tracks:selected,editorialMode:'research'});
+  const selected=[...new Set((tracks||[]).filter((value)=>['article','social_cards','tool_cards'].includes(value)))];if(!selected.length)throw new Error('请至少选择一个进入方向');
+  if(selected.includes('tool_cards')&&selected.includes('social_cards'))throw new Error('工具图文与事件图文只能选择一个方向');
+  const toolMode=selected.includes('tool_cards');
+  if(toolMode){let repo=false;try{const url=new URL(String(batch.hotspots[0]?.url||''));repo=['github.com','www.github.com'].includes(url.hostname.toLowerCase())&&url.pathname.split('/').filter(Boolean).length===2;}catch{}if(!repo)throw new Error('工具图文仅适用于以 GitHub 仓库链接开头的项目');}
+  const hotspot=batch.hotspots[0];
+  const candidateTracks=[...(selected.includes('article')?['article']:[]),...(toolMode||selected.includes('social_cards')?['social_cards']:[])];
+  store.addCandidates(batchId,[hotspot.id],{tracks:candidateTracks,editorialMode:'research'});
   const candidate=store.getCandidateByHotspot(batchId,hotspot.id);
   const {article,social}=saved.analysis;
   const mapped=mapBreakingArticleScore(article);
   store.updateCandidate(candidate.id,{pool_role:'突发专题',risk_level:(saved.analysis.sourceAudit.issues.length||article.risks.length)?'需核验':'低',angle:article.angle||hotspot.title,thesis:article.thesis||saved.analysis.eventSummary,
-    h_score:mapped.h,b_score:mapped.b,p_score:mapped.p,s_score:mapped.s,d_score:mapped.d,f_score:mapped.f,status:'analyzed'});
+    h_score:mapped.h,b_score:mapped.b,p_score:mapped.p,s_score:mapped.s,d_score:mapped.d,f_score:mapped.f,status:'analyzed',
+    material_type:toolMode?'repository':'',content_class:toolMode?'github_project':'',content_route:selected.includes('article')?'article':(toolMode?'social_only':'article'),article_eligible:toolMode&&!selected.includes('article')?0:1});
   if(selected.includes('article')){
     store.addCandidateTracks(candidate.id,['article'],{status:'analyzed',score:mapped.f,pool_role:'突发专题'});
     store.updateCandidateTrack(candidate.id,'article',{status:'analyzed',score:mapped.f,pool_role:'突发专题'});
   }
   else store.removeCandidateTrack(candidate.id,'article');
-  if(selected.includes('social_cards')){
-    store.addCandidateTracks(candidate.id,['social_cards'],{status:'pooled',score:social.finalScore,pool_role:'突发专题',output_mode:'wechat-event-cards'});
-    store.updateCandidateTrack(candidate.id,'social_cards',{status:'pooled',score:social.finalScore,pool_role:'突发专题',output_mode:'wechat-event-cards'});
+  if(toolMode||selected.includes('social_cards')){
+    const outputMode=toolMode?'wechat-tool-cards':'wechat-event-cards';
+    store.addCandidateTracks(candidate.id,['social_cards'],{status:'pooled',score:social.finalScore,pool_role:'突发专题',output_mode:outputMode});
+    store.updateCandidateTrack(candidate.id,'social_cards',{status:'pooled',score:social.finalScore,pool_role:'突发专题',output_mode:outputMode});
     store.saveSocialScore(candidate.id,{...social.dimensions,...social.penalties,finalScore:social.finalScore,scoreProfile:'event',recommendation:social.recommendation});
-    store.saveCardEditorial(candidate.id,{...store.getCardEditorial(candidate.id),output_mode:'wechat-event-cards',recommended_pages:social.recommendedPages||6,status:'DISCUSS'});
+    store.saveCardEditorial(candidate.id,{...store.getCardEditorial(candidate.id),output_mode:outputMode,recommended_pages:social.recommendedPages||6,status:'DISCUSS'});
   } else if(candidate.tracks.some((item)=>item.track==='social_cards'))store.removeCandidateTrack(candidate.id,'social_cards');
+  if(selected.includes('article'))ensureBreakingEditorialFacts({store,candidateId:candidate.id});
   return {candidate:store.getCandidate(candidate.id),tracks:selected};
 }

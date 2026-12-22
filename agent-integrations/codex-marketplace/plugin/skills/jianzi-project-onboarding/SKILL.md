@@ -9,7 +9,7 @@ Use this workflow when the user asks Codex to install or initialize the workbenc
 
 ## Install the project
 
-1. Ask for or infer a target directory. Never clone over a non-empty directory. The default source is `https://github.com/shiker1996/wechat-editroom.git`; use the requested branch/ref when provided.
+1. Ask for or infer a target directory. Never clone over a non-empty directory. The default source is `https://github.com/shiker1996/jianzi-editroom.git`; use the requested branch/ref when provided.
 2. Check that Git and the platform shell are available. Clone the repository into the target directory, then run `setup-workbench.cmd` on Windows or `./setup-workbench.sh` on macOS/Linux without `--yes`; these entry points select or bootstrap Node before running setup. Ask whether the user wants RSSHub. If yes, let the first setup pass skip RSSHub, read `RSSHUB_INSTALL_MANIFEST.revision` from `server/platform/integrations/rsshub-installer.mjs`, fetch that exact commit into the configured RSSHub directory (`git init`, add the official remote, fetch the SHA at depth 1, then checkout `FETCH_HEAD`), and rerun setup to install its dependencies. Do not change the generic setup code or replace an existing RSSHub installation.
 3. Start the workbench with `start-workbench.cmd` on Windows or `./start-workbench.sh` on macOS/Linux. If the default port is occupied, inspect `config.local.json`, choose an available local port, and keep the service bound to loopback. Do not stop another process to free a port.
 4. Run `npm run jianzi -- doctor --json --server http://127.0.0.1:<port>`. Confirm that the service is reachable and report unavailable optional collectors.
@@ -22,6 +22,10 @@ Keep a fresh or test installation self-contained in its selected directory: use 
 Interview the user for the public account name, short description, core readers, ongoing content pillars, editorial categories, and any writing boundaries. Reuse their existing `account-context.json` or ask before replacing an existing profile. Do not invent account facts. Prepare a draft and show it for confirmation, then save it with `jianzi_account_profile_update` or `npm run jianzi -- account update --file <json-file> --server http://127.0.0.1:<port>`.
 
 Read the saved profile back and confirm that it is configured. The profile is local project data; do not put API keys or other credentials in it.
+
+## Configure the workbench model
+
+Radar background tagging, fact cards, event relationships and value analysis use the workbench model. Check `jianzi_settings_summary` after connecting MCP, and guide the user to configure and test the model in workbench settings if missing. External agents can use their current session for writing and working with existing evidence.
 
 ## Configure collection sources
 

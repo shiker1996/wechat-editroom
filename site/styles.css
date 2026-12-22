@@ -414,3 +414,23 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
   .feedback { padding: 60px 0; }
   .closing { padding: 56px 0 66px; }
 }
+
+.workflow-extras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.workflow-extra {
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fffdf8;
+}
+.workflow-extra .eyebrow { margin: 0 0 8px; }
+.workflow-extra h3 { margin: 0 0 8px; font-size: 21px; }
+.workflow-extra p:not(.eyebrow) { margin: 0; color: #3f4d5c; font-size: 15px; line-height: 1.75; }
+@media (max-width: 650px) {
+  .workflow-extras { grid-template-columns: 1fr; }
+  .workflow-extra { padding: 18px 20px; }
+}

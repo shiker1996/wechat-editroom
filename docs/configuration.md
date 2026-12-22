@@ -65,11 +65,11 @@
 - `reddit`：Reddit 采集连接参数。`cdpUrl`、`navigationTimeoutMs`。具体分区来源在「采集源」页面维护（存入 `collection_sources` 表），不再由配置文件声明。
 - `rsshub`：RSSHub 采集连接参数。`baseUrl`、`maxAgeHours`（168，旧闻窗口）、`concurrency`（5）、`keepAlive`、`startupTimeoutMs`。具体路由 / 直连 Feed 来源在「采集源」页面维护（存入 `collection_sources` 表）。
 - `githubDiscovery`：GitHub 项目发现采集器参数。`createdWithinDays`（30，新项目窗口）、`minStars`（1000）、`limit`、`cacheTtlMs`；`activeSearchEnabled`、`activeWithinDays`（30）、`activeMinStars`（100）用于近期活跃项目；`evergreenSearchEnabled`、`evergreenWithinDays`（180）、`evergreenMinStars`（500）用于成熟项目。`github:search` 采集源实例在「采集源」页面维护（存入 `collection_sources` 表）。
-  - `aiQueries`：AI 兴趣仓库发现。`enabled`、`refreshDays`（1，查询组缓存天数，缓存文件 `data/repo-discovery-queries.json`，可手工编辑；缓存同时保留最近 7 天查询历史供规划避重）、`maxQueries`（6）、`perQueryLimit`（15）、`relevanceFilter`、`minInterestScore`（6，兴趣分阈值）。LLM 按 `account-context.json` 内容支柱生成主题和关键词，查询关键词默认用英文；只有在中文关键词能补充召回时才额外生成独立中文查询。查询语言不限制仓库的代码语言。每天刷新并避开最近 7 天已用查询；每个主题使用 GitHub Search 分别发现新项目、活跃项目和成熟项目，三类的日期窗口与 Star 门槛沿用上方 GitHub 项目发现配置。批次会按仓库去重并记录命中的主题/类型，完成相关度和已发布历史过滤后写入本次批次汇总。若查询规划失败则使用内置场景查询组；若兴趣过滤模型不可用则保留候选仓库。
+  - `aiQueries`：AI 兴趣仓库发现。`enabled`、`refreshDays`（1，查询组缓存天数，缓存文件 `data/repo-discovery-queries.json`，可手工编辑；缓存同时保留最近 7 天查询历史供规划避重）、`maxQueries`（6）、`perQueryLimit`（15）、`relevanceFilter`、`minInterestScore`（6，兴趣分阈值）。LLM 按 `account-context.json` 内容支柱生成主题和关键词，查询关键词默认用英文；只有在中文关键词能补充召回时才额外生成独立中文查询。查询语言不限制仓库的代码语言。每天刷新并避开最近 7 天已用查询；每个主题使用 GitHub Search 分别发现新项目、活跃项目和成熟项目，三类的日期窗口与 Star 门槛沿用上方 GitHub 项目发现配置。创作记录会按仓库去重并记录命中的主题/类型，完成相关度和已发布历史过滤后写入本次创作记录汇总。若查询规划失败则使用内置场景查询组；若兴趣过滤模型不可用则保留候选仓库。
 - `llm`：模型网关运行参数。
   - `requestTimeoutMs`、`safetyReserveTokens`、`recentMessageCount`。
   - 模型提供商列表、默认模型、Base URL、协议、模型能力开关、吞吐参数和 API Key 均由配置中心管理：普通字段存入 `extension_settings`，默认模型存入 `system:llm-runtime`，API Key 存入隔离凭据 Profile。启动时会自动把旧 `config.local.json` 的 `llm.providers` / `llm.defaultProvider` 和 `.env` 中的模型密钥迁移，然后清理这些旧字段。
-- `aiJobs`：AI 后台任务并发。`maxConcurrent`（2）为全局并发上限，超过上限的任务进入 FIFO 队列等待；候选级任务（文章 / 图文 / 排版 / 自主写作）按候选并行，批次级任务（打标 / 研判 / 事件卡 / 自动流程 / 早报）同批次互斥。
+- `aiJobs`：AI 后台任务并发。`maxConcurrent`（2）为全局并发上限，超过上限的任务进入 FIFO 队列等待；候选级任务（文章 / 图文 / 排版 / 自主写作）按候选并行，创作记录级任务（打标 / 研判 / 事件卡 / 自动流程 / 早报）同创作记录互斥。
 - `conversationAgent`：用户交互型 Agent 的回合预算，当前由编辑室、自主写作和自定义图文对话共享。默认 `maxModelSteps`（6）、`maxToolCalls`（10）、`maxParallelToolCalls`（3）、`maxToolResultChars`（12000）、`maxTotalToolResultChars`（64000）、`timeoutMs`（180000）；重复工具调用防护固定为 1 次，历史上下文默认 120000 字符。该配置只影响新建运行；运行启动时会把预算写入 generation snapshot，恢复或审计历史运行仍以快照为准。允许值仍受 Agent 契约中的硬上限约束。
 - `articleLength`：文章字数目标与门禁（可见字符，统一文章 / 早报 / 教程三条 pipeline、技能默认门禁及编辑器前端计数与 preflight 检查）。`targetVisibleChars`（1600）是默认写作目标，`minVisibleChars`（1300）/ `maxVisibleChars`（1800）是默认可接受区间；`pipelines.article` / `pipelines.daily` / `pipelines.tutorial` 可按链路写同名字段做差异覆盖。生效优先级：技能覆盖层 `gates.length` > `articleLength.pipelines[链路]` > `articleLength` 全局 > 内置默认目标 1600、区间 1300–1800。编辑器前端经 `GET /api/system/settings` 读取全局目标与区间，无需另配。字数门禁为**建议性**：pipeline 会先按区间尽力自动修复，修复后仍超限只记警告、任务照常完成；编辑器保存终稿不再拦截，仅 toast 提示，超限内容可在编辑器手动删减。
 
@@ -114,4 +114,4 @@
 ## 6. 运行数据与备份
 
 - 运行期目录（均被 `.gitignore` 排除）：`data/`（数据库、缓存、技能包版本档案、工具执行审计、技能覆盖层）、`articles/`、`topics/`、`social-cards/`、`logs/`。
-- 备份/恢复/清缓存/批次删除在「设置与数据 → 备份与恢复」；备份含数据库快照、运行配置状态、技能包与插件目录，逐文件记录 SHA-256。LLM 与插件凭据不写入数据库和备份。
+- 备份/恢复/清缓存/创作记录删除在「设置与数据 → 备份与恢复」；备份含数据库快照、运行配置状态、技能包与插件目录，逐文件记录 SHA-256。LLM 与插件凭据不写入数据库和备份。

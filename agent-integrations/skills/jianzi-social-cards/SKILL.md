@@ -9,6 +9,10 @@ description: 在见字工作台中研判图文选题、制定故事板、生成 
 
 开始业务流程前先调用 `jianzi_doctor`。若返回 `WORKBENCH_VERSION_MISMATCH`，停止业务工具调用，在目标项目根目录执行 `git pull`，按升级说明更新依赖并重新构建，重启工作台和 MCP 连接后再调用 doctor。若返回 `skillCopies.status: "stale"`，先调用 `jianzi_skills_sync`，同步后停止当前流程并重新载入 Skill；建议开启新会话，确保不沿用已加载的旧提示词。若工作台未连接，调用 `jianzi_workbench_start`，等待其返回 ready 且项目指纹匹配后再继续；DSH/npm 包需传本机项目绝对路径 `projectRoot` 或配置 `JIANZI_PROJECT_ROOT`。启动失败、指纹不匹配或超时后停止业务操作并报告诊断，不要重复启动。
 
+## 从热点雷达选择事件
+
+用户选择雷达事件时，先用 `jianzi_radar_items` 核对事件和来源。确认后使用 `jianzi_radar_curated_create` 建立创作记录，按记录的图文研判和入池流程选择候选。雷达推荐不等于图文入池资格，继续遵守现有故事板与视觉确认门禁。无需重新采集批次。
+
 ## 图文适配与资源/教程方向
 
 - 为每个方向给出 `cardFit`：强 / 有条件 / 弱，并说明依据。强适配至少具备一项：读者可访问并保存的资源、可复现且结果可核对的教程步骤、适合图示的机制/结构对比，或分页能显著提升理解的内容；同时保持来源和限制清楚。

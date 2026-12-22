@@ -4,9 +4,11 @@ import { streamChat } from "../core/stream-chat.js";
 import { escapeHtml, toast, providerOptions, confirmAction } from "../core/ui.js";
 import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { candidateMode, cardBlockEditorHtml, cardBlockTypeOptions, isCustomOutput, isEventOutput, isStructuredCardBlockType, socialFactsHtml, socialScoreView } from "./social-editor-model.js";
+import { createSocialDeliveryView } from "../core/social-delivery-view.js";
 
 let selectedId = null;
 let delivery=null;let deliveryIndex=0;let proofTab='copy';
+const socialDeliveryView=createSocialDeliveryView({root:document.getElementById('social-delivery'),toast});
 let selectedContentType='repository';
 let selectedChannelMode='wechat';
 let selectedCompositionMode='smart';
@@ -128,9 +130,9 @@ async function loadSocialSkillControls(data){
 // 工具图文 / 自定义图文 / 事件图文三个导航入口共用本模块，以 currentMode 区分
 let currentMode='tools';
 const MODE_LAYOUT={
-  tools:{empty:'当前批次没有工具图文候选。<a href="#overview">前往热点发现，将合适事件加入图文池</a>'},
-  custom:{empty:'当前批次没有自定义图文，请点击上方「创建自定义图文」添加。'},
-  event:{empty:'当前批次没有事件图文候选。<a href="#overview">前往热点发现，将合适事件加入图文池</a>'},
+  tools:{empty:'当前创作记录没有工具图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
+  custom:{empty:'当前创作记录没有自定义图文，请点击上方「创建自定义图文」添加。'},
+  event:{empty:'当前创作记录没有事件图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
 };
 function applyModeLayout(){
   const layout=MODE_LAYOUT[currentMode]||MODE_LAYOUT.tools;
@@ -145,101 +147,6 @@ function applyModeLayout(){
 
 function updateSocialTabControls(){const tabs=document.getElementById('social-editor-candidates');const previous=document.getElementById('social-tabs-previous');const next=document.getElementById('social-tabs-next');if(!tabs||!previous||!next)return;const max=Math.max(0,tabs.scrollWidth-tabs.clientWidth);previous.disabled=tabs.scrollLeft<=1;next.disabled=tabs.scrollLeft>=max-1;}
 function setupSocialTabNavigation(){const tabs=document.getElementById('social-editor-candidates');const strip=tabs?.closest('.social-candidate-tab-strip');if(!tabs||!strip||strip.dataset.navigationBound==='true')return;strip.dataset.navigationBound='true';strip.addEventListener('click',(event)=>{const arrow=event.target.closest('.candidate-tab-arrow');if(!arrow)return;tabs.scrollBy({left:(arrow.classList.contains('previous')?-1:1)*Math.max(220,tabs.clientWidth*.72),behavior:'smooth'});});tabs.addEventListener('scroll',updateSocialTabControls,{passive:true});window.addEventListener('resize',updateSocialTabControls,{passive:true});updateSocialTabControls();}
-
-function syncCurrentHtmlLink(){
-  const link=document.getElementById('social-open-current-html');
-  if(!link)return;
-  const isAiVisual=deliveryViewMode==='beautified';
-  const url=isAiVisual?delivery?.beautifiedHtmlUrl:delivery?.htmlUrl;
-  link.hidden=!url;
-  link.href=url||'';
-  link.textContent=isAiVisual?'打开 AI 图文 HTML':'打开历史图文 HTML';
-  link.setAttribute('aria-label',isAiVisual?'打开当前 AI 图文 HTML':'打开历史图文 HTML');
-}
-
-function renderDeliveryImage(){
-  const images=deliveryViewMode==='beautified'&&delivery?.beautifiedImages?.length?delivery.beautifiedImages:(delivery?.images||[]);
-  syncCurrentHtmlLink();
-  const imageNode=document.getElementById('social-gallery-image');
-  const emptyNode=document.getElementById('social-gallery-empty');
-  const previous=document.getElementById('social-gallery-prev');
-  const next=document.getElementById('social-gallery-next');
-  const counter=document.getElementById('social-gallery-counter');
-  const download=document.getElementById('social-download-image');
-  if(!images.length){
-    if(imageNode)imageNode.hidden=true;
-    if(previous)previous.hidden=true;
-    if(next)next.hidden=true;
-    if(counter)counter.hidden=true;
-    if(download)download.hidden=true;
-    if(emptyNode){emptyNode.hidden=false;emptyNode.textContent=delivery?.beautifyReport?'当前 AI 图文尚未生成可交付 PNG；可打开 HTML 或查看运行记录。':'暂无可预览图片。';}
-    return;
-  }
-  if(imageNode)imageNode.hidden=false;
-  if(previous)previous.hidden=false;
-  if(next)next.hidden=false;
-  if(counter)counter.hidden=false;
-  if(download)download.hidden=false;
-  if(emptyNode)emptyNode.hidden=true;
-  deliveryIndex=(deliveryIndex+images.length)%images.length;
-  const image=images[deliveryIndex];
-  if(imageNode)imageNode.src=`${image.url}?s=${image.size}`;
-  if(counter)counter.textContent=`${deliveryIndex+1} / ${images.length}`;
-  if(download)download.href=image.downloadUrl;
-  document.getElementById('social-gallery-film').querySelectorAll('button').forEach((button,index)=>button.classList.toggle('active',index===deliveryIndex));
-}
-
-function renderDeliveryFilm(){
-  const images=deliveryViewMode==='beautified'&&delivery?.beautifiedImages?.length?delivery.beautifiedImages:(delivery?.images||[]);
-  const film=document.getElementById('social-gallery-film');
-  if(!film)return;
-  deliveryIndex=0;
-  film.innerHTML=images.map((image,index)=>`<button type="button" data-social-image="${index}" aria-label="查看第 ${index+1} 张图文"><img src="${image.url}?s=${image.size}" alt="第 ${index+1} 张缩略图"><span>${String(index+1).padStart(2,'0')}</span></button>`).join('');
-  renderDeliveryImage();
-}
-
-function aiVisualStageLabel(stage){
-  return ({inputs:'准备输入',copy:'生成配套文案',generation:'全量页面生成',screenshots:'整组审计与截图','delivery-gate':'交付门禁'})[stage]||stage||'AI 视觉';
-}
-
-function aiVisualStatusHtml(report,stages){
-  if(!report&&!stages)return '';
-  const stageItems=Array.isArray(stages?.stages)?stages.stages:[];
-  const stageText=stageItems.map((stage)=>`${aiVisualStageLabel(stage.stage)}：${stage.status==='completed'?'完成':stage.status==='running'?'进行中':stage.status==='blocked'?'未通过':stage.status==='failed'?'失败':'等待'}`).join(' · ');
-  const status=String(report?.status||'').trim();
-  const warningText=(list)=>{
-    if(!Array.isArray(list))return '';
-    return list.map((warning)=>typeof warning==='string'?warning:String(warning?.message||'')).filter(Boolean).slice(0,2).map((message)=>message.slice(0,160)).join('；');
-  };
-  const pageWarning=warningText(report?.visualAudit?.blockingIssues) || warningText(report?.deliveryGate?.warnings)
-    ||(report?.visualAudit?.status==='completed-with-page-failures'
-      ?(warningText(report?.visualAudit?.issues)||`第 ${(report?.visualAudit?.exhaustedPages||[]).join('、')||'若干'} 页修复后仍未通过，审计结果已保存`)
-      :'');
-  const statusText=status==='screenshots-failed'?'AI 视觉页面已生成，PNG 截图失败':status==='delivery-blocked'?'AI 视觉交付门禁未通过':pageWarning?'AI 视觉已交付，部分页面审计未通过':'';
-  const review=report?.visualAudit?.modelReview;
-  const reviewState={completed:'已完成',disabled:'未启用',failed:'未完成'};
-  const reviewText=review?'视觉审稿'+reviewState[review.visual]+(review.reviewedBeforeRepair?'（修复前）':'')+' · '+(review.findings?.length||0)+' 条建议':'';
-  const recheck=review?.recheck;
-  const hints=new Map(),diagnostics=[];
-  for(const item of report?.visualAudit?.advisories||[]){
-    if(!item?.message||['AI_VISUAL_REVIEW','AI_SEMANTIC_REVIEW'].includes(item.code))continue;
-    if(/^(DECORATION_|CHECK_COMPLEX_BACKGROUND|DESIGN_PAGE_MARKER|SHARED_ANCHOR)/.test(item.code)){
-      diagnostics.push(item.message);
-      continue;
-    }
-    const label=/DIVERSITY_LOW|COMPOSITION_REPEATED/.test(item.code)?'构图或背景重复':
-      item.code==='SMALL_TEXT'?(item.role==='body'?'正文字号偏小':'辅助文字偏小'):item.message;
-    if(!hints.has(label))hints.set(label,new Set());
-    if(item.page)hints.get(label).add(item.page);
-  }
-  const hintText=[...hints].map(([label,pages])=>label+(pages.size?'（第 '+[...pages].join('、')+' 页）':'')).join('；');
-  const findings=[...(review?.findings||[]).filter(i=>recheck?.visual!=='completed'||!recheck.pages.includes(i.page)),...(recheck?.findings||[])];
-  const reviewDetails=(recheck?'<small>'+escapeHtml('第 '+recheck.pages.join('、')+' 页视觉复审'+reviewState[recheck.visual]+' · '+recheck.findings.length+' 条建议')+'</small>':'')
-    +findings.map(item=>'<small>'+escapeHtml((item.code==='AI_VISUAL_REVIEW'?'视觉建议 · ':'语义建议 · ')+item.message)+'</small>').join('')
-    +(diagnostics.length?'<details><summary>技术诊断（'+diagnostics.length+'）</summary>'+[...new Set(diagnostics)].map(x=>'<small>'+escapeHtml(x)+'</small>').join('')+'</details>':'');
-  const detail=[reviewText,hintText ? '排版与设计 · '+hintText : '',report?.screenshots?.issues?.length?report.screenshots.issues.slice(0,4).join('；'):'',report?.deliveryGate?.reason||'',pageWarning].filter(Boolean).join('；');
-  return `${statusText?`<span>${escapeHtml(statusText)}</span>`:''}${stageText?`<span>${escapeHtml(stageText)}</span>`:''}${detail?`<small>${escapeHtml(detail)}</small>`:''}${reviewDetails}`;
-}
 
 function socialBeautifyProgressLabel(progress=''){
   const text=String(progress||'');
@@ -305,44 +212,13 @@ function adjustmentOperationLabel(operation){
   if(operation?.op==='split_page')return `拆分 P${operation.page||'?'}`;
   return operation?.op||'调整';
 }
-function renderProof(){
-  if(!delivery)return;
-  const values={copy:delivery.copy||'暂无发布文案',facts:delivery.facts||'暂无事实清单',layout:JSON.stringify(delivery.layout||{},null,2), 'ai-visual':JSON.stringify({report:delivery.beautifyReport,stages:delivery.beautifyStages,deliveryGate:delivery.beautifyDeliveryGate},null,2)};
-  document.getElementById('social-proof-content').textContent=values[proofTab];
-  document.querySelectorAll('[data-social-proof]').forEach((button)=>button.classList.toggle('active',button.dataset.socialProof===proofTab));
-}
 async function loadDelivery(candidateId=selectedId){
   if(!candidateId)return;
-  const data=await request(`/api/candidates/${candidateId}/social-cards`);
-  if(candidateId!==selectedId)return;
+  const data=await socialDeliveryView.load(candidateId,{shouldApply:()=>candidateId===selectedId});
+  if(!data||candidateId!==selectedId)return;
   delivery=data;
-  deliveryViewMode=data.beautifiedImages?.length||data.beautifiedHtmlUrl?'beautified':'original';
+  deliveryViewMode=socialDeliveryView.viewMode;
   currentFactIndex=data.factIndex||currentFactIndex;
-  const panel=document.getElementById('social-delivery');
-  const hasAiDiagnostics=Boolean(data.beautifyReport||data.beautifiedHtmlUrl);
-  panel.hidden=!(data.ready||hasAiDiagnostics);
-  if(!data.ready&&!hasAiDiagnostics){syncBeautifyButton();return;}
-  deliveryIndex=0;
-  const metricRate=(value)=>Number.isFinite(Number(value))?`${Math.round(Number(value)*100)}%`:'—';
-  const metricLabel=data.templateMetrics?.renderedTemplate?.id?` · 模板 ${data.templateMetrics.renderedTemplate.id}${data.templateMetrics.fallback?'（回退）':''}`:'';
-  const metricSummary=data.templateStats?.usageCount?` · 通过率 ${metricRate(data.templateStats.layoutPassRate)} · 过空 ${metricRate(data.templateStats.underfilledRate)} · 溢出 ${metricRate(data.templateStats.overflowRate)}`:'';
-  const planSummary=data.contentPlanAdjustments?.rounds?.length?` · 内容计划调整 ${data.contentPlanAdjustments.rounds.length} 轮`:'';
-  const deliveryCount=data.images?.length?`${data.images.length} 张`:(data.beautifiedImages?.length?`AI 视觉版 ${data.beautifiedImages.length} 张`:'暂无可交付 PNG');
-  document.getElementById('social-delivery-meta').textContent=`${deliveryCount} · 页面布局校验${data.layout?.valid?'通过':'待确认'}${metricLabel}${metricSummary}${planSummary}`;
-  const schemeLink=document.getElementById('social-design-scheme-link');
-  if(schemeLink){schemeLink.hidden=!data.designSchemeUrl;schemeLink.href=data.designSchemeUrl||'';schemeLink.textContent=data.designScheme?.visualDirection?`查看本篇设计方案 · ${data.designScheme.visualDirection}`:'查看本篇设计方案';}
-  const titlePanel=document.getElementById('social-publish-title');
-  const titleLabel=document.getElementById('social-publish-title-label');
-  const titleValue=document.getElementById('social-publish-title-value');
-  if(titlePanel&&titleValue){titleValue.textContent=data.publishTitle||'';if(titleLabel)titleLabel.textContent=data.publishTitleLabel||'公众号发布标题';titlePanel.hidden=!data.publishTitle;}
-  syncCurrentHtmlLink();
-  const beautifyStatus=document.getElementById('social-beautify-status');
-  const deliveryMeta=document.getElementById('social-delivery-meta');
-  if(deliveryMeta)deliveryMeta.hidden=hasAiDiagnostics;
-  if(beautifyStatus){beautifyStatus.hidden=!hasAiDiagnostics;beautifyStatus.classList.toggle('is-failed',Boolean(data.beautifyReport&&data.beautifyReport.status!=='passed'));beautifyStatus.innerHTML=aiVisualStatusHtml(data.beautifyReport,data.beautifyStages);}
-  document.getElementById('social-download-all').href=data.bundleUrl;
-  renderDeliveryFilm();
-  renderProof();
   syncBeautifyButton();
 }
 
@@ -599,7 +475,7 @@ async function watchSocialCopyJob(jobId, candidateId) {
     syncBeautifyButton();
     if(job.status==='running'||job.status==='queued')continue;
     if(Number(candidateId)===Number(selectedId)){
-      if(job.status==='completed'){toast('标题与配套文案已单独生成');proofTab='copy';await loadDelivery(candidateId);}
+      if(job.status==='completed'){toast('标题与配套文案已单独生成');socialDeliveryView.setProofTab('copy');await loadDelivery(candidateId);}
       else {toast(`文案生成失败${job.error?`：${job.error}`:''}`,'error');await loadDelivery(candidateId);}
     }
     return;
@@ -618,7 +494,7 @@ async function loadSocialEditor(view) {
   const candidates=all.filter((item)=>candidateMode(item.output_mode)===currentMode);
   const layout=MODE_LAYOUT[currentMode]||MODE_LAYOUT.tools;
   const nav=document.getElementById("social-editor-candidates");
-  nav.innerHTML=candidates.length?candidates.map((item)=>{const modeLabel=isCustomOutput(item.output_mode)?(item.output_mode==='xiaohongshu-custom-cards'?'自定义 · 小红书':'自定义 · 公众号'):isEventOutput(item.output_mode)?'事件图文':'';return `<button type="button" class="social-editor-candidate" data-social-candidate="${item.id}"><b>${escapeHtml(item.candidate_id)}</b><span>${escapeHtml(item.hotspot_title)}</span><em>${escapeHtml(modeLabel||item.repository_description||item.social_selection_reason||'暂无仓库描述')}</em><small>${escapeHtml(item.track_status||'pooled')}${item.social_selection_reason?` · ${escapeHtml(item.social_selection_reason)}`:''}</small></button>`;}).join(''):`<div class="empty-state">${layout.empty}</div>`;
+  nav.innerHTML=candidates.length?candidates.map((item)=>{const modeLabel=item.material_type==='morning_brief'?'每日早报 · 公众号':isCustomOutput(item.output_mode)?(item.output_mode==='xiaohongshu-custom-cards'?'自定义 · 小红书':'自定义 · 公众号'):isEventOutput(item.output_mode)?'事件图文':'';return `<button type="button" class="social-editor-candidate" data-social-candidate="${item.id}"><b>${escapeHtml(item.candidate_id)}</b><span>${escapeHtml(item.hotspot_title)}</span><em>${escapeHtml(modeLabel||item.repository_description||item.social_selection_reason||'暂无仓库描述')}</em><small>${escapeHtml(item.track_status||'pooled')}${item.social_selection_reason?` · ${escapeHtml(item.social_selection_reason)}`:''}</small></button>`;}).join(''):`<div class="empty-state">${layout.empty}</div>`;
   requestAnimationFrame(updateSocialTabControls);
   if(candidates.length){await openSocialEditor(selectedId&&candidates.some((x)=>x.id===selectedId)?selectedId:candidates[0].id);}
   else{selectedId=null;document.getElementById("social-editor-fields").hidden=true;const empty=document.getElementById("social-editor-empty");empty.innerHTML=layout.empty;empty.hidden=false;}
@@ -748,22 +624,6 @@ if(!window.__socialPageEditorBound){window.__socialPageEditorBound=true;
     const div=document.createElement('div');div.innerHTML=cardBlockEditorHtml(block,Number(fieldset.dataset.storyboardBlock));
     fieldset.replaceWith(div.firstElementChild);
     storyboardDirty=true;
-  });
-}
-if(!window.__socialDeliveryBound){
-  window.__socialDeliveryBound=true;
-  document.addEventListener('click',(event)=>{
-    const image=event.target.closest('[data-social-image]');
-    if(image){deliveryIndex=Number(image.dataset.socialImage);renderDeliveryImage();}
-    const tab=event.target.closest('[data-social-proof]');
-    if(tab){proofTab=tab.dataset.socialProof;renderProof();}
-    if(event.target.closest('#copy-social-publish-title')){
-      const title=delivery?.publishTitle||'';
-      if(title)navigator.clipboard.writeText(title).then(()=>toast('公众号发布标题已复制')).catch(()=>toast('复制失败，请手动复制标题','error'));
-    }
-    // 翻页按钮在视图加载前可能尚未渲染，顶层 ?. 绑定会变成死按钮，统一走 document 委托
-    if(event.target.closest('#social-gallery-prev')){deliveryIndex-=1;renderDeliveryImage();}
-    if(event.target.closest('#social-gallery-next')){deliveryIndex+=1;renderDeliveryImage();}
   });
 }
 if(!window.__socialCompositionBound){
@@ -935,7 +795,7 @@ function bindCustomSocialForm(){
   };
   async function sendCustomChat(){
     const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-    if(!batch){toast('请先选择批次');return;}
+    if(!batch){toast('请先选择记录');return;}
     const input=document.getElementById('custom-chat-input');
     const answer=input?.value?.trim()||'';
     const button=document.getElementById('custom-chat-send');
@@ -990,7 +850,7 @@ function bindCustomSocialForm(){
   document.getElementById('custom-social-cancel')?.addEventListener('click',()=>{clearPendingMaterials();panel.hidden=true;});
   document.getElementById('custom-social-submit')?.addEventListener('click',async()=>{
     const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-    if(!batch){toast('请先选择批次');return;}
+    if(!batch){toast('请先选择记录');return;}
     const submit=document.getElementById('custom-social-submit');submit.disabled=true;submit.textContent='正在创建并抓取素材…';
     try{
       const data=await request(`/api/batches/${encodeURIComponent(batch.id)}/custom-social-candidates`,{method:'POST',body:JSON.stringify({
@@ -1060,7 +920,7 @@ function bindRepositorySocialForm(){
   document.getElementById('repository-social-cancel')?.addEventListener('click',close);
   submit.addEventListener('click',async()=>{
     const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-    if(!batch){toast('请先选择批次');return;}
+    if(!batch){toast('请先选择记录');return;}
     const repo=validate();if(!repo)return;
     submit.disabled=true;submit.textContent='正在添加…';
     try{

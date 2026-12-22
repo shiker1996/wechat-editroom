@@ -210,6 +210,17 @@ export function readArticleSourceInput({ candidate, workspaceRoot, store, maxCha
   const supplemental = supplementalSourceRows(store, candidate?.id);
   const supplementalText = supplementalSourceText(supplemental);
   const supplementalUrls = supplemental.map((item) => item.final_url || item.url).filter(Boolean);
+  const breakingBatch = store?.getBatch?.(candidate?.batch_id)?.batch_type === 'breaking';
+  if (breakingBatch) {
+    const materials = (Array.isArray(candidate.materials) && candidate.materials.length
+      ? candidate.materials
+      : store.listHotspotMaterials?.(candidate.hotspot_id) || []);
+    const usable = materials.filter((item) => ['ok', 'partial'].includes(item.status) && String(item.content || '').trim());
+    const materialText = usable.map((item) => `## ${item.title || '突发来源'}\nURL：${item.final_url || item.url || ''}\n${String(item.content).trim()}`).join('\n\n');
+    const sourceText = [materialText.slice(0, maxChars), supplementalText].filter(Boolean).join('\n\n').slice(0, maxChars);
+    const sourceUrls = [...new Set([...materials.map((item) => item.url), ...materials.map((item) => item.final_url), ...supplementalUrls].filter(Boolean))];
+    return { sourceText, sourceUrls, issue: sourceText ? null : '突发专题没有成功抓取的来源正文，请先补充可访问链接或正文', primary: null, supplemental };
+  }
   if (candidate?.composite) {
     const documents = Array.isArray(candidate.source_documents) ? candidate.source_documents : [];
     const missing = documents.filter((item) => item?.source?.status !== 'ok' && item?.source?.status !== 'partial');

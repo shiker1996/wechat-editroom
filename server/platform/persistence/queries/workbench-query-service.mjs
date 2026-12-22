@@ -356,7 +356,7 @@ export class WorkbenchQueryService {
       (SELECT COUNT(*) FROM artifacts a WHERE a.batch_id=b.id) AS artifact_count,
       (SELECT MIN(started_at) FROM source_runs sr2 WHERE sr2.batch_id=b.id) AS collect_start_at,
       (SELECT MAX(updated_at) FROM ai_runs ar2 WHERE ar2.batch_id=b.id AND ar2.type IN ('research','auto') AND ar2.status='completed') AS research_end_at
-      FROM batches b WHERE b.id<>? ORDER BY b.batch_date DESC,b.created_at DESC LIMIT 5`).all(latest.id):[];
+      FROM batches b WHERE b.id<>? AND b.batch_type<>'daily' ORDER BY b.batch_date DESC,b.created_at DESC LIMIT 5`).all(latest.id):[];
     const average=(values)=>values.length?Math.round(values.reduce((sum,value)=>sum+value,0)/values.length):null;
     const efficiencyBaseline={
       sampleSize:baselineRows.length,
@@ -366,7 +366,7 @@ export class WorkbenchQueryService {
       collectToResearchDurationMs:average(baselineRows.filter((row)=>row.collect_start_at&&row.research_end_at).map((row)=>Math.max(0,Date.parse(row.research_end_at)-Date.parse(row.collect_start_at)))),
     };
     return {
-      batches: this.db.prepare('SELECT COUNT(*) AS n FROM batches').get().n,
+      batches: this.db.prepare("SELECT COUNT(*) AS n FROM batches WHERE batch_type<>'daily'").get().n,
       hotspots: this.db.prepare('SELECT COUNT(*) AS n FROM hotspots').get().n,
       artifacts: this.db.prepare('SELECT COUNT(*) AS n FROM artifacts').get().n,
       articleCandidates: Number(globalTrackCounts.article_candidates || 0),

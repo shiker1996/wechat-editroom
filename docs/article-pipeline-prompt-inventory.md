@@ -1064,7 +1064,7 @@ python scripts/seo_keywords.py --json "关键词1" "关键词2"
 
 ---
 name: article-visual-planner
-description: 分析公众号文章终稿，提出 Mermaid/ECharts 图表插入建议（位置、用途、图表代码）。适用于编辑器「图表建议 / 分析机会」环节，对热点事件文章、自主写作文章和批次早报统一生效。不负责手动供图占位（那是 article-image-placeholders），也不修改正文。
+description: 分析公众号文章终稿，提出 Mermaid/ECharts 图表插入建议（位置、用途、图表代码）。适用于编辑器「图表建议 / 分析机会」环节，对热点事件文章、自主写作文章和创作记录早报统一生效。不负责手动供图占位（那是 article-image-placeholders），也不修改正文。
 ---
 
 # 文章图表建议

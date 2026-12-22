@@ -138,7 +138,7 @@ function imageCard(item) {
   const actualSourceTitle=String(item.generation?.selectedSourceTitle||item.generation?.title||'采集报道').trim();
   const localOnly = state.imageWorkspace?.deliveryMode === 'local' || state.imageWorkspace?.cdnConfigured === false;
   const statusLabel = localOnly && item.status !== "missing" ? "仅本地排版 · 输出占位" : item.status === "cdn" ? "CDN 已就绪" : hasImage ? "本地待上传" : item.generated ? "排版时自动上传" : generatable ? "排版时自动生成" : "等待供图";
-  const fileInput = item.generated || generatable ? '' : '<input class="image-slot-file" data-image-file type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>';
+  const fileInput = '<input class="image-slot-file" data-image-file type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>';
   let preview;
   if (hasImage) {
     preview = `<img src="${imageApiBase()}/${encoded}/local?v=${encodeURIComponent(item.updatedAt || "")}" alt="${escapeHtml(item.content)}" data-zoom-image title="点击放大查看；拖拽图片到此处可替换">`;
@@ -155,13 +155,14 @@ function imageCard(item) {
   const cdnAction = !state.imageWorkspace?.daily && hasImage && ['local', 'cdn'].includes(item.status);
   const cdnAvailable = state.imageWorkspace?.uploaderAvailable === true;
   const cdnDisabledReason = state.imageWorkspace?.cdnConfigured === false ? 'CDN 未配置，暂不可上传' : `CDN 当前不可用${state.imageWorkspace?.cdnReason ? `：${state.imageWorkspace.cdnReason}` : ''}`;
-  const uploadTarget = item.generated || generatable ? '' : ` data-upload-image="${escapeHtml(item.id)}"`;
+  const uploadTarget = ` data-upload-image="${escapeHtml(item.id)}"`;
   const cardClass = item.status === "cdn" ? "ready" : hasImage ? "local" : generatable ? "generatable" : "";
   const uploadAction = cdnAction
     ? `<button class="ghost-button" data-upload-cdn="${escapeHtml(item.id)}"${cdnAvailable ? '' : ' disabled'} title="${cdnAvailable ? '上传这张图片到 CDN' : escapeHtml(cdnDisabledReason)}">${item.status === 'cdn' ? '重新上传 CDN' : '上传 CDN'}</button>`
     : '';
   const createAction = state.imageWorkspace?.daily || !hasImage ? ''
     : `<button class="ghost-button" data-create-image="${escapeHtml(item.id)}">重新配图</button>`;
+  const manualUploadAction = `<button type="button" class="ghost-button" data-manual-pick title="从本机选择 PNG/JPEG/GIF/WebP（不超过 8MB）；先保存到本地，确认后再手动上传 CDN">${hasImage ? "手动替换" : "手动上传"}</button>`;
   return `<article class="image-slot ${cardClass}" data-image-id="${escapeHtml(item.id)}">
     <div class="image-slot-top"><span class="image-slot-tags"><span class="image-slot-id">${escapeHtml(item.id)} · ${escapeHtml(item.type)}</span>${generatable ? '<span class="image-slot-kind">✦ 排版自动生成</span>' : ""}</span><span class="image-slot-status">${statusLabel}</span></div>
     <h4>${escapeHtml(item.content)}</h4>
@@ -169,7 +170,7 @@ function imageCard(item) {
       ${fileInput}
     </div></div>
     <div class="image-slot-meta"><span>位置：${escapeHtml(item.position)}</span><span>比例：${escapeHtml(item.ratio)}</span><span>建议来源：${escapeHtml(item.suggestedSource)}</span></div>
-    <div class="image-slot-actions">${hasImage ? `<span class="muted">${item.generated ? "本地图片已生成" : "本地已保存"}</span>` : ""}${createAction}${uploadAction}</div>
+    <div class="image-slot-actions">${hasImage ? `<span class="muted">${item.generated ? "本地图片已生成" : "本地已保存"}</span>` : ""}${manualUploadAction}${createAction}${uploadAction}</div>
     ${actualSourceUrl ? `<a class="image-cdn-url" href="${escapeHtml(actualSourceUrl)}" target="_blank" rel="noopener noreferrer">实际来源：${escapeHtml(actualSourceTitle)}</a>` : ""}
     ${item.url ? `<a class="image-cdn-url" href="${escapeHtml(item.url)}" target="_blank">${escapeHtml(item.url)}</a>` : ""}
   </article>`;
@@ -348,7 +349,7 @@ async function loadProductionPreview() {
   const finalIds = new Set(documents.filter((d) => d.kind === "final").map((d) => d.candidate_row_id));
   const ready = candidates.filter((c) => finalIds.has(c.id));
   const dailyFinal=documents.find((d)=>d.kind==="daily-final"&&d.candidate_row_id==null);
-  if(dailyFinal)ready.unshift({id:"daily",candidate_id:"早报",hotspot_title:dailyFinal.title||"批次早报",category:"批次早报",daily:true});
+  if(dailyFinal)ready.unshift({id:"daily",candidate_id:"早报",hotspot_title:dailyFinal.title||"每日早报",category:"每日早报",daily:true});
   for (const item of ready) item.finalDocumentId = item.daily ? dailyFinal.id :
     documents.find(doc => doc.kind === "final" && doc.candidate_row_id === item.id)?.id;
   const select = document.getElementById("typeset-candidate");

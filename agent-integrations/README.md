@@ -9,7 +9,7 @@ Codex 和 WorkBuddy 的完整安装与使用流程见[Agent 使用指南](../doc
 Codex 可以先安装仓库外的引导插件，再从任意工作目录初始化项目：
 
 ```powershell
-codex plugin marketplace add shiker1996/wechat-editroom --ref master --sparse .agents/plugins --sparse agent-integrations/codex-marketplace/plugin
+codex plugin marketplace add shiker1996/jianzi-editroom --ref master --sparse .agents/plugins --sparse agent-integrations/codex-marketplace/plugin
 ```
 
 然后在 Codex 的 Plugins 目录中安装 `jianzi-workbench-setup`，并运行 `$jianzi-project-onboarding`。它会引导选择项目目录、克隆代码、运行项目 setup，并完成账号画像和采集源配置。Codex 插件由独立的 marketplace 包装，项目内的 CLI/MCP 仍由新项目提供。
@@ -57,10 +57,31 @@ MCP 同时提供内部模型任务和外部 Agent 结果提交两条路径。默
 
 排版、封面和图文生成/提交成功后，MCP 与 CLI 结果会附带 `artifactEntries`，包含对应的工作台入口 URL（文章预览 `/#preview`、文章封面 `/#cover`、工具图文 `/#social-editor`、事件图文 `/#social-event`、自定义图文 `/#social-custom`）。完成任务后，Agent 应从工具结果中取出对应 URL 并在最终回复中作为可点击链接提供；异步任务的 `jianzi_job_get` / `jianzi_job_wait` 也会根据任务类型返回入口。入口用于在工作台查看、复制或下载产物，不代表已发布到公众号。
 
+## 雷达与每日早报
+
+使用 `jianzi_radar_items` 查询推荐、热榜、升温、事件、关注或素材。按 `more` 翻页，阅读事件事实和来源后，使用 `jianzi_radar_curated_create` 将选定事件、选题或素材交接到创作记录。该记录继续走外部 Agent 研判与文章或图文流程，无需重新采集批次。来源设置与立即采集分别使用 `jianzi_radar_sources`、`jianzi_radar_source_configure`、`jianzi_radar_source_refresh`。
+
+`jianzi_topic_overview` 可同时读取指定创作记录的文章和图文选题池。
+
+`jianzi_daily_get` 返回范围内事件与早报归档。`jianzi_daily_generate` 需指定工作台模型服务商及 2 至 12 个范围内事件，会调用工作台模型。用 `jianzi_job_wait` 等待并获取早报入口。外部 Agent 的雷达创作优先使用创作记录和现有文章、图文技能。
+
+CLI 示例
+
+```powershell
+npm run jianzi -- radar items --mode recommend --page 0 --json
+npm run jianzi -- radar sources --json
+npm run jianzi -- radar curate --file selection.json --json
+npm run jianzi -- daily get --preset 24h --json
+```
+
+`selection.json` 示例 `{"eventIds":["事件ID"],"title":"创作记录标题"}`。详见 `skills/jianzi-radar-discovery/SKILL.md`。
+
 ## MCP 工具
 
 MCP 暴露 `jianzi_*` 具名工具，覆盖安装诊断、账号画像读写、采集器及采集源配置、批次/采集、热点标签、稳定事件、事件卡和研判报告提交、热点候选、自主写作和自定义图文项目创建、编辑决策、文章文档、文章配图自动流水线/单项操作/外部生图结果保存/CDN 上传、排版/封面/图文产物提交和后台任务轮询。文章配图自动流水线由工作台统一执行，外部 Agent 须先用 `jianzi_article_visual_design` 读取或保存视觉方案，再用 `jianzi_article_images_plan` 领取 Skill 和终稿、自行规划并提交，再使用 `jianzi_article_images_run` 启动并用 `jianzi_job_wait` 等待；来源规划可从已采集报道和已启用的网络搜索槽位发现的公开页面中选择；数据卡数字须经网页正文复核，关系示意图必须以已抓取原文摘录为依据。规划支持漫画分格、无字漫画背景的漫改数据卡和受限结构的 ER 图；外部生图结果用 `jianzi_article_image_save` 保存到本地占位，工作台校验格式、大小并登记资产。CDN 上传是外部写入，只在用户明确要求时调用。自主写作项目可由 MCP 创建而不启动见字内部模型；自定义图文项目创建时保存事实基座，后续由外部 Agent 生成故事板与视觉产物。外部图文流程要求 Agent 先提交与锁定故事板对应的 designScheme，再将方案和完整 HTML 一起审计；整组审计会返回联系表图片，Agent 需查看页面剪影、主视觉和背景差异并完成视觉复核。最终提交会重新执行门禁、截图并归档。工具不提供任意 HTTP、数据库、shell、发布或删除能力。完整流程和具体工具顺序见 `skills/jianzi-topic-to-article`、`skills/jianzi-typeset-cover`、`skills/article-manga-illustrations`、`skills/jianzi-social-cards`。
 
 外部 Agent 可通过 `jianzi_integration_configuration_catalog/get/save/test` 配置采集器和又拍云图片 CDN。配置目录不包含模型、账号或任意插件配置；先读取 schema，取得用户明确提供的配置后再保存。秘密字段由工作台保存到隔离凭据存储，工具结果仅返回秘密字段是否已配置，不回显凭据。`test` 仅检查配置完整性，不验证第三方服务连通性。
+
+客户端已连接但缺少新工具时，按[Agent 使用指南的工具列表排障](../docs/agent-usage-guide.md#dsh-工具列表过旧或缺少新工具)比较目录指纹并重载连接。仅新建对话可能继续使用旧 MCP 进程。
 
 本机工作台只接受 loopback 连接，MCP 子进程必须运行在同一台电脑。远程 WorkBuddy Agent 无法直接访问用户电脑上的 `127.0.0.1`。
