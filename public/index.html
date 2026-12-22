@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
           <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-daily-article-social-2">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-daily-social-pipeline-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
@@ -206,7 +206,7 @@
           <header class="daily-production-head"><div><span class="kicker">PRODUCTION REVIEW</span><h3>确认事件覆盖与成稿设置</h3><small>AI 将依据所选热点事件的事实卡与来源归纳，不改写未核实信息</small></div><span class="daily-step-badge">STEP 02</span></header>
           <div class="daily-production-grid">
             <section class="daily-review-column"><div class="daily-column-label"><b>覆盖确认</b><span>01 / REVIEW</span></div><div id="daily-confirmation-summary" class="daily-confirmation-summary"></div><div id="daily-readiness" class="daily-readiness">请选择 2 个以上热点事件。</div></section>
-            <section class="daily-settings-column"><div class="daily-column-label"><b>成稿配置</b><span>02 / SETTINGS</span></div><fieldset class="daily-output-kinds"><legend>早报形式</legend><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="article" checked><span><b>早报文章</b><small>完整早报稿，可进入文章编辑器继续精修、排版与封面</small></span></label><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="social"><span><b>早报图文</b><small>每日速览卡片：封面、热点内页与结尾，可直接导出图片</small></span></label></fieldset><label class="daily-provider">成稿模型<select id="daily-provider"></select></label><details class="stage-skill-settings creation-stage-settings" id="daily-article-skills"><summary><span>标题、审阅、自然化与 SEO</span><b>加工阶段</b></summary><div id="daily-stage-skills" class="stage-skill-list" aria-busy="true"></div></details><p class="daily-social-note" id="daily-social-note" hidden>图文模式会先用所选事件策划 2–5 页内容，再生成封面、内容页与结尾卡片（共 4–7 张 1080×1440 PNG）。不复用文章排版与封面流程，结果可直接下载发布。</p></section>
+            <section class="daily-settings-column"><div class="daily-column-label"><b>成稿配置</b><span>02 / SETTINGS</span></div><fieldset class="daily-output-kinds"><legend>早报形式</legend><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="article" checked><span><b>早报文章</b><small>完整早报稿，可进入文章编辑器继续精修、排版与封面</small></span></label><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="social"><span><b>早报图文</b><small>每日速览卡片：早报故事板 + 固定视觉范式 + AI 生成图片与文案</small></span></label></fieldset><label class="daily-provider">成稿模型<select id="daily-provider"></select></label><details class="stage-skill-settings creation-stage-settings" id="daily-article-skills"><summary><span>标题、审阅、自然化与 SEO</span><b>加工阶段</b></summary><div id="daily-stage-skills" class="stage-skill-list" aria-busy="true"></div></details><p class="daily-social-note" id="daily-social-note" hidden>图文模式沿用现有图文链路：morning-brief-storyboard 故事板 → 固定 daily-brief 视觉范式 → AI 视觉图文生成（逐页图片 + 发布文案 + 设计/布局/交付记录）。不复用文章排版与封面流程，结果可在下方查看图片与文案，并进入图文编辑器继续调整。</p></section>
           </div>
           <div class="daily-stage-actions"><button type="button" class="outline-button" id="daily-back-selection">← 返回调整</button><button type="button" class="primary-button daily-generate-button" id="generate-daily" disabled>确认并生成早报文章 →</button></div>
           <div id="daily-job-status" class="daily-job-status"></div>
@@ -217,9 +217,10 @@
           <pre id="daily-result-content"></pre>
         </section>
         <section id="daily-social-result" class="panel daily-social-result daily-stage-panel" data-daily-stage-panel="3" hidden>
-          <div class="workspace-head"><div><span class="kicker">MORNING BRIEF CARDS</span><h3 id="daily-social-title">早报图文</h3><small id="daily-social-subtitle">第 3 步 · 图文卡片已生成，可逐页下载或发布</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-social-revise">← 调整事件选择</button><a class="outline-button" id="daily-social-html" target="_blank" rel="noopener">查看 HTML</a></div></div>
+          <div class="workspace-head"><div><span class="kicker">MORNING BRIEF CARDS</span><h3 id="daily-social-title">早报图文</h3><small id="daily-social-subtitle">第 3 步 · 沿用现有图文链路生成的故事板、图片与发布文案</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-social-revise">← 调整事件选择</button><button type="button" class="outline-button" id="daily-social-editor">在图文编辑器中打开</button><a class="outline-button" id="daily-social-html" target="_blank" rel="noopener">查看 HTML</a><a class="primary-button" id="download-daily-social" download>下载全部产物</a></div></div>
           <div id="daily-social-summary" class="daily-social-summary"></div>
           <div id="daily-social-grid" class="daily-social-grid"></div>
+          <div id="daily-social-copy" class="daily-social-copy" hidden></div>
         </section>
       </div>
     </section>
@@ -1157,6 +1158,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261222-daily-article-social-2"></script>
+  <script type="module" src="/src/main.js?v=20261222-daily-social-pipeline-2"></script>
 </body>
 </html>

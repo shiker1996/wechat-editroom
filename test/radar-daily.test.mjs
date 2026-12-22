@@ -7,7 +7,11 @@ import {
   normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus,
   ensureDailyReportBatch, latestDailyReportBatch, dailyJobView,
 } from '../server/features/articles/application/radar-daily.mjs';
-import { normalizeDailySocialPlan, fallbackDailySocialPlan, renderDailySocialHtml } from '../server/features/articles/application/daily-social-pipeline.mjs';
+import {
+  buildMorningBriefFact, morningBriefEditorialDefaults, normalizeMorningBriefStoryboard,
+  MORNING_BRIEF_PARADIGM_ID, MORNING_BRIEF_STORYBOARD_SKILL,
+} from '../server/features/articles/application/daily-social-pipeline.mjs';
+import { evaluateCustomCardGate } from '../server/features/social-cards/index.mjs';
 
 const NOW = Date.parse('2026-12-22T04:00:00.000Z');
 const HOUR = 3600000;
@@ -133,36 +137,71 @@ test('雷达来源早报在生成链路中跳过批次补卡，并记录来源�
   assert.match(routes, /id: reportBatch\.id, title: reportBatch\.title/);
 });
 
-test('早报图文把模型方案归一化为封面+内容页+结尾，并在缺失时回退到事件卡排版', () => {
-  const events = [
+test('早报图文以 morning_brief 事实基座复用现有图文故事板契约，不绕过 CARD GATE', () => {
+  const range = normalizeDailyRange({}, NOW);
+  const focus = { labels: ['Anthropic', 'Claude'], relations: [{ dimension: 'who', key: 'Anthropic' }] };
+  const news = [
     radarNewsItem(sampleEvent()),
     radarNewsItem(sampleEvent({ id: 'event-2', title: 'Anthropic 回应开发者质疑', time: NOW - 2 * HOUR, score: 56, tags: { category: '政策与公共议题', subjects: ['Anthropic', '开发者'], actions: ['争议回应'], occasions: ['社交讨论'] } })),
   ];
-  const range = normalizeDailyRange({}, NOW);
-  const plan = normalizeDailySocialPlan({
-    title: ' AI 早报：<三件事> ', subtitle: '一条导语',
-    highlights: ['要点一', '要点二', '要点三'],
-    pages: [
-      { kicker: '模型', title: '第一页', summary: '第一页摘要', points: ['第一条', '第二条'], event_ids: ['event-1'] },
-      { kicker: '回应', title: '第二页', summary: '第二页摘要', points: ['只有一条'], event_ids: ['event-2', 'not-selected'] },
+  const fact = buildMorningBriefFact(news, { focus, range, date: '2026-12-22' });
+  assert.equal(fact.kind, 'custom');
+  assert.equal(fact.content_type, 'morning_brief');
+  assert.equal(fact.content_type_label, '每日早报');
+  assert.equal(fact.morning_brief.events.length, 2);
+  assert.equal(fact.morning_brief.date, '2026-12-22');
+  assert.equal(fact.items.length, 2);
+  assert.ok(fact.points.length >= 3, '核心要点至少 3 条，满足通用事实门禁');
+  assert.ok(fact.points.every((point) => point.source_level === 'user_material' && point.source_url));
+  assert.equal(fact.morning_brief.events[0].sources[0].url, 'https://example.com/claude');
+  assert.match(fact.thesis, /今日主线：Anthropic、Claude/);
+  const defaults = morningBriefEditorialDefaults({ focus });
+  assert.ok(defaults.target_reader && defaults.pain_point && defaults.must_disclose && defaults.forbidden_claims);
+  const gate = evaluateCustomCardGate({}, { data: fact }, defaults);
+  assert.equal(gate.ready, true, gate.issues.join('；'));
+  assert.ok(gate.checks.some((item) => item.key === 'items' && /早报事件条目/.test(item.label)));
+
+  const plan = normalizeMorningBriefStoryboard({
+    card_plan: [
+      { kind: 'cover', role: 'cover', title: '今日主线：模型竞争升级', goal: '交代今天两条发布主线。', evidence: ['event-1', 'event-2'], layout_style: 'auto', content_blocks: [{ type: 'highlight', title: '导读', content: '两家公司同日更新模型。', source_refs: ['event-1', 'event-2'], visual: { emphasis: 'hero', tone: 'accent', icon: 'ai' } }] },
+      { kind: 'highlight', role: 'feature', title: '发布节奏：两线并进', goal: '让读者知道价格与能力变化。', evidence: ['event-1'], layout_style: 'editorial', content_blocks: [{ type: 'list', title: '已确认变化', items: ['定价与上一代持平', '新增 3D Builds'], source_refs: ['event-1'] }] },
+      { kind: 'highlight', role: 'feature', title: '争议与回应', goal: '说明仍有待核实的主张。', evidence: ['event-2'], layout_style: 'timeline', content_blocks: [{ type: 'list', title: '待核实项', items: ['评测数据待核实'], source_refs: ['event-2'], visual: { tone: 'warning', icon: 'warning' } }] },
+      { kind: 'highlight', role: 'risk', title: '观察边界', goal: '列出来源与边界。', evidence: ['event-1', 'event-2'], layout_style: 'checklist', content_blocks: [{ type: 'note', title: '边界', content: '仅依据事件卡与公开来源整理。', source_refs: ['event-1', 'event-2'] }] },
+      { kind: 'ending', role: 'ending', title: '接下来观察什么', goal: '用一个具体问题收束。', evidence: ['event-1', 'event-2'], layout_style: 'auto', content_blocks: [{ type: 'note', title: '本期来源', content: '来源：公开报道。未核实信息已标注。', source_refs: ['event-1', 'event-2'] }] },
     ],
-    ending: { title: '结尾', takeaway: '趋势判断', question: '你会先试哪个？' },
-  }, events, range, '2026-12-22');
-  assert.equal(plan.title, 'AI 早报：<三件事>');
-  assert.equal(plan.pages.length, 2);
-  assert.deepEqual(plan.pages[1].eventIds, ['event-2'], '未知事件 ID 必须被过滤');
-  assert.ok(plan.pages[0].sources.length >= 1);
-  assert.equal(plan.pages[0].sources[0].url, 'https://example.com/claude');
-  const html = renderDailySocialHtml(plan, { date: '2026-12-22', range, eventCount: events.length });
-  assert.equal((html.match(/<section class="page /g) || []).length, 4, '封面 + 2 个内容页 + 结尾 = 4 页');
-  assert.match(html, /AI 早报：&lt;三件事&gt;/, '标题必须转义');
-  assert.doesNotMatch(html, /<script/i);
-  const fallback = fallbackDailySocialPlan(events, range, '2026-12-22');
-  assert.match(fallback.title, /12月22日热点早报/);
-  assert.ok(fallback.pages.length >= 2);
-  const normalized = normalizeDailySocialPlan({}, events, range, '2026-12-22');
-  assert.ok(normalized.pages.length >= 2, '方案缺页时回退为事件卡自动排版');
-  assert.ok(normalized.allSources.length >= 1);
+  }, { seed: 'batch|candidate' });
+  assert.equal(plan.length, 5);
+  assert.equal(plan[0].title, '今日主线：模型竞争升级', '封面标题保留完整主张');
+  assert.equal(plan[1].title, '发布节奏', '内容页标题去除冒号后的解释句');
+  assert.equal(plan[1].goal, '价格与能力变化。', '剔除“让读者知道”等内部指令');
+  assert.equal(plan[4].role, 'ending');
+  assert.ok(plan.every((page) => page.title && page.goal && Array.isArray(page.content_blocks) && page.content_blocks.length));
+  assert.equal(MORNING_BRIEF_PARADIGM_ID, 'daily-brief');
+  assert.equal(MORNING_BRIEF_STORYBOARD_SKILL, 'morning-brief-storyboard');
+});
+
+test('每日早报图文接入现有图文故事板、固定视觉范式、AI 视觉生成与发布文案链路', () => {
+  const pipeline = fs.readFileSync(new URL('../server/features/articles/application/daily-social-pipeline.mjs', import.meta.url), 'utf8');
+  const routes = fs.readFileSync(new URL('../server/platform/http/routes/task-routes.mjs', import.meta.url), 'utf8');
+  const skill = JSON.parse(fs.readFileSync(new URL('../skills/morning-brief-storyboard/skill.json', import.meta.url), 'utf8'));
+  assert.equal(skill.id, 'morning-brief-storyboard');
+  assert.deepEqual(skill.contentTypes, ['morning_brief']);
+  assert.ok(skill.entryPoints.includes('social-custom'));
+  assert.equal(skill.kind, 'storyboard');
+  assert.match(pipeline, /MORNING_BRIEF_STORYBOARD_SKILL = 'morning-brief-storyboard'/);
+  assert.match(pipeline, /resolveSocialCardStageSkills\(/);
+  assert.match(pipeline, /buildSocialCardStoryboardSystemPrompt\(/);
+  assert.match(pipeline, /runSocialCardBeautify\(/);
+  assert.match(pipeline, /styleBrief: MORNING_BRIEF_STYLE_BRIEF/);
+  assert.match(pipeline, /visual_paradigm_json: JSON\.stringify\(visualParadigm\)/);
+  assert.match(pipeline, /custom-fact-sheet\.json/);
+  assert.match(pipeline, /publish-title\.txt/);
+  assert.match(pipeline, /copy\.txt/);
+  assert.match(pipeline, /ai-beautified-output/);
+  assert.match(routes, /socialManifest\.candidateId/);
+  assert.match(routes, /zipUrl:/);
+  assert.match(routes, /detailUrl:/);
+  assert.doesNotMatch(routes, /\/api\/daily\/social\/image\//, '不再提供旁路自绘图片接口');
 });
 
 test('每日早报任务持久化与视图保留文章/图文类型，失败任务可按原类型重试', () => {

@@ -13,7 +13,7 @@ import { resolveStableBatchEvents } from '../../../features/research/application
 import { tagsOf } from '../../../features/research/domain/hotspot-clustering.mjs';
 import { computeFinalScore, TOPIC_SCORING_FORMULA_VERSION } from '../../../shared/domain/topic-scoring.mjs';
 import { normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus, ensureDailyReportBatch, latestDailyReportBatch, dailyJobView, shanghaiDate } from '../../../features/articles/application/radar-daily.mjs';
-import { readDailySocialManifest, dailySocialDir } from '../../../features/articles/application/daily-social-pipeline.mjs';
+import { readDailySocialManifest } from '../../../features/articles/application/daily-social-pipeline.mjs';
 
 export async function handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config, radar,
   batchWorkdir, batchMaxAgeHours }) {
@@ -231,32 +231,6 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
     const blocked=pipelineFailureGate(batchId,['collect','tag'],'生成事件卡');if(blocked)return respond(json,response,409,blocked);
     return respond(json, response, 202, aiJobs.start({ batchId, provider: input.provider, type: 'event-cards', force: Boolean(input.force) }));
   }
-  const socialHtmlMatch = pathname.match(/^\/api\/daily\/social\/html$/);
-  if (socialHtmlMatch && request.method === 'GET') {
-    const reportBatch = latestDailyReportBatch(store);
-    const manifest = reportBatch ? readDailySocialManifest(workspaceRoot, reportBatch) : null;
-    if (!reportBatch || !manifest) return respond(json, response, 404, { error: '还没有生成早报图文' });
-    const dir = dailySocialDir(workspaceRoot, reportBatch);
-    const file = path.join(dir, path.basename(manifest.html || 'daily-brief.html'));
-    if (!fs.existsSync(file)) return respond(json, response, 404, { error: '早报图文 HTML 不存在' });
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    response.end(fs.readFileSync(file));
-    return true;
-  }
-  const socialImageMatch = pathname.match(/^\/api\/daily\/social\/image\/([^/]+)$/);
-  if (socialImageMatch && request.method === 'GET') {
-    const reportBatch = latestDailyReportBatch(store);
-    const manifest = reportBatch ? readDailySocialManifest(workspaceRoot, reportBatch) : null;
-    if (!reportBatch || !manifest) return respond(json, response, 404, { error: '还没有生成早报图文' });
-    const dir = dailySocialDir(workspaceRoot, reportBatch);
-    const name = decodeURIComponent(socialImageMatch[1]);
-    if (!manifest.images.some((image) => image.name === name)) return respond(json, response, 404, { error: '早报图文图片不存在' });
-    const file = path.join(dir, 'pages', path.basename(name));
-    if (!fs.existsSync(file)) return respond(json, response, 404, { error: '早报图文图片不存在' });
-    response.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
-    response.end(fs.readFileSync(file));
-    return true;
-  }
   if (pathname === '/api/daily' && request.method === 'GET') {
     try {
       const now = Date.now();
@@ -268,8 +242,14 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
       const socialManifest = reportBatch ? readDailySocialManifest(workspaceRoot, reportBatch) : null;
       const social = socialManifest ? {
         ...socialManifest,
-        htmlUrl: '/api/daily/social/html',
-        images: socialManifest.images.map((image) => ({ ...image, url: `/api/daily/social/image/${encodeURIComponent(image.name)}?v=${encodeURIComponent(socialManifest.generatedAt || '')}` })),
+        htmlUrl: `/api/candidates/${socialManifest.candidateId}/social-cards/files/${encodeURIComponent(socialManifest.html || 'ai-beautified.html')}`,
+        zipUrl: `/api/candidates/${socialManifest.candidateId}/social-cards/download`,
+        detailUrl: `/api/candidates/${socialManifest.candidateId}/social-cards`,
+        images: socialManifest.images.map((image) => {
+          const relative = `${socialManifest.imageDir || 'ai-beautified-output'}/${image.name}`;
+          const url = `/api/candidates/${socialManifest.candidateId}/social-cards/files/${encodeURIComponent(relative)}`;
+          return { ...image, url: `${url}?v=${encodeURIComponent(socialManifest.generatedAt || '')}`, downloadUrl: `${url}?download=1` };
+        }),
       } : null;
       return respond(json, response, 200, {
         range, events,

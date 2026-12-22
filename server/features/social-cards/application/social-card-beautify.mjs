@@ -793,6 +793,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
     pages: editorialPages,
     paradigm: paradigmSelection.paradigm,
     references: referenceText,
+    styleBrief,
     log: onProgress,
   });
   if (resuming) {

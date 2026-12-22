@@ -449,10 +449,18 @@ body.editor-focus #editor-focus-mode{border-color:var(--red);background:var(--re
 .daily-social-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .daily-social-card{margin:0;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
 .daily-social-image{display:block;background:var(--paper-soft);border-bottom:1px solid var(--line)}
-.daily-social-image img{display:block;width:100%;height:auto;aspect-ratio:3 / 4;object-fit:cover}
+.daily-social-image img{display:block;width:100%;height:auto}
 .daily-social-caption{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:11px 13px;font-size:11px;line-height:1.5}
 .daily-social-caption>span{color:var(--muted);font-family:var(--mono);font-variant-numeric:tabular-nums}
 .daily-social-caption>b{flex:1 1 100%;order:-1;color:var(--ink-strong);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .daily-social-caption .text-button{margin-left:auto}
+.daily-social-result .editorial-actions{flex-wrap:wrap;justify-content:flex-end}
+.daily-social-copy{margin-top:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.daily-social-copy[hidden]{display:none}
+.daily-social-copy-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-subtle)}
+.daily-social-copy-head>div{display:grid;gap:3px}
+.daily-social-copy-head b{font-size:13px;color:var(--ink-strong)}
+.daily-social-copy-text{margin:0;padding:16px 18px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:var(--paper-soft);color:var(--ink);font-family:var(--body);font-size:13px;line-height:1.9}
 @media(max-width:1050px){.daily-social-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.daily-social-grid{grid-template-columns:1fr}.daily-social-summary{align-items:flex-start;flex-direction:column}.daily-result-tabs{flex-wrap:wrap}}
+@media(max-width:760px){.daily-social-result .workspace-head,.daily-result .workspace-head{align-items:flex-start;flex-direction:column;gap:12px}.daily-social-result .editorial-actions{width:100%;justify-content:flex-start}.daily-social-result .editorial-actions .outline-button,.daily-social-result .editorial-actions .primary-button{flex:0 0 auto}}

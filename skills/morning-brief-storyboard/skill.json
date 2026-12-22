@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "morning-brief-storyboard",
+  "name": "每日早报故事板",
+  "version": "1.0.0",
+  "kind": "storyboard",
+  "entryPoints": [
+    "social-custom"
+  ],
+  "contentTypes": [
+    "morning_brief"
+  ],
+  "inputContract": "social_card_fact_base",
+  "outputContract": "social_card_storyboard",
+  "requiredCapabilities": [],
+  "optionalCapabilities": [],
+  "compatibleApp": ">=0.1.0",
+  "source": {
+    "type": "builtin",
+    "url": ""
+  },
+  "runtimeKind": "stage-skill",
+  "budget": {
+    "maxModelSteps": 1,
+    "maxToolCalls": 1,
+    "timeoutMs": 120000
+  },
+  "gates": []
+}
