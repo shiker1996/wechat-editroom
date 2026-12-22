@@ -13,7 +13,7 @@ const roleClasses={fact:"radar-role-fact",heat:"radar-role-heat",opinion:"radar-
 const dimensions={audienceFit:"账号受众",usefulness:"实用价值",informationGain:"新信息",differentiation:"差异化",evidenceAccess:"一手证据",historyNovelty:"历史新颖",formatFit:"形式适配"};
 const time=t=>t?new Date(t).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"尚未采集";
 const post=(action,data={})=>request("/api/radar/"+action,{method:"POST",body:JSON.stringify(data)});
-let mode="recommend",page=0,category="",version=0,timer,legacy=false;
+let mode="recommend",page=0,category="",version=0,timer,legacy=false,appliedHash=null;
 let dimensionTab="who",dimensionFilter={dimension:"",value:""};
 let eventView="grouped";
 let visible=[];
@@ -67,7 +67,11 @@ function setActivity(token,message){
   }
 }
 
-function hashMode(){
+function hashMode(force=false){
+  // 分类、分页、维度等内部筛选不会改 hash；只能在路由 hash 真正变化时同步状态，
+  // 否则首次进入 #radar 时点击分类会被下一次渲染重置回全部分类。
+  if(!force&&location.hash===appliedHash)return;
+  appliedHash=location.hash;
   if(!location.hash.startsWith("#radar/review/")){
     const requested=location.hash.match(/^#radar\/([a-z-]+)$/)?.[1];
     if(requested&&routeModes.has(requested)){mode=requested;page=0;return;}
@@ -646,10 +650,10 @@ function groupHeader(data,tab){
   return `${(chips||sort||viewSwitch)?`<div class="radar-filters">${chips}${sort}${viewSwitch}</div>`:""}${dims}`;
 }
 
-export default async function renderRadar(){
+export default async function renderRadar(externalRoute){
   const snapshot=location.hash.slice(0,3000).match(/^#radar\/review\/([0-9,;]+)$/);
   const review=snapshot?snapshot[1].split(";").slice(0,100).map(s=>({ids:[...new Set(s.split(",").map(Number))]})):[];
-  if(review.length)mode="events";else hashMode();
+  if(review.length)mode="events";else hashMode(Boolean(externalRoute));
   const current=++version;
   clearTimeout(timer);
   const query=new URLSearchParams({mode,page:String(page)});

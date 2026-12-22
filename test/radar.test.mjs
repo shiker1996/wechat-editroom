@@ -392,7 +392,7 @@ test('列表口径与统计默认折叠，采集设置统一迁入采集源管�
   assert.match(sources,/import \{ radarControls, radarSourceMeta \}/);
   assert.match(sources,/request\("\/api\/radar\/sources"\)/);
   assert.match(sources,/byKey\.get\(key\)/,'通过来源键关联雷达配置');
-  assert.match(sources,/renderRadarSettings\(item\.radar\)/);
+  assert.match(sources,/renderRadarSettings\(item\.radar,/);
   assert.match(sources,/\/api\/radar\/configure/);
   assert.match(sources,/\/api\/radar\/refresh/);
   assert.match(settings,/export function radarControls/);
@@ -460,4 +460,14 @@ test('热点档案只归档采集来源热点，不混入每日早报与创作�
   assert.match(hotspots,/共 \$\{total\} 条采集热点/);
   assert.match(html,/只归档采集来源的热点素材，不包含每日早报与创作选题导入/);
   assert.match(html,/id="batch-result-count"/);
+});
+
+test('雷达只在路由 hash 变化时同步状态，首次进入点击分类/翻页不会被自动刷新重置',()=>{
+  const radar=fs.readFileSync(new URL('../public/src/views/radar.js',import.meta.url),'utf8');
+  assert.match(radar,/legacy=false,appliedHash=null/);
+  assert.match(radar,/function hashMode\(force=false\)\{/);
+  assert.match(radar,/if\(!force&&location\.hash===appliedHash\)return;\s*appliedHash=location\.hash;/,'同一 hash 的内部筛选渲染不再重置分类和分页');
+  assert.match(radar,/export default async function renderRadar\(externalRoute\)\{/);
+  assert.match(radar,/hashMode\(Boolean\(externalRoute\)\)/,'路由进入时强制同步，内部渲染只按 hash 变化同步');
+  assert.match(radar,/if\(d\.category!==undefined\)\{category=d\.category;dimensionFilter=\{dimension:"",value:""\};page=0;\}/);
 });

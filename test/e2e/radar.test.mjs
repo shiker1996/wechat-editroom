@@ -261,6 +261,19 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
       assert.equal(listRows[0].hasActions, false, '创作/反馈操作应在事件抽屉中');
       assert.ok(listRows[0].trend.length > 0 && listRows[0].hasTrendSpark, '资讯行应展示热度变化趋势与迷你折线');
       assert.equal(listRows[0].unverified, '未核实 1', '资讯行应提示事件卡里的未核实项数量');
+      // 首次从 #radar 进入时点击分类必须保留筛选并展示响应数据，不能被后续渲染/自动刷新重置回全部分类。
+      const categoryChips = await page.evaluate(() => [...document.querySelectorAll('#view-radar [data-category]')].map((button) => ({ value: button.dataset.category, active: button.classList.contains('primary-button') })));
+      const pickedCategory = categoryChips.find((chip) => chip.value);
+      assert.ok(pickedCategory, '应展示分类筛选');
+      await page.evaluate((value) => {
+        [...document.querySelectorAll('#view-radar [data-category]')].find((button) => button.dataset.category === value)?.click();
+      }, pickedCategory.value);
+      await page.waitForFunction((value) => document.querySelector('#view-radar [data-category].primary-button')?.dataset.category === value, { timeout: 10000 }, pickedCategory.value);
+      await page.waitForFunction(() => document.querySelectorAll('#view-radar .radar-news-item').length >= 1, { timeout: 15000 });
+      assert.equal(await page.evaluate(() => location.hash), '#radar', '分类筛选不改写雷达路由 hash');
+      assert.equal(await page.$eval('#view-radar [data-category].primary-button', (node) => node.dataset.category), pickedCategory.value, '首次进入点击分类后保持选中并展示筛选结果');
+      await page.click('#view-radar [data-category=""]');
+      await page.waitForFunction(() => document.querySelector('#view-radar [data-category].primary-button')?.dataset.category === '' && document.querySelectorAll('#view-radar .radar-news-item').length === 2, { timeout: 15000 });
       await openEventByIndex(0);
       let cards = await page.evaluate(cardState);
       assert.match(cards[0].title, /桌面助手/);

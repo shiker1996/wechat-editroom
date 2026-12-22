@@ -375,9 +375,17 @@ body.chat-immersive .tutorial-writing-workspace { animation: none; transform: no
 #view-sources .source-radar-settings > summary::before { content: ''; width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); margin-right: 2px; }
 #view-sources .source-radar-settings[open] > summary::before { transform: rotate(45deg); }
 #view-sources .source-radar-settings > summary span { font-weight: 650; color: var(--ink); }
-#view-sources .source-radar-settings > summary small { font-size: 11px; }
-#view-sources .source-radar-details { display: grid; gap: 5px; padding: 8px 10px; margin-top: 6px; border-left: 2px solid var(--line); background: var(--surface); }
-#view-sources .source-radar-details > small { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; line-height: 1.5; }
+#view-sources .source-radar-settings > summary em { font-style: normal; font-size: 10px; line-height: 1.5; border-radius: 4px; padding: 1px 6px; }
+#view-sources .radar-mode-tag { color: var(--ink); background: var(--paper-deep); }
+#view-sources .radar-role-tag { color: var(--muted); border: 1px solid var(--line); }
+#view-sources .source-radar-details { display: grid; gap: 7px; padding: 8px 10px; margin-top: 6px; border-left: 2px solid var(--line); background: var(--surface); }
+#view-sources .source-radar-results { display: flex; flex-wrap: wrap; gap: 5px 20px; margin: 0; }
+#view-sources .source-radar-results > div { display: flex; flex-wrap: wrap; gap: 3px 7px; align-items: baseline; min-width: 0; }
+#view-sources .source-radar-results dt { color: var(--muted); font-size: 11px; }
+#view-sources .source-radar-results dd { margin: 0; color: var(--ink); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+#view-sources .source-radar-results code { font-size: 11px; font-weight: 400; }
+#view-sources .source-radar-cadence, #view-sources .source-radar-error { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; line-height: 1.5; }
+#view-sources .source-radar-error { color: var(--red); }
 #view-sources .radar-source-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
 #view-sources .radar-source-controls label { display: grid; gap: 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
 #view-sources .radar-source-controls select { min-width: 105px; width: auto; max-width: 190px; min-height: 32px; padding-block: 4px; font-size: 12px; }
