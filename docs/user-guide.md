@@ -6,7 +6,7 @@
 
 | 你要做什么 | 从这里开始 | 需要准备什么 |
 |---|---|---|
-| 直接在 Windows 使用 | 下载并安装 [Windows 桌面版](https://github.com/shiker1996/wechat-editroom/releases/latest) | 不需要单独安装 Node.js |
+| 直接在 Windows 使用 | 下载并安装 [Windows 桌面版](https://github.com/shiker1996/jianzi-editroom/releases/latest) | 不需要单独安装 Node.js |
 | 从源码运行或接入 Agent | 按“源码版安装”运行初始化脚本 | Node.js 24；初始化脚本会检查运行环境 |
 | 先了解界面 | 打开[在线界面导览](https://wechat-newsroom-guide.vercel.app/) | 不需要安装，也不需要模型密钥 |
 
@@ -18,7 +18,7 @@
 
 ### 1.1 Windows 桌面版（推荐）
 
-1. 从 [GitHub Releases](https://github.com/shiker1996/wechat-editroom/releases/latest) 下载最新 Windows 安装包。
+1. 从 [GitHub Releases](https://github.com/shiker1996/jianzi-editroom/releases/latest) 下载最新 Windows 安装包。
 2. 安装并启动见字，按应用内引导配置模型和工作区。
 3. 先添加一个 RSS/Atom 来源并测试，再开始第一批采集。
 

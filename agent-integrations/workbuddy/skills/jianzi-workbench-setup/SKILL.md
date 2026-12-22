@@ -13,7 +13,7 @@ description: 安装、诊断和配置见字工作台与 Codex/WorkBuddy 集成�
 - 如果安装、连接或配置因缺少信息而暂停，明确指出缺少的字段/动作、当前状态和用户可执行的下一步；若用户请求只是诊断，则报告诊断结果并给出一项具体的修复操作。
 - 回复结束时给出一个与当前状态匹配的具体下一步，不使用泛化的“还需要什么吗”。涉及克隆、配置写入等既有确认门禁时必须停下等待用户确认。
 
-如果当前目录不是见字项目（缺少 `server.mjs` 或 `scripts/runtime/start-workbench.ps1` / `.sh`），启动工具不能安装或克隆项目。先说明本机缺少项目 checkout，并询问用户是否将 `https://github.com/shiker1996/wechat-editroom.git` 克隆到一个空目录；只有用户确认后才克隆，绝不覆盖非空目录。克隆后再运行项目安装向导。若当前 Agent 没有终端或工作区文件权限，停止并给出手动步骤。
+如果当前目录不是见字项目（缺少 `server.mjs` 或 `scripts/runtime/start-workbench.ps1` / `.sh`），启动工具不能安装或克隆项目。先说明本机缺少项目 checkout，并询问用户是否将 `https://github.com/shiker1996/jianzi-editroom.git` 克隆到一个空目录；只有用户确认后才克隆，绝不覆盖非空目录。克隆后再运行项目安装向导。若当前 Agent 没有终端或工作区文件权限，停止并给出手动步骤。
 
 ## 配置步骤
 

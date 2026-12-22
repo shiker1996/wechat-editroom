@@ -56,7 +56,7 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 在终端添加项目提供的 Codex 插件市场：
 
 ```powershell
-codex plugin marketplace add shiker1996/wechat-editroom --ref master --sparse .agents/plugins --sparse agent-integrations/codex-marketplace/plugin
+codex plugin marketplace add shiker1996/jianzi-editroom --ref master --sparse .agents/plugins --sparse agent-integrations/codex-marketplace/plugin
 ```
 
 这里需要同时检出市场清单目录和插件目录；`--sparse` 是仓库内的检出路径，市场清单固定放在 `.agents/plugins/marketplace.json`。
@@ -101,7 +101,7 @@ npm run jianzi -- doctor --json
 
 例如可以这样提出请求：
 
-> 请从 `https://github.com/shiker1996/wechat-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用，再带我设置账号画像和采集源。每个来源先测试，不要自动启动创作记录采集。默认使用 WorkBuddy 当前会话生成，不配置见字内部模型。
+> 请从 `https://github.com/shiker1996/jianzi-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用，再带我设置账号画像和采集源。每个来源先测试，不要自动启动创作记录采集。默认使用 WorkBuddy 当前会话生成，不配置见字内部模型。
 
 项目克隆完成后，WorkBuddy 还可以读取仓库中的 Skill 与连接器说明，继续完成下文配置。WorkBuddy 的 MCP 进程必须运行在能访问项目文件和本机工作台的同一台电脑上。
 

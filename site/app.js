@@ -225,7 +225,7 @@ document.querySelector('#feedback-form')?.addEventListener('submit', (event) => 
     field.addEventListener('input', () => field.setCustomValidity(''), { once: true });
     return;
   }
-  const url = new URL('https://github.com/shiker1996/wechat-editroom/issues/new');
+  const url = new URL('https://github.com/shiker1996/jianzi-editroom/issues/new');
   url.searchParams.set('title', title);
   url.searchParams.set('body', `反馈类型：${type}\n\n${description}`);
   window.open(url.toString(), '_blank', 'noopener,noreferrer');
