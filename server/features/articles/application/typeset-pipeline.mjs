@@ -14,13 +14,13 @@ import { createStoreExecutionLogger } from '../../../platform/tools/execution-lo
 // capability-call: cap_diagram_mermaid_render, cap_diagram_echarts_render
 import { bindGenerationSnapshot, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
 import { ensureArticleDesign } from './article-design.mjs';
-import { enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure } from '../../../shared/rendering/typeset-output.mjs';
+import { enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure, htmlDraftIsWellFormed } from '../../../shared/rendering/typeset-output.mjs';
 import { markdownToHtml } from '../../../shared/rendering/markdown-renderer.mjs';
 
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
 import { evaluateTypesetEligibility } from './typeset-eligibility.mjs';
 
-export { enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure } from '../../../shared/rendering/typeset-output.mjs';
+export { enforceWechatFlowLayout, extractHtmlModelOutput, htmlPreservesStructure, htmlHasMalformedAttributes, htmlDraftIsWellFormed } from '../../../shared/rendering/typeset-output.mjs';
 export { markdownToHtml } from '../../../shared/rendering/markdown-renderer.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -249,10 +249,13 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
         }), protected: true },
       ] });
     const htmlContent = extractHtmlModelOutput(htmlGenResult.content);
-    // If AI output lacks basic HTML structure, fallback to deterministic converter
-    const useModelHtml = /<\/?h[1-3]/i.test(htmlContent) && htmlPreservesStructure(imageResult.content, htmlContent);
+    // If AI output lacks basic HTML structure or uses invalid/smart-quote attribute delimiters, fallback to deterministic converter.
+    const malformedAttributes = !htmlDraftIsWellFormed(htmlContent);
+    const useModelHtml = /<\/?h[1-3]/i.test(htmlContent) && htmlPreservesStructure(imageResult.content, htmlContent) && !malformedAttributes;
     writeFile(draftHtml, enforceWechatFlowLayout(useModelHtml ? htmlContent : markdownToHtml(imageResult.content, articleRenderTokens)));
-    draftDetail = useModelHtml ? 'AI 排版初稿通过结构保真门禁' : 'AI 排版初稿未通过结构保真门禁，使用确定性转换器';
+    draftDetail = useModelHtml ? 'AI 排版初稿通过结构保真门禁'
+      : malformedAttributes ? 'AI 排版初稿含非法属性引号，使用确定性转换器'
+        : 'AI 排版初稿未通过结构保真门禁，使用确定性转换器';
   } else {
     // 眉题取账号名（没有账号配置时省略）；视觉参数完全来自本篇设计 Tokens。
     let kicker = '';
