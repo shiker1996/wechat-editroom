@@ -105,7 +105,7 @@ test("DSH 面板只保留重点信息：移除选题与执行，热点雷达前�
   assert.doesNotMatch(client, /fields: \['batch'/);
 
   assert.match(readme, /原「选题与执行」区（最近创作记录、文章\/图文选题、执行任务与快捷成稿）已移除/);
-  assert.match(readme, /阶段 03 \/ 04 \/ 05 若未在补充要求中指定候选或创作记录/);
+  assert.match(readme, /阶段 03 \/ 04 \/ 05 若未在任务草稿中指定候选或创作记录/);
   assert.match(readme, /状态卡下方、阶段卡片上方内置「热点雷达」/);
   assert.match(readme, /不再加载最近创作记录、候选、产物或任务列表/);
   assert.match(workflow, /面板不再展示「选题与执行」区/);
