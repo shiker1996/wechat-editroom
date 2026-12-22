@@ -40,12 +40,10 @@ function summarize(track, rows) {
 
 function updateSummary(track, rows) {
   const data = summarize(track, rows);
-  const count = document.querySelector(`#pool-overview [data-pool-summary-count="${track}"]`);
-  const note = document.querySelector(`#pool-overview [data-pool-summary-note="${track}"]`);
   const tabCount = document.querySelector(`#pool-overview [data-pool-tab-count="${track}"]`);
-  if (count) count.textContent = data.count;
-  if (note) note.textContent = data.note;
   if (tabCount) tabCount.textContent = data.count;
+  const tab = document.querySelector(`#pool-overview [role="tab"][data-pool-tab="${track}"]`);
+  if (tab) tab.title = data.note;
 }
 
 function selectPool(track, { focus = false } = {}) {
@@ -53,15 +51,10 @@ function selectPool(track, { focus = false } = {}) {
   setActivePoolTrack(selectedTrack);
   const root = document.getElementById("pool-overview");
   if (!root) return;
-  root.querySelectorAll("[data-pool-tab]").forEach(button => {
+  root.querySelectorAll('[role="tab"][data-pool-tab]').forEach(button => {
     const active = button.dataset.poolTab === selectedTrack;
-    if (button.getAttribute("role") === "tab") {
-      button.setAttribute("aria-selected", String(active));
-      button.tabIndex = active ? 0 : -1;
-    } else {
-      button.setAttribute("aria-pressed", String(active));
-      button.classList.toggle("is-active", active);
-    }
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
   });
   root.querySelectorAll("[data-pool-panel]").forEach(panel => {
     panel.hidden = panel.dataset.poolPanel !== selectedTrack;
@@ -77,23 +70,9 @@ function poolShell(batch) {
     <div>
       <span class="kicker">${esc(batch.batch_date || "")} · ${esc(lifecycle)}</span>
       <h2>${esc(batch.title || batch.id)}</h2>
-      <p class="pool-heading-note">同一批次的文章与图文候选在这里统一评审。查看上方双池概况，用页签切换候选、评分与预选意见；需要新增或调整入池范围时，请从热点雷达或批次管理重新研判。</p>
+      <p class="pool-heading-note">同一批次的文章与图文候选在这里统一评审。用下方页签切换候选、评分与预选意见（页签悬停可看状态摘要与最高分）；需要新增或调整入池范围时，请从热点雷达或批次管理重新研判。</p>
     </div>
     <div class="pool-heading-actions"><button type="button" class="ghost-button" data-pool-refresh>刷新选题</button></div>
-  </div>
-  <div class="pool-overview-cards" aria-label="双池概况">
-    <button type="button" class="pool-overview-card is-article is-active" data-pool-tab="article" aria-pressed="true">
-      <span class="pool-overview-card-top"><span class="kicker">ARTICLE SHORTLIST</span><span class="pool-overview-card-arrow" aria-hidden="true">→</span></span>
-      <span class="pool-overview-count"><strong data-pool-summary-count="article">—</strong><span>个候选</span></span>
-      <span class="pool-overview-title">文章选题池</span>
-      <small data-pool-summary-note="article">正在读取文章候选…</small>
-    </button>
-    <button type="button" class="pool-overview-card is-social" data-pool-tab="social_cards" aria-pressed="false">
-      <span class="pool-overview-card-top"><span class="kicker">SOCIAL SHORTLIST</span><span class="pool-overview-card-arrow" aria-hidden="true">→</span></span>
-      <span class="pool-overview-count"><strong data-pool-summary-count="social_cards">—</strong><span>个候选</span></span>
-      <span class="pool-overview-title">图文选题池</span>
-      <small data-pool-summary-note="social_cards">正在读取图文候选…</small>
-    </button>
   </div>
   <nav class="pool-tabs" role="tablist" aria-label="选题池切换">
     <button type="button" role="tab" id="pool-tab-article" aria-controls="pool-panel-article" aria-selected="true" data-pool-tab="article">文章选题池<span data-pool-tab-count="article">—</span></button>

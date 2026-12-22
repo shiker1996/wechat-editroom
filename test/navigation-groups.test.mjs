@@ -122,9 +122,13 @@ test('选题总览聚合双池完整功能，独立池页与批次事件页下�
   assert.doesNotMatch(dashboard, /可以先发现热点/);
   assert.match(overview, /loadTopicPool\("article"\)[\s\S]*loadTopicPool\("social_cards"\)/);
   assert.match(overview, /setActivePoolTrack\(selectedTrack\)/);
-  assert.match(overview, /pool-overview-card/);
-  assert.match(overview, /data-pool-summary-count="article"/);
-  assert.match(overview, /data-pool-summary-count="social_cards"/);
+  assert.doesNotMatch(overview, /pool-overview-card|data-pool-summary-count|data-pool-summary-note|pool-overview-cards/, '选题总览不再重复渲染上方双池切换卡片');
+  assert.match(overview, /<nav class="pool-tabs" role="tablist" aria-label="选题池切换">[\s\S]*data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*<\/nav>/, '只保留一组文章/图文选题池页签');
+  assert.equal((overview.match(/data-pool-tab="article"/g) || []).length, 1, '文章池切换入口只出现一次');
+  assert.equal((overview.match(/data-pool-tab="social_cards"/g) || []).length, 1, '图文池切换入口只出现一次');
+  assert.match(overview, /data-pool-tab-count="article"/);
+  assert.match(overview, /data-pool-tab-count="social_cards"/);
+  assert.match(overview, /if \(tab\) tab\.title = data\.note/, '状态摘要与最高分保留在页签悬停提示');
   assert.match(overview, /data-pool-panel="article"[\s\S]*data-pool-panel="social_cards" hidden/);
   assert.match(overview, /id="article-type-tabs"/);
   assert.match(overview, /data-article-type="hotspot">热点事件/);
