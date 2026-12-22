@@ -39,6 +39,16 @@
 
 首页的六个阶段任务都带有统一的下一步约定：结果完成后只推荐一个具体动作，并给出可直接回复的候选 ID、确认语或预览入口。存在用户选择/确认门禁时会停下来等回复；不以泛泛的「还需要什么帮助吗」结束。
 
+## 面板内热点雷达
+
+面板在阶段卡片下方内置「热点雷达」只读预览，直接读取见字工作台当前数据：
+
+- 四个口径：为我推荐 / 热榜 / 升温最快 / 事件全景（`GET /jianzi/radar/items?mode=recommend|hot|rising|events&page=0`，Host 路由转调 `jianzi_radar_items`）。
+- 每条展示事件卡结论（无卡时素材标题）、分类 / 素材数 / 主体、创作价值与热度；列表滚动展示当前页最多 50 个事件。
+- 可勾选事件，或用「选前 5 / 选前 10 / 选前 15」按当前榜单顺序快捷选择；「用所选事件准备创作记录」只把任务草稿写入 DSH 原生会话，发送后由 Agent 调用 `jianzi_radar_curated_create` 创建创作记录，面板本身不写数据。
+- AI 分析队列运行时通过 `GET /jianzi/radar/queue`（`jianzi_radar_queue`）显示提示；读取失败可刷新，或到见字工作台雷达页查看。
+- 新增的 `/jianzi/radar/items`、`/jianzi/radar/queue` Host 路由需要重新构建/安装插件并重启 DSH 后才会加载。
+
 ## 实现
 
 - `lib/client.js`：官方 Client Slots（`sidebar.panellist` + `main`）注册侧栏入口和整页面板；点击按钮调用 `uiWorkspace.startSession` 写入任务草稿。
@@ -55,6 +65,8 @@
 
 - `GET /jianzi/status` → `jianzi_doctor`（工作台连通、RSSHub、GitHub 状态）
 - `GET /jianzi/batches?limit=8` → `jianzi_batches_list`
+- `GET /jianzi/radar/items?mode=...&page=0` → `jianzi_radar_items`（面板热点雷达只读预览）
+- `GET /jianzi/radar/queue` → `jianzi_radar_queue`（面板雷达分析队列提示）
 - `GET /jianzi/candidates?batch=<id>&track=article` → `jianzi_batch_candidates`（缺 batch 返回 400；`track=social_cards` 时读取图文候选）
 - `GET /jianzi/social-ranking?batch=<id>` → `jianzi_batch_social_ranking`（图文选题、G_social、素材类型）
 - `GET /jianzi/jobs?batch=<id>&limit=8` → `/api/jobs`（后台任务执行情况）
@@ -74,7 +86,7 @@ Host 插件（`dsh/index.mjs`）通过官方 `ctx.webServer.register` 注册读�
 
 ## 与见字工作台的边界
 
-DSH 面板聚焦「准备任务」。见字工作台的「创作管理」已合并展示创作记录与新版每日早报（按时间倒序）；「每日早报」页负责早报生成与归档；「热点档案」只保留采集来源热点。面板的「最近创作记录」读取 `/jianzi/batches?limit=8`，沿用默认排除新版每日早报容器的口径；每日早报请在见字工作台查看与生成（MCP 另有 `jianzi_daily_get` / `jianzi_daily_generate` 工具）。
+DSH 面板聚焦「展示与准备任务」：面板内只读展示热点雷达并准备创作记录草稿，不在面板内直接写数据。见字工作台的「创作管理」已合并展示创作记录与新版每日早报（按时间倒序）；「每日早报」页负责早报生成与归档；「热点档案」只保留采集来源热点。面板的「最近创作记录」读取 `/jianzi/batches?limit=8`，沿用默认排除新版每日早报容器的口径；每日早报请在见字工作台查看与生成（MCP 另有 `jianzi_daily_get` / `jianzi_daily_generate` 工具）。
 
 ## 开发者本地构建
 

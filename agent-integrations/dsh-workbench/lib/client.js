@@ -143,6 +143,33 @@ window.__ModuleLoader__.load({
         hotspotIdLabel: 'Hotspot ID: ',
         yes: 'yes',
         no: 'no',
+        radarTitle: 'Hot radar',
+        radarEyebrow: 'RADAR / LIVE',
+        radarIntro: 'Read-only live preview from Jianzi. Select events, then prepare a creation-record task for the DSH Agent.',
+        radarRefresh: 'Refresh radar',
+        radarLoading: 'Loading radar…',
+        radarEmpty: 'No radar events yet. Collect or analyze topics in Jianzi, then refresh.',
+        radarError: 'Could not load the radar. Check that Jianzi is running; if the plugin was just updated, restart DSH to load the new routes.',
+        radarQueueBusy: 'AI analysis queue is running; refresh the radar after it finishes to see new events.',
+        radarTabRecommend: 'Recommended',
+        radarTabHot: 'Hot',
+        radarTabRising: 'Rising',
+        radarTabEvents: 'Event panorama',
+        radarSelected: 'Selected',
+        radarCount: 'events',
+        radarValue: 'Value',
+        radarHeat: 'Heat',
+        radarQuick5: 'Top 5',
+        radarQuick10: 'Top 10',
+        radarQuick15: 'Top 15',
+        radarClear: 'Clear',
+        radarPrepare: 'Prepare creation record',
+        radarPreparing: 'Preparing DSH conversation…',
+        radarNeedSelection: 'Select at least one radar event first.',
+        radarReady: 'Radar task draft added to the native DSH conversation. Review it and press Send.',
+        radarFailure: 'Could not prepare the radar task in a DSH conversation.',
+        radarHint: 'Selecting events only prepares a draft. After you send it, the DSH Agent calls Jianzi MCP to create the creation record.',
+        promptRadar: 'This card comes from the Hot radar section of the DSH panel. The user selected these events in ranking order: {events}.\n\nLoad jianzi-radar-discovery and jianzi-topic-to-article, then call jianzi_radar_curated_create with eventIds {ids} to create a creation record. Title it 创作记录｜ followed by the first event title (shorten long titles when needed), use today’s date, and note that it came from the Hot radar. After creation, report the creation-record ID and imported material count, then give one concrete Next step (for example, continue topic research for this record). Do not ask the user to choose the events again and do not call Jianzi internal-model tools.',
         promptSetup: 'Load the jianzi-workbench-setup skill if available; otherwise follow these instructions. Call jianzi_doctor first and use this DSH session’s workspace as projectRoot; never use the DSH profile/plugin directory. If it returns WORKBENCH_VERSION_MISMATCH, stop business tool calls and tell me to git pull in the project root, update/rebuild as instructed, then restart the workbench and MCP before retrying doctor. If offline and the project contains server.mjs plus scripts/runtime/start-workbench.ps1 or .sh, call jianzi_workbench_start and wait for ready plus a matching fingerprint. If no project exists, stop and ask whether to clone https://github.com/shiker1996/wechat-editroom.git into an empty directory; clone only after confirmation, never overwrite files, then run setup-workbench.cmd or ./setup-workbench.sh with my choices. Do not use --yes or install RSSHub unless I choose it. Once ready, verify RSSHub, sources, account profile, and collectors. Never read or output .env/secrets. If workspace or terminal tools are unavailable, give manual steps. Report each check in one line.',
         promptTopics: "Load jianzi-radar-discovery and jianzi-topic-to-article. If I supplied a creation-record ID, follow the existing record research workflow. Otherwise query jianzi_radar_items and inspect event facts and sources. Stop for my choice with event IDs, rationale, risks and source links. After choice use jianzi_radar_curated_create and follow the external research workflow. Do not call Jianzi internal-model tools.",
         promptArticle: 'Load the jianzi-topic-to-article skill and run its article stage. Fetch the candidate source first, read the candidate, account profile, and article-length settings, and show me the editorial angle for confirmation. Then save a draft and read it back. Do not save a final and do not start typesetting until I confirm the generated article.',
@@ -284,6 +311,33 @@ window.__ModuleLoader__.load({
         hotspotIdLabel: '热点 ID：',
         yes: '是',
         no: '否',
+        radarTitle: '热点雷达',
+        radarEyebrow: 'RADAR / LIVE',
+        radarIntro: '来自见字工作台的实时只读预览。勾选事件后，可让 DSH Agent 准备创建创作记录。',
+        radarRefresh: '刷新雷达',
+        radarLoading: '正在读取热点雷达…',
+        radarEmpty: '暂无可展示的雷达事件。请先在见字采集或等待分析完成，再刷新。',
+        radarError: '热点雷达读取失败。请确认见字工作台已启动；若刚更新了插件，请重启 DSH 以加载新路由。',
+        radarQueueBusy: 'AI 分析队列正在运行；完成后刷新热点雷达即可看到新事件。',
+        radarTabRecommend: '为我推荐',
+        radarTabHot: '热榜',
+        radarTabRising: '升温最快',
+        radarTabEvents: '事件全景',
+        radarSelected: '已选',
+        radarCount: '个事件',
+        radarValue: '价值',
+        radarHeat: '热度',
+        radarQuick5: '选前 5',
+        radarQuick10: '选前 10',
+        radarQuick15: '选前 15',
+        radarClear: '清空',
+        radarPrepare: '用所选事件准备创作记录',
+        radarPreparing: '正在准备 DSH 会话…',
+        radarNeedSelection: '请先选择至少一个雷达事件。',
+        radarReady: '已把创作记录任务草稿放入 DSH 原生会话，检查后按发送即可执行。',
+        radarFailure: '无法在 DSH 会话中准备热点雷达任务。',
+        radarHint: '这里只做选择与准备草稿；发送后由 DSH Agent 调用见字 MCP 创建创作记录。',
+        promptRadar: '这张卡片来自 DSH 面板的热点雷达。用户已按榜单顺序勾选以下事件：{events}。\n\n请加载 jianzi-radar-discovery 和 jianzi-topic-to-article，然后直接调用 jianzi_radar_curated_create，eventIds 为 {ids}，创建创作记录；标题用「创作记录｜」加首个事件标题（过长可截短），日期用今天，并注明来自热点雷达。创建后汇报创作记录 ID 与导入素材数，并给出一个具体的下一步（例如进入该记录的选题研判）。不要再次让用户重复选择事件，不要调用见字内部模型工具。',
         promptSetup: '如可用，加载 jianzi-workbench-setup 技能；否则按本提示执行。先调用 jianzi_doctor，并使用当前 DSH 会话工作空间作为 projectRoot；不要用 DSH profile/插件目录。若返回 WORKBENCH_VERSION_MISMATCH，停止业务工具调用，说明本地项目版本与插件/MCP 所需版本，并让我在项目根目录执行 git pull，按升级说明更新依赖并重建，再重启工作台和 MCP；完成后重调 doctor。服务未连接且目录含 server.mjs 与 scripts/runtime/start-workbench.ps1 或 .sh 时，调用 jianzi_workbench_start，等待 ready 和 workspaceId 指纹匹配。若没有项目，停止启动并询问是否克隆 https://github.com/shiker1996/wechat-editroom.git 到空目录；确认后才克隆，不覆盖文件，再运行 setup-workbench.cmd 或 ./setup-workbench.sh 并逐项让我选择。不要用 --yes；未经我选择不要安装 RSSHub。就绪后检查 RSSHub、采集源、账号画像和采集器。不要读取或输出 .env/密钥。若无工作区或终端工具，提供手动步骤。每项检查用一句话汇报。',
         promptTopics: "加载 jianzi-radar-discovery 和 jianzi-topic-to-article。指定创作记录时沿用已有记录研判流程，否则用 jianzi_radar_items 查询推荐、热榜或事件全景，核对事件事实和来源；可提示按榜单前 5 / 10 / 15 个事件或按主体 / 动作 / 场合分组快捷创作。给出事件 ID、理由、风险和来源链接，等我选择后用 jianzi_radar_curated_create 创建创作记录并继续外部研判。不要调用见字内部模型工具。",
         promptArticle: '加载 jianzi-topic-to-article 技能，执行文章阶段。先抓取候选原文，读取候选、账号画像和文章字数设置，把编辑角度给我确认；确认后保存 draft 并回读。未经我确认不要保存 final，也不要开始排版。',
@@ -329,6 +383,13 @@ window.__ModuleLoader__.load({
       { id: 'typeset', key: '4', promptKey: 'promptTypeset', fields: ['candidate', 'brief'] },
       { id: 'social', key: '5', promptKey: 'promptSocial', fields: ['batch', 'candidate', 'brief'] },
       { id: 'feedback', key: '6', promptKey: 'promptFeedback', fields: [] },
+    ];
+
+    const RADAR_MODES = [
+      { id: 'recommend', key: 'radarTabRecommend' },
+      { id: 'hot', key: 'radarTabHot' },
+      { id: 'rising', key: 'radarTabRising' },
+      { id: 'events', key: 'radarTabEvents' },
     ];
 
     const styles = `
@@ -446,8 +507,42 @@ window.__ModuleLoader__.load({
       .jianzi-desk__status{margin:12px 0 0;font-size:13px}.jianzi-desk__status--error{color:#e39b8c}.jianzi-desk__status--ok{color:#9bc8a5}
       .jianzi-desk button:focus-visible{outline:2px solid #f2c18c;outline-offset:2px}
       .jianzi-desk a:focus-visible{outline:2px solid #f2c18c;outline-offset:2px}
+      .jianzi-desk__radar{margin-top:26px;padding:20px 22px;border:1px solid var(--desk-line);border-radius:16px;background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,.018))}
+      .jianzi-desk__radar-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+      .jianzi-desk__radar-head .jianzi-desk__eyebrow{margin-bottom:5px}
+      .jianzi-desk__radar-head .jianzi-desk__section{margin:0 0 5px}
+      .jianzi-desk__radar-head .jianzi-desk__hint{margin:0;max-width:760px}
+      .jianzi-desk__radar-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 10px}
+      .jianzi-desk__radar-tab{border:1px solid var(--desk-line);border-radius:999px;background:rgba(255,255,255,.025);color:var(--desk-muted);padding:6px 12px;font:600 12px/1.2 'Noto Sans SC','Microsoft YaHei',sans-serif;cursor:pointer;transition:background .16s,border-color .16s,color .16s}
+      .jianzi-desk__radar-tab:hover{color:var(--desk-copy);border-color:rgba(215,166,111,.5)}
+      .jianzi-desk__radar-tab--active{background:var(--desk-accent);border-color:var(--desk-accent);color:var(--desk-accent-ink)}
+      .jianzi-desk__radar-note{margin:10px 0 0;padding:11px 13px;border:1px solid var(--desk-line);border-radius:9px;color:var(--desk-muted);background:rgba(255,255,255,.02);font-size:12px;line-height:1.6}
+      .jianzi-desk__radar-note--error{border-color:rgba(227,155,140,.45);color:#e39b8c}
+      .jianzi-desk__radar-list{display:grid;gap:5px;max-height:360px;overflow:auto;padding:2px 4px 2px 0}
+      .jianzi-desk__radar-row{display:grid;grid-template-columns:26px minmax(0,1fr) auto 22px;align-items:center;gap:9px;width:100%;padding:9px 10px;border:1px solid transparent;border-radius:9px;background:rgba(255,255,255,.022);color:var(--desk-copy);text-align:left;cursor:pointer;transition:background .16s,border-color .16s}
+      .jianzi-desk__radar-row:hover{border-color:var(--desk-line);background:rgba(255,255,255,.045)}
+      .jianzi-desk__radar-row--selected{border-color:rgba(215,166,111,.65);background:rgba(215,166,111,.1)}
+      .jianzi-desk__radar-rank{color:var(--desk-accent);font:600 10px/1.4 'Noto Sans SC','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}
+      .jianzi-desk__radar-copy{min-width:0;display:grid;gap:3px}
+      .jianzi-desk__radar-copy strong{color:var(--desk-copy);font-size:13px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+      .jianzi-desk__radar-copy small{color:var(--desk-soft);font-size:10px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .jianzi-desk__radar-score{display:grid;gap:2px;text-align:right;white-space:nowrap}
+      .jianzi-desk__radar-score b{color:#f2c18c;font:600 11px/1.3 'Noto Sans SC','Microsoft YaHei',sans-serif}
+      .jianzi-desk__radar-score small{color:var(--desk-soft);font-size:10px}
+      .jianzi-desk__radar-check{display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--desk-line);border-radius:6px;color:var(--desk-accent-ink);font-size:12px;font-weight:800;line-height:1}
+      .jianzi-desk__radar-row--selected .jianzi-desk__radar-check{background:var(--desk-accent);border-color:var(--desk-accent)}
+      .jianzi-desk__radar-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:11px}
+      .jianzi-desk__radar-selected{color:var(--desk-muted);font-size:11px}
+      .jianzi-desk__radar-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+      .jianzi-desk__radar-quick,.jianzi-desk__radar-submit{border:1px solid var(--desk-line);border-radius:8px;padding:6px 10px;font:600 11px/1.2 'Noto Sans SC','Microsoft YaHei',sans-serif;cursor:pointer}
+      .jianzi-desk__radar-quick{background:rgba(255,255,255,.03);color:var(--desk-muted)}
+      .jianzi-desk__radar-quick:hover{color:var(--desk-copy);border-color:rgba(215,166,111,.55)}
+      .jianzi-desk__radar-submit{background:var(--desk-accent);border-color:var(--desk-accent);color:var(--desk-accent-ink)}
+      .jianzi-desk__radar-submit:disabled{opacity:.45;cursor:not-allowed}
+      .jianzi-desk__radar-footnote{margin:9px 0 0;color:var(--desk-soft);font-size:11px;line-height:1.55}
       @media(max-width:1380px){.jianzi-desk__flows{grid-template-columns:repeat(3,minmax(0,1fr))}.jianzi-desk__flow{min-height:230px}}
       @media(max-width:900px){.jianzi-desk__head{grid-template-columns:1fr;gap:20px}.jianzi-desk__mcp{max-width:none}.jianzi-desk__board-grid{grid-template-columns:1fr 1fr}}
+      @media(max-width:760px){.jianzi-desk__radar{padding:15px}.jianzi-desk__radar-row{grid-template-columns:22px minmax(0,1fr) 20px}.jianzi-desk__radar-score{display:none}}
       @media(max-width:760px){.jianzi-desk{padding:20px 16px}.jianzi-desk__flows{grid-template-columns:1fr 1fr;gap:10px}.jianzi-desk__flow{min-height:220px;padding:15px}.jianzi-desk__flow:last-child{grid-column:1/-1;min-height:160px}.jianzi-desk__flow h2{font-size:15px}.jianzi-desk__board-grid{grid-template-columns:1fr}.jianzi-desk__calendar-days,.jianzi-desk__calendar-weekdays{gap:3px}.jianzi-desk__calendar-day{min-height:80px;padding:5px;border-radius:6px}.jianzi-desk__calendar-event{padding:3px 4px;font-size:9px}.jianzi-desk__calendar-count{display:none}}
       @media(max-width:520px){.jianzi-desk__calendar-weekdays{display:none}.jianzi-desk__calendar-days{grid-template-columns:1fr;gap:5px}.jianzi-desk__calendar-day{display:flex;align-items:flex-start;gap:12px;min-height:0;padding:8px 10px}.jianzi-desk__calendar-day--outside,.jianzi-desk__calendar-day--empty{display:none}.jianzi-desk__calendar-date{flex:none;min-width:27px;margin:0;padding-top:2px}.jianzi-desk__calendar-day--today .jianzi-desk__calendar-date strong{width:24px;height:24px}.jianzi-desk__calendar-events{flex:1}.jianzi-desk__calendar-event{font-size:11px}}
       @media(max-width:420px){.jianzi-desk__flows{grid-template-columns:1fr}.jianzi-desk__flow,.jianzi-desk__flow:last-child{grid-column:auto;min-height:0}.jianzi-desk__flow h2{margin-top:14px}.jianzi-desk__flow p{margin-bottom:10px}}
@@ -527,6 +622,15 @@ window.__ModuleLoader__.load({
       const [loadingStatus, setLoadingStatus] = React.useState(true);
       const [startingProject, setStartingProject] = React.useState(false);
       const [startupMessage, setStartupMessage] = React.useState(null);
+      const [radarMode, setRadarMode] = React.useState('recommend');
+      const [radarItems, setRadarItems] = React.useState([]);
+      const [radarSelected, setRadarSelected] = React.useState([]);
+      const [radarLoading, setRadarLoading] = React.useState(true);
+      const [radarError, setRadarError] = React.useState(false);
+      const [radarQueue, setRadarQueue] = React.useState(null);
+      const [radarReload, setRadarReload] = React.useState(0);
+      const [radarPending, setRadarPending] = React.useState(false);
+      const [radarMessage, setRadarMessage] = React.useState(null);
 
       const openPreview = (title, url) => setPreview({ title, url });
 
@@ -591,6 +695,29 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         let alive = true;
+        setRadarLoading(true);
+        setRadarError(false);
+        setRadarItems([]);
+        setRadarSelected([]);
+        setRadarMessage(null);
+        void (async () => {
+          const [data, queue] = await Promise.all([
+            readJson(`/jianzi/radar/items?mode=${encodeURIComponent(radarMode)}&page=0`),
+            readJson('/jianzi/radar/queue'),
+          ]);
+          if (!alive) return;
+          setRadarItems(Array.isArray(data?.items) ? data.items : []);
+          setRadarError(!data);
+          setRadarQueue(queue && typeof queue === 'object' ? queue : null);
+          setRadarLoading(false);
+        })();
+        return () => {
+          alive = false;
+        };
+      }, [radarMode, radarReload]);
+
+      React.useEffect(() => {
+        let alive = true;
         setLoadingCalendar(true);
         void (async () => {
           const list = await readJson(`/jianzi/calendar?month=${encodeURIComponent(month)}`);
@@ -650,6 +777,41 @@ window.__ModuleLoader__.load({
           setStatus({ kind: 'error', text: error instanceof Error && error.message ? error.message : tr('failure') });
         } finally {
           setPending('');
+        }
+      };
+
+      const toggleRadar = (id) => {
+        setRadarSelected((previous) => previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id]);
+        setRadarMessage(null);
+      };
+
+      const selectRadarTop = (count) => {
+        setRadarSelected(radarItems.slice(0, count).map((item) => String(item.id)));
+        setRadarMessage(null);
+      };
+
+      const prepareRadar = async () => {
+        if (radarPending) return;
+        if (!radarSelected.length) {
+          setRadarMessage({ kind: 'error', text: tr('radarNeedSelection') });
+          return;
+        }
+        setRadarPending(true);
+        setRadarMessage(null);
+        try {
+          const picked = radarItems.filter((item) => radarSelected.includes(String(item.id)));
+          const events = picked.map((item, index) => `${index + 1}. ${item.eventCard?.conclusion || item.title || '事件'} (ID: ${item.id})`).join('\n');
+          const prompt = [
+            tr('promptRadar').replace('{events}', events).replace('{ids}', JSON.stringify(picked.map((item) => String(item.id)))),
+            tr('mcpFailureGuidance'),
+            tr('nextStepContract'),
+          ].join('\n\n');
+          await startTask(prompt);
+          setRadarMessage({ kind: 'ok', text: tr('radarReady') });
+        } catch (error) {
+          setRadarMessage({ kind: 'error', text: error instanceof Error && error.message ? error.message : tr('radarFailure') });
+        } finally {
+          setRadarPending(false);
         }
       };
 
@@ -792,6 +954,90 @@ window.__ModuleLoader__.load({
           .replace('{required}', String(healthError?.details?.requiredVersion || '未知'))
           .replace('{current}', String(healthError?.details?.currentVersion || '未知'))
         : '';
+      const radarQueueBusy = Boolean(radarQueue && (radarQueue.active || radarQueue.consuming || radarQueue.running || (Array.isArray(radarQueue.queued) && radarQueue.queued.length)));
+
+      const radarPanel = h('section', { className: 'jianzi-desk__radar', 'aria-label': tr('radarTitle') },
+        h('div', { className: 'jianzi-desk__radar-head' },
+          h('div', null,
+            h('p', { className: 'jianzi-desk__eyebrow' }, tr('radarEyebrow')),
+            h('h2', { className: 'jianzi-desk__section' }, tr('radarTitle')),
+            h('p', { className: 'jianzi-desk__hint' }, tr('radarIntro')),
+          ),
+          h('button', {
+            type: 'button',
+            className: 'jianzi-desk__refresh',
+            disabled: radarLoading,
+            onClick: () => setRadarReload((value) => value + 1),
+          }, radarLoading ? tr('radarLoading') : tr('radarRefresh')),
+        ),
+        h('div', { className: 'jianzi-desk__radar-tabs', role: 'tablist', 'aria-label': tr('radarTitle') },
+          RADAR_MODES.map((entry) => h('button', {
+            key: entry.id,
+            type: 'button',
+            role: 'tab',
+            className: `jianzi-desk__radar-tab${radarMode === entry.id ? ' jianzi-desk__radar-tab--active' : ''}`,
+            'aria-selected': radarMode === entry.id,
+            onClick: () => {
+              if (radarMode === entry.id) setRadarReload((value) => value + 1);
+              else setRadarMode(entry.id);
+            },
+          }, tr(entry.key))),
+        ),
+        radarError ? h('p', { className: 'jianzi-desk__radar-note jianzi-desk__radar-note--error', role: 'alert' }, tr('radarError')) : null,
+        !radarError && radarLoading ? h('p', { className: 'jianzi-desk__radar-note' }, tr('radarLoading')) : null,
+        !radarError && radarQueueBusy ? h('p', { className: 'jianzi-desk__radar-note' }, tr('radarQueueBusy')) : null,
+        !radarError && !radarLoading && !radarItems.length && !radarQueueBusy ? h('p', { className: 'jianzi-desk__radar-note' }, tr('radarEmpty')) : null,
+        radarItems.length ? h('div', { className: 'jianzi-desk__radar-list', role: 'group', 'aria-label': tr('radarTitle') },
+          radarItems.map((item, index) => {
+            const id = String(item.id ?? '');
+            const checked = radarSelected.includes(id);
+            const tag = item.tags || {};
+            const meta = [tag.category, item.items?.length ? `${item.items.length} 篇` : null, ...(tag.subjects || []).slice(0, 2)].filter(Boolean).join(' · ');
+            return h('button', {
+              key: id || String(index),
+              type: 'button',
+              className: `jianzi-desk__radar-row${checked ? ' jianzi-desk__radar-row--selected' : ''}`,
+              'aria-pressed': checked,
+              onClick: () => toggleRadar(id),
+            },
+              h('span', { className: 'jianzi-desk__radar-rank' }, String(index + 1).padStart(2, '0')),
+              h('span', { className: 'jianzi-desk__radar-copy' },
+                h('strong', null, item.eventCard?.conclusion || item.title || ''),
+                h('small', null, meta || '—'),
+              ),
+              h('span', { className: 'jianzi-desk__radar-score' },
+                h('b', null, `${tr('radarValue')} ${item.value?.score ?? item.value ?? '—'}`),
+                h('small', null, `${tr('radarHeat')} ${item.score ?? '—'}`),
+              ),
+              h('span', { className: 'jianzi-desk__radar-check', 'aria-hidden': true }, checked ? '✓' : ''),
+            );
+          }),
+        ) : null,
+        radarItems.length ? h('div', { className: 'jianzi-desk__radar-foot' },
+          h('span', { className: 'jianzi-desk__radar-selected' }, `${tr('radarSelected')} ${radarSelected.length} / ${radarItems.length} ${tr('radarCount')}`),
+          h('span', { className: 'jianzi-desk__radar-actions' },
+            [5, 10, 15].map((count) => h('button', {
+              key: count,
+              type: 'button',
+              className: 'jianzi-desk__radar-quick',
+              onClick: () => selectRadarTop(count),
+            }, tr(`radarQuick${count}`))),
+            h('button', {
+              type: 'button',
+              className: 'jianzi-desk__radar-quick',
+              onClick: () => { setRadarSelected([]); setRadarMessage(null); },
+            }, tr('radarClear')),
+            h('button', {
+              type: 'button',
+              className: 'jianzi-desk__radar-submit',
+              disabled: radarPending || !radarSelected.length,
+              onClick: () => void prepareRadar(),
+            }, radarPending ? tr('radarPreparing') : tr('radarPrepare')),
+          ),
+        ) : null,
+        radarMessage ? h('p', { className: `jianzi-desk__status jianzi-desk__status--${radarMessage.kind}`, role: 'status' }, radarMessage.text) : null,
+        h('p', { className: 'jianzi-desk__radar-footnote' }, tr('radarHint')),
+      );
 
       return h(React.Fragment, null,
         h('style', null, styles),
@@ -845,6 +1091,7 @@ window.__ModuleLoader__.load({
                 h('span', { 'aria-hidden': true }, '\u2192'),
               ),
             ))),
+            radarPanel,
             h('section', { className: 'jianzi-desk__board' },
               h('h2', { className: 'jianzi-desk__section' }, tr('boardTitle')),
               h('section', { className: 'jianzi-desk__batch-picker', 'aria-label': tr('recentBatches') },

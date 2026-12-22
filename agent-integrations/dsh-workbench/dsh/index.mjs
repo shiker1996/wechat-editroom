@@ -123,4 +123,33 @@ export function apply(ctx) {
       return json({ ...result, data });
     },
   }), 'jianzi: calendar route');
+
+  // Read-only radar preview for the DSH panel. Writes (creating records,
+  // selecting topics) remain MCP tools invoked by the DSH Agent.
+  ctx.effect(() => server.register({
+    kind: 'exact',
+    path: '/jianzi/radar/items',
+    resource: async (request) => {
+      const url = new URL(request.url);
+      const requestedMode = String(url.searchParams.get('mode') || 'recommend');
+      const mode = ['recommend', 'hot', 'rising', 'events'].includes(requestedMode) ? requestedMode : 'recommend';
+      const page = Math.min(100, Math.max(0, Number(url.searchParams.get('page')) || 0));
+      const args = { mode, page };
+      const category = String(url.searchParams.get('category') || '').trim();
+      if (category) args.category = category;
+      const dimension = String(url.searchParams.get('dimension') || '');
+      const value = String(url.searchParams.get('value') || '').trim();
+      if (['who', 'what', 'where'].includes(dimension) && value) {
+        args.dimension = dimension;
+        args.value = value;
+      }
+      return json(await read('jianzi_radar_items', args));
+    },
+  }), 'jianzi: radar items route');
+
+  ctx.effect(() => server.register({
+    kind: 'exact',
+    path: '/jianzi/radar/queue',
+    resource: async () => json(await read('jianzi_radar_queue', {})),
+  }), 'jianzi: radar queue route');
 }
