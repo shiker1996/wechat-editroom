@@ -23,6 +23,10 @@ Interview the user for the public account name, short description, core readers,
 
 Read the saved profile back and confirm that it is configured. The profile is local project data; do not put API keys or other credentials in it.
 
+## Configure the workbench model
+
+Radar background tagging, fact cards, event relationships and value analysis use the workbench model. Check `jianzi_settings_summary` after connecting MCP, and guide the user to configure and test the model in workbench settings if missing. External agents can use their current session for writing and working with existing evidence.
+
 ## Configure collection sources
 
 1. Read `jianzi_collectors_list`, `jianzi_collection_capabilities`, `jianzi_collection_sources_list`, and `jianzi_collector_configuration_catalog` before recommending sources. During bootstrap, the equivalent commands are `npm run jianzi -- collectors list`, `sources capabilities`, `sources list`, and `collectors config-list`.

@@ -47,6 +47,8 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 
 ## 热点雷达与每日早报
 
+热点雷达后台打标、事实卡、事件关系和价值分析使用工作台模型。安装后请通过 `jianzi_settings_summary` 检查配置，并在工作台系统设置中完成模型配置和测试。外部 Agent 可使用当前会话处理已有素材和撰写文章。
+
 先加载 `jianzi-radar-discovery`，用 `jianzi_radar_items` 获取事件及来源。用户选定后调用 `jianzi_radar_curated_create`，再按文章或图文技能继续外部研判。`jianzi_daily_get` 可读取早报范围和归档，`jianzi_daily_generate` 使用指定的工作台模型，需要 2 至 12 个事件。详情见[雷达外部 Agent 流程](workflows/external-agent-radar.md)。
 
 ## 2. Codex：从空目录安装
