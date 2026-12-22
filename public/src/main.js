@@ -22,7 +22,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261222-daily-social-pipeline-2";
+const styleVersion = "20261222-daily-social-delivery-reuse-3";
 const styleModules = {
   radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
@@ -39,7 +39,7 @@ const viewStyles = {
   "social-custom": ["topics", "social", "editor", "system"],
   "social-event": ["topics", "social", "editor", "system"],
   editorial: ["topics", "editor", "system"],
-  daily: ["editor", "system"],
+  daily: ["social", "editor", "system"],
   tutorial: ["editor", "system"],
   editor: ["editor", "system"],
   preview: ["editor", "system"],
@@ -103,7 +103,7 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-daily-social-pipeline-2";
+const moduleVersion = "20261222-daily-social-delivery-reuse-3";
 
 const titles = {
   radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "选题总览",

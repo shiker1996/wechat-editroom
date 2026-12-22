@@ -35,7 +35,7 @@
 3. 故事板：`resolveSocialCardStageSkills({entryPoint:'social-custom', contentType:'morning_brief'})` 默认选中 **`morning-brief-storyboard`**（`skills/morning-brief-storyboard/`）；使用 `buildSocialCardStoryboardSystemPrompt` + `prepareSkillRun` 生成 `social_card_storyboard`（4–10 页，`card_plan/content_blocks/source_refs/visual`）；归一化沿用 `normalizeCardComposition` 与 `normalizeSocialCardPageTitle`。
 4. 门禁与锁定：`evaluateCustomCardGate`（`morning_brief` 要求至少 2 个事件条目与明确主线）必须 `ready`；`validateSocialCardTemplateCompatibility` 记录模板兼容性；固定选择现有视觉范式 **`daily-brief`**（`visual_paradigm_json` 绑定当前故事板指纹），编辑记录 `status='LOCKED'`。
 5. 生成：调用现有 `runSocialCardBeautify`（`social-card-beautify.mjs`）：设计方案（`generateSocialCardDesignScheme`，生成时传入每日早报几何/版式 `styleBrief`）→ AI 视觉 Agent 生成 `ai-beautified.html` → 浏览器审计/截图 → 模型审阅与受控修复 → 交付门禁 → 生成 `copy.txt` / `publish-title.txt` → 登记现有图文 artifacts。
-6. 交付清单：写 `articles/<daily批次>/daily/social/brief-social-manifest.json`（`kind:'social-cards'`、`candidateId`、`title/publishTitle/copy`、`images`、`paradigm`、`storyboard`、`designScheme`）；`GET /api/daily` 返回 `social`，图片/HTML/ZIP 复用 `/api/candidates/:id/social-cards/files/...` 与 `/social-cards/download`。
+6. 交付清单：写 `articles/<daily批次>/daily/social/brief-social-manifest.json`（`kind:'social-cards'`、`candidateId`、`title/publishTitle/copy`、`images`、`paradigm`、`storyboard`、`designScheme`）；`GET /api/daily` 返回 `social` 作为早报页识别与标题/故事板元信息。**早报结果页直接复用工具图文/事件图文的 `social-delivery` 图文成片组件**（`public/src/core/social-delivery-view.js`：`socialDeliveryMarkup` + `createSocialDeliveryView`，两处均由 `social-editor.js` 与 `daily.js` 调用），由组件读取 `GET /api/candidates/:id/social-cards` 的同一交付数据并渲染：图片画廊、发布标题、发布文案/事实清单/布局审计、设计与 AI 视觉状态、整组 ZIP、当前 PNG、AI 图文 HTML、设计方案；不再由早报页自绘图片网格/文案区，也不另建 `/api/daily/social/*` 旁路接口。
 7. 失败：任务失败保留 `result_json` 的 `outputKind` 与重试 `focuses`；`POST /api/daily` 重试沿用原形式，重新创建候选与故事板（失败候选可能残留事实/中间产物，但不会成为 `social` 结果）。
 
 ## 入口间差异
@@ -56,5 +56,5 @@
 - Skill：`skills/morning-brief-storyboard/SKILL.md`、`references/storyboard.md`、`skill.json`；`server/platform/skills/entry-routing.mjs`。
 - 图文：`server/features/social-cards/domain/social-card-gate.mjs`、`social-routing.mjs`、`application/storyboard-contracts.mjs`、`application/social-card-beautify.mjs`、`application/social-card-design-scheme.mjs`。
 - 早报：`server/features/articles/application/daily-social-pipeline.mjs`、`radar-daily.mjs`、`server/platform/http/routes/task-routes.mjs`、`ai-job-handlers.mjs`、`ai-job-manager.mjs`、`ai-run-repository.mjs`。
-- 前端：`public/src/views/daily.js`、`social-editor.js`、`public/index.html`、`public/styles/editor-themes.css`。
+- 前端：`public/src/core/social-delivery-view.js`（工具/事件/早报共用）、`public/src/views/daily.js`、`social-editor.js`、`public/index.html`、`public/styles/editor-themes.css`、`public/src/main.js`（daily 加载 social 样式）。
 - 文档：`API.md`、`docs/user-guide.md`、`docs/creator-navigation.md`、本文。

@@ -5,6 +5,7 @@ import { state } from "../core/state.js";
 import { escapeHtml, providerOptions, toast, withLoading, confirmAction, formatTime } from "../core/ui.js";
 import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { jobFailureMessage, jobRetryable } from "../core/job-recovery.js";
+import { createSocialDeliveryView, socialDeliveryMarkup } from "../core/social-delivery-view.js";
 
 let bound=false;
 let dailyData=null;
@@ -12,6 +13,8 @@ let selectedEvents=new Map();
 let dailyGenerating=false;
 let dailyStage=1;
 let rangeRequest=0;
+let socialDeliveryView=null;
+let socialDeliveryToken=0;
 let hasArticle=false;
 let hasSocial=false;
 let currentRange={from:null,to:null,preset:"24h",label:""};
@@ -150,60 +153,47 @@ function renderEvents() {
   updateReadiness();
 }
 
-function renderSocial(social) {
+async function renderSocial(social){
   const title=document.getElementById("daily-social-title");
   const subtitle=document.getElementById("daily-social-subtitle");
-  const summary=document.getElementById("daily-social-summary");
-  const grid=document.getElementById("daily-social-grid");
-  const htmlLink=document.getElementById("daily-social-html");
-  const copyBox=document.getElementById("daily-social-copy");
+  const host=document.getElementById("daily-social-delivery-host");
   const editorButton=document.getElementById("daily-social-editor");
-  const zipLink=document.getElementById("download-daily-social");
-  if(!social||!Array.isArray(social.images)||!social.images.length){
-    if(grid)grid.innerHTML="";
-    if(copyBox){copyBox.hidden=true;copyBox.innerHTML="";}
+  const token=++socialDeliveryToken;
+  if(editorButton){
+    editorButton.hidden=!social?.candidateId;
+    editorButton.dataset.socialCandidateId=social?.candidateId?String(social.candidateId):"";
+  }
+  if(!social?.candidateId){
+    if(socialDeliveryView)socialDeliveryView.clear();
+    if(host)host.innerHTML='<div class="empty-state">还没有可用的早报图文交付。</div>';
     return;
   }
-  const pages=Array.isArray(social.storyboard)?social.storyboard:[];
-  const pageTitle=(image,index)=>pages[index]?.title||image.title||(index===0?(social.publishTitle||social.title||"早报图文"):`第 ${index+1} 页`);
   if(title)title.textContent=social.publishTitle||social.title||"早报图文";
-  if(subtitle)subtitle.textContent=`第 3 步 · 早报故事板 → 固定视觉范式 ${social.paradigm?.id||"daily-brief"} → AI 视觉图文 · ${social.images.length} 页 + 发布文案`;
-  if(summary){
-    summary.innerHTML=`<div><span class="kicker">TODAY'S BRIEFING</span><p>${escapeHtml(social.publishTitle||social.title||social.subtitle||"")}</p></div><span class="panel-count">${social.images.length} 页 · ${escapeHtml(social.paradigm?.id||"daily-brief")}</span>`;
+  if(subtitle)subtitle.textContent=`第 3 步 · 复用现有图文成片交付：早报故事板 → 固定视觉范式 ${social.paradigm?.id||"daily-brief"} → AI 视觉图文`;
+  if(!host)return;
+  if(!socialDeliveryView||!host.querySelector(".social-delivery")){
+    host.innerHTML=socialDeliveryMarkup();
+    socialDeliveryView=createSocialDeliveryView({root:host.querySelector(".social-delivery"),toast});
   }
-  if(htmlLink){
-    if(social.htmlUrl){htmlLink.href=social.htmlUrl;htmlLink.hidden=false;}else htmlLink.hidden=true;
-  }
-  if(zipLink){
-    if(social.zipUrl){zipLink.href=social.zipUrl;zipLink.hidden=false;}else zipLink.hidden=true;
-  }
-  if(editorButton){
-    editorButton.hidden=!social.candidateId;
-    editorButton.dataset.socialCandidateId=social.candidateId?String(social.candidateId):"";
-  }
-  if(grid){
-    grid.innerHTML=social.images.map((image,index)=>{const label=pageTitle(image,index);return `<figure class="daily-social-card">
-      <a class="daily-social-image" href="${escapeHtml(image.url)}" target="_blank" rel="noopener" aria-label="查看第 ${index+1} 页：${escapeHtml(label)}"><img src="${escapeHtml(image.url)}" alt="${escapeHtml(label)}" loading="lazy"></a>
-      <figcaption class="daily-social-caption"><span>${String(index+1).padStart(2,"0")} / ${String(social.images.length).padStart(2,"0")}</span><b>${escapeHtml(label)}</b><a class="text-button" href="${escapeHtml(image.downloadUrl||image.url)}" download="${escapeHtml(image.name||`morning-brief-${index+1}.png`)}">下载 PNG</a></figcaption>
-    </figure>`;}).join("");
-  }
-  if(copyBox){
-    if(social.copy){
-      copyBox.hidden=false;
-      copyBox.innerHTML=`<div class="daily-social-copy-head"><div><span class="kicker">PUBLISH COPY</span><b>${escapeHtml(social.publishTitleLabel||"公众号发布标题")}与配套文案</b></div><button type="button" class="outline-button" data-copy-daily-social>复制发布文案</button></div><pre class="daily-social-copy-text">${escapeHtml(social.copy)}</pre>`;
-    }else{copyBox.hidden=true;copyBox.innerHTML="";}
+  try{
+    const data=await socialDeliveryView.load(social.candidateId,{shouldApply:()=>token===socialDeliveryToken});
+    if(token!==socialDeliveryToken)return;
+    if(title&&data)title.textContent=data.publishTitle||data.title||title.textContent;
+  }catch(error){
+    if(token!==socialDeliveryToken)return;
+    host.innerHTML=`<div class="empty-state">读取早报图文交付失败：${escapeHtml(error.message)}</div>`;
   }
 }
 
-function renderLatest(documents, social) {
+async function renderLatest(documents, social) {
   const final=documents.find((item)=>item.kind==="daily-final");
   hasArticle=Boolean(final);
-  hasSocial=Boolean(social&&Array.isArray(social.images)&&social.images.length);
+  hasSocial=Boolean(social?.candidateId);
   if(final){
     document.getElementById("daily-result-title").textContent=final.title||"早报终稿";
     document.getElementById("daily-result-content").textContent=final.content||"";
   }
-  renderSocial(hasSocial?social:null);
+  await renderSocial(hasSocial?social:null);
   if(hasSocial&&!hasArticle)outputKind="social";
   else if(hasArticle&&!hasSocial)outputKind="article";
   saveOutputKind();
@@ -424,10 +414,6 @@ function bind() {
   });
   document.getElementById("daily-open-editor").addEventListener("click",()=>openDailyEditor().catch((error)=>toast(error.message,"error")));
   document.getElementById("daily-social-editor").addEventListener("click",()=>openDailySocialEditor().catch((error)=>toast(error.message,"error")));
-  document.getElementById("daily-social-result").addEventListener("click",async(event)=>{
-    if(!event.target.closest("[data-copy-daily-social]"))return;
-    try{await navigator.clipboard.writeText(dailyData?.social?.copy||"");toast("早报图文发布文案已复制");}catch(error){toast(error.message,"error");}
-  });
 }
 
 async function loadDaily(range=null,options={}) {
@@ -443,7 +429,7 @@ async function loadDaily(range=null,options={}) {
     await loadStageSkillControls(document.getElementById("daily-stage-skills"),
       "/api/creation-entry-points/batch-daily/stage-skills");
     hasArticle=false;hasSocial=false;
-    renderLatest(dailyData.documents||[],dailyData.social||null);
+    await renderLatest(dailyData.documents||[],dailyData.social||null);
     setOutputKind(outputKind);
     renderEvents();
     renderJobs();

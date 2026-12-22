@@ -86,20 +86,18 @@ test('每日早报第二步支持文章与图文二选一，图文结果独立�
   assert.match(html,/name="daily-output-kind" value="social"/);
   assert.match(html,/id="daily-social-note"/);
   assert.match(html,/id="daily-social-result"/);
-  assert.match(html,/id="daily-social-grid"/);
-  assert.match(html,/id="daily-social-copy"/);
+  assert.match(html,/id="daily-social-delivery-host"/);
+  assert.doesNotMatch(html,/id="daily-social-grid"/);
+  assert.doesNotMatch(html,/id="daily-social-copy"/);
   assert.match(html,/id="daily-social-editor"/);
-  assert.match(html,/id="download-daily-social"/);
   assert.match(daily,/const stageSkills=kind==="article"\?selectedStageSkills/);
   assert.match(daily,/outputKind:kind/);
   assert.match(daily,/renderSocial\(hasSocial\?social:null\)/);
   assert.match(daily,/renderLatest\(dailyData\.documents\|\|\[\],dailyData\.social\|\|null\)/);
-  assert.match(daily,/download="\$\{escapeHtml\(image\.name/);
-  assert.match(daily,/data-copy-daily-social/);
-  assert.match(daily,/social\.storyboard/);
+  assert.match(daily,/import \{ createSocialDeliveryView, socialDeliveryMarkup \} from "\.\.\/core\/social-delivery-view\.js"/);
+  assert.match(daily,/socialDeliveryView\.load\(social\.candidateId/);
+  assert.doesNotMatch(daily,/daily-social-grid|daily-social-copy|data-copy-daily-social/);
   assert.match(daily,/openDailySocialEditor/);
-  assert.match(daily,/social\.copy/);
-  assert.match(daily,/social\.zipUrl/);
   assert.match(routes,/const outputKind = input\.outputKind === 'social' \? 'social' : 'article'/);
   assert.match(routes,/outputKind,/);
   assert.match(routes,/readDailySocialManifest\(workspaceRoot, reportBatch\)/);
@@ -109,6 +107,28 @@ test('每日早报第二步支持文章与图文二选一，图文结果独立�
   assert.match(routes,/socialManifest\.images\.map/);
   assert.doesNotMatch(routes,/\/api\/daily\/social\/image\//);
   assert.match(repo,/outputKind === 'social'/);
+});
+
+test('工具图文、事件图文与早报图文共用同一 social-delivery 展示组件',()=>{
+  const socialEditor=fs.readFileSync(new URL('../public/src/views/social-editor.js',import.meta.url),'utf8');
+  const shared=fs.readFileSync(new URL('../public/src/core/social-delivery-view.js',import.meta.url),'utf8');
+  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  assert.match(shared,/export function socialDeliveryMarkup\(\)/);
+  assert.match(shared,/export function createSocialDeliveryView\(/);
+  for(const key of ['gallery-image','gallery-film','gallery-prev','gallery-next','publish-title','publish-value','copy-title','proof-content','download-all','download-image','open-html','scheme-link']){
+    assert.match(shared,new RegExp(`data-sd="${key}"`),`共享组件应包含 ${key}`);
+  }
+  assert.match(shared,/data-social-proof="copy"[\s\S]*data-social-proof="facts"[\s\S]*data-social-proof="layout"/);
+  assert.match(shared,/api\/candidates\/\$\{encodeURIComponent\(candidateId\)\}\/social-cards/);
+  assert.match(socialEditor,/import \{ createSocialDeliveryView \} from "\.\.\/core\/social-delivery-view\.js"/);
+  assert.match(socialEditor,/createSocialDeliveryView\(\{root:document\.getElementById\('social-delivery'\),toast\}\)/);
+  assert.match(socialEditor,/socialDeliveryView\.load\(candidateId/);
+  assert.doesNotMatch(socialEditor,/function renderDeliveryFilm\(/,'旧私有渲染必须移除，统一走共享组件');
+  assert.match(html,/id="social-gallery-image"[^>]*data-sd="gallery-image"/);
+  assert.match(html,/id="social-proof-content"[^>]*data-sd="proof-content"/);
+  assert.doesNotMatch(html,/id="daily-social-grid"|id="daily-social-copy"/);
+  const main=fs.readFileSync(new URL('../public/src/main.js',import.meta.url),'utf8');
+  assert.match(main,/daily: \["social", "editor", "system"\]/,'每日早报需加载 social 样式以复用图文成片组件');
 });
 
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{

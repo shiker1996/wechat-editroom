@@ -382,15 +382,16 @@ test('图文编辑室包含画廊、证据预览、下载和任务完成恢复',
 test('AI 视觉失败时编辑室展示阶段诊断而不是隐藏整个交付区', () => {
   const html=fs.readFileSync(path.join(root,'public','index.html'),'utf8');
   const source=fs.readFileSync(path.join(root,'public','src','views','social-editor.js'),'utf8');
+  const deliveryView=fs.readFileSync(path.join(root,'public','src','core','social-delivery-view.js'),'utf8');
   const styles=readStyles(root);
   const route=fs.readFileSync(path.join(root,'server','platform','http','routes','social-card-routes.mjs'),'utf8');
   assert.match(html,/social-gallery-empty/);
   assert.match(html,/social-delivery-status/);
   assert.doesNotMatch(html,/data-social-proof="ai-visual"/);
-  assert.match(source,/hasAiDiagnostics/);
+  assert.match(deliveryView,/hasAiDiagnostics/);
   assert.match(source,/beautifyStages/);
   assert.match(source,/watchSocialBeautifyJob[\s\S]*await loadDelivery\(candidateId\)/);
-  assert.match(source,/screenshots-failed/);
+  assert.match(deliveryView,/screenshots-failed/);
   assert.match(styles,/\.social-beautify-status\.is-failed/);
   assert.match(route,/ai-beautified-delivery-gate\.json/);
   assert.match(route,/social-card-ai-visual-stage-executions\.json/);

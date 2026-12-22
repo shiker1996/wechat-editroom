@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
           <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-daily-social-pipeline-2">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-daily-social-delivery-reuse-3">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
@@ -217,10 +217,8 @@
           <pre id="daily-result-content"></pre>
         </section>
         <section id="daily-social-result" class="panel daily-social-result daily-stage-panel" data-daily-stage-panel="3" hidden>
-          <div class="workspace-head"><div><span class="kicker">MORNING BRIEF CARDS</span><h3 id="daily-social-title">早报图文</h3><small id="daily-social-subtitle">第 3 步 · 沿用现有图文链路生成的故事板、图片与发布文案</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-social-revise">← 调整事件选择</button><button type="button" class="outline-button" id="daily-social-editor">在图文编辑器中打开</button><a class="outline-button" id="daily-social-html" target="_blank" rel="noopener">查看 HTML</a><a class="primary-button" id="download-daily-social" download>下载全部产物</a></div></div>
-          <div id="daily-social-summary" class="daily-social-summary"></div>
-          <div id="daily-social-grid" class="daily-social-grid"></div>
-          <div id="daily-social-copy" class="daily-social-copy" hidden></div>
+          <div class="workspace-head"><div><span class="kicker">MORNING BRIEF CARDS</span><h3 id="daily-social-title">早报图文</h3><small id="daily-social-subtitle">第 3 步 · 复用工具图文 / 事件图文的图文成片交付</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-social-revise">← 调整事件选择</button><button type="button" class="outline-button" id="daily-social-editor">在图文编辑器中打开</button></div></div>
+          <div id="daily-social-delivery-host" class="daily-social-delivery-host"><div class="empty-state">正在载入早报图文交付…</div></div>
         </section>
       </div>
     </section>
@@ -482,35 +480,35 @@
                   <h3>图文成片</h3>
                 </div>
                 <div class="editorial-actions">
-                  <a class="primary-button" id="social-download-all">下载整组</a>
+                  <a class="primary-button" id="social-download-all" data-sd="download-all">下载整组</a>
                 </div>
               </div>
               <div class="social-delivery-status" id="social-delivery-status">
                 <span class="social-delivery-status-label">图文处理状态</span>
                 <div class="social-delivery-status-copy">
-                  <p id="social-delivery-meta"></p>
-                  <a id="social-design-scheme-link" class="text-button" target="_blank" rel="noreferrer" hidden>查看本篇设计方案</a>
-                  <p id="social-beautify-status" class="social-beautify-status" role="status" aria-live="polite" hidden></p>
+                  <p id="social-delivery-meta" data-sd="meta"></p>
+                  <a id="social-design-scheme-link" data-sd="scheme-link" class="text-button" target="_blank" rel="noreferrer" hidden>查看本篇设计方案</a>
+                  <p id="social-beautify-status" data-sd="beautify-status" class="social-beautify-status" role="status" aria-live="polite" hidden></p>
                 </div>
               </div>
-              <section class="social-publish-title" id="social-publish-title" hidden aria-label="发布标题">
-                <div><span class="kicker">PUBLISH TITLE</span><h4 id="social-publish-title-label">公众号发布标题</h4><p id="social-publish-title-value"></p></div>
-                <button type="button" class="outline-button" id="copy-social-publish-title">复制标题</button>
+              <section class="social-publish-title" id="social-publish-title" data-sd="publish-title" hidden aria-label="发布标题">
+                <div><span class="kicker">PUBLISH TITLE</span><h4 id="social-publish-title-label" data-sd="publish-label">公众号发布标题</h4><p id="social-publish-title-value" data-sd="publish-value"></p></div>
+                <button type="button" class="outline-button" id="copy-social-publish-title" data-sd="copy-title">复制标题</button>
               </section>
               <div class="social-delivery-grid">
                 <div class="social-gallery">
                   <div class="social-gallery-stage">
                     <div class="social-gallery-tools" aria-label="打开图文 HTML">
-                      <a class="outline-button" id="social-open-current-html" target="_blank" rel="noreferrer" hidden>打开历史图文 HTML</a>
+                      <a class="outline-button" id="social-open-current-html" data-sd="open-html" target="_blank" rel="noreferrer" hidden>打开历史图文 HTML</a>
                     </div>
-                    <button type="button" id="social-gallery-prev" aria-label="上一张">←</button>
-                    <img id="social-gallery-image" alt="图文卡片预览">
-                    <p id="social-gallery-empty" class="social-gallery-empty" hidden></p>
-                    <button type="button" id="social-gallery-next" aria-label="下一张">→</button>
-                    <span id="social-gallery-counter"></span>
+                    <button type="button" id="social-gallery-prev" data-sd="gallery-prev" aria-label="上一张">←</button>
+                    <img id="social-gallery-image" data-sd="gallery-image" alt="图文卡片预览">
+                    <p id="social-gallery-empty" data-sd="gallery-empty" class="social-gallery-empty" hidden></p>
+                    <button type="button" id="social-gallery-next" data-sd="gallery-next" aria-label="下一张">→</button>
+                    <span id="social-gallery-counter" data-sd="gallery-counter"></span>
                   </div>
-                  <div class="social-gallery-film" id="social-gallery-film"></div>
-                  <a class="text-button social-single-download" id="social-download-image">下载当前 PNG</a>
+                  <div class="social-gallery-film" id="social-gallery-film" data-sd="gallery-film"></div>
+                  <a class="text-button social-single-download" id="social-download-image" data-sd="download-image">下载当前 PNG</a>
                 </div>
                 <div class="social-proof">
                   <div class="social-proof-tabs">
@@ -518,7 +516,7 @@
                     <button type="button" data-social-proof="facts">事实清单</button>
                     <button type="button" data-social-proof="layout">布局审计</button>
                   </div>
-                  <pre id="social-proof-content"></pre>
+                  <pre id="social-proof-content" data-sd="proof-content"></pre>
                 </div>
               </div>
             </section>
@@ -1158,6 +1156,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261222-daily-social-pipeline-2"></script>
+  <script type="module" src="/src/main.js?v=20261222-daily-social-delivery-reuse-3"></script>
 </body>
 </html>

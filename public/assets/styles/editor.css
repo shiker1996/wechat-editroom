@@ -464,3 +464,12 @@ body.editor-focus #editor-focus-mode{border-color:var(--red);background:var(--re
 @media(max-width:1050px){.daily-social-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.daily-social-grid{grid-template-columns:1fr}.daily-social-summary{align-items:flex-start;flex-direction:column}.daily-result-tabs{flex-wrap:wrap}}
 @media(max-width:760px){.daily-social-result .workspace-head,.daily-result .workspace-head{align-items:flex-start;flex-direction:column;gap:12px}.daily-social-result .editorial-actions{width:100%;justify-content:flex-start}.daily-social-result .editorial-actions .outline-button,.daily-social-result .editorial-actions .primary-button{flex:0 0 auto}}
+
+/* 每日早报图文：直接复用工具图文 / 事件图文的 social-delivery 组件 */
+#daily-social-result{--studio-navy:var(--social-studio-ink);--studio-blue:var(--social-studio-muted-surface);--studio-accent:var(--social-studio-accent);--studio-rule:var(--social-studio-divider)}
+.daily-social-delivery-host .social-delivery{margin-top:0}
+.daily-social-delivery-host>.empty-state{padding:24px}
+.daily-social-delivery-host .social-delivery-grid{min-width:0}
+.daily-social-delivery-host .social-gallery{min-width:0;max-width:100%}
+.daily-social-delivery-host .social-gallery-film{max-width:100%}
+@media(max-width:1050px){.daily-social-delivery-host .social-delivery-grid{grid-template-columns:minmax(0,1fr)}}
