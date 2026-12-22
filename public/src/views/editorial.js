@@ -457,7 +457,7 @@ function renderEventCards(events) {
       const reactionContent = reactions?.status === "ok" && reactions.comments?.length
         ? `<ul>${reactions.comments.map((item) => `<li>${escapeHtml(item.text)}<small>${escapeHtml(item.author || "")}${item.likes != null ? ` · ${item.likes} 赞` : ""} · <a href="${escapeHtml(item.url || "#")}" target="_blank" rel="noreferrer">查看评论</a></small></li>`).join("")}</ul>`
         : `<p class="muted">${escapeHtml(reactions?.error || "评论区观察仅供发现读者关注点和不同看法，不代表整体受众，也不作为事实依据。")}</p>`;
-      const reactionBlock = reactions ? `<details class="event-reader-reactions"><summary>评论区观察 · ${escapeHtml(reactionStatus)}</summary>${reactionContent}</details>` : "";
+      const reactionBlock = reactions ? `<details class="event-reader-reactions"><summary>评论区观察 · ${escapeHtml(reactions.provider || "来源")} · ${escapeHtml(reactionStatus)}</summary>${reactionContent}</details>` : "";
       return `<li class="event-source ${escapeHtml(status)}"><div class="event-source-row"><span>${escapeHtml(h.title || "来源")}</span><small>${escapeHtml(h.source || "")} · ${escapeHtml(label)}</small></div>${doc?.content ? `<details class="event-source-excerpt"><summary>查看原文摘录</summary><p>${escapeHtml(String(doc.content).slice(0, 800))}</p></details>` : ""}${reactionBlock}</li>`;
     }).join("");
     return `<div class="event-card-item">
@@ -561,7 +561,7 @@ function editorialSourceGaps(candidate) {
     for (const h of event.hotspots || []) {
       if (!h.sourceDoc) missing += 1;
       else if (h.sourceDoc.status !== "ok" && h.sourceDoc.status !== "partial") failed += 1;
-      if (/https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\//i.test(String(h.url || ""))) {
+      if (h.readerReactions || /https?:\/\/(?:www\.)?(?:x\.com|twitter\.com|news\.ycombinator\.com|bsky\.app)\//i.test(String(h.url || ""))) {
         if (h.readerReactions?.status === "failed") commentsFailed += 1;
         else if (!['ok', 'empty'].includes(h.readerReactions?.status)) commentsMissing += 1;
       }
@@ -581,7 +581,7 @@ function updateEditorialPrepareGate(candidate) {
   gate.hidden = !blocked && !optionalComments;
   const text = document.getElementById("editorial-prepare-text");
   if (text && blocked) text.textContent = `本选题还有 ${gaps.missing} 个来源未抓取原文${gaps.failed ? `（另有 ${gaps.failed} 个抓取失败，可在对话中补充链接）` : ""}。点击备料会抓取原文并尝试补充推文评论；评论获取失败不影响对话。`;
-  else if (text && optionalComments) text.textContent = `原文已备齐；还有 ${gaps.commentsMissing + gaps.commentsFailed} 条推文未获取评论区观察。可补抓少量公开评论，帮助发现读者关注点；评论不作为事实依据，也不影响开始对话。`;
+  else if (text && optionalComments) text.textContent = `原文已备齐；还有 ${gaps.commentsMissing + gaps.commentsFailed} 条来源未获取评论区观察。可补抓少量公开评论，帮助发现读者关注点；评论不作为事实依据，也不影响开始对话。`;
   const prepareButton = document.getElementById("run-editorial-prepare");
   if (prepareButton) prepareButton.textContent = blocked ? "备料：抓取原文和评论" : "补抓评论区观察";
   const skipButton = document.getElementById("skip-editorial-prepare");
@@ -607,8 +607,8 @@ async function prepareEditorialSources() {
   const reactions = Array.isArray(result?.readerReactions) ? result.readerReactions : [];
   if (!reactions.length) {
     toast(refreshingCommentsOnly
-      ? "没有识别到可抓取的 X / Twitter 推文链接，未发起评论抓取。"
-      : "原文备料完成；没有识别到可抓取的 X / Twitter 推文链接。", "info");
+      ? "没有识别到可抓取的来源链接。"
+      : "原文备料完成；没有可抓取的来源链接。", "info");
     return;
   }
   const succeeded = reactions.filter((item) => item.status === "ok");

@@ -891,6 +891,7 @@ export class Radar {
           publishedAt:new Date(Number(row.published??row.first_seen??now)).toISOString(),
           summary:String(row.summary||'').trim(),curatedSelection:true,
           radarEventId:String(eventId),radarEventTitle:eventTitle,
+          radarEventDisplayTitle:eventById.get(String(eventId))?.eventCard?.conclusion||eventTitle,
           radarTopic:topic?{title:topic.title,thesis:topic.thesis,angle:topic.angle,readerBenefit:topic.readerBenefit||'',format:topic.format||''}:null,
           radarOrigins:(row.origins||[]).map(origin=>({source:origin.source,label:origin.label,role:origin.role})),
           radarRole:row.role_override||'',

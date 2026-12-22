@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="https://github.com/shiker1996/jianzi-editroom/releases/latest">下载 Windows 桌面版</a> ·
-  <a href="https://wechat-newsroom-guide.vercel.app/">查看真实界面</a> ·
+  <a href="https://wechat-newsroom-guide.vercel.app/">新手可视化教程</a> ·
   <a href="https://www.bilibili.com/video/BV1KjYj6GEJU">观看 B 站教程 ↗</a> ·
   <a href="https://github.com/shiker1996/jianzi-editroom/issues">反馈问题</a>
 </p>
@@ -89,7 +89,7 @@ Windows 桌面版不需要单独安装 Node.js。你也不必一开始装齐所�
 
 ## 先看效果
 
-不想先安装？打开[在线教程与真实界面展示](https://wechat-newsroom-guide.vercel.app/)，先看看热点、选题池、文章编辑器和图文工作区。
+不想先安装？打开[新手可视化教程](https://wechat-newsroom-guide.vercel.app/)，跟着安装、配置、创作、交付四章和当前界面截图走一遍，再决定要不要安装。
 
 ## 本地优先，但不是“完全离线”
 

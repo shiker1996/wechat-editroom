@@ -53,6 +53,7 @@ test('雷达选题选择保留命题与来源，只导入指定素材并绕过�
   assert.equal(selection.items[0].summary, '第 1 条雷达摘要');
   assert.equal(selection.items[0].sourceKey, `radar:${targetItem.id}`);
   assert.equal(selection.items[0].curatedSelection, true);
+  assert.equal(selection.items[0].radarEventDisplayTitle, target.eventCard?.conclusion || target.title);
   assert.equal(selection.items[0].radarTopic.title, '桌面助手的真实进展');
   assert.match(selection.note, /选题：桌面助手的真实进展/);
   assert.match(selection.note, /命题：需要看实际可用性/);

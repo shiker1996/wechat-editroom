@@ -679,7 +679,7 @@ export default async function renderRadar(externalRoute){
   const nextAuto=activeSources.map(s=>s.due).filter(t=>t&&t>Date.now()).sort((a,b)=>a-b)[0];
   const highest=data.items?.[0];
   const currentBatch=state.overview?.latest||null;
-  const quickPickable=["recommend","hot","rising"].includes(mode);
+  const quickPickable=["recommend","hot","rising","following"].includes(mode);
   const quickAvailable=visible.some(event=>event?.items?.length)||page>0;
   root.innerHTML=`
     <header class="radar-hero">
@@ -708,7 +708,7 @@ export default async function renderRadar(externalRoute){
       <button class="primary-button" data-create ${data.count?"":"disabled"}>建立突发快评/图文 · ${data.count||0}</button>
     </div>
     ${quickPickable&&quickAvailable?`<div class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作记录">
-      <span class="radar-quick-pick-copy"><b>快捷创作</b><small>按当前榜单顺序选择前几个事件，包含各自全部素材</small></span>
+      <span class="radar-quick-pick-copy"><b>快捷创作</b><small>按当前列表顺序选择前几个事件，包含各自全部素材</small></span>
       <span class="radar-quick-pick-actions">${[5,10,15].map(count=>`<button type="button" class="ghost-button" data-quick-curated="${count}">前 ${count} 个事件</button>`).join("")}</span>
     </div>`:""}
     ${activityNotice()}
@@ -780,7 +780,7 @@ async function composeCuratedFromEvent(event){
   if(!event||!event.items?.length)return toast("这个事件没有可用素材");
   const topic=event.topics?.find(t=>t.selected)||event.topics?.[0];
   await openCuratedBatch({
-    title:topic?.title||event.title,
+    title:topic?.title||event.eventCard?.conclusion||event.title,
     summary:`1 个事件 · ${event.items.length} 条素材${topic?` · 选题「${topic.title}」`:""}。全部素材将进入常规创作记录深研，不再做 Top-K 筛选。`,
     radarLink:{eventIds:[String(event.id)]},
   });
@@ -806,12 +806,24 @@ async function composeCuratedFromRanking(count){
     const data=await request(`/api/radar/items?${query.toString()}`);
     pool=data.items||[];
   }
+  if(mode==="following"){
+    let next=1;
+    let more=page!==0||currentData?.more;
+    while(pool.filter(event=>event?.id&&event.items?.length).length<requested&&more){
+      const query=new URLSearchParams({mode,page:String(next++)});
+      if(category)query.set("category",category);
+      const result=await request(`/api/radar/items?${query}`);
+      if(!(result.items||[]).length)break;
+      pool.push(...result.items);
+      more=result.more;
+    }
+  }
   const picked=(pool||[]).filter(event=>event?.id&&event.items?.length).slice(0,requested);
   if(!picked.length)return toast("当前榜单没有可用于创作记录的事件");
   const materials=picked.reduce((sum,event)=>sum+(event.items?.length||0),0);
   await openCuratedBatch({
-    title:`榜单前 ${picked.length} 个事件`,
-    summary:`已从当前榜单选择前 ${picked.length} 个事件 · ${materials} 条素材，全部进入常规创作记录深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}${picked.length<requested?"\n当前榜单可用事件不足，已选择全部。":""}`,
+    title:`${mode==="following"?"关注前":"榜单前"} ${picked.length} 个事件`,
+    summary:`已从当前列表选择前 ${picked.length} 个事件 · ${materials} 条素材，全部进入常规创作记录深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.eventCard?.conclusion||event.title}`).join("\n")}${picked.length<requested?"\n当前列表可用事件不足，已选择全部。":""}`,
     radarLink:{eventIds:picked.map(event=>String(event.id))},
   });
 }
