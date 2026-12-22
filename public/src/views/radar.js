@@ -23,6 +23,8 @@ const queueKinds={analyze:"语义归组与近期事件标签",evaluate:"创作�
 let queueNotice="";
 let queueFailedKind="";
 let contextOpen=false;
+let currentData=null;
+const dimensionDefs={who:{label:"主体",tagKey:"subjects"},what:{label:"动作",tagKey:"actions"},where:{label:"场合",tagKey:"occasions"}};
 
 function queueMessage(queue){
   queueFailedKind="";
@@ -244,12 +246,20 @@ function eventTagLine(tag){
   return items.length?`<div class="radar-event-tags">${items.map(([kind,value])=>`<span class="radar-tag-item"><small>${kind}</small>${esc(value)}</span>`).join("")}</div>`:"";
 }
 
+function groupQuickActions(dimension,value,count){
+  const def=dimensionDefs[dimension];
+  if(!def||!value||!count)return "";
+  const quickCounts=[5,10,15].filter(n=>n<count);
+  return `<span class="radar-group-quick" role="group" aria-label="${esc(def.label)}「${esc(value)}」快捷创建创作批次"><span>快捷建批次</span>${quickCounts.map(n=>`<button type="button" class="ghost-button" data-quick-group-dimension="${esc(dimension)}" data-quick-group-value="${esc(value)}" data-quick-group-limit="${n}" aria-label="用${esc(def.label)}「${esc(value)}」前 ${n} 个事件快捷创建创作批次">前 ${n}</button>`).join("")}<button type="button" class="ghost-button" data-quick-group-dimension="${esc(dimension)}" data-quick-group-value="${esc(value)}" data-quick-group-limit="all" aria-label="用${esc(def.label)}「${esc(value)}」全部 ${count} 个事件快捷创建创作批次">本组全部 · ${count}</button></span>`;
+}
+
 function dimensionPanel(data,tab){
   if(tab!=="events"||!data.dimensions)return "";
   const defs={who:["主体","同一主体的近期事件"],what:["动作","同类动作的事件"],where:["场合","同一场合/场景的事件"]};
   const activeValues=data.dimensions[dimensionTab]||[];
   const groupedValues=activeValues.filter(item=>item.count>=2);
   const active=dimensionFilter.dimension&&dimensionFilter.value;
+  const activeGroup=active?activeValues.find(item=>item.value===dimensionFilter.value):null;
   return `<section class="radar-dimensions" aria-label="事件维度分组">
     <div class="radar-dimensions-head">
       <div><span class="kicker">EVENT DIMENSIONS</span><strong>按主体 / 动作 / 场合分组</strong><small>标签与事件卡共用同一批 ${Number(data.catalog?.tagLimit||100)} 个事件：优先推荐 / 热榜 / 已关注，再补最近事件；这里只展示当前共享范围内的分组，历史事件不补标。</small></div>
@@ -260,6 +270,7 @@ function dimensionPanel(data,tab){
       ${active?`<button type="button" class="ghost-button" data-dimension-clear>清除筛选：${esc(dimensionFilter.value)} ×</button>`:""}
       ${groupedValues.length?groupedValues.slice(0,24).map(item=>`<button type="button" class="${active&&dimensionFilter.dimension===dimensionTab&&dimensionFilter.value===item.value?"primary-button":"ghost-button"}" data-dimension-value="${esc(item.value)}">${esc(item.value)} <small>${item.count} 个事件</small></button>`).join(""):`<span class="muted">当前范围内暂无出现 ≥2 次的${defs[dimensionTab][0]}分组。</span>`}
     </div>
+    ${active&&eventView!=="grouped"?`<div class="radar-dimension-quick">${groupQuickActions(dimensionFilter.dimension,dimensionFilter.value,activeGroup?.count||data.items?.length||0)}</div>`:""}
   </section>`;
 }
 
@@ -324,7 +335,7 @@ function groupedTimelineHtml(grouped){
     return `<div class="radar-empty"><span class="kicker">NO TAGGED EVENTS</span><h3>当前分类下还没有近期打标事件</h3><p>可切换全部分类，或切到「全部事件」查看未打标历史事件。</p></div>`;
   }
   const sections=(grouped.groups||[]).map(group=>`<section class="radar-timeline-group" aria-label="${dimLabel}：${esc(group.value)}">
-    <header><span class="radar-timeline-dim">${dimLabel}</span><h3>${esc(group.value)}</h3><span class="radar-timeline-count">${group.count} 个事件</span></header>
+    <header><span class="radar-timeline-dim">${dimLabel}</span><h3>${esc(group.value)}</h3><span class="radar-timeline-count">${group.count} 个事件</span>${groupQuickActions(grouped.dimension,group.value,group.events?.length||group.count)}</header>
     <div class="radar-timeline-rail">${group.events.map((event,index)=>compactTimelineEvent(event,index)).join("")}</div>
   </section>`).join("");
   const others=(grouped.otherEvents||[]).length?`<details class="radar-timeline-group radar-timeline-other">
@@ -652,6 +663,7 @@ export default async function renderRadar(){
   if(current!==version)return;
   legacy=!review.length&&!!data.legacy;
   queueNotice=queueMessage(data.queue);
+  currentData=data;
   if(!data.items.length&&page){page--;return renderRadar();}
   const groupedTimeline=mode==="events"&&eventView==="grouped"&&data.grouped;
   const groupedEvents=groupedTimeline?[...data.grouped.groups.flatMap(group=>group.events),...data.grouped.otherEvents]:[];
@@ -667,7 +679,7 @@ export default async function renderRadar(){
   root.innerHTML=`
     <header class="radar-hero">
       <div class="radar-hero-copy"><span class="kicker">SIGNAL DESK / 发现台</span>
-        <h2>先看值不值得写，<br>再决定写什么。</h2>
+        <h2>先看值不值得写，再决定写什么。</h2>
         <p>持续收素材，按事件聚在一起；热度和创作价值分开看，最后只把想写的那一个带进创作。</p>
       </div>
       <div class="radar-hero-stats">
@@ -799,6 +811,29 @@ async function composeCuratedFromRanking(count){
   });
 }
 
+async function composeCuratedFromGroup(dimension,value,limit){
+  const def=dimensionDefs[dimension];
+  if(!def||!value)return;
+  let events=[];
+  if(currentData?.grouped?.dimension===dimension){
+    const group=(currentData.grouped.groups||[]).find(item=>item.value===value);
+    if(group)events=group.events||[];
+  }
+  if(!events.length)events=(currentData?.items||[]).filter(event=>(event.tags?.[def.tagKey]||[]).includes(value));
+  const pool=events.filter(event=>event?.id);
+  if(!pool.length)return toast(`当前${def.label}分组没有可用于创作批次的事件`);
+  const requested=limit==="all"?pool.length:Math.min(Math.max(Number(limit)||0,1),pool.length);
+  const picked=pool.slice(0,requested);
+  const materials=picked.reduce((sum,event)=>sum+(event.items?.length||0),0);
+  const all=limit==="all"||picked.length>=pool.length;
+  const scope=all?`全部 ${pool.length} 个事件`:`前 ${picked.length} 个事件（共 ${pool.length} 个）`;
+  await openCuratedBatch({
+    title:`${def.label} · ${value} · ${all?`全部 ${pool.length} 个事件`:`前 ${picked.length} 个事件`}`,
+    summary:`已从事件全景选择${def.label}「${value}」：${scope} · ${materials} 条素材，全部进入常规批次深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}`,
+    radarLink:{eventIds:picked.map(event=>String(event.id))},
+  });
+}
+
 function startFromEvent(event,followUp=false){
   const items=followUp&&event.newItems?.length?event.newItems:event.items;
   if(!items.length)return toast("这个事件没有可用素材");
@@ -838,6 +873,14 @@ async function handleRadarClick(e){
     e.preventDefault();
     b.disabled=true;
     try{await composeCuratedFromRanking(d.quickCurated);}
+    catch(error){toast(error.message,"error");}
+    finally{if(b.isConnected)b.disabled=false;}
+    return;
+  }
+  if(d.quickGroupDimension){
+    e.preventDefault();
+    b.disabled=true;
+    try{await composeCuratedFromGroup(d.quickGroupDimension,d.quickGroupValue,d.quickGroupLimit);}
     catch(error){toast(error.message,"error");}
     finally{if(b.isConnected)b.disabled=false;}
     return;

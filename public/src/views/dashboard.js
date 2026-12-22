@@ -127,14 +127,14 @@ export function localDate(date = new Date()) {
 export function renderBatchSwitcher() {
   const switcher = $("#batch-switcher");
   const activeBatches = state.batches.filter((batch) => (batch.lifecycle_status || "active") === "active");
-  const regularBatches = activeBatches.filter((batch) => batch.batch_type !== "daily");
-  const dailyBatches = activeBatches.filter((batch) => batch.batch_type === "daily");
-  const option = (batch, label) => `<option value="${escapeHtml(batch.id)}" ${batch.id === state.activeBatchId ? "selected" : ""}>${label}</option>`;
-  const groups = [
-    regularBatches.length ? `<optgroup label="创作批次">${regularBatches.map((batch) => option(batch, `${escapeHtml(batch.batch_date)} · ${escapeHtml(batchDisplayTitle(batch))}`)).join("")}</optgroup>` : "",
-    dailyBatches.length ? `<optgroup label="每日早报">${dailyBatches.map((batch) => option(batch, `${escapeHtml(batch.batch_date)} · 每日早报`)).join("")}</optgroup>` : "",
-  ].filter(Boolean);
-  switcher.innerHTML = groups.length ? groups.join("") : state.batches.length ? '<option value="">选择批次</option>' : '<option value="">暂无批次</option>';
+  const ordered = [...activeBatches].sort((a,b) =>
+    (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) ||
+    String(b.batch_date || "").localeCompare(String(a.batch_date || "")) || String(b.id).localeCompare(String(a.id)));
+  switcher.innerHTML = ordered.length ? ordered.map(batch => {
+    const title=batch.batch_type==="daily"?"每日早报":batchDisplayTitle(batch);
+    const type=batch.batch_type==="daily"?"每日早报":"创作批次";
+    return `<option value="${escapeHtml(batch.id)}" ${batch.id === state.activeBatchId ? "selected" : ""}>${escapeHtml(batch.batch_date)} · ${escapeHtml(type)}${title===type?"":" · "+escapeHtml(title)}</option>`;
+  }).join("") : state.batches.length ? '<option value="">选择批次</option>' : '<option value="">暂无批次</option>';
   const current=activeBatch();
   if(current && !activeBatches.includes(current)){
     const label=new Option((current.batch_type === "daily" ? "正在查看每日早报 · " : "正在查看历史批次 · ")+batchDisplayTitle(current),"");

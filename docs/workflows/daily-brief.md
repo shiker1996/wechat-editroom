@@ -47,7 +47,7 @@
 ## 往期早报归档
 
 - `listDailyBriefBatches(store, 40)` 统一列出：新版 `batch_type='daily'` 容器（`source:'radar'`），以及 `batch_type<>'daily'` 但存在 `daily-final` / `daily-draft` 文档的历史普通批次（`source:'batch'`）。按 `batch_date` 倒序，同一天新版优先；普通文章批次不进入归档。归档只读现有 `batches` / `documents`，不新增表或迁移；历史早报仍挂在原普通批次下，不做迁移。
-- **全局批次切换器**：`GET /api/batches?includeDaily=1` 返回含新版 `daily` 容器的批次列表（`/api/batches` 默认仍排除 `daily`）；创作总览与创作管理加载全量批次到共享 `state.batches`，`renderBatchSwitcher` 按「创作批次 / 每日早报」分组列出活跃批次。从创作总览或选题总览选择每日早报会带着 `state.pendingDailyBatchId` 进入每日早报并打开该期；在文章编辑器、产物中心、工具图文等其他视图选择则沿用原批次切换逻辑重载当前视图（`state.batches` 中可找到该 `daily` 批次）。创作管理台账仍过滤掉 `daily` 批次；旧版早报仍通过其原普通批次切换与归档，不迁移数据。
+- **全局批次切换器**：`GET /api/batches?includeDaily=1` 返回含新版 `daily` 容器的批次列表（`/api/batches` 默认仍排除 `daily`）；创作总览与创作管理加载全量批次到共享 `state.batches`，`renderBatchSwitcher` 按创建时间倒序列出活跃批次，每个选项带「创作批次 / 每日早报」类型前缀。从创作总览或选题总览选择每日早报会带着 `state.pendingDailyBatchId` 进入每日早报并打开该期；在文章编辑器、产物中心、工具图文等其他视图选择则沿用原批次切换逻辑重载当前视图（`state.batches` 中可找到该 `daily` 批次）。创作管理台账仍过滤掉 `daily` 批次；旧版早报仍通过其原普通批次切换与归档，不迁移数据。
 - `GET /api/daily` 默认读取归档最新一期（新版雷达早报优先），`batchId=<id>` 读取指定往期；未知/非早报批次返回 404。响应新增 `latestBatchId`、`archive:{isPast,source}`、`history[{batchId,date,title,batchTitle,batchType,source,hasArticle,hasSocial,socialTitle,updatedAt}]`；`batch/documents/jobs/social` 均针对所选批次。历史旧版批次没有早报图文时 `social:null`，仅返回其 `daily-final/daily-draft` 文章。
 - 前端顶部「往期早报」下拉按「雷达每日早报 / 历史批次早报」分组显示归档期数；选择往期后展示提示条「正在查看往期早报」和「返回最新早报」。归档视图保留真实 `batchType`，旧版早报仍可点「到文章编辑器」进入原批次继续编辑；新版早报图文仍可进入现有图文编辑器。归档视图中的任务轮询/刷新携带当前 `batchId`，不会跳回最新一期；调整事件后生成仍创建当天新早报容器，并在完成后回到最新一期。
 - 后端 `POST /api/daily` 与文章/图文生成、故事板、交付链路不变；归档不是新的「创作批次」类型，每日早报容器也不会进入创作管理台账。

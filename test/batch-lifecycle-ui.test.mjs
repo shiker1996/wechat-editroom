@@ -18,9 +18,10 @@ test("当前批次选择器包含进行中的创作批次与新版每日早报�
   const activeFilter=dashboard.match(/state\.batches\.filter\(\s*\((\w+)\)\s*=>\s*\(\1\.lifecycle_status\s*\|\|\s*"active"\)\s*===\s*"active"\s*\)/);
   assert.ok(activeFilter,"当前批次选择器应保留 lifecycle_status 为 active（缺省时按 active 兼容）的批次");
   const switcher=dashboard.match(/export function renderBatchSwitcher\(\) \{[\s\S]*?\n\}/)?.[0]||"";
-  assert.match(switcher,/<optgroup label="创作批次">/,"创作批次分组保留");
-  assert.match(switcher,/<optgroup label="每日早报">/,"新版每日早报批次进入切换器");
-  assert.match(switcher,/dailyBatches\.map/);
+  assert.doesNotMatch(switcher,/<optgroup/);
+  assert.match(switcher,/created_at/);
+  assert.match(switcher,/ordered\.map/);
+  assert.match(switcher,/每日早报/);
   assert.doesNotMatch(activeFilter[0],/batch_type/,"当前批次过滤不再排除 daily 容器");
   assert.match(batches,/completed:"已完成"/);
   assert.match(batches,/archived:"已归档"/);

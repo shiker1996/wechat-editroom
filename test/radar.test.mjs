@@ -426,3 +426,26 @@ test('推荐/热榜/升温最快榜单支持快捷选择前 5/10/15 个事件创
   assert.match(radarCss,/\.radar-quick-pick-actions \{/);
   assert.match(radarCss,/\.curated-batch-selection \{[\s\S]*?white-space: pre-line/);
 });
+
+test('事件全景按主体/动作/场合分组提供快捷创建创作批次',()=>{
+  const read=(file)=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
+  const radar=read('../public/src/views/radar.js');
+  const radarCss=read('../public/assets/styles/radar.css');
+  for (const needle of [
+    'const dimensionDefs={who:{label:"主体",tagKey:"subjects"},what:{label:"动作",tagKey:"actions"},where:{label:"场合",tagKey:"occasions"}};',
+    'function groupQuickActions(dimension,value,count){',
+    'const quickCounts=[5,10,15].filter(n=>n<count);',
+    'data-quick-group-dimension="${esc(dimension)}" data-quick-group-value="${esc(value)}" data-quick-group-limit="${n}"',
+    '本组全部 · ${count}',
+    '${groupQuickActions(grouped.dimension,group.value,group.events?.length||group.count)}</header>',
+    'active&&eventView!=="grouped"?`<div class="radar-dimension-quick">${groupQuickActions(dimensionFilter.dimension,dimensionFilter.value,activeGroup?.count||data.items?.length||0)}</div>`',
+    'async function composeCuratedFromGroup(dimension,value,limit){',
+    'const group=(currentData.grouped.groups||[]).find(item=>item.value===value);',
+    'eventIds:picked.map(event=>String(event.id))',
+    'if(d.quickGroupDimension){',
+    'await composeCuratedFromGroup(d.quickGroupDimension,d.quickGroupValue,d.quickGroupLimit);',
+    '已从事件全景选择${def.label}「${value}」：${scope}',
+  ]) assert.ok(radar.includes(needle), `事件全景快捷建批次缺少：${needle}`);
+  assert.match(radarCss,/\.radar-group-quick \{/);
+  assert.match(radarCss,/\.radar-dimension-quick \{/);
+});

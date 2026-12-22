@@ -194,7 +194,7 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 → 今日值班
 
 ### GET /api/batches
-批次列表。默认排除 `batch_type='daily'` 的新版每日早报容器；传 `includeDaily=1` 时在 `limit` 个创作批次之外附带全部新版每日早报容器（用于 `batch-switcher` 的「创作批次 / 每日早报」分组与切换，不占创作批次名额）。创作管理台账仍只展示创作批次；历史早报继续挂在原普通批次下，不做迁移。
+批次列表。默认排除 `batch_type='daily'` 的新版每日早报容器；传 `includeDaily=1` 时在 `limit` 个创作批次之外附带全部新版每日早报容器（用于 `batch-switcher` 按创建时间倒序切换，选项带「创作批次 / 每日早报」类型前缀，不占创作批次名额）。创作管理台账仍只展示创作批次；历史早报继续挂在原普通批次下，不做迁移。
 → 创作管理、全局批次切换器
 
 ### POST /api/batches

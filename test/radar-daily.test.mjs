@@ -170,11 +170,12 @@ test('新版早报批次进入 batch-switcher，历史早报仍挂在原批次�
   const routes=read('../server/platform/http/routes/batch-routes.mjs');
   const repo=read('../server/platform/persistence/repositories/batch-repository.mjs');
   assert.match(dashboard,/request\("\/api\/batches\?limit=500&includeDaily=1"\)/,'创作总览加载含新版早报的批次供切换器使用');
-  assert.match(dashboard,/<optgroup label="创作批次">/);
-  assert.match(dashboard,/<optgroup label="每日早报">/);
-  assert.match(dashboard,/dailyBatches\.map\(\(batch\) => option\(batch, `\$\{escapeHtml\(batch\.batch_date\)\} · 每日早报`\)\)/);
-  assert.match(dashboard,/const regularBatches = activeBatches\.filter\(\(batch\) => batch\.batch_type !== "daily"\)/);
-  assert.match(dashboard,/const dailyBatches = activeBatches\.filter\(\(batch\) => batch\.batch_type === "daily"\)/);
+  assert.doesNotMatch(dashboard,/<optgroup/,'切换器按创建时间倒序平铺，不再分组');
+  assert.match(dashboard,/const ordered = \[\.\.\.activeBatches\]\.sort\(\(a,b\) =>/);
+  assert.match(dashboard,/Date\.parse\(b\.created_at\) \|\| 0\) - \(Date\.parse\(a\.created_at\) \|\| 0\)/,'切换器按创建时间倒序排列');
+  assert.match(dashboard,/const type=batch\.batch_type==="daily"\?"每日早报":"创作批次"/,'每个选项带批次类型前缀');
+  assert.match(dashboard,/ordered\.map\(batch => \{/);
+  assert.match(dashboard,/escapeHtml\(type\)/);
   assert.match(main,/selected\?\.batch_type === "daily" && \["dashboard", "overview"\]\.includes\(current\)/);
   assert.match(main,/state\.pendingDailyBatchId = value;\s*await go\("daily"\)/,'从创作总览/选题总览选择早报批次进入每日早报');
   assert.match(main,/state\.activeBatchId = value;\s*await go\(current==="overview"/,'其他视图选择批次保持原有重载当前视图行为');

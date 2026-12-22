@@ -488,3 +488,14 @@ body.editor-focus #editor-focus-mode{border-color:var(--red);background:var(--re
 
 /* 早报 Markdown 预览中的长链接/长图地址在窄屏必须可折行，避免撑宽整页 */
 .daily-result pre{max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+
+/* Daily brief workspace */
+#view-daily .daily-production-panel { border-radius: var(--radius-panel); }
+#view-daily .daily-production-head h3 { font-size: var(--type-heading); line-height: 1.4; }
+#view-daily .daily-range-presets button { border-radius: var(--radius-control); font-size: var(--type-label); min-height: 40px; }
+#view-daily .daily-range-custom { font-size: var(--type-caption); gap: var(--space-2); }
+#view-daily .daily-range-custom input { border-radius: var(--radius-control); }
+@media (max-width:760px) {
+  #view-daily .daily-production-head h3 { font-size: var(--type-heading); }
+  #view-daily .daily-range-presets button, #view-daily .daily-range-custom input { min-height: 44px; }
+}
