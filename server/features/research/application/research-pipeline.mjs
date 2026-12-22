@@ -673,6 +673,14 @@ export function finalSelectionFailureMessage(items) {
   return `没有候选通过最终文章选池${details ? `：${details}` : ''}`;
 }
 
+// Article and social candidates have separate qualification gates. A valid
+// social pool can complete research even when no article passes its gate.
+export function assertResearchPoolResults({ hasBrainstormInputs, scored, draftable, socialPool, evidenceReviews }) {
+  if (!hasBrainstormInputs || socialPool.length) return;
+  if (!scored.length) throw new Error(`暂无可正式评分候选，${evidenceReviews.length} 条已记录证据复核原因，请查看 topic-evidence-review.json`);
+  if (!draftable.length) throw new Error(finalSelectionFailureMessage(scored));
+}
+
 export function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2, backupLimit = 3 } = {}) {
   const listItems = (value) => Array.isArray(value) ? value : [];
   const eligible = [...scored].filter((item) => item.scoreStatus === 'ready' && Number.isFinite(item.f)
@@ -1347,7 +1355,6 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       materialFitReason: item.materialFitReason || '',
     })),
   }, null, 2));
-  if (!scored.length && hasBrainstormInputs) throw new Error(`暂无可正式评分候选，${evidenceReviews.length} 条已记录证据复核原因，请查看 topic-evidence-review.json`);
   const finalTopicSelection = breaking ? null : selectFinalArticleTopics(scored, { coreLimit: 8, blackLimit: 2, backupLimit: 3 });
   const rankedForOutput = finalTopicSelection?.all || scored;
   const draftPool = finalTopicSelection?.selected || scored;
@@ -1364,7 +1371,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     : draftPool.filter((item) => item.scoreStatus === 'ready' && item.f >= DRAFT_FLOOR);
   const dropped = rankedForOutput.length - draftable.length;
   if (dropped) onProgress(`${dropped} 个候选因状态、文章资格、读者入口门禁或最终名额未进入文章候选池；未入选原因写入候选排名产物`);
-  if (!draftable.length && hasBrainstormInputs) throw new Error(finalSelectionFailureMessage(rankedForOutput));
+  assertResearchPoolResults({ hasBrainstormInputs, scored: rankedForOutput, draftable, socialPool, evidenceReviews });
+  if (!draftable.length && socialPool.length) onProgress(`文章池无合格候选，${socialPool.length} 条合格图文继续入池`);
   onProgress('写入临时总榜、编辑议题卡与选题池');
   store.saveEliminationReasons(batchId,ranking);
   writeFile(path.join(workdir,'editorial-agenda.md'),markdownAgenda(rankedForOutput));

@@ -6,6 +6,7 @@ import { buildDiscussionResearch } from '../server/features/research/domain/disc
 import { isFreshForBatch } from '../server/features/research/domain/hotspot-clustering.mjs';
 import { handleBatchRoutes } from '../server/platform/http/routes/batch-routes.mjs';
 import { WORKBENCH_SCHEMA_VERSION } from '../server/platform/persistence/migrations.mjs';
+import { runAutoPipeline } from '../server/features/batches/application/auto-pipeline.mjs';
 
 function setup(t) {
   const store = new Store(':memory:');
@@ -142,4 +143,39 @@ test('常规研判管线只在创作批次模式旁路初筛和 Top-K', async ()
   assert.match(pipeline, /selectionMode: curatedResearch \? 'curated'/);
   assert.match(pipeline, /curatedResearch \? clusters\.length : discussionResearchTopK/);
   assert.match(pipeline, /status: batch\.batch_type === "breaking" \? "skipped_breaking" : curatedResearch \? "skipped_curated"/);
+});
+
+test('明确选择工具图文时创建仓库候选并跳过文章研判', async (t) => {
+  const { store } = setup(t);
+  const radar = { curatedSelection: () => ({
+    items: [{ id: 1, sourceKey: 'radar:1', sourceGroup: 'radar-curated', sourceType: 'radar',
+      title: '工具仓库', url: 'https://github.com/acme/tool', publishedAt: new Date().toISOString() }],
+    events: [{ eventId: 'e1', eventTitle: '工具仓库', itemIds: [1] }], noteBlocks: [], link: {},
+  }) };
+  let status, result;
+  await handleBatchRoutes({ request: { method: 'POST' }, pathname: '/api/batches/curated', store, radar,
+    body: async () => ({ outputKind: 'tool_cards', radarLink: { eventIds: ['e1'] } }),
+    json: (_, code, data) => { status = code; result = data; } });
+  assert.equal(status, 201, JSON.stringify(result));
+  assert.deepEqual(result.requested_tracks_list, ['tool_cards']);
+  const candidates = store.listCandidates(result.id, 'social_cards');
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].material_type, 'repository');
+  assert.equal(store.listCandidates(result.id, 'article').length, 0);
+  const progress = [];
+  const output = await runAutoPipeline({ store, batch: store.getBatch(result.id), job: { batchId: result.id },
+    onProgress: (message) => progress.push(message) });
+  assert.equal(output.selected, 1);
+  assert.match(progress[0], /核验仓库/);
+});
+
+test('工具图文入口拒绝非仓库素材', async (t) => {
+  const { store } = setup(t);
+  let status;
+  await handleBatchRoutes({ request: { method: 'POST' }, pathname: '/api/batches/curated', store,
+    radar: { curatedSelection: () => ({ items: [{ url: 'https://example.org/news' }] }) },
+    body: async () => ({ outputKind: 'tool_cards', radarLink: { eventIds: ['e1'] } }),
+    json: (_, code) => { status = code; } });
+  assert.equal(status, 400);
+  assert.equal(store.listBatches().length, 0);
 });

@@ -54,6 +54,10 @@
 - **历史文章关联**：事件先查显式 `radar_event_links → batches`，再按素材规范化 URL 匹配既有 `hotspots.url` 与 `hotspot_materials.url`，返回 `linkedBatches` 及创作记录内 `final/daily-final` 文档标题；卡片可打开创作档案或带当前事件/新进展进入原有突发表单。删除创作记录会级联删掉显式关联，URL 历史匹配随原创作记录消失。
 - **反馈校准**：`radar_feedback` 记录 `useful` / `not_interested`。同一分类净偏好按样本量平滑为 ±8 的即时 `feedbackAdjustment`，只作用于推荐排序的 `recommendScore`；原始 `value.score` 不变。编辑反馈与最新公众号内容反馈摘要进入下次价值评估的指纹和提示词，因此输入变化后会重新评分。
 
+### 文章与图文独立入池
+
+创作记录研判分别判断文章和图文资格。GitHub 项目未获文章资格时，符合图文事实门禁和自动入池分数线的项目仍可保存到图文池，使用工具图文入口。没有文章候选不阻断图文入池。两池均无合格候选时，研判保留失败原因。见 [研判流程](../../server/features/research/application/research-pipeline.mjs)和[图文资格](../../server/features/research/domain/social-scoring.mjs)。
+
 ## 队列、用量、入口差异与恢复
 
 - **生产者**：`Radar.save` 在采集刷新或 `/api/radar/ingest` 入库成功后把 `analyze` 任务写入 `radar_inference_jobs`（中央迁移 v52）。等待中的同类任务合并为一条；已有同类任务运行时，新素材会保留一条后续任务，避免丢失更新。修改素材角色、修改来源角色、提交/清除反馈、保存账号定位也会自动入队 `evaluate`，对应 `reason` 分别为 `item-role`、`source-role`、`feedback`、`account-context`；只改采集频率不会触发重评。

@@ -44,6 +44,13 @@ test('选中雷达素材创建创作记录并返回入口', async () => {
   assert.equal(result.artifactEntries[0].type, 'overview');
 });
 
+test('明确工具图文方向传递到创作记录接口', async () => {
+  const c = client();
+  await executeJianziTool(c, 'jianzi_radar_curated_create', { eventIds: ['evt-1'], outputKind: 'tool_cards' }, context);
+  assert.equal(c.calls[0][2].outputKind, 'tool_cards');
+  await assert.rejects(executeJianziTool(c, 'jianzi_radar_curated_create', { eventIds: ['evt-1'], outputKind: 'invalid' }, context));
+});
+
 test('来源配置、事件反馈和早报生成保持各自状态边界', async () => {
   const c = client();
   await executeJianziTool(c, 'jianzi_radar_source_configure', { key: 'rss:one', mode: 'auto', role: 'fact', minutes: 0 }, context);

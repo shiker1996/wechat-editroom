@@ -11,7 +11,7 @@ description: 在见字工作台中研判图文选题、制定故事板、生成 
 
 ## 从热点雷达选择事件
 
-用户选择雷达事件时，先用 `jianzi_radar_items` 核对事件和来源。确认后使用 `jianzi_radar_curated_create` 建立创作记录，按记录的图文研判和入池流程选择候选。雷达推荐不等于图文入池资格，继续遵守现有故事板与视觉确认门禁。无需重新采集批次。
+用户选择雷达事件时，先用 `jianzi_radar_items` 核对事件和来源。确认后使用 `jianzi_radar_curated_create` 建立创作记录。明确要求工具图文时传 `outputKind: "tool_cards"`，选择 GitHub 仓库素材，随后调用 `jianzi_candidate_repository_inspect` 核验仓库。已有记录可用 `jianzi_candidate_add` 指定 `tracks: ["social_cards"]` 和 `socialMaterialType: "repository"`。其他自动入池仍需通过图文评分。继续遵守故事板与视觉确认门禁。无需重新采集批次。
 
 ## 图文适配与资源/教程方向
 

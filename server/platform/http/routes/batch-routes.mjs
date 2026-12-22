@@ -11,6 +11,7 @@ import { displayItemsForTopicGroups } from '../../../features/research/index.mjs
 import { selectBatchSourceGroups } from '../../../features/collection/application/batch-source-selection.mjs';
 import { inspectRsshubEnvironment } from '../../integrations/rsshub-installer.mjs';
 import { curatedRadarReusePlan } from '../../../features/batches/application/auto-pipeline.mjs';
+import { addRepositoryCandidatesForHotspots, isRepositoryHotspot } from '../../../features/social-cards/index.mjs';
 import { respond, boundedLimit } from '../route-helpers.mjs';
 
 function compactEventHeatItem(item) {
@@ -88,15 +89,27 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
       const input = await body(request);
       const selection = radar?.curatedSelection?.(input.radarLink);
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
+      if (input.outputKind && !['article', 'tool_cards'].includes(input.outputKind)) {
+        return respond(json, response, 400, { error: '创作方向仅支持文章或工具图文' });
+      }
+      const toolCards = input.outputKind === 'tool_cards';
+      if (toolCards && !selection.items.every(isRepositoryHotspot)) {
+        return respond(json, response, 400, { error: '工具图文需要 GitHub 仓库地址，请仅选择仓库素材' });
+      }
       const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? '') ? input.date : new Date().toISOString().slice(0, 10);
       const first = selection.events[0] || {};
       const defaultTitle = `创作记录｜${first.topic?.title || first.eventTitle || '雷达选题'}`;
       const batch = store.createBatch({
         date, title: String(input.title || '').trim() || defaultTitle,
         note: mergeCuratedNote(input.note, selection.noteBlocks),
-        requestedTracks: ['article'], curationMode: 'radar',
+        requestedTracks: toolCards ? ['tool_cards'] : ['article'], curationMode: 'radar',
       });
       const imported = importCuratedRadarSelection({ store, batch, selection });
+      if (toolCards) {
+        const hotspotIds = store.getBatch(batch.id).hotspots.filter(isRepositoryHotspot).map((item) => item.id);
+        addRepositoryCandidatesForHotspots({ store, batchId: batch.id, hotspotIds });
+        store.updateBatch(batch.id, { stage: 'editorial', status: 'review' });
+      }
       radar?.linkBatch?.(batch.id, selection.link);
       return respond(json, response, 201, { ...store.getBatch(batch.id), radar_selection: { ...imported, events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
