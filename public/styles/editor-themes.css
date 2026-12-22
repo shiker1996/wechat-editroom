@@ -474,6 +474,9 @@ body.editor-focus #editor-focus-mode{border-color:var(--red);background:var(--re
 .daily-social-delivery-host .social-gallery-film{max-width:100%}
 @media(max-width:1050px){.daily-social-delivery-host .social-delivery-grid{grid-template-columns:minmax(0,1fr)}}
 
+/* 每日早报不依赖创作批次：右上角不展示「新建今日批次」按钮（主题与更多操作仍保留） */
+body:has(#view-daily.active) #new-batch-button{display:none}
+
 /* 每日早报归档：新版隐藏每日容器 + 历史批次里的旧版早报统一回看 */
 .daily-archive-bar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle)}
 .daily-archive-select{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 360px;color:var(--muted);font-size:12px}

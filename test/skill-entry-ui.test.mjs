@@ -167,6 +167,16 @@ test('每日早报提供往期归档，可回看新版雷达早报与历史批�
   assert.match(css,/\.daily-archive-select select\{/);
 });
 
+test('每日早报不展示新建今日批次，快捷键与命令面板同步不提供该操作',()=>{
+  const main=fs.readFileSync(new URL('../public/src/main.js',import.meta.url),'utf8');
+  const css=fs.readFileSync(new URL('../public/styles/editor-themes.css',import.meta.url),'utf8');
+  assert.match(css,/body:has\(#view-daily\.active\) #new-batch-button\{display:none\}/,'每日早报视图隐藏右上角新建批次按钮');
+  assert.match(main,/function isDailyBriefView\(\) \{\s*return Boolean\(document\.getElementById\("view-daily"\)\?\.classList\.contains\("active"\)\);/);
+  assert.match(main,/if \(item\.id === "new-batch" && isDailyBriefView\(\)\) return false/,'命令面板在每日早报隐藏新建批次');
+  assert.match(main,/if \(command === "new-batch"\) \{\s*if \(isDailyBriefView\(\)\) return;/,'桌面命令在每日早报不打开新建批次');
+  assert.match(main,/event\.key\.toLowerCase\(\) === "n"\) \{\s*event\.preventDefault\(\);\s*if \(isDailyBriefView\(\)\) return;\s*document\.getElementById\("new-batch-button"\)\?\.click\(\)/,'Ctrl+N 在每日早报不打开新建批次');
+});
+
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{
   assert.match(html,/id="tutorial-creation-skill-settings"/);
   assert.match(html,/id="tutorial-skill-summary"/);

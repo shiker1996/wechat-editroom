@@ -22,7 +22,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261222-daily-archive-2";
+const styleVersion = "20261222-daily-archive-3";
 const styleModules = {
   radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
@@ -103,7 +103,7 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-daily-archive-2";
+const moduleVersion = "20261222-daily-archive-3";
 
 const titles = {
   radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "选题总览",
@@ -118,6 +118,11 @@ const retiredViewRoutes = { topics: "overview", "social-topics": "overview/socia
 function normalizeRoute(route) {
   const value = String(route || "");
   return retiredViewRoutes[value] || value;
+}
+
+// 每日早报不依赖创作批次：该视图不展示「新建今日批次」，快捷键/命令面板也同步不提供。
+function isDailyBriefView() {
+  return Boolean(document.getElementById("view-daily")?.classList.contains("active"));
 }
 
 async function go(route) {
@@ -304,7 +309,10 @@ function renderCommandPalette(query = "") {
   const list = document.getElementById("command-palette-list");
   if (!list) return;
   const normalized = query.trim().toLocaleLowerCase("zh-CN");
-  commandPaletteItemsVisible = commandPaletteItems.filter((item) => !normalized || `${item.label} ${item.group} ${item.keywords}`.toLocaleLowerCase("zh-CN").includes(normalized));
+  commandPaletteItemsVisible = commandPaletteItems.filter((item) => {
+    if (item.id === "new-batch" && isDailyBriefView()) return false;
+    return !normalized || `${item.label} ${item.group} ${item.keywords}`.toLocaleLowerCase("zh-CN").includes(normalized);
+  });
   commandPaletteActiveIndex = Math.min(commandPaletteActiveIndex, Math.max(commandPaletteItemsVisible.length - 1, 0));
   list.innerHTML = commandPaletteItemsVisible.length
     ? commandPaletteItemsVisible.map((item, index) => `<button type="button" class="command-palette-item${index === commandPaletteActiveIndex ? " is-active" : ""}" data-command-palette-index="${index}" role="option" aria-selected="${index === commandPaletteActiveIndex}"><span><b>${item.label}</b><small>${item.group}</small></span>${item.shortcut ? `<kbd>${item.shortcut}</kbd>` : ""}</button>`).join("")
@@ -375,7 +383,10 @@ async function runDesktopCommand(command) {
   if (command === "toggle-rail") return toggleRail();
   if (command === "shortcuts") return showDesktopShortcuts();
   if (command === "onboarding") return openFirstRunWizard({ force: true });
-  if (command === "new-batch") return document.getElementById("new-batch-button")?.click();
+  if (command === "new-batch") {
+    if (isDailyBriefView()) return;
+    return document.getElementById("new-batch-button")?.click();
+  }
   if (command === "quick-material") return document.getElementById("quick-material-button")?.click();
 }
 
@@ -520,6 +531,7 @@ function bindGlobal() {
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "n") {
       event.preventDefault();
+      if (isDailyBriefView()) return;
       document.getElementById("new-batch-button")?.click();
       return;
     }
