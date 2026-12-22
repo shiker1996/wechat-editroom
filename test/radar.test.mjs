@@ -404,3 +404,25 @@ test('列表口径与统计默认折叠，采集设置统一迁入采集源管�
   assert.match(systemCss,/#view-sources \.radar-settings, #view-sources \.radar-source-settings \{/,'设置样式随页面迁入 system 样式包');
   assert.match(systemCss,/#view-sources \.radar-source-controls/);
 });
+
+test('推荐/热榜/升温最快榜单支持快捷选择前 5/10/15 个事件创建创作批次',()=>{
+  const read=(file)=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
+  const radar=read('../public/src/views/radar.js');
+  const radarCss=read('../public/assets/styles/radar.css');
+  for (const needle of [
+    'const quickPickable=["recommend","hot","rising"].includes(mode);',
+    'class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作批次"',
+    '[5,10,15].map(count=>`<button type="button" class="ghost-button" data-quick-curated="${count}">前 ${count} 个事件</button>`)',
+    'async function composeCuratedFromRanking(count){',
+    'title:`榜单前 ${picked.length} 个事件`',
+    'summary:`已从当前榜单选择前 ${picked.length} 个事件 · ${materials} 条素材',
+    'radarLink:{eventIds:picked.map(event=>String(event.id))}',
+    'if(d.quickCurated){',
+    'await composeCuratedFromRanking(d.quickCurated);',
+    '当前榜单可用事件不足，已选择全部。',
+    'const query=new URLSearchParams({mode,page:"0"});',
+  ]) assert.ok(radar.includes(needle), `radar.js 缺少快捷选择实现：${needle}`);
+  assert.match(radar,/visible=groupedTimeline\?groupedEvents:data\.items/);
+  assert.match(radarCss,/\.radar-quick-pick-actions \{/);
+  assert.match(radarCss,/\.curated-batch-selection \{[\s\S]*?white-space: pre-line/);
+});

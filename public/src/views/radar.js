@@ -662,6 +662,8 @@ export default async function renderRadar(){
   const nextAuto=activeSources.map(s=>s.due).filter(t=>t&&t>Date.now()).sort((a,b)=>a-b)[0];
   const highest=data.items?.[0];
   const currentBatch=state.overview?.latest||null;
+  const quickPickable=["recommend","hot","rising"].includes(mode);
+  const quickAvailable=visible.some(event=>event?.items?.length)||page>0;
   root.innerHTML=`
     <header class="radar-hero">
       <div class="radar-hero-copy"><span class="kicker">SIGNAL DESK / 发现台</span>
@@ -688,6 +690,10 @@ export default async function renderRadar(){
       <button class="ghost-button" data-curated-basket ${data.count?"":"disabled"}>建立创作批次 · ${data.count||0}</button>
       <button class="primary-button" data-create ${data.count?"":"disabled"}>建立突发快评/图文 · ${data.count||0}</button>
     </div>
+    ${quickPickable&&quickAvailable?`<div class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作批次">
+      <span class="radar-quick-pick-copy"><b>快捷建批次</b><small>按当前榜单顺序选择前几个事件，包含各自全部素材</small></span>
+      <span class="radar-quick-pick-actions">${[5,10,15].map(count=>`<button type="button" class="ghost-button" data-quick-curated="${count}">前 ${count} 个事件</button>`).join("")}</span>
+    </div>`:""}
     ${activityNotice()}
     ${legacy?'<p class="radar-legacy-note">当前服务仍是旧版本：新推荐、关注和角色评分暂不可用，页面先按单条素材展示。重启或更新后会使用服务端归组。</p>':""}
     ${grouped?`<details class="radar-context-details" ${contextOpen?"open":""}>
@@ -774,6 +780,25 @@ async function composeCuratedFromTopic(topicId,eventId){
   });
 }
 
+async function composeCuratedFromRanking(count){
+  const requested=Math.min(Math.max(Number(count)||0,1),50);
+  let pool=page===0?visible:[];
+  if(page!==0){
+    const query=new URLSearchParams({mode,page:"0"});
+    if(category)query.set("category",category);
+    const data=await request(`/api/radar/items?${query.toString()}`);
+    pool=data.items||[];
+  }
+  const picked=(pool||[]).filter(event=>event?.id&&event.items?.length).slice(0,requested);
+  if(!picked.length)return toast("当前榜单没有可用于创作批次的事件");
+  const materials=picked.reduce((sum,event)=>sum+(event.items?.length||0),0);
+  await openCuratedBatch({
+    title:`榜单前 ${picked.length} 个事件`,
+    summary:`已从当前榜单选择前 ${picked.length} 个事件 · ${materials} 条素材，全部进入常规批次深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}${picked.length<requested?"\n当前榜单可用事件不足，已选择全部。":""}`,
+    radarLink:{eventIds:picked.map(event=>String(event.id))},
+  });
+}
+
 function startFromEvent(event,followUp=false){
   const items=followUp&&event.newItems?.length?event.newItems:event.items;
   if(!items.length)return toast("这个事件没有可用素材");
@@ -809,6 +834,14 @@ async function handleRadarClick(e){
   const b=e.target.closest("button");if(!b)return;
   const d=b.dataset;
   if(d.go)return;
+  if(d.quickCurated){
+    e.preventDefault();
+    b.disabled=true;
+    try{await composeCuratedFromRanking(d.quickCurated);}
+    catch(error){toast(error.message,"error");}
+    finally{if(b.isConnected)b.disabled=false;}
+    return;
+  }
   if(d.continueBatch){e.preventDefault();try{await openBatch(d.continueBatch);}catch(error){toast(error.message,"error");}return;}
   if(d.drawerJump){
     e.preventDefault();

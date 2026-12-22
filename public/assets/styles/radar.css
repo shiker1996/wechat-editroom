@@ -26,6 +26,12 @@
 :is(#view-radar, #radar-event-drawer) .radar-toolbar [data-reload] { padding-inline: 4px; }
 :is(#view-radar, #radar-event-drawer) .radar-toolbar .radar-continue-batch { border-color: var(--blue); color: var(--blue); }
 :is(#view-radar, #radar-event-drawer) .radar-toolbar .radar-continue-batch:hover { border-color: var(--blue); background: var(--blue-soft); }
+:is(#view-radar, #radar-event-drawer) .radar-quick-pick { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 10px 14px; border: 1px dashed var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); }
+:is(#view-radar, #radar-event-drawer) .radar-quick-pick-copy { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+:is(#view-radar, #radar-event-drawer) .radar-quick-pick-copy b { color: var(--ink-strong); font-size: 12px; }
+:is(#view-radar, #radar-event-drawer) .radar-quick-pick-copy small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+:is(#view-radar, #radar-event-drawer) .radar-quick-pick-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+:is(#view-radar, #radar-event-drawer) .radar-quick-pick-actions button { min-height: 32px; padding: 5px 12px; font-size: 12px; }
 :is(#view-radar, #radar-event-drawer) .radar-activity { display: flex; align-items: flex-start; gap: 10px; margin: 2px 0 4px; padding: 12px 16px; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--ink); font-size: 13px; line-height: 1.65; }
 :is(#view-radar, #radar-event-drawer) .radar-activity[hidden] { display: none; }
 :is(#view-radar, #radar-event-drawer) .radar-activity-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 18%, transparent); }
@@ -192,7 +198,7 @@
 
 .curated-batch-dialog form { display: grid; gap: 14px; }
 .curated-batch-dialog select { width: 100%; }
-.curated-batch-selection { padding: 10px 12px; border-left: 3px solid var(--blue); border-radius: 0 6px 6px 0; background: var(--surface-subtle); color: var(--ink); font-size: 12px; line-height: 1.65; }
+.curated-batch-selection { padding: 10px 12px; max-height: 240px; overflow: auto; white-space: pre-line; border-left: 3px solid var(--blue); border-radius: 0 6px 6px 0; background: var(--surface-subtle); color: var(--ink); font-size: 12px; line-height: 1.65; }
 .curated-new-batch-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 12px; }
 .curated-new-batch-fields[hidden] { display: none; }
 .curated-batch-impact { margin: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--muted); font-size: 11px; line-height: 1.65; }
@@ -478,6 +484,11 @@
 
 @media (max-width: 900px) {
   :is(#view-radar, #radar-event-drawer) .radar-context-summary-meta { flex-basis: 100%; order: 3; }
+}
+
+@media (max-width: 640px) {
+  :is(#view-radar, #radar-event-drawer) .radar-quick-pick-actions { margin-left: 0; width: 100%; }
+  :is(#view-radar, #radar-event-drawer) .radar-quick-pick-actions button { flex: 1 1 auto; }
 }
 #radar-event-drawer .radar-overview-side { padding: 15px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-subtle); }
 #radar-event-drawer .radar-overview-side h5 { margin: 3px 0 10px; color: var(--ink-strong); font: 600 15px/1.35 var(--display); }
