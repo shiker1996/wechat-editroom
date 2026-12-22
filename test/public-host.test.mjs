@@ -53,7 +53,7 @@ test('fake-IP 的独立 DoH 复核返回内网、保留、混合或空结果时�
     () => resolvePublicHost('doh-down.example', { lookup: fakeLookup, dohQuery: async () => { throw new Error('network unreachable'); } }),
     error => error.code === 'PUBLIC_DNS_UNVERIFIED' && /fake-IP/.test(error.message),
   );
-  assert.equal(await publicTargetError(new URL('https://doh-down.example/a'), privateIp, { dohQuery: async () => { throw new Error('offline'); } }), '目标域名使用本机代理 fake-IP，但独立公网 DNS 复核失败：offline');
+  assert.equal(await publicTargetError(new URL('https://doh-down.example/a'), privateIp, { dnsLookup: fakeLookup, dohQuery: async () => { throw new Error('offline'); } }), '目标域名使用本机代理 fake-IP，但独立公网 DNS 复核失败：offline');
 });
 
 test('URL 抓取器接受经独立复核的 fake-IP 公网目标，仍拒绝真实内网与混合 DNS', async () => {
