@@ -84,7 +84,7 @@ test('编辑室拿到突发事实卡与可读来源正文，而不是空 events/
   assert.equal(input.issue, null);
   assert.match(input.sourceText, /官方公告原文/);
   assert.doesNotMatch(input.sourceText, /论坛传言来源/);
-  assert.ok(input.sourceUrls.includes('https://example.com/official'));
+  assert.ok(new Set(input.sourceUrls).has('https://example.com/official'));
   store.saveEditorial(candidate.id, { evidence_boundary: '确认事实来自官方公告原文，网传定向降智缺少正文，不能作为已确认事实。', reader_consequence: '读者能区分官方表态与未证实指控。', conflict: '官方否认与网传指控存在证据落差。' });
   const preflight = await runEditorialPreflight({
     store, candidateId: candidate.id, batchId: batch.id, workspaceRoot: root, force: true,

@@ -72,7 +72,7 @@ test('DoH 客户端校验 A/AAAA 应答，首个服务失败或返回非 JSON �
   const urls = [];
   const fetchImpl = async url => {
     urls.push(url);
-    if (url.includes('dns.google')) return new Response('unavailable', { status: 503 });
+    if (new URL(url).hostname === 'dns.google') return new Response('unavailable', { status: 503 });
     const type = new URL(url).searchParams.get('type');
     return new Response(JSON.stringify({
       Status: 0,
@@ -83,7 +83,7 @@ test('DoH 客户端校验 A/AAAA 应答，首个服务失败或返回非 JSON �
   };
   const addresses = await queryPublicDoh('doh.example', { fetchImpl });
   assert.deepEqual(new Set(addresses), new Set(['93.184.216.34', '2606:4700:4700::1111']));
-  assert.equal(urls.some(url => url.includes('dns.google')), true);
-  assert.equal(urls.some(url => url.includes('cloudflare-dns.com')), true);
+  assert.equal(urls.some(url => new URL(url).hostname === 'dns.google'), true);
+  assert.equal(urls.some(url => new URL(url).hostname === 'cloudflare-dns.com'), true);
   await assert.rejects(() => queryPublicDoh('bad.example', { fetchImpl: async () => new Response('{"Status":2}', { status: 200 }) }), /DNS/);
 });

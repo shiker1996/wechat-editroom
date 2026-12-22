@@ -364,23 +364,12 @@ function clockTime(value){
 }
 
 function plainExcerpt(value,limit=280){
-  let text=String(value||"")
-    .replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ")
-    .replace(/<!--[\s\S]*?-->/g," ").replace(/\/\*[\s\S]*?\*\//g," ");
-  // Some feeds strip angle brackets from RSS HTML, leaving fragments such as
-  // "pspan style=..." or leading CSS rules. Clean those before extracting text.
-  text=text.replace(/^(?:\s*(?:@[^{]+\{[^{}]*\}|[^{}]*\{[^{}]*\}))+/," ");
-  text=text.replace(/<[^>]*>/g," ")
-    .replace(/\b(?:pspan|span|div|figure|figcaption|source|strong|em|blockquote|ul|ol|li|h[1-6]|img|br|p|a|b|i)\b\s+(?:style|class|id|href|src|rel|referrerpolicy|width|height|alt|title|loading|decoding|data-[\w-]+|target)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s]+)/gi," ")
-    .replace(/\b(?:style|class|id|href|src|rel|referrerpolicy|width|height|alt|title|loading|decoding|data-[\w-]+|target|cellspacing|cellpadding|border|colspan|rowspan|align|valign|dir|lang)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s]+)/gi," ")
-    .replace(/\/+(?:p+|span|div|br|a|b|i|em|strong|figure|figcaption|h[1-6]|table|thead|tbody|tr|td|th|ul|ol|li|section|article|blockquote|img|source|iframe|video|audio)/gi," ")
-    .replace(/(^|\s)h[1-6](?=[\u4e00-\u9fa5A-Z])/g,"$1")
-    .replace(/\bbr\b/gi," ")
-    .replace(/(^|\s)(?:pspan|p|br|span|div|img|figure|figcaption|strong|em|source|a)(?=[A-Z\u4e00-\u9fa5])/g,"$1")
-    .replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">")
-    .replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/&#x2F;/gi,"/")
-    .replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16)))
-    .replace(/&#(\d+);/g,(_,num)=>String.fromCodePoint(Number(num)))
+  // Template contents are inert and never attached to the live document.
+  const template=document.createElement("template");
+  template.innerHTML=String(value||"");
+  for(const node of template.content.querySelectorAll("script,style,noscript,template"))node.remove();
+  for(const node of template.content.querySelectorAll("p,div,li,br,h1,h2,h3,h4,h5,h6,blockquote,section,article,tr"))node.append(" ");
+  let text=template.content.textContent
     .replace(/https?:\/\/\S+/g," ")
     .replace(/\s+/g," ").trim();
   if(/Article URL:|Comments URL:|\bPoints:\s*\d+/i.test(text))return "";

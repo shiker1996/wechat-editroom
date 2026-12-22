@@ -1,10 +1,28 @@
 import { sourceError } from './source-http.mjs';
 
 function decodeXml(value = '', stripMarkup = false) {
-  return String(value).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(stripMarkup ? /<[^>]+>/g : /[<>]/g, stripMarkup ? ' ' : '').replace(/&amp;/g, '&').trim();
+  const entities = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+  const decoded = String(value).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (entity, name) => {
+      if (name[0] !== '#') return entities[name.toLowerCase()] ?? entity;
+      const hex = name[1].toLowerCase() === 'x';
+      const code = Number.parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+        ? String.fromCodePoint(code) : entity;
+    });
+  if (!stripMarkup) return decoded.replace(/[<>]/g, '').trim();
+  // Extract plain text. The result is never suitable for insertion as HTML.
+  let text = '', inTag = false, quote = '';
+  for (const char of decoded) {
+    if (!inTag) {
+      if (char === '<') { inTag = true; text += ' '; }
+      else if (char !== '>') text += char;
+    } else if (quote) {
+      if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '>') inTag = false;
+  }
+  return text.trim();
 }
 
 function field(block, names, stripMarkup = false) {
