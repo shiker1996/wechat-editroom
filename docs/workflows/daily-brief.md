@@ -12,12 +12,12 @@
 
 | 入口 | 实现位置 | 说明 |
 | --- | --- | --- |
-| UI | `public/src/views/daily.js`、`public/index.html` | 三步：选择时间范围与事件 → 确认覆盖与成稿设置（文章/图文二选一）→ 查看早报结果 |
-| HTTP | `server/platform/http/routes/task-routes.mjs` `GET/POST /api/daily` | 仅读取热点雷达范围事件；任务 `type=daily`；`outputKind` 缺省 `article`，`social` 为早报图文 |
+| UI | `public/src/views/daily.js`、`public/index.html` | 三步：选择时间范围与事件 → 确认覆盖与成稿设置（文章/图文二选一）→ 查看早报结果；顶部「往期早报」归档选择器可切换新版雷达早报与历史批次旧版早报 |
+| HTTP | `server/platform/http/routes/task-routes.mjs` `GET/POST /api/daily` | 仅读取热点雷达范围事件；任务 `type=daily`；`outputKind` 缺省 `article`，`social` 为早报图文；`GET` 支持 `batchId` 回看归档并返回 `history/latestBatchId/archive` |
 | 文章管线 | `server/features/articles/llm/daily-pipeline.mjs` | 现有 `runDailyPipeline`，`source='radar'` 时跳过批次补卡 |
 | 图文管线 | `server/features/articles/application/daily-social-pipeline.mjs` | 复用现有图文故事板/视觉范式/AI 视觉/文案/交付链（见下文） |
 | 任务 | `server/platform/jobs/ai-job-manager.mjs`、`server/features/batches/application/ai-job-handlers.mjs` | `daily` handler 按 `options.outputKind` 分流；任务结果、失败记录与重试保留 `outputKind` |
-| 数据容器 | `server/features/articles/application/radar-daily.mjs`、`batch-repository.mjs`、`workbench-query-service.mjs` | 每天创建隐藏 `batch_type='daily'` 容器（`每日早报｜日期`），不出现在批次列表、切换器、总览最新批次与计数 |
+| 数据容器 | `server/features/articles/application/radar-daily.mjs`、`batch-repository.mjs`、`workbench-query-service.mjs` | 每天创建隐藏 `batch_type='daily'` 容器（`每日早报｜日期`），不出现在批次列表、切换器、总览最新批次与计数；`listDailyBriefBatches` 只读聚合新版容器与历史普通批次的早报文档供归档回看 |
 
 ## 阶段与数据流
 
@@ -44,12 +44,19 @@
 - 与工具图文/事件图文一致：都使用 `runSocialCardBeautify`、AI 视觉 artifacts、`/api/candidates/:id/social-cards` 产物读取和图文编辑器；内容类型为 `custom` 下的 `morning_brief` 子类型，故事板技能独立为 `morning-brief-storyboard`。
 - 与早报文章独立：两种形式分别产出文档或图文交付；结果页存在两类结果时可切换查看，文章可进文章编辑器/排版/封面，图文可进图文编辑器。
 
+## 往期早报归档
+
+- `listDailyBriefBatches(store, 40)` 统一列出：新版隐藏 `batch_type='daily'` 容器（`source:'radar'`），以及 `batch_type<>'daily'` 但存在 `daily-final` / `daily-draft` 文档的历史普通批次（`source:'batch'`）。按 `batch_date` 倒序，同一天新版优先；普通文章批次不进入归档。归档只读现有 `batches` / `documents`，不新增表或迁移，也不改变普通批次列表排除 `daily` 容器的规则。
+- `GET /api/daily` 默认读取归档最新一期（新版雷达早报优先），`batchId=<id>` 读取指定往期；未知/非早报批次返回 404。响应新增 `latestBatchId`、`archive:{isPast,source}`、`history[{batchId,date,title,batchTitle,batchType,source,hasArticle,hasSocial,socialTitle,updatedAt}]`；`batch/documents/jobs/social` 均针对所选批次。历史旧版批次没有早报图文时 `social:null`，仅返回其 `daily-final/daily-draft` 文章。
+- 前端顶部「往期早报」下拉按「雷达每日早报 / 历史批次早报」分组显示归档期数；选择往期后展示提示条「正在查看往期早报」和「返回最新早报」。归档视图保留真实 `batchType`，旧版早报仍可点「到文章编辑器」进入原批次继续编辑；新版早报图文仍可进入现有图文编辑器。归档视图中的任务轮询/刷新携带当前 `batchId`，不会跳回最新一期；调整事件后生成仍创建当天新早报容器，并在完成后回到最新一期。
+- 后端 `POST /api/daily` 与文章/图文生成、故事板、交付链路不变；归档不是新的「创作批次」类型，也不会把隐藏每日容器重新放进批次管理。
+
 ## 产物与验证
 
 - 文章：`daily-draft` / `daily-final` 文档；隐藏早报批次；`articles/<daily批次>/daily/`。
 - 图文：`social-cards/<daily批次>-<candidate_id>/` 下 `custom-fact-sheet.json`、`fact-sheet.md`、`card-plan.json`、`social-design-scheme.json`、`ai-beautified.html`、`ai-beautified-output/page-*.png`、`copy.txt`、`publish-title.txt`、交付报告；汇总 `articles/<daily批次>/daily/social/brief-social-manifest.json`。
-- 结果入口：`GET /api/daily` 的 `documents` / `social`；`GET /api/candidates/:id/social-cards`；`GET /api/candidates/:id/social-cards/download`。
-- 测试：`test/radar-daily.test.mjs`（范围、事实基座/门禁/故事板归一化、任务类型）、`test/skill-entry-ui.test.mjs`（二选一与结果展示契约）、`test/api-docs-routes.test.mjs`、全量 `npm run test:fast`、`npm run test:e2e`。
+- 结果入口：`GET /api/daily`（默认最新 / `batchId` 往期归档）的 `documents` / `social` / `history`；`GET /api/candidates/:id/social-cards`；`GET /api/candidates/:id/social-cards/download`。
+- 测试：`test/radar-daily.test.mjs`（范围、事实基座/门禁/故事板归一化、任务类型、归档合并与隐藏容器规则）、`test/skill-entry-ui.test.mjs`（二选一、结果展示与往期归档契约）、`test/api-docs-routes.test.mjs`、全量 `npm run test:fast`、`npm run test:e2e`。
 
 ## 变更触点
 

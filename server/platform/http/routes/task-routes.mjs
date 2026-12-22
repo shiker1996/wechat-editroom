@@ -12,7 +12,7 @@ import { createRequestHarnessGateway } from '../../skills/pipeline-runtime.mjs';
 import { resolveStableBatchEvents } from '../../../features/research/application/stable-event-service.mjs';
 import { tagsOf } from '../../../features/research/domain/hotspot-clustering.mjs';
 import { computeFinalScore, TOPIC_SCORING_FORMULA_VERSION } from '../../../shared/domain/topic-scoring.mjs';
-import { normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus, ensureDailyReportBatch, latestDailyReportBatch, dailyJobView, shanghaiDate } from '../../../features/articles/application/radar-daily.mjs';
+import { normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus, ensureDailyReportBatch, latestDailyReportBatch, listDailyBriefBatches, dailyJobView, shanghaiDate } from '../../../features/articles/application/radar-daily.mjs';
 import { readDailySocialManifest } from '../../../features/articles/application/daily-social-pipeline.mjs';
 
 export async function handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config, radar,
@@ -236,7 +236,26 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
       const now = Date.now();
       const range = normalizeDailyRange({ from: searchParams.get('from'), to: searchParams.get('to'), preset: searchParams.get('preset') }, now);
       const events = radar?.eventsForRange ? radar.eventsForRange(range.from, range.to, { now }).map(radarEventView) : [];
-      const reportBatch = latestDailyReportBatch(store);
+      const archiveEntries = listDailyBriefBatches(store, 40);
+      const history = archiveEntries.map((entry) => {
+        const manifest = entry.source === 'radar' ? readDailySocialManifest(workspaceRoot, entry.batch) : null;
+        return {
+          batchId: entry.batchId, date: entry.date, batchType: entry.batch.batch_type, source: entry.source,
+          title: entry.hasArticle ? entry.title : (manifest?.publishTitle || manifest?.title || entry.title), batchTitle: entry.batchTitle,
+          hasArticle: entry.hasArticle, hasSocial: Boolean(manifest), socialTitle: manifest?.publishTitle || manifest?.title || '',
+          updatedAt: entry.updatedAt,
+        };
+      }).filter((item) => item.source === 'batch' || item.hasArticle || item.hasSocial);
+      const latestBatchId = history[0]?.batchId || null;
+      const requestedBatchId = String(searchParams.get('batchId') || '').trim();
+      let reportBatch = null;
+      if (requestedBatchId) {
+        const entry = archiveEntries.find((item) => item.batchId === requestedBatchId);
+        if (!entry || !history.some((item) => item.batchId === requestedBatchId)) return respond(json, response, 404, { error: '往期早报不存在或已不可读取' });
+        reportBatch = entry.batch;
+      } else {
+        reportBatch = archiveEntries.find((item) => item.batchId === latestBatchId)?.batch || null;
+      }
       const documents = reportBatch ? store.listDocuments(reportBatch.id).filter((item) => item.kind === 'daily-draft' || item.kind === 'daily-final') : [];
       const jobs = reportBatch ? store.listAiRuns(reportBatch.id, 30).filter((job) => job.type === 'daily').slice(0, 5).map(dailyJobView) : [];
       const socialManifest = reportBatch ? readDailySocialManifest(workspaceRoot, reportBatch) : null;
@@ -255,6 +274,8 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
         range, events,
         batch: reportBatch ? { id: reportBatch.id, title: reportBatch.title, batchDate: reportBatch.batch_date, batchType: reportBatch.batch_type, lifecycleStatus: reportBatch.lifecycle_status } : null,
         documents, jobs, social,
+        latestBatchId, history,
+        archive: reportBatch ? { isPast: reportBatch.id !== latestBatchId, source: reportBatch.batch_type === 'daily' ? 'radar' : 'batch' } : null,
       });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
   }

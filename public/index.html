@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
           <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-social-delivery-theme-2">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-daily-archive-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
@@ -184,6 +184,12 @@
 
     <section class="view" id="view-daily">
       <div class="section-intro"><div><span class="kicker">MORNING BRIEF · HOT RADAR</span></div><p>从热点雷达中选择指定时间范围内的热点事件，基于事件卡事实与来源生成每日早报；不再依赖批次采集、打标或当前批次。</p></div>
+      <div class="daily-archive-bar">
+        <label class="daily-archive-select"><span class="kicker">ARCHIVE</span><b>往期早报</b><select id="daily-archive-select" aria-label="选择往期早报"></select></label>
+        <span class="daily-archive-count" id="daily-archive-count"></span>
+        <button type="button" class="text-button" id="daily-archive-latest" hidden>返回最新早报</button>
+      </div>
+      <div class="daily-archive-banner" id="daily-archive-banner" hidden></div>
       <div class="creation-steps" id="daily-creation-steps" aria-label="每日早报生成步骤"><span class="active" data-step="1"><b>01</b>选择时间范围与事件</span><span data-step="2"><b>02</b>确认并生成</span><span data-step="3"><b>03</b>查看早报结果</span></div>
       <div id="daily-job-history" class="daily-job-history" aria-live="polite"></div>
       <div class="daily-layout">
@@ -1156,6 +1162,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261222-social-delivery-theme-2"></script>
+  <script type="module" src="/src/main.js?v=20261222-daily-archive-2"></script>
 </body>
 </html>

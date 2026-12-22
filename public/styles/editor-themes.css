@@ -473,3 +473,18 @@ body.editor-focus #editor-focus-mode{border-color:var(--red);background:var(--re
 .daily-social-delivery-host .social-gallery{min-width:0;max-width:100%}
 .daily-social-delivery-host .social-gallery-film{max-width:100%}
 @media(max-width:1050px){.daily-social-delivery-host .social-delivery-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* 每日早报归档：新版隐藏每日容器 + 历史批次里的旧版早报统一回看 */
+.daily-archive-bar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle)}
+.daily-archive-select{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 360px;color:var(--muted);font-size:12px}
+.daily-archive-select b{flex:0 0 auto;color:var(--ink-strong);font-size:13px}
+.daily-archive-select select{min-width:0;min-height:34px;max-width:min(480px,60vw);padding:5px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink);font-size:12px}
+.daily-archive-select select:disabled{color:var(--muted);background:var(--paper-deep)}
+.daily-archive-count{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap}
+.daily-archive-banner{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin:0 0 12px;padding:9px 13px;border-left:3px solid var(--blue);background:var(--surface-subtle);color:var(--muted);font-size:12px;line-height:1.6}
+.daily-archive-banner b{color:var(--ink-strong)}
+.daily-archive-banner[hidden]{display:none}
+@media(max-width:760px){.daily-archive-bar{align-items:flex-start}.daily-archive-select{flex-basis:100%;flex-wrap:wrap;align-items:flex-start}.daily-archive-select select{width:100%;max-width:100%;flex:1 1 100%}.daily-archive-count{margin-left:0}}
+
+/* 早报 Markdown 预览中的长链接/长图地址在窄屏必须可折行，避免撑宽整页 */
+.daily-result pre{max-width:100%;overflow-wrap:anywhere;word-break:break-word}

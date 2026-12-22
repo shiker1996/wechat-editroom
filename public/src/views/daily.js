@@ -15,6 +15,7 @@ let dailyStage=1;
 let rangeRequest=0;
 let socialDeliveryView=null;
 let socialDeliveryToken=0;
+let selectedArchiveBatchId="";
 let hasArticle=false;
 let hasSocial=false;
 let currentRange={from:null,to:null,preset:"24h",label:""};
@@ -221,17 +222,19 @@ function renderJobs() {
   }).join("");
 }
 
-function requestDaily(range=null) {
+function requestDaily(range=null,{batchId=""}={}) {
   const params=new URLSearchParams();
   if(range?.from)params.set("from",String(range.from));
   if(range?.to)params.set("to",String(range.to));
   if(range?.preset)params.set("preset",String(range.preset));
+  if(batchId)params.set("batchId",String(batchId));
   const query=params.toString();
   return request(query?`/api/daily?${query}`:"/api/daily");
 }
 
 function applyServerData(data,{keepSelection=true}={}) {
   dailyData=data;
+  selectedArchiveBatchId=String(data.batch?.id||"");
   currentRange=data.range||currentRange;
   if(keepSelection){
     for(const id of [...selectedEvents.keys()]){
@@ -240,6 +243,36 @@ function applyServerData(data,{keepSelection=true}={}) {
     }
   }
   renderRangeControls();
+}
+
+function renderArchive() {
+  const select=document.getElementById("daily-archive-select");
+  const count=document.getElementById("daily-archive-count");
+  const latestButton=document.getElementById("daily-archive-latest");
+  const banner=document.getElementById("daily-archive-banner");
+  if(!select)return;
+  const history=Array.isArray(dailyData?.history)?dailyData.history:[];
+  const groups=[{source:"radar",label:"雷达每日早报"},{source:"batch",label:"历史批次早报"}];
+  select.innerHTML=history.length?groups.map((group)=>{
+    const items=history.filter((item)=>item.source===group.source);
+    if(!items.length)return "";
+    return `<optgroup label="${group.label}">${items.map((item)=>`<option value="${escapeHtml(item.batchId)}">${escapeHtml(item.date)} · ${escapeHtml(item.title)}</option>`).join("")}</optgroup>`;
+  }).join(""):'<option value="">暂无往期早报</option>';
+  const currentBatchId=String(dailyData?.batch?.id||"");
+  if(currentBatchId)select.value=currentBatchId;
+  select.disabled=!history.length;
+  if(count)count.textContent=history.length?`共 ${history.length} 期归档`:"";
+  const isPast=Boolean(dailyData?.archive?.isPast);
+  if(latestButton)latestButton.hidden=!isPast;
+  if(banner){
+    if(isPast){
+      const sourceLabel=dailyData.archive.source==="batch"?"历史批次早报":"雷达每日早报";
+      banner.hidden=false;
+      banner.innerHTML=`<span>正在查看往期早报 · <b>${escapeHtml(dailyData.batch?.batchDate||"")}</b> · ${escapeHtml(sourceLabel)}</span><span>调整事件后可生成今日早报，或返回最新早报。</span>`;
+    }else{
+      banner.hidden=true;banner.innerHTML="";
+    }
+  }
 }
 
 async function changeRange(range) {
@@ -251,6 +284,7 @@ async function changeRange(range) {
     const data=await requestDaily(range);
     if(token!==rangeRequest)return;
     applyServerData(data);
+    renderArchive();
     renderEvents();
     renderJobs();
   } catch(error) {
@@ -263,7 +297,7 @@ async function changeRange(range) {
 async function refreshJobs() {
   if(!dailyData||!currentRange.from)return;
   try {
-    const data=await requestDaily(currentRange);
+    const data=await requestDaily(currentRange,{batchId:selectedArchiveBatchId});
     dailyData={...dailyData,jobs:data.jobs||[]};
     renderJobs();
   } catch {}
@@ -306,7 +340,7 @@ async function openDailyEditor() {
   if(!batch)return toast("还没有可进入编辑器的早报终稿","error");
   state.activeBatchId=batch.id;
   if(!state.batches.some((item)=>item.id===batch.id)){
-    state.batches.push({...batch,batch_date:batch.batchDate,batch_type:"daily",lifecycle_status:"active"});
+    state.batches.push({...batch,batch_date:batch.batchDate,batch_type:batch.batchType||"daily",lifecycle_status:batch.lifecycleStatus||"completed"});
   }
   const {renderBatchSwitcher}=await import("./dashboard.js");
   renderBatchSwitcher();
@@ -319,7 +353,7 @@ async function openDailySocialEditor() {
   if(!social?.candidateId||!batch)return toast("还没有可进入图文编辑器的早报图文","error");
   state.activeBatchId=batch.id;
   if(!state.batches.some((item)=>item.id===batch.id)){
-    state.batches.push({...batch,batch_date:batch.batchDate,batch_type:"daily",lifecycle_status:"active"});
+    state.batches.push({...batch,batch_date:batch.batchDate,batch_type:batch.batchType||"daily",lifecycle_status:batch.lifecycleStatus||"active"});
   }
   const {renderBatchSwitcher}=await import("./dashboard.js");
   renderBatchSwitcher();
@@ -414,6 +448,11 @@ function bind() {
   });
   document.getElementById("daily-open-editor").addEventListener("click",()=>openDailyEditor().catch((error)=>toast(error.message,"error")));
   document.getElementById("daily-social-editor").addEventListener("click",()=>openDailySocialEditor().catch((error)=>toast(error.message,"error")));
+  document.getElementById("daily-archive-select").addEventListener("change",(event)=>{
+    const batchId=event.target.value;if(!batchId)return;
+    loadDaily(null,{batchId});
+  });
+  document.getElementById("daily-archive-latest").addEventListener("click",()=>loadDaily(null));
 }
 
 async function loadDaily(range=null,options={}) {
@@ -424,7 +463,7 @@ async function loadDaily(range=null,options={}) {
   document.getElementById("daily-provider").innerHTML=providerOptions(state.models?.defaultProvider||"");
   selectedEvents=new Map();
   try {
-    dailyData=await requestDaily(range);
+    dailyData=await requestDaily(range,{batchId:options.batchId||""});
     applyServerData(dailyData,{keepSelection:false});
     await loadStageSkillControls(document.getElementById("daily-stage-skills"),
       "/api/creation-entry-points/batch-daily/stage-skills");
@@ -433,6 +472,7 @@ async function loadDaily(range=null,options={}) {
     setOutputKind(outputKind);
     renderEvents();
     renderJobs();
+    renderArchive();
     if(!hasResults())setDailyStage(1);
     const runningJob=(dailyData.jobs||[]).find((job)=>job.status==="running"||job.status==="queued");
     if(runningJob&&!dailyGenerating){

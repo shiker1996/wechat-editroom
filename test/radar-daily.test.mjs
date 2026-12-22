@@ -5,7 +5,7 @@ import { Store } from '../server/platform/core/store.mjs';
 import { Radar } from '../server/features/collection/application/radar.mjs';
 import {
   normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus,
-  ensureDailyReportBatch, latestDailyReportBatch, dailyJobView,
+  ensureDailyReportBatch, latestDailyReportBatch, listDailyBriefBatches, dailyJobView,
 } from '../server/features/articles/application/radar-daily.mjs';
 import {
   buildMorningBriefFact, morningBriefEditorialDefaults, normalizeMorningBriefStoryboard,
@@ -120,6 +120,43 @@ test('每日早报使用隐藏的 daily 存储容器，不进入批次列表、�
     assert.equal(store.latestActiveBatch().id, regular.id);
     assert.equal(store.db.prepare("SELECT COUNT(*) n FROM batches WHERE batch_type='daily'").get().n >= 1, true);
   } finally { store.close(); }
+});
+
+test('往期早报归档统一列出新版早报与历史批次旧版早报，且不放开普通批次列表', () => {
+  const store = new Store(':memory:');
+  try {
+    const legacyOld = store.createBatch({ date: '2026-08-24', title: '2026-08-24 每日选题', requestedTracks: ['article'] });
+    store.saveDocument({ batchId: legacyOld.id, kind: 'daily-final', title: '旧版早报标题', content: '# 旧版早报\n正文', status: 'finalized' });
+    const legacyDraftOnly = store.createBatch({ date: '2026-08-20', title: '仅草稿早报', requestedTracks: ['article'] });
+    store.saveDocument({ batchId: legacyDraftOnly.id, kind: 'daily-draft', title: '仅草稿标题', content: '# 草稿', status: 'draft' });
+    const ordinary = store.createBatch({ date: '2026-08-18', title: '普通文章批次', requestedTracks: ['article'] });
+    store.saveDocument({ batchId: ordinary.id, kind: 'final', title: '普通文章', content: '# 普通文章\n正文', status: 'finalized' });
+    const report = ensureDailyReportBatch(store, '2026-12-22');
+    store.saveDocument({ batchId: report.id, kind: 'daily-final', title: '新版早报标题', content: '# 新版早报\n正文', status: 'finalized' });
+    const legacySameDay = store.createBatch({ date: '2026-12-22', title: '同日旧版早报批次', requestedTracks: ['article'] });
+    store.saveDocument({ batchId: legacySameDay.id, kind: 'daily-final', title: '同日旧版早报', content: '# 同日旧版\n正文', status: 'finalized' });
+    const rows = listDailyBriefBatches(store);
+    assert.deepEqual(rows.map((item) => item.batchId), [report.id, legacySameDay.id, legacyOld.id, legacyDraftOnly.id], '同日优先新版；旧版含终稿或草稿；普通文章批次不入归档');
+    assert.equal(rows[0].source, 'radar');
+    assert.equal(rows[0].title, '新版早报标题');
+    assert.equal(rows[1].source, 'batch');
+    assert.equal(rows[3].hasArticle, false, '只有草稿的旧批次仍可回看，但不伪造终稿');
+    assert.equal(rows[3].title, '仅草稿标题');
+    assert.equal(rows.some((item) => item.batchId === ordinary.id), false);
+    assert.equal(listDailyBriefBatches(store, 2).length, 2);
+    assert.equal(store.listBatches(20).some((item) => item.id === report.id), false, '归档回看不改变隐藏 daily 容器规则');
+  } finally { store.close(); }
+});
+
+test('GET /api/daily 支持按 batchId 回看往期早报并返回归档元信息', () => {
+  const routes = fs.readFileSync(new URL('../server/platform/http/routes/task-routes.mjs', import.meta.url), 'utf8');
+  assert.match(routes, /const archiveEntries = listDailyBriefBatches\(store, 40\)/);
+  assert.match(routes, /searchParams\.get\('batchId'\)/);
+  assert.match(routes, /\.filter\(\(item\) => item\.source === 'batch' \|\| item\.hasArticle \|\| item\.hasSocial\)/, '没有文档也没有图文的空每日容器不进入往期归档');
+  assert.match(routes, /if \(!entry \|\| !history\.some\(\(item\) => item\.batchId === requestedBatchId\)\) return respond\(json, response, 404, \{ error: '往期早报不存在或已不可读取' \}\)/);
+  assert.match(routes, /latestBatchId, history,/);
+  assert.match(routes, /archive: reportBatch \? \{ isPast: reportBatch\.id !== latestBatchId, source:/);
+  assert.match(routes, /hasSocial: Boolean\(manifest\), socialTitle:/);
 });
 
 test('雷达来源早报在生成链路中跳过批次补卡，并记录来源、范围与事件快照', () => {

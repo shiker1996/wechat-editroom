@@ -1,4 +1,4 @@
-﻿import { readStyles } from "./style-fixture.mjs";
+import { readStyles } from "./style-fixture.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -145,6 +145,26 @@ test('图文成片的浅色/深色配色沿用工具图文的主题覆盖，早�
   assert.match(tokens,/--editor-code-surface: #f5f7f9;[\s\S]*?:root\[data-ui-theme="dark"\] \{[\s\S]*?--editor-code-surface: #18232d;/,'浅色主题的编辑器代码表面为浅色，深色主题单独覆盖');
   assert.doesNotMatch(tokens,/Light themes: 图文成片[\s\S]*?--social-social-delivery-surface: var\(--surface\)/,'不为早报另建一套脱离工具图文主题覆盖的浅色色板');
   assert.match(shared,/data-sd="gallery-image"/);
+});
+
+test('每日早报提供往期归档，可回看新版雷达早报与历史批次旧版早报',()=>{
+  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  const daily=fs.readFileSync(new URL('../public/src/views/daily.js',import.meta.url),'utf8');
+  const css=fs.readFileSync(new URL('../public/styles/editor-themes.css',import.meta.url),'utf8');
+  assert.match(html,/id="daily-archive-select"[^>]*aria-label="选择往期早报"/);
+  assert.match(html,/id="daily-archive-latest"[^>]*hidden/);
+  assert.match(html,/id="daily-archive-banner"[^>]*hidden/);
+  assert.match(daily,/function renderArchive\(\)/);
+  assert.match(daily,/requestDaily\(range,\{batchId:options\.batchId\|\|""\}\)/);
+  assert.match(daily,/dailyData\?\.archive\?\.isPast/);
+  assert.match(daily,/history\.filter\(\(item\)=>item\.source===group\.source\)/,'归档按新版雷达/历史批次分组');
+  assert.match(daily,/daily-archive-select"\)\.addEventListener\("change"/);
+  assert.match(daily,/daily-archive-latest"\)\.addEventListener\("click",\(\)=>loadDaily\(null\)\)/);
+  assert.match(daily,/batch_type:batch\.batchType\|\|"daily"/,'旧批次打开编辑器时保留真实批次类型');
+  assert.match(daily,/requestDaily\(currentRange,\{batchId:selectedArchiveBatchId\}\)/,'归档视图刷新任务历史不得跳回最新早报');
+  assert.match(css,/\.daily-archive-bar\{/);
+  assert.match(css,/\.daily-archive-banner\[hidden\]\{display:none\}/);
+  assert.match(css,/\.daily-archive-select select\{/);
 });
 
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{

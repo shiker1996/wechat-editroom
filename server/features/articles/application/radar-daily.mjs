@@ -162,6 +162,44 @@ export function latestDailyReportBatch(store) {
   return row ? store.getBatch(row.id) : null;
 }
 
+/**
+ * 往期早报归档：新版雷达早报（batch_type='daily'）与历史批次里保存过的
+ * daily-final / daily-draft 旧版批次早报统一列出，按日期倒序；同一天优先新版。
+ * 返回条目不改变批次可见性，普通批次列表仍排除 daily 存储容器。
+ */
+export function listDailyBriefBatches(store, limit = 40) {
+  const dailyRows = store.db.prepare("SELECT * FROM batches WHERE batch_type='daily'").all();
+  const legacyRows = store.db.prepare(`SELECT b.* FROM batches b
+    WHERE b.batch_type<>'daily' AND EXISTS (
+      SELECT 1 FROM documents d WHERE d.batch_id=b.id AND d.kind IN ('daily-final','daily-draft')
+    )`).all();
+  const combined = [
+    ...dailyRows.map((row) => ({ row, source: 'radar' })),
+    ...legacyRows.map((row) => ({ row, source: 'batch' })),
+  ].sort((a, b) => String(b.row.batch_date || '').localeCompare(String(a.row.batch_date || ''))
+    || (a.source === b.source ? 0 : a.source === 'radar' ? -1 : 1)
+    || String(b.row.created_at || '').localeCompare(String(a.row.created_at || '')));
+  const seen = new Set();
+  const entries = [];
+  for (const { row, source } of combined) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    const batch = store.getBatch(row.id);
+    if (!batch) continue;
+    const docs = store.listDocuments(row.id).filter((item) => item.kind === 'daily-final' || item.kind === 'daily-draft');
+    const final = docs.find((item) => item.kind === 'daily-final');
+    const draft = docs.find((item) => item.kind === 'daily-draft');
+    entries.push({
+      batch, source, batchId: row.id, date: row.batch_date || row.created_at?.slice(0, 10) || '',
+      batchTitle: row.title || '', title: final?.title || draft?.title || row.title || '每日早报',
+      hasArticle: Boolean(final),
+      updatedAt: final?.updated_at || final?.created_at || row.updated_at || row.created_at || '',
+    });
+    if (entries.length >= limit) break;
+  }
+  return entries;
+}
+
 export function dailyJobView(job) {
   let parsed = {};
   try { parsed = JSON.parse(job.result_json || '{}'); } catch {}
