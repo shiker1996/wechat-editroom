@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
           <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-radar-curated-batch-fix-1">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-daily-article-social-2">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
@@ -25,6 +25,7 @@
           <button class="nav-item" aria-label="热点雷达" data-view="radar"><span class="nav-icon" data-icon="雷" aria-hidden="true"></span><span class="nav-label">热点雷达</span></button>
           <button class="nav-item" aria-label="批次管理" data-view="batches"><span class="nav-icon" data-icon="批" aria-hidden="true"></span><span class="nav-label">批次管理</span></button>
           <button class="nav-item" aria-label="选题总览" data-view="overview"><span class="nav-icon" data-icon="选" aria-hidden="true"></span><span class="nav-label">选题总览</span></button>
+          <button class="nav-item" aria-label="每日早报" data-view="daily"><span class="nav-icon" data-icon="早" aria-hidden="true"></span><span class="nav-label">每日早报</span></button>
           <button class="nav-item" aria-label="内容日历" data-view="calendar"><span class="nav-icon" data-icon="历" aria-hidden="true"></span><span class="nav-label">内容日历</span></button>
         </div>
       </details>
@@ -43,7 +44,6 @@
           <button class="nav-item" aria-label="文章编辑器" data-view="editor"><span class="nav-icon" data-icon="编" aria-hidden="true"></span><span class="nav-label">文章编辑器</span></button>
           <button class="nav-item" aria-label="公众号排版" data-view="preview"><span class="nav-icon" data-icon="排" aria-hidden="true"></span><span class="nav-label">公众号排版</span></button>
           <button class="nav-item" aria-label="文章封面图" data-view="cover"><span class="nav-icon" data-icon="封" aria-hidden="true"></span><span class="nav-label">文章封面图</span></button>
-          <button class="nav-item" aria-label="每日早报" data-view="daily"><span class="nav-icon" data-icon="早" aria-hidden="true"></span><span class="nav-label">每日早报</span></button>
         </div>
       </details>
       <details class="nav-group" data-nav-group="social-production">
@@ -184,7 +184,7 @@
 
     <section class="view" id="view-daily">
       <div class="section-intro"><div><span class="kicker">MORNING BRIEF · HOT RADAR</span></div><p>从热点雷达中选择指定时间范围内的热点事件，基于事件卡事实与来源生成每日早报；不再依赖批次采集、打标或当前批次。</p></div>
-      <div class="creation-steps" id="daily-creation-steps" aria-label="每日早报生成步骤"><span class="active" data-step="1"><b>01</b>选择时间范围与事件</span><span data-step="2"><b>02</b>确认并生成</span><span data-step="3"><b>03</b>查看文章草稿</span></div>
+      <div class="creation-steps" id="daily-creation-steps" aria-label="每日早报生成步骤"><span class="active" data-step="1"><b>01</b>选择时间范围与事件</span><span data-step="2"><b>02</b>确认并生成</span><span data-step="3"><b>03</b>查看早报结果</span></div>
       <div id="daily-job-history" class="daily-job-history" aria-live="polite"></div>
       <div class="daily-layout">
         <section class="panel daily-picker-panel daily-stage-panel" data-daily-stage-panel="1">
@@ -206,14 +206,20 @@
           <header class="daily-production-head"><div><span class="kicker">PRODUCTION REVIEW</span><h3>确认事件覆盖与成稿设置</h3><small>AI 将依据所选热点事件的事实卡与来源归纳，不改写未核实信息</small></div><span class="daily-step-badge">STEP 02</span></header>
           <div class="daily-production-grid">
             <section class="daily-review-column"><div class="daily-column-label"><b>覆盖确认</b><span>01 / REVIEW</span></div><div id="daily-confirmation-summary" class="daily-confirmation-summary"></div><div id="daily-readiness" class="daily-readiness">请选择 2 个以上热点事件。</div></section>
-            <section class="daily-settings-column"><div class="daily-column-label"><b>成稿配置</b><span>02 / SETTINGS</span></div><label class="daily-provider">成稿模型<select id="daily-provider"></select></label><details class="stage-skill-settings creation-stage-settings"><summary><span>标题、审阅、自然化与 SEO</span><b>加工阶段</b></summary><div id="daily-stage-skills" class="stage-skill-list" aria-busy="true"></div></details></section>
+            <section class="daily-settings-column"><div class="daily-column-label"><b>成稿配置</b><span>02 / SETTINGS</span></div><fieldset class="daily-output-kinds"><legend>早报形式</legend><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="article" checked><span><b>早报文章</b><small>完整早报稿，可进入文章编辑器继续精修、排版与封面</small></span></label><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="social"><span><b>早报图文</b><small>每日速览卡片：封面、热点内页与结尾，可直接导出图片</small></span></label></fieldset><label class="daily-provider">成稿模型<select id="daily-provider"></select></label><details class="stage-skill-settings creation-stage-settings" id="daily-article-skills"><summary><span>标题、审阅、自然化与 SEO</span><b>加工阶段</b></summary><div id="daily-stage-skills" class="stage-skill-list" aria-busy="true"></div></details><p class="daily-social-note" id="daily-social-note" hidden>图文模式会先用所选事件策划 2–5 页内容，再生成封面、内容页与结尾卡片（共 4–7 张 1080×1440 PNG）。不复用文章排版与封面流程，结果可直接下载发布。</p></section>
           </div>
-          <div class="daily-stage-actions"><button type="button" class="outline-button" id="daily-back-selection">← 返回调整</button><button type="button" class="primary-button daily-generate-button" id="generate-daily" disabled>确认并生成早报 <span>→</span></button></div>
+          <div class="daily-stage-actions"><button type="button" class="outline-button" id="daily-back-selection">← 返回调整</button><button type="button" class="primary-button daily-generate-button" id="generate-daily" disabled>确认并生成早报文章 →</button></div>
           <div id="daily-job-status" class="daily-job-status"></div>
         </section>
+        <div class="daily-result-tabs" id="daily-result-tabs" data-daily-stage-panel="3" hidden><span>查看结果</span><button type="button" class="daily-result-tab" data-daily-result-kind="article">早报文章</button><button type="button" class="daily-result-tab" data-daily-result-kind="social">早报图文</button></div>
         <section id="daily-result" class="panel daily-result daily-stage-panel" data-daily-stage-panel="3" hidden>
           <div class="workspace-head"><div><span class="kicker">MORNING BRIEF DRAFT</span><h3 id="daily-result-title">早报终稿</h3><small>第 3 步 · 草稿已保存，可继续精修或直接排版</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-revise-selection">← 调整事件选择</button><button type="button" class="outline-button" id="copy-daily-result">复制 Markdown</button><button type="button" class="primary-button" id="daily-open-editor">到文章编辑器 →</button></div></div>
           <pre id="daily-result-content"></pre>
+        </section>
+        <section id="daily-social-result" class="panel daily-social-result daily-stage-panel" data-daily-stage-panel="3" hidden>
+          <div class="workspace-head"><div><span class="kicker">MORNING BRIEF CARDS</span><h3 id="daily-social-title">早报图文</h3><small id="daily-social-subtitle">第 3 步 · 图文卡片已生成，可逐页下载或发布</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-social-revise">← 调整事件选择</button><a class="outline-button" id="daily-social-html" target="_blank" rel="noopener">查看 HTML</a></div></div>
+          <div id="daily-social-summary" class="daily-social-summary"></div>
+          <div id="daily-social-grid" class="daily-social-grid"></div>
         </section>
       </div>
     </section>
@@ -1151,6 +1157,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261222-radar-curated-batch-fix-1"></script>
+  <script type="module" src="/src/main.js?v=20261222-daily-article-social-2"></script>
 </body>
 </html>

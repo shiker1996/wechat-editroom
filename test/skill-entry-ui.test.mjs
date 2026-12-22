@@ -32,7 +32,7 @@ test('autonomous writing and batch daily expose the same per-run stage skill flo
   assert.match(tutorial,/independent-writing\/stage-skills/);
   assert.match(tutorial,/input\.stageSkills=selectedStageSkills/);
   assert.match(daily,/batch-daily\/stage-skills/);
-  assert.match(daily,/const stageSkills=selectedStageSkills\(/);
+  assert.match(daily,/selectedStageSkills\(document\.getElementById\("daily-stage-skills"\)\)/);
   assert.match(daily,/stageSkills,/);
   assert.match(server,/entryPoint: 'independent-writing',[\s\S]*?requested: input\.stageSkills/);
   assert.match(server,/entryPoint: 'batch-daily',[\s\S]*?requested: requestedStages/);
@@ -77,6 +77,27 @@ test('每日早报从热点雷达时间范围取事件，不再依赖批次选�
   assert.match(routes,/pathname === '\/api\/daily'/);
   assert.match(routes,/radar\.eventsForRange\(range\.from, range\.to, \{ now \}\)/);
   assert.match(routes,/source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range/);
+});
+
+test('每日早报第二步支持文章与图文二选一，图文结果独立展示与下载',()=>{
+  const routes=fs.readFileSync(new URL('../server/platform/http/routes/task-routes.mjs',import.meta.url),'utf8');
+  const repo=fs.readFileSync(new URL('../server/platform/persistence/repositories/ai-run-repository.mjs',import.meta.url),'utf8');
+  assert.match(html,/name="daily-output-kind" value="article" checked/);
+  assert.match(html,/name="daily-output-kind" value="social"/);
+  assert.match(html,/id="daily-social-note"/);
+  assert.match(html,/id="daily-social-result"/);
+  assert.match(html,/id="daily-social-grid"/);
+  assert.match(daily,/const stageSkills=kind==="article"\?selectedStageSkills/);
+  assert.match(daily,/outputKind:kind/);
+  assert.match(daily,/renderSocial\(hasSocial\?social:null\)/);
+  assert.match(daily,/renderLatest\(dailyData\.documents\|\|\[\],dailyData\.social\|\|null\)/);
+  assert.match(daily,/download="\$\{escapeHtml\(image\.name/);
+  assert.match(routes,/const outputKind = input\.outputKind === 'social' \? 'social' : 'article'/);
+  assert.match(routes,/outputKind,/);
+  assert.match(routes,/socialImageMatch = pathname\.match/);
+  assert.match(routes,/socialHtmlMatch = pathname\.match/);
+  assert.match(routes,/readDailySocialManifest\(workspaceRoot, reportBatch\)/);
+  assert.match(repo,/outputKind === 'social'/);
 });
 
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{

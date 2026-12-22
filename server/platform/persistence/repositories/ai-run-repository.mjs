@@ -1,12 +1,15 @@
 export class AiRunRepository {
   constructor(db) { this.db = db; }
 
-  create({ id, batchId, type, provider, queued = false, focuses = [] }) {
+  create({ id, batchId, type, provider, queued = false, focuses = [], outputKind = 'article' }) {
     const now = new Date().toISOString();
+    const initial = type === 'daily' && outputKind === 'social'
+      ? { outputKind: 'social', ...(Array.isArray(focuses) && focuses.length ? { focuses } : {}) }
+      : type === 'daily' && Array.isArray(focuses) && focuses.length ? { focuses } : {};
     this.db.prepare(`INSERT INTO ai_runs (id,batch_id,type,provider,status,progress,result_json,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?)`).run(id, batchId, type, provider,
         queued ? 'queued' : 'running', queued ? '排队等待执行' : '准备执行',
-        JSON.stringify(type === 'daily' && Array.isArray(focuses) && focuses.length ? { focuses } : {}), now, now);
+        JSON.stringify(initial), now, now);
     return this.get(id);
   }
 

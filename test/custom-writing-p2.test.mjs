@@ -44,7 +44,8 @@ test('导航收口到聚合选题总览并保留文章类型筛选',()=>{
   assert.match(html,/data-view="overview"[^>]*>[\s\S]*?nav-label">选题总览/);
   assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作/);
   assert.match(html,/data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
-  assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作[\s\S]*data-view="tutorial"[^>]*>[\s\S]*?nav-label">自主写作[\s\S]*data-view="daily"[^>]*>[\s\S]*?nav-label">每日早报/);
+  assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作[\s\S]*data-view="tutorial"[^>]*>[\s\S]*?nav-label">自主写作/);
+  assert.match(html,/data-view="overview"[^>]*>[\s\S]*?nav-label">选题总览[\s\S]*data-view="daily"[^>]*>[\s\S]*?nav-label">每日早报[\s\S]*data-view="calendar"/);
   assert.match(topicOverview,/data-article-type="hotspot">热点事件/);
   assert.match(topicOverview,/data-article-type="independent">自主写作/);
 });

@@ -13,9 +13,11 @@ import { resolveStableBatchEvents } from '../../../features/research/application
 import { tagsOf } from '../../../features/research/domain/hotspot-clustering.mjs';
 import { computeFinalScore, TOPIC_SCORING_FORMULA_VERSION } from '../../../shared/domain/topic-scoring.mjs';
 import { normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus, ensureDailyReportBatch, latestDailyReportBatch, dailyJobView, shanghaiDate } from '../../../features/articles/application/radar-daily.mjs';
+import { readDailySocialManifest, dailySocialDir } from '../../../features/articles/application/daily-social-pipeline.mjs';
 
 export async function handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config, radar,
   batchWorkdir, batchMaxAgeHours }) {
+  const workspaceRoot = config?.workspaceRoot || root || process.cwd();
   const externalStageMatch = pathname.match(/^\/api\/batches\/([^/]+)\/external\/research-stage\/(prepare|submit)$/);
   if (externalStageMatch && request.method === 'POST') {
     const batchId = decodeURIComponent(externalStageMatch[1]);
@@ -229,6 +231,32 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
     const blocked=pipelineFailureGate(batchId,['collect','tag'],'生成事件卡');if(blocked)return respond(json,response,409,blocked);
     return respond(json, response, 202, aiJobs.start({ batchId, provider: input.provider, type: 'event-cards', force: Boolean(input.force) }));
   }
+  const socialHtmlMatch = pathname.match(/^\/api\/daily\/social\/html$/);
+  if (socialHtmlMatch && request.method === 'GET') {
+    const reportBatch = latestDailyReportBatch(store);
+    const manifest = reportBatch ? readDailySocialManifest(workspaceRoot, reportBatch) : null;
+    if (!reportBatch || !manifest) return respond(json, response, 404, { error: '还没有生成早报图文' });
+    const dir = dailySocialDir(workspaceRoot, reportBatch);
+    const file = path.join(dir, path.basename(manifest.html || 'daily-brief.html'));
+    if (!fs.existsSync(file)) return respond(json, response, 404, { error: '早报图文 HTML 不存在' });
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    response.end(fs.readFileSync(file));
+    return true;
+  }
+  const socialImageMatch = pathname.match(/^\/api\/daily\/social\/image\/([^/]+)$/);
+  if (socialImageMatch && request.method === 'GET') {
+    const reportBatch = latestDailyReportBatch(store);
+    const manifest = reportBatch ? readDailySocialManifest(workspaceRoot, reportBatch) : null;
+    if (!reportBatch || !manifest) return respond(json, response, 404, { error: '还没有生成早报图文' });
+    const dir = dailySocialDir(workspaceRoot, reportBatch);
+    const name = decodeURIComponent(socialImageMatch[1]);
+    if (!manifest.images.some((image) => image.name === name)) return respond(json, response, 404, { error: '早报图文图片不存在' });
+    const file = path.join(dir, 'pages', path.basename(name));
+    if (!fs.existsSync(file)) return respond(json, response, 404, { error: '早报图文图片不存在' });
+    response.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
+    response.end(fs.readFileSync(file));
+    return true;
+  }
   if (pathname === '/api/daily' && request.method === 'GET') {
     try {
       const now = Date.now();
@@ -237,16 +265,26 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
       const reportBatch = latestDailyReportBatch(store);
       const documents = reportBatch ? store.listDocuments(reportBatch.id).filter((item) => item.kind === 'daily-draft' || item.kind === 'daily-final') : [];
       const jobs = reportBatch ? store.listAiRuns(reportBatch.id, 30).filter((job) => job.type === 'daily').slice(0, 5).map(dailyJobView) : [];
+      const socialManifest = reportBatch ? readDailySocialManifest(workspaceRoot, reportBatch) : null;
+      const social = socialManifest ? {
+        ...socialManifest,
+        htmlUrl: '/api/daily/social/html',
+        images: socialManifest.images.map((image) => ({ ...image, url: `/api/daily/social/image/${encodeURIComponent(image.name)}?v=${encodeURIComponent(socialManifest.generatedAt || '')}` })),
+      } : null;
       return respond(json, response, 200, {
         range, events,
         batch: reportBatch ? { id: reportBatch.id, title: reportBatch.title, batchDate: reportBatch.batch_date, batchType: reportBatch.batch_type, lifecycleStatus: reportBatch.lifecycle_status } : null,
-        documents, jobs,
+        documents, jobs, social,
       });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
   }
   if (pathname === '/api/daily' && request.method === 'POST') {
     try {
       const input = await body(request);
+      if (input.outputKind != null && !['article', 'social'].includes(String(input.outputKind))) {
+        return respond(json, response, 400, { error: '早报形式仅支持 article 或 social' });
+      }
+      const outputKind = input.outputKind === 'social' ? 'social' : 'article';
       const now = Date.now();
       const range = normalizeDailyRange({ from: input.from, to: input.to, preset: input.preset }, now);
       const ids = [...new Set((Array.isArray(input.eventIds) ? input.eventIds : []).map(String).filter(Boolean))];
@@ -262,14 +300,14 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
       const reportBatch = ensureDailyReportBatch(store, reportDate);
       const requestedStages = input.stageSkills && typeof input.stageSkills === 'object' ? input.stageSkills : {};
       const hasExplicitStages = Object.values(requestedStages).some((value) => String(value || '').trim());
-      const previousSnapshot = (input.useLatestSkill === true || hasExplicitStages) ? null : store.findLatestGenerationSnapshot({ batchId: reportBatch.id, candidateId: null, purposes: ['daily'] });
-      const stageSelections = previousSnapshot ? null : await resolveArticleStageSkills({ workspaceRoot: root, entryPoint: 'batch-daily', requested: requestedStages });
+      const previousSnapshot = outputKind === 'article' && !(input.useLatestSkill === true || hasExplicitStages) ? store.findLatestGenerationSnapshot({ batchId: reportBatch.id, candidateId: null, purposes: ['daily'] }) : null;
+      const stageSelections = outputKind === 'article' ? (previousSnapshot ? null : await resolveArticleStageSkills({ workspaceRoot: root, entryPoint: 'batch-daily', requested: requestedStages })) : null;
       const retryFocuses = selected.map((event) => ({ dimension: 'event', key: String(event.id), label: event.title || '', from: range.from, to: range.to }));
       const job = aiJobs.start({
         batchId: reportBatch.id, provider: previousSnapshot ? null : input.provider, type: 'daily', snapshotId: previousSnapshot?.id || null,
-        stageSelections, focuses: retryFocuses, source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range,
+        stageSelections, focuses: retryFocuses, source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range, outputKind,
       });
-      return respond(json, response, 202, { ...job, batch: { id: reportBatch.id, title: reportBatch.title, batchDate: reportBatch.batch_date, batchType: reportBatch.batch_type }, range });
+      return respond(json, response, 202, { ...job, outputKind, batch: { id: reportBatch.id, title: reportBatch.title, batchDate: reportBatch.batch_date, batchType: reportBatch.batch_type }, range });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
   }
   const dailyMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily$/);

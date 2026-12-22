@@ -170,7 +170,7 @@ export function dailyJobView(job) {
       : Array.isArray(parsed.relations) ? parsed.relations : [];
   return {
     id: job.id, status: job.status, progress: job.progress, error: job.error, failure: job.failure || null,
-    provider: job.provider, focuses, source: parsed.source || 'batch',
+    provider: job.provider, focuses, source: parsed.source || 'batch', outputKind: parsed.outputKind === 'social' ? 'social' : 'article',
     range: parsed.range || null, eventIds: parsed.eventIds || [], createdAt: job.created_at, updatedAt: job.updated_at,
   };
 }

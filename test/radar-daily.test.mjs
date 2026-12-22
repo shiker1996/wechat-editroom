@@ -5,8 +5,9 @@ import { Store } from '../server/platform/core/store.mjs';
 import { Radar } from '../server/features/collection/application/radar.mjs';
 import {
   normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus,
-  ensureDailyReportBatch, latestDailyReportBatch,
+  ensureDailyReportBatch, latestDailyReportBatch, dailyJobView,
 } from '../server/features/articles/application/radar-daily.mjs';
+import { normalizeDailySocialPlan, fallbackDailySocialPlan, renderDailySocialHtml } from '../server/features/articles/application/daily-social-pipeline.mjs';
 
 const NOW = Date.parse('2026-12-22T04:00:00.000Z');
 const HOUR = 3600000;
@@ -130,4 +131,54 @@ test('雷达来源早报在生成链路中跳过批次补卡，并记录来源�
   assert.match(routes, /if \(selected\.length !== ids\.length\) return respond\(json, response, 409/);
   assert.match(routes, /ensureDailyReportBatch\(store, reportDate\)/);
   assert.match(routes, /id: reportBatch\.id, title: reportBatch\.title/);
+});
+
+test('早报图文把模型方案归一化为封面+内容页+结尾，并在缺失时回退到事件卡排版', () => {
+  const events = [
+    radarNewsItem(sampleEvent()),
+    radarNewsItem(sampleEvent({ id: 'event-2', title: 'Anthropic 回应开发者质疑', time: NOW - 2 * HOUR, score: 56, tags: { category: '政策与公共议题', subjects: ['Anthropic', '开发者'], actions: ['争议回应'], occasions: ['社交讨论'] } })),
+  ];
+  const range = normalizeDailyRange({}, NOW);
+  const plan = normalizeDailySocialPlan({
+    title: ' AI 早报：<三件事> ', subtitle: '一条导语',
+    highlights: ['要点一', '要点二', '要点三'],
+    pages: [
+      { kicker: '模型', title: '第一页', summary: '第一页摘要', points: ['第一条', '第二条'], event_ids: ['event-1'] },
+      { kicker: '回应', title: '第二页', summary: '第二页摘要', points: ['只有一条'], event_ids: ['event-2', 'not-selected'] },
+    ],
+    ending: { title: '结尾', takeaway: '趋势判断', question: '你会先试哪个？' },
+  }, events, range, '2026-12-22');
+  assert.equal(plan.title, 'AI 早报：<三件事>');
+  assert.equal(plan.pages.length, 2);
+  assert.deepEqual(plan.pages[1].eventIds, ['event-2'], '未知事件 ID 必须被过滤');
+  assert.ok(plan.pages[0].sources.length >= 1);
+  assert.equal(plan.pages[0].sources[0].url, 'https://example.com/claude');
+  const html = renderDailySocialHtml(plan, { date: '2026-12-22', range, eventCount: events.length });
+  assert.equal((html.match(/<section class="page /g) || []).length, 4, '封面 + 2 个内容页 + 结尾 = 4 页');
+  assert.match(html, /AI 早报：&lt;三件事&gt;/, '标题必须转义');
+  assert.doesNotMatch(html, /<script/i);
+  const fallback = fallbackDailySocialPlan(events, range, '2026-12-22');
+  assert.match(fallback.title, /12月22日热点早报/);
+  assert.ok(fallback.pages.length >= 2);
+  const normalized = normalizeDailySocialPlan({}, events, range, '2026-12-22');
+  assert.ok(normalized.pages.length >= 2, '方案缺页时回退为事件卡自动排版');
+  assert.ok(normalized.allSources.length >= 1);
+});
+
+test('每日早报任务持久化与视图保留文章/图文类型，失败任务可按原类型重试', () => {
+  const store = new Store(':memory:');
+  try {
+    const batch = store.createBatch({ date: '2026-12-22', title: '早报图文测试', requestedTracks: [] });
+    const social = store.createAiRun({ id: 'run-social', batchId: batch.id, type: 'daily', provider: 'p', queued: true, focuses: [{ dimension: 'event', key: 'e1' }], outputKind: 'social' });
+    assert.equal(JSON.parse(social.result_json).outputKind, 'social');
+    assert.deepEqual(JSON.parse(social.result_json).focuses, [{ dimension: 'event', key: 'e1' }]);
+    const article = store.createAiRun({ id: 'run-article', batchId: batch.id, type: 'daily', provider: 'p', queued: true, focuses: [{ dimension: 'event', key: 'e1' }] });
+    assert.equal(JSON.parse(article.result_json).outputKind, undefined, '文章任务保持历史 result_json 形状');
+    const view = dailyJobView({ id: 'run-social', status: 'failed', progress: '失败', error: 'x', provider: 'p', result_json: social.result_json, created_at: 'a', updated_at: 'b' });
+    assert.equal(view.outputKind, 'social');
+    assert.deepEqual(view.focuses, [{ dimension: 'event', key: 'e1' }]);
+    const done = dailyJobView({ id: 'run-done', status: 'completed', provider: 'p', result_json: JSON.stringify({ source: 'radar', outputKind: 'social', eventIds: ['e1', 'e2'], range: { from: 1, to: 2 }, focuses: [] }), created_at: 'a', updated_at: 'b' });
+    assert.equal(done.outputKind, 'social');
+    assert.deepEqual(done.eventIds, ['e1', 'e2']);
+  } finally { store.close(); }
 });

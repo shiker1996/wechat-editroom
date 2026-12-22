@@ -933,8 +933,9 @@ GET 返回脱敏后的当前运行设置；PUT 更新受支持的 `.env` 字段�
 → 日志
 ## 批次早报
 
-- `GET /api/daily?preset=24h|48h|72h|7d&from=<ms>&to=<ms>`：读取热点雷达在指定时间范围内、事件卡已就绪的热点事件，以及最新的每日早报草稿/终稿、生成记录和隐藏早报容器信息。默认近 24 小时；也支持自定义 `from`/`to`（毫秒时间戳，最长近 7 天，不能晚于当前时间）。事件时间取事件最近一条素材的发布时间/发现时间，事件按热度优先返回。
-- `POST /api/daily`：基于热点雷达所选事件启动每日早报生成（`type=daily`）。请求体：`{"provider":"可选模型配置名","eventIds":["事件ID", "..."],"from":<ms>,"to":<ms>,"preset":"24h|48h|72h|7d","date":"YYYY-MM-DD","stageSkills":{...}}`。需选择 2–12 个当前范围内事件卡就绪的事件；后端把选中事件的事件卡事实、来源与阅读视角快照交给早报管线，不调用批次打标或事件卡补全。同一天复用隐藏的 `batch_type='daily'` 存储容器（`每日早报｜日期`），该容器不出现在 `/api/batches` 列表、批次切换器、`/api/overview` 最新批次或计数中。
+- `GET /api/daily?preset=24h|48h|72h|7d&from=<ms>&to=<ms>`：读取热点雷达在指定时间范围内、事件卡已就绪的热点事件，以及最新的每日早报草稿/终稿、图文卡片清单（`social`，含 `title/subtitle/pages/images/htmlUrl/outputKind`）、生成记录和隐藏早报容器信息。默认近 24 小时；也支持自定义 `from`/`to`（毫秒时间戳，最长近 7 天，不能晚于当前时间）。事件时间取事件最近一条素材的发布时间/发现时间，事件按热度优先返回。
+- `POST /api/daily`：基于热点雷达所选事件启动每日早报生成（`type=daily`）。请求体：`{"provider":"可选模型配置名","eventIds":["事件ID", "..."],"from":<ms>,"to":<ms>,"preset":"24h|48h|72h|7d","date":"YYYY-MM-DD","outputKind":"article|social","stageSkills":{...}}`。需选择 2–12 个当前范围内事件卡就绪的事件；`outputKind` 缺省为 `article`，传 `social` 生成早报图文。后端把选中事件的事件卡事实、来源与阅读视角快照交给早报管线，不调用批次打标或事件卡补全。同一天复用隐藏的 `batch_type='daily'` 存储容器（`每日早报｜日期`），该容器不出现在 `/api/batches` 列表、批次切换器、`/api/overview` 最新批次或计数中。
+- 早报文章（`outputKind=article`）沿用 `daily-draft` / `daily-final` 文档、编辑器、排版与封面链路；早报图文（`outputKind=social`）用所选事件策划 2–5 页内容，渲染为封面 + 内容页 + 结尾的 1080×1440 PNG 卡片（4–7 页），清单、HTML 与图片写入 `articles/<daily批次>/daily/social/`，并登记为 `早报图文` artifacts；不调用文章排版或封面。`GET /api/daily/social/html` 返回最新图文 HTML；`GET /api/daily/social/image/:name` 返回指定卡片 PNG（名称来自 `GET /api/daily` 的 `social.images[].name`）。任务结果 `result_json` / `GET /api/jobs/:id` 与失败记录的 `focuses` 会保留 `outputKind`，重试沿用原形式。
 - `GET /api/batches/:id/daily`：兼容旧批次早报，返回当前批次可选的事件事实卡，以及最近保存的批次早报草稿/终稿。
 - `GET /api/documents/:id/delivery-check` 只读检查已保存的 final 或 daily-final，返回 documentId、updatedAt、eligible（排版资格）、failure、images（total、missing、localSlots）、cover 与 layout。排版版本可为 missing、unknown、changed、pending、stale、current。详情见[交付检查契约](docs/workflows/article-delivery-check.md)。
 - `GET /api/system/usage` 只读返回留存调用统计 count、scopes（批次、候选、分阶段用量、已匹配反馈）、sources（近 14 天订阅运行）及 topic（最新账号选题建议）。不返回输入、输出或输入摘要。费率仅由浏览器保存并换算，详见[用量统计契约](docs/workflows/model-usage.md)。
