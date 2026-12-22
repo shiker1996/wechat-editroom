@@ -444,21 +444,41 @@ function reportTimeline(event,card){
   return {html:`<div class="radar-report-timeline radar-reading-links">${rows}</div>`,count:items.length,fullText:items.filter(item=>item.detail?.chars&&item.detail.method!=="material").length,longSummary:items.filter(item=>item.detail?.method==="material").length,sources:new Set(items.flatMap(item=>(item.origins||[]).map(origin=>origin.label).filter(Boolean).map(sourceBase))).size||new Set(items.flatMap(item=>String(item.sources||"").split(/\s*·\s*/).map(sourceBase).filter(Boolean))).size};
 }
 
+function overviewFacts(card){
+  const facts=(card?.confirmed_facts||[]).map(item=>typeof item==="string"?item:item?.fact||item?.statement||"").map(item=>String(item).trim()).filter(Boolean);
+  if(!facts.length)return "";
+  const list=facts.slice(0,8);
+  return `<section class="radar-fact-brief" aria-label="已确认事实">
+    <header><span class="kicker">CONFIRMED FACTS</span><h5>已确认事实 <small>${facts.length} 条</small></h5><p>只陈述事件卡中已有证据支持的内容；来源与证据边界见下方「事实与边界」。</p></header>
+    <ol class="radar-fact-list">${list.map((fact,index)=>`<li><span class="radar-fact-index" aria-hidden="true">${String(index+1).padStart(2,"0")}</span><span class="radar-fact-text">${esc(fact)}</span></li>`).join("")}</ol>
+    ${facts.length>list.length?`<p class="radar-fact-more">另有 ${facts.length-list.length} 条已确认事实，可在「事实与边界」查看。</p>`:""}
+  </section>`;
+}
+
 function drawerOverview(event,card,progress,history,reportStats){
   const latest=latestProgressOf(card);
   const gains=(card?.source_increment||[]).filter(gain=>gain?.adds);
   const why=card?.background||event.decision?.why||"";
   const counts=event.roleCounts||{};
-  const facts=(card?.confirmed_facts||[]).filter(Boolean).length;
-  const unverified=(card?.unverified||[]).filter(Boolean).length;
+  const factList=(card?.confirmed_facts||[]).filter(Boolean);
+  const unverifiedList=(card?.unverified||[]).map(item=>String(item||"").trim()).filter(Boolean);
+  const disagreementList=(card?.disagreements||[]).map(item=>String(item||"").trim()).filter(Boolean);
+  const facts=factList.length;
+  const unverified=unverifiedList.length;
+  const openItems=[...unverifiedList.slice(0,2).map(text=>({label:"未核实",text})),...disagreementList.slice(0,1).map(text=>({label:"来源分歧",text}))];
   return `<section class="radar-drawer-section" data-drawer-section="overview">
     ${drawerSectionHead("OVERVIEW","事件概览")}
     ${progress}
     <div class="radar-overview-grid">
       <div class="radar-overview-main">
-        ${why?`<p class="radar-overview-summary">${esc(why)}</p>`:""}
+        ${why?`<div class="radar-overview-background"><span class="radar-overview-label">事件背景</span><p class="radar-overview-summary">${esc(why)}</p></div>`:""}
+        ${overviewFacts(card)}
         ${latest?`<div class="radar-latest-progress"><span>${esc(readableDate(latest.time))} · 最新进展</span><p>${esc(latest.fact)}</p></div>`:""}
         ${gains.length?`<div class="radar-source-gains"><h5>各来源补充了什么</h5><ul>${gains.map(gain=>`<li><strong>${esc(gain.source||"来源")}</strong><span>${esc(gain.adds)}</span></li>`).join("")}</ul></div>`:""}
+        ${openItems.length?`<div class="radar-overview-boundary">
+          <div><span class="radar-overview-label">仍需核实 / 存在分歧（${unverified} 项未核实${disagreementList.length?` · ${disagreementList.length} 项分歧`:""}）</span><ul>${openItems.map(item=>`<li><small>${item.label}</small>${esc(item.text)}</li>`).join("")}</ul></div>
+          <button type="button" class="text-button" data-drawer-jump="facts">查看事实与边界 →</button>
+        </div>`:""}
         ${history}
       </div>
       <aside class="radar-overview-side" aria-label="事件速览">

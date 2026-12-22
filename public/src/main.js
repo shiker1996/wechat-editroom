@@ -103,7 +103,7 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-radar-filter-state-1";
+const moduleVersion = "20261222-radar-overview-facts-1";
 
 const titles = {
   radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览",

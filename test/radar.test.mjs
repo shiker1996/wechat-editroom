@@ -471,3 +471,23 @@ test('雷达只在路由 hash 变化时同步状态，首次进入点击分类/�
   assert.match(radar,/hashMode\(Boolean\(externalRoute\)\)/,'路由进入时强制同步，内部渲染只按 hash 变化同步');
   assert.match(radar,/if\(d\.category!==undefined\)\{category=d\.category;dimensionFilter=\{dimension:"",value:""\};page=0;\}/);
 });
+
+test('事件概览基于已确认事实展示结构化事件速读与证据边界提示',()=>{
+  const radar=fs.readFileSync(new URL('../public/src/views/radar.js',import.meta.url),'utf8');
+  const radarCss=fs.readFileSync(new URL('../public/assets/styles/radar.css',import.meta.url),'utf8');
+  for (const needle of [
+    'function overviewFacts(card){',
+    'const facts=(card?.confirmed_facts||[]).map(item=>typeof item==="string"?item:item?.fact||item?.statement||"")',
+    '只陈述事件卡中已有证据支持的内容；来源与证据边界见下方「事实与边界」。',
+    'class="radar-fact-brief" aria-label="已确认事实"',
+    '<h5>已确认事实 <small>${facts.length} 条</small></h5>',
+    'class="radar-fact-index" aria-hidden="true"',
+    'class="radar-fact-text"',
+    'class="radar-overview-background"><span class="radar-overview-label">事件背景</span>',
+    '仍需核实 / 存在分歧（${unverified} 项未核实',
+    'data-drawer-jump="facts">查看事实与边界 →',
+  ]) assert.ok(radar.includes(needle), `事件概览缺少：${needle}`);
+  assert.match(radarCss,/#radar-event-drawer \.radar-fact-brief \{/);
+  assert.match(radarCss,/#radar-event-drawer \.radar-fact-list li \{/);
+  assert.match(radarCss,/#radar-event-drawer \.radar-overview-boundary \{/);
+});

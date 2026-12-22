@@ -43,6 +43,10 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 
 安装时，在 DSH 桌面应用的「插件 → 添加插件」中输入 `jianzi-content-workbench` 并安装，然后在已安装插件中启用。npm 包已发布；DSH 插件索引尚未单独发布，添加插件时无需搜索索引。[官方插件发布说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)与[插件索引说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.md)介绍了包安装与索引分发。见字 DSH 工作流、面板能力和开发者本地打包方法见[当前流程契约](workflows/dsh-content-workbench.md)与[插件 README](../agent-integrations/dsh-workbench/README.md)。
 
+## 热点雷达与每日早报
+
+先加载 `jianzi-radar-discovery`，用 `jianzi_radar_items` 获取事件及来源。用户选定后调用 `jianzi_radar_curated_create`，再按文章或图文技能继续外部研判。`jianzi_daily_get` 可读取早报范围和归档，`jianzi_daily_generate` 使用指定的工作台模型，需要 2 至 12 个事件。详情见[雷达外部 Agent 流程](workflows/external-agent-radar.md)。
+
 ## 2. Codex：从空目录安装
 
 ### 2.1 准备 Codex 引导插件
