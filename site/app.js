@@ -1,106 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
 
-const carouselSlides = [
-  { image: './assets/ui-radar.png', thumb: './assets/thumbs/radar.jpg', kicker: '01 / HOT RADAR', title: '热点雷达', description: '持续汇集素材，按事件归组，查看热度与创作价值' },
-  { image: './assets/ui-topic-overview.png', thumb: './assets/thumbs/topic-overview.jpg', kicker: '02 / TOPIC OVERVIEW', title: '选题总览', description: '在同一创作记录中分别评审文章与图文选题' },
-  { image: './assets/ui-daily.png', thumb: './assets/thumbs/daily.jpg', kicker: '03 / DAILY BRIEF', title: '每日早报', description: '从近期雷达事件选择素材，生成文章或图文早报' },
-  { image: './assets/ui-sources.png', thumb: './assets/thumbs/sources.jpg', kicker: '04 / SOURCE MANAGEMENT', title: '采集源管理', description: '统一管理订阅、采集模式、来源角色与采集状态' }
-];
-
-function initCarousel() {
-  const root = $('[data-carousel]');
-  if (!root) return;
-  const media = $('#carousel-media');
-  const kicker = $('#carousel-kicker');
-  const title = $('#carousel-title');
-  const description = $('#carousel-description');
-  const current = $('#carousel-current');
-  const total = $('#carousel-total');
-  const dots = $('.carousel-dots');
-  const thumbs = $('.carousel-thumbs');
-  let index = 0;
-  let transitionToken = 0;
-
-  total.textContent = String(carouselSlides.length).padStart(2, '0');
-  carouselSlides.forEach((slide, slideIndex) => {
-    const dot = document.createElement('button');
-    dot.type = 'button';
-    dot.className = 'carousel-dot';
-    dot.setAttribute('aria-controls', 'carousel-media');
-    dot.setAttribute('aria-label', `查看第 ${slideIndex + 1} 项内容：${slide.title}`);
-    dot.addEventListener('click', () => show(slideIndex));
-    dots.append(dot);
-
-    const thumb = document.createElement('button');
-    thumb.type = 'button';
-    thumb.className = 'carousel-thumb';
-    thumb.setAttribute('aria-controls', 'carousel-media');
-    thumb.setAttribute('aria-label', `查看${slide.title}`);
-    const image = document.createElement('img');
-    image.src = slide.thumb;
-    image.alt = '';
-    image.width = 480;
-    image.height = 270;
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    const label = document.createElement('span');
-    label.textContent = `${String(slideIndex + 1).padStart(2, '0')} ${slide.title}`;
-    thumb.append(image, label);
-    thumb.addEventListener('click', () => show(slideIndex));
-    thumbs.append(thumb);
-  });
-
-  function renderMedia(slide) {
-    media.replaceChildren();
-    const image = document.createElement('img');
-    image.id = 'carousel-image';
-    image.src = slide.image;
-    image.alt = `${slide.title}界面`;
-    image.width = 1280;
-    image.height = 720;
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    media.append(image);
-  }
-
-  function show(nextIndex) {
-    index = (nextIndex + carouselSlides.length) % carouselSlides.length;
-    const slide = carouselSlides[index];
-    const token = ++transitionToken;
-    root.classList.add('is-switching');
-    window.setTimeout(() => {
-      if (token !== transitionToken) return;
-      renderMedia(slide);
-      kicker.textContent = slide.kicker;
-      title.textContent = slide.title;
-      description.textContent = slide.description;
-      current.textContent = String(index + 1).padStart(2, '0');
-      dots.querySelectorAll('button').forEach((button, buttonIndex) => {
-        const active = buttonIndex === index;
-        button.classList.toggle('active', active);
-        if (active) button.setAttribute('aria-current', 'true');
-        else button.removeAttribute('aria-current');
-      });
-      thumbs.querySelectorAll('button').forEach((button, buttonIndex) => {
-        const active = buttonIndex === index;
-        button.classList.toggle('active', active);
-        if (active) button.setAttribute('aria-current', 'true');
-        else button.removeAttribute('aria-current');
-      });
-      root.classList.remove('is-switching');
-    }, 120);
-  }
-
-  document.querySelectorAll('[data-carousel-target]').forEach((button) => button.addEventListener('click', () => show(Number(button.dataset.carouselTarget) || 0)));
-  $('.carousel-prev').addEventListener('click', () => show(index - 1));
-  $('.carousel-next').addEventListener('click', () => show(index + 1));
-  root.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowLeft') { event.preventDefault(); show(index - 1); }
-    if (event.key === 'ArrowRight') { event.preventDefault(); show(index + 1); }
-  });
-  show(index);
-}
-
 async function copyText(value) {
   if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(value);
@@ -158,9 +57,132 @@ function initMobileNav() {
   });
 }
 
-initCarousel();
+function initPathTabs() {
+  const tabs = [...document.querySelectorAll('[data-path-tab]')];
+  const panels = [...document.querySelectorAll('[data-path-panel]')];
+  if (!tabs.length || !panels.length) return;
+  const storageKey = 'jianzi-tutorial-path-v1';
+  let initial = 'self';
+  try {
+    const saved = window.localStorage.getItem(storageKey);
+    if (saved && tabs.some((tab) => tab.dataset.pathTab === saved)) initial = saved;
+  } catch { /* storage unavailable */ }
+  function selectPath(name, { persist = true, focus = false } = {}) {
+    for (const tab of tabs) {
+      const selected = tab.dataset.pathTab === name;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected && focus) tab.focus();
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.pathPanel !== name;
+    if (persist) {
+      try { window.localStorage.setItem(storageKey, name); } catch { /* storage unavailable */ }
+    }
+  }
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('click', () => selectPath(tab.dataset.pathTab));
+    tab.addEventListener('keydown', (event) => {
+      let next = index;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      selectPath(tabs[next].dataset.pathTab, { focus: true });
+    });
+  }
+  selectPath(initial, { persist: false });
+}
+
+function initTutorialProgress() {
+  const checks = [...document.querySelectorAll('[data-step-check]')];
+  if (!checks.length) return;
+  const storageKey = 'jianzi-tutorial-progress-v1';
+  const count = $('[data-progress-count]');
+  const total = $('[data-progress-total]');
+  const bar = $('[data-progress-bar]');
+  const reset = $('[data-tutorial-reset]');
+  const progress = $('.tut-progress');
+  if (total) total.textContent = String(checks.length);
+  let saved = [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
+    if (Array.isArray(parsed)) saved = parsed.map(String);
+  } catch { /* storage unavailable */ }
+  const valid = new Set(checks.map((check) => check.dataset.stepCheck));
+  for (const check of checks) check.checked = saved.includes(check.dataset.stepCheck);
+  function persist() {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(checks.filter((check) => check.checked).map((check) => check.dataset.stepCheck)));
+    } catch { /* storage unavailable */ }
+  }
+  function sync() {
+    const done = checks.filter((check) => check.checked).map((check) => check.dataset.stepCheck);
+    if (count) count.textContent = String(done.length);
+    if (bar) bar.style.width = `${checks.length ? (done.length / checks.length) * 100 : 0}%`;
+    if (reset) reset.hidden = done.length === 0;
+    if (progress) progress.classList.toggle('is-complete', done.length === checks.length);
+    for (const check of checks) {
+      const chapter = check.closest('[data-tut-chapter]');
+      if (chapter) chapter.classList.toggle('is-done', check.checked);
+    }
+  }
+  for (const check of checks) {
+    if (!valid.has(check.dataset.stepCheck)) check.checked = false;
+    check.addEventListener('change', () => {
+      if (check.checked) window.setTimeout(() => {
+        if (check.isConnected && check.checked) check.scrollIntoView({ block: 'nearest' });
+      }, 0);
+      persist();
+      sync();
+    });
+  }
+  reset?.addEventListener('click', () => {
+    for (const check of checks) check.checked = false;
+    try { window.localStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
+    sync();
+    reset.hidden = true;
+  });
+  sync();
+}
+
+function initChapterSpy() {
+  const links = [...document.querySelectorAll('[data-tut-link]')];
+  const chapters = [...document.querySelectorAll('[data-tut-chapter]')];
+  if (!links.length || !chapters.length) return;
+  const setActive = (id) => {
+    for (const link of links) {
+      const active = link.dataset.tutLink === id;
+      link.classList.toggle('is-active', active);
+      if (active) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+  };
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const y = window.scrollY + 230;
+    let current = chapters[0]?.dataset.tutChapter || '';
+    for (const chapter of chapters) {
+      if (chapter.offsetTop <= y) current = chapter.dataset.tutChapter || current;
+    }
+    if (current) setActive(current);
+  };
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(update);
+  }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+}
+
 initCopyCommands();
 initMobileNav();
+initPathTabs();
+initTutorialProgress();
+initChapterSpy();
 
 const feedbackTabs = [...document.querySelectorAll('.feedback-tabs [role="tab"]')];
 function selectFeedbackTab(tab) {
