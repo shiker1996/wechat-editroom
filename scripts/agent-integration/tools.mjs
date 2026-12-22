@@ -141,9 +141,8 @@ export const JIANZI_TOOLS = [
   { name: 'jianzi_radar_topic_select', description: '设置雷达选题是否加入选题篮。', inputSchema: { type: 'object', properties: { topicId: { type: 'integer', minimum: 1 }, selected: { type: 'boolean' } }, required: ['topicId','selected'] }, readOnlyHint: false },
   { name: 'jianzi_radar_feedback', description: '记录或清除事件创作反馈，会触发创作价值重评。', inputSchema: { type: 'object', properties: { eventId: radarEventId, verdict: { type: 'string', enum: ['useful','not_interested','clear'] }, reason: string('反馈原因。',{ maxLength: 500 }) }, required: ['eventId','verdict'] }, readOnlyHint: false },
   { name: 'jianzi_radar_follow', description: '设置事件关注状态。', inputSchema: { type: 'object', properties: { eventId: radarEventId, follow: { type: 'boolean' } }, required: ['eventId','follow'] }, readOnlyHint: false },
-  { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。导入全部选中素材，随后在该记录上走常规研判和创作流程。无需创建采集快照。', inputSchema: { type: 'object', properties: {
+  { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。系统自动将工具项目和事件分流到对应推荐池。无需创建采集快照。', inputSchema: { type: 'object', additionalProperties: false, properties: {
     title: string('创作记录标题。'), date: string('YYYY-MM-DD。'), note: string('备注。'),
-    outputKind: { type: 'string', enum: ['auto', 'article', 'tool_cards'], description: '默认 auto，单仓库项目进入工具图文，事件进入事件图文并参与文章研判。旧值 article 按自动分流处理。明确指定 tool_cards 时仅接受 GitHub 仓库。' },
     eventIds: radarIds, topicIds: numericIds, itemIds: numericIds
   }, anyOf: [{ required: ['eventIds'] }, { required: ['topicIds'] }, { required: ['itemIds'] }] }, readOnlyHint: false },
   { name: 'jianzi_topic_overview', description: '读取指定创作记录的文章和图文选题池，分别返回两池候选及状态。', inputSchema: { type: 'object', properties: { batchId: string('创作记录 ID。',{ minLength: 1 }) }, required: ['batchId'] }, readOnlyHint: true },
@@ -701,8 +700,8 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
         if (input[field] !== undefined) radarLink[field] = checkedIds(input[field], field, field !== 'eventIds');
       }
       if (!Object.keys(radarLink).length) throw Object.assign(new Error('请选择雷达事件、选题或素材'), { code: 'INVALID_ARGUMENT' });
-      if (input.outputKind && !['auto','article','tool_cards'].includes(input.outputKind)) throw Object.assign(new Error('创作方向无效'), { code: 'INVALID_ARGUMENT' });
-      return withArtifactEntry(client, await client.post('/api/batches/curated', { title: input.title, date: input.date, note: input.note, radarLink, ...(input.outputKind ? { outputKind: input.outputKind } : {}) }), 'overview');
+      if (Object.hasOwn(input, 'outputKind')) throw Object.assign(new Error('雷达创作已自动分流，请移除 outputKind'), { code: 'INVALID_ARGUMENT' });
+      return withArtifactEntry(client, await client.post('/api/batches/curated', { title: input.title, date: input.date, note: input.note, radarLink }), 'overview');
     }
     case 'jianzi_topic_overview': {
       const id = encodeURIComponent(requireText(input.batchId, 'batchId', 120));

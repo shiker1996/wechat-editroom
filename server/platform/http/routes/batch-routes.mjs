@@ -12,7 +12,6 @@ import { selectBatchSourceGroups } from '../../../features/collection/applicatio
 import { inspectRsshubEnvironment } from '../../integrations/rsshub-installer.mjs';
 import { curatedRadarReusePlan } from '../../../features/batches/application/auto-pipeline.mjs';
 import { seedCuratedContentRoutes } from '../../../features/batches/index.mjs';
-import { addRepositoryCandidatesForHotspots, isRepositoryHotspot } from '../../../features/social-cards/index.mjs';
 import { radarSelectionKinds } from '../../../shared/domain/radar-content-routing.mjs';
 import { respond, boundedLimit } from '../route-helpers.mjs';
 
@@ -89,19 +88,12 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
   if (request.method === 'POST' && pathname === '/api/batches/curated') {
     try {
       const input = await body(request);
-      if (input.outputKind && !['auto', 'article', 'tool_cards'].includes(input.outputKind)) {
-        return respond(json, response, 400, { error: '创作方向仅支持自动分流、文章或工具图文' });
-      }
+      if (Object.hasOwn(input, 'outputKind')) return respond(json, response, 400, { error: '雷达创作已自动分流，请移除 outputKind' });
       const prepared = await radar?.prepareCuratedTopics?.(input.radarLink, models);
       const selection = prepared?.selection || radar?.curatedSelection?.(input.radarLink);
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
-      const toolCards = input.outputKind === 'tool_cards';
       const kinds = [...new Set(radarSelectionKinds(selection).values())];
-      const tracks = toolCards ? ['tool_cards']
-        : [...(kinds.includes('event') ? ['article', 'social_cards'] : []), ...(kinds.includes('tool_cards') ? ['tool_cards'] : [])];
-      if (toolCards && !selection.items.every(isRepositoryHotspot)) {
-        return respond(json, response, 400, { error: '工具图文需要 GitHub 仓库地址，请仅选择仓库素材' });
-      }
+      const tracks = [...(kinds.includes('event') ? ['article', 'social_cards'] : []), ...(kinds.includes('tool_cards') ? ['tool_cards'] : [])];
       const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? '') ? input.date : new Date().toISOString().slice(0, 10);
       const first = selection.events[0] || {};
       const defaultTitle = `创作记录｜${first.topic?.title || first.eventTitle || '雷达选题'}`;
@@ -111,11 +103,7 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
         requestedTracks: tracks.length ? tracks : ['article'], curationMode: 'radar',
       });
       const imported = importCuratedRadarSelection({ store, batch, selection });
-      if (toolCards) {
-        const hotspotIds = store.getBatch(batch.id).hotspots.filter(isRepositoryHotspot).map((item) => item.id);
-        addRepositoryCandidatesForHotspots({ store, batchId: batch.id, hotspotIds });
-        store.updateBatch(batch.id, { stage: 'editorial', status: 'review' });
-      } else seedCuratedContentRoutes({ store, batch: store.getBatch(batch.id) });
+      seedCuratedContentRoutes({ store, batch: store.getBatch(batch.id) });
       radar?.linkBatch?.(batch.id, selection.link);
       return respond(json, response, 201, { ...store.getBatch(batch.id), radar_selection: { ...imported, topicWarnings: prepared?.warnings || [], events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }

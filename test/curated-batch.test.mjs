@@ -145,7 +145,7 @@ test('常规研判管线只在创作批次模式旁路初筛和 Top-K', async ()
   assert.match(pipeline, /status: batch\.batch_type === "breaking" \? "skipped_breaking" : curatedResearch \? "skipped_curated"/);
 });
 
-test('明确选择工具图文时创建仓库候选并跳过文章研判', async (t) => {
+test('默认识别工具项目并创建仓库候选，跳过文章研判', async (t) => {
   const { store } = setup(t);
   const radar = { curatedSelection: () => ({
     items: [{ id: 1, sourceKey: 'radar:1', sourceGroup: 'radar-curated', sourceType: 'radar',
@@ -154,7 +154,7 @@ test('明确选择工具图文时创建仓库候选并跳过文章研判', async
   }) };
   let status, result;
   await handleBatchRoutes({ request: { method: 'POST' }, pathname: '/api/batches/curated', store, radar,
-    body: async () => ({ outputKind: 'tool_cards', radarLink: { eventIds: ['e1'] } }),
+    body: async () => ({ radarLink: { eventIds: ['e1'] } }),
     json: (_, code, data) => { status = code; result = data; } });
   assert.equal(status, 201, JSON.stringify(result));
   assert.deepEqual(result.requested_tracks_list, ['tool_cards']);
@@ -169,7 +169,7 @@ test('明确选择工具图文时创建仓库候选并跳过文章研判', async
   assert.match(progress.join(' '), /核验仓库/);
 });
 
-test('工具图文入口拒绝非仓库素材', async (t) => {
+test('雷达创作拒绝已移除的手动分流参数', async (t) => {
   const { store } = setup(t);
   let status;
   await handleBatchRoutes({ request: { method: 'POST' }, pathname: '/api/batches/curated', store,
