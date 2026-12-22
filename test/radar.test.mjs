@@ -478,16 +478,22 @@ test('事件概览基于已确认事实展示结构化事件速读与证据边�
   for (const needle of [
     'function overviewFacts(card){',
     'const facts=(card?.confirmed_facts||[]).map(item=>typeof item==="string"?item:item?.fact||item?.statement||"")',
-    '只陈述事件卡中已有证据支持的内容；来源与证据边界见下方「事实与边界」。',
+    '只陈述事件卡中已有证据支持的内容；完整时间线与证据边界见下方「时间线与边界」。',
     'class="radar-fact-brief" aria-label="已确认事实"',
     '<h5>已确认事实 <small>${facts.length} 条</small></h5>',
     'class="radar-fact-index" aria-hidden="true"',
     'class="radar-fact-text"',
     'class="radar-overview-background"><span class="radar-overview-label">事件背景</span>',
     '仍需核实 / 存在分歧（${unverified} 项未核实',
-    'data-drawer-jump="facts">查看事实与边界 →',
+    'data-drawer-jump="facts">查看时间线与边界 →',
   ]) assert.ok(radar.includes(needle), `事件概览缺少：${needle}`);
   assert.match(radarCss,/#radar-event-drawer \.radar-fact-brief \{/);
   assert.match(radarCss,/#radar-event-drawer \.radar-fact-list li \{/);
   assert.match(radarCss,/#radar-event-drawer \.radar-overview-boundary \{/);
+  const brief=radar.slice(radar.indexOf('function eventBrief'),radar.indexOf('function eventTagLine'));
+  assert.doesNotMatch(brief,/confirmed_facts|已确认事实/,'已确认事实只在事件概览展示，「时间线与边界」不重复同一清单');
+  assert.ok(brief.includes('时间线与证据边界'));
+  assert.ok(radar.includes('["facts","时间线与边界"'));
+  assert.ok(radar.includes('drawerSectionHead("TIMELINE & BOUNDARIES","时间线与边界")'));
+  assert.ok(!radar.includes('eventCardTextList'),'旧的事实清单渲染器已移除，避免事实双份维护');
 });

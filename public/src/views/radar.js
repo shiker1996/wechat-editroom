@@ -200,11 +200,6 @@ function topicsPanel(event){
   </section>`;
 }
 
-function eventCardTextList(title,items,limit=4){
-  const list=(items||[]).map(item=>typeof item==="string"?item:item?.fact||item?.adds||item?.statement||"").filter(Boolean).slice(0,limit);
-  return list.length?`<div><h5>${esc(title)}</h5><ul>${list.map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`:"";
-}
-
 function boundaryPanel(card){
   const unverified=(card?.unverified||[]).map(item=>String(item||"").trim()).filter(Boolean).slice(0,6);
   const disagreements=(card?.disagreements||[]).map(item=>String(item||"").trim()).filter(Boolean).slice(0,4);
@@ -229,14 +224,13 @@ function eventBrief(card,{showConclusion=false,open=false}={}){
   const revision=[card.revision?`第 ${card.revision} 版`:"",card.evidenceItemCount?`基于 ${card.evidenceItemCount} 条素材`:"",card.updatedAt?`更新于 ${time(card.updatedAt)}`:""].filter(Boolean).join(" · ");
   const timelineTime=value=>{const text=String(value||"");const parsed=Date.parse(text);return /\d{2}:\d{2}/.test(text)&&Number.isFinite(parsed)?time(parsed):text;};
   const timeline=(card.timeline||[]).map(item=>`${item.time?`${timelineTime(item.time)} · `:""}${item.fact}`).filter(Boolean);
-  const facts=eventCardTextList("已确认事实",card.confirmed_facts,open?8:4);
   const timelineHtml=timeline.length?`<div><h5>时间线</h5><ul>${timeline.map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`:"";
   const unverifiedCount=(card.unverified||[]).filter(Boolean).length,disagreementCount=(card.disagreements||[]).filter(Boolean).length;
   const boundary=boundaryPanel(card);
   return `<div class="radar-event-brief">
     <div class="radar-event-brief-head"><span class="kicker">EVENT CARD</span><small>${esc(revision||"基于当前事件素材自动维护")}</small></div>
     ${showConclusion?`<p class="radar-event-brief-conclusion">${esc(card.conclusion)}</p>`:""}
-    ${(facts||timelineHtml||boundary)?`<details ${open?"open":""}><summary><span>事实、时间线与边界</span>${(unverifiedCount||disagreementCount)?`<small class="radar-brief-boundary-count">${unverifiedCount?`未核实 ${unverifiedCount}`:""}${unverifiedCount&&disagreementCount?" · ":""}${disagreementCount?`分歧 ${disagreementCount}`:""}</small>`:""}</summary><div class="radar-event-brief-body"><div class="radar-brief-known">${facts}${timelineHtml}</div>${boundary}</div></details>`:""}
+    ${(timelineHtml||boundary)?`<details ${open?"open":""}><summary><span>时间线与证据边界</span>${(unverifiedCount||disagreementCount)?`<small class="radar-brief-boundary-count">${unverifiedCount?`未核实 ${unverifiedCount}`:""}${unverifiedCount&&disagreementCount?" · ":""}${disagreementCount?`分歧 ${disagreementCount}`:""}</small>`:""}</summary><div class="radar-event-brief-body"><div class="radar-brief-known">${timelineHtml}</div>${boundary}</div></details>`:`<p class="radar-drawer-empty">事件卡暂无更多时间线节点或待核实项；已确认的事实见事件概览。</p>`}
   </div>`;
 }
 
@@ -447,11 +441,9 @@ function reportTimeline(event,card){
 function overviewFacts(card){
   const facts=(card?.confirmed_facts||[]).map(item=>typeof item==="string"?item:item?.fact||item?.statement||"").map(item=>String(item).trim()).filter(Boolean);
   if(!facts.length)return "";
-  const list=facts.slice(0,8);
   return `<section class="radar-fact-brief" aria-label="已确认事实">
-    <header><span class="kicker">CONFIRMED FACTS</span><h5>已确认事实 <small>${facts.length} 条</small></h5><p>只陈述事件卡中已有证据支持的内容；来源与证据边界见下方「事实与边界」。</p></header>
-    <ol class="radar-fact-list">${list.map((fact,index)=>`<li><span class="radar-fact-index" aria-hidden="true">${String(index+1).padStart(2,"0")}</span><span class="radar-fact-text">${esc(fact)}</span></li>`).join("")}</ol>
-    ${facts.length>list.length?`<p class="radar-fact-more">另有 ${facts.length-list.length} 条已确认事实，可在「事实与边界」查看。</p>`:""}
+    <header><span class="kicker">CONFIRMED FACTS</span><h5>已确认事实 <small>${facts.length} 条</small></h5><p>只陈述事件卡中已有证据支持的内容；完整时间线与证据边界见下方「时间线与边界」。</p></header>
+    <ol class="radar-fact-list">${facts.map((fact,index)=>`<li><span class="radar-fact-index" aria-hidden="true">${String(index+1).padStart(2,"0")}</span><span class="radar-fact-text">${esc(fact)}</span></li>`).join("")}</ol>
   </section>`;
 }
 
@@ -477,7 +469,7 @@ function drawerOverview(event,card,progress,history,reportStats){
         ${gains.length?`<div class="radar-source-gains"><h5>各来源补充了什么</h5><ul>${gains.map(gain=>`<li><strong>${esc(gain.source||"来源")}</strong><span>${esc(gain.adds)}</span></li>`).join("")}</ul></div>`:""}
         ${openItems.length?`<div class="radar-overview-boundary">
           <div><span class="radar-overview-label">仍需核实 / 存在分歧（${unverified} 项未核实${disagreementList.length?` · ${disagreementList.length} 项分歧`:""}）</span><ul>${openItems.map(item=>`<li><small>${item.label}</small>${esc(item.text)}</li>`).join("")}</ul></div>
-          <button type="button" class="text-button" data-drawer-jump="facts">查看事实与边界 →</button>
+          <button type="button" class="text-button" data-drawer-jump="facts">查看时间线与边界 →</button>
         </div>`:""}
         ${history}
       </div>
@@ -510,7 +502,7 @@ function drawerHeatSection(event){
 
 function drawerNav(event,card,reportStats){
   const unverified=(card?.unverified||[]).filter(Boolean).length;
-  const items=[["overview","事件概览",""],["reports","报道时间线",`${reportStats.count}`],["facts","事实与边界",unverified?`待确认 ${unverified}`:""],["heat","热度走势",""],["value","创作价值",""],["topics","选题拆解",(event.topics||[]).length?`${event.topics.length}`:""]];
+  const items=[["overview","事件概览",""],["reports","报道时间线",`${reportStats.count}`],["facts","时间线与边界",unverified?`待确认 ${unverified}`:""],["heat","热度走势",""],["value","创作价值",""],["topics","选题拆解",(event.topics||[]).length?`${event.topics.length}`:""]];
   return `<nav class="radar-drawer-nav" aria-label="事件详情导航">${items.map(([id,label,badge],index)=>`<button type="button" class="radar-drawer-nav-btn${index===0?" is-active":""}" data-drawer-jump="${id}">${esc(label)}${badge?`<small>${esc(badge)}</small>`:""}</button>`).join("")}</nav>`;
 }
 
@@ -567,7 +559,7 @@ function eventCard(event,index,opened,{drawer=false}={}){
       ${reportStats.html}
     </section>
     <section class="radar-drawer-section" data-drawer-section="facts">
-      ${drawerSectionHead("FACTS & BOUNDARIES","事实与边界")}
+      ${drawerSectionHead("TIMELINE & BOUNDARIES","时间线与边界")}
       ${eventBrief(card,{open:true})}
     </section>
     ${drawerHeatSection(event)}
