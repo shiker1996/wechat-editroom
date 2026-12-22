@@ -622,7 +622,8 @@ export function buildDiscussionResearchModelMessages({ workspaceRoot, input = {}
   const { prompt, bundle } = selectionPrompt({ workspaceRoot, skillName: 'discussion-researcher' });
   let phaseInstruction = PHASE_INSTRUCTIONS[phase] || PHASE_INSTRUCTIONS.all;
   if (phase === 'topic_generation') {
-    phaseInstruction = '每条候选必须额外返回 freshness_date，格式 YYYY-MM-DD，且必须能从事件卡事实/时间线或研判来源摘要、摘录中找到；不得用来源网页发布日期或抓取日期代替触发事实发生/更新时间，也不得从网页发布日期推断旧事件发生日。程序将按 freshness_window_hours 校验日期，并核对 freshness_source_ids 是否属于候选事件。\n\n' + phaseInstruction;
+    phaseInstruction = '每条候选必须额外返回 freshness_date，格式 YYYY-MM-DD，且必须能从事件卡事实/时间线或研判来源摘要、摘录中找到；不得用来源网页发布日期或抓取日期代替触发事实发生/更新时间，也不得从网页发布日期推断旧事件发生日。程序将按 freshness_window_hours 校验日期，并核对 freshness_source_ids 是否属于候选事件。\n\n' + phaseInstruction.replace('同一事件或事件关系只保留一条最有证据、最可回答的候选；不能靠标题换词凑数。角度脑暴时可比较不同解释路径，但只将选定的具体问题带入后续评分。', '同一事件或事件关系可以形成多个核心问题不同且有证据支持的选题，不能仅换标题。每个选题必须输出 expression_format（article、event_cards、tool_cards 之一）和 format_reason（说明该角度为何适合此形式）。article 用于深入解释和论证，event_cards 用于事实、时间线和对比，tool_cards 用于具体工具的用途、操作和限制。工具角度必须提供 repository_url，取自关联事件已有的 GitHub 仓库来源；没有可核对仓库时选择其他形式。一个事件可产生不同形式的选题，多个事件的选题必须有共同主线。');
+    phaseInstruction += '\n输出的每个 topic_candidates 对象必须包含 expression_format、format_reason。expression_format 只能为 article、event_cards、tool_cards。工具图文还必须提供来源中已有的 repository_url，例如 https://github.com/owner/repo。形式由具体角度决定，允许同一事件形成多个不同角度。';
   }
   if (phase === 'single_event' && input?.policy?.native_web_search === false) {
     phaseInstruction = phaseInstruction.replace(
@@ -1064,6 +1065,9 @@ function normalizeTopic(raw, selectedIds, allSources, allowedRelations, index, a
     internal_signal_refs: signalRefs,
     material_ids: materialIds,
     topic_type: text(raw?.topic_type, 80) || 'model_discussion',
+    expression_format: ['article', 'event_cards', 'tool_cards'].includes(raw?.expression_format) ? raw.expression_format : '',
+    format_reason: text(raw?.format_reason, 500),
+    repository_url: text(raw?.repository_url, 500),
     core_question: coreQuestion,
     angle,
     thesis_seed: thesis,

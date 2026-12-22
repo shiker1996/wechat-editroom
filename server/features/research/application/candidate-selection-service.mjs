@@ -37,8 +37,8 @@ export class CandidateSelectionService {
         ? item.hotspotIds : [item.hotspotId]).filter((value) => value != null).map(Number))];
       item._hotspotIds = ids;
       item._rowId = null;
-      if (ids.length > 1) item._rowId = this.repositories.candidates.createComposite(batchId, ids, {
-        title: item.title || '', poolRole: item.poolRole || '综合选题', tracks: ['article'], dimension: item.dimension || 'event', editorialMode: 'research',
+      if (ids.length > 1 || (ids.length && item.distinctTopic)) item._rowId = this.repositories.candidates.createComposite(batchId, ids, {
+        title: item.title || '', poolRole: item.poolRole || '综合选题', tracks: ['article'], dimension: item.dimension || 'event', editorialMode: 'research', matchTitle: Boolean(item.distinctTopic),
       });
       else if (ids.length === 1) this.repositories.candidates.addFromHotspots(batchId, ids, { editorialMode: 'research' });
     }
@@ -54,7 +54,7 @@ export class CandidateSelectionService {
         angle: item.angle, thesis: item.thesis, dimension: item.dimension || 'event', distribution_lane: item.distributionLane || '推荐池',
         reader_stake: item.readerStake || '', reader_stake_score: item.readerStakeScore, h_score: item.h, b_score: item.b, p_score: item.p,
         research_value: item.researchValue ?? item.j, s_score: item.s, d_score: item.d, competition_penalty: item.competitionPenalty ?? item.c, f_score: item.f, topic_value: item.topicValue ?? item.eventValue, event_value: item.eventValue, article_value: item.a,
-        content_route: item.contentRoute || 'article', score_status: item.scoreStatus || 'ready', score_warning: item.scoreWarning || '',
+        article_route_approved: item.articleRouteApproved ? 1 : 0, content_route: item.contentRoute || 'article', score_status: item.scoreStatus || 'ready', score_warning: item.scoreWarning || '',
         format: item.format || '', material_type: item.materialType || '', historical_type: item.historicalType || '',
         content_class: item.contentClass || item.content_class || 'news_event',
         classification_status: item.classificationStatus || item.classification_status || '',
@@ -64,6 +64,7 @@ export class CandidateSelectionService {
         classification_features_json: item.classificationFeatures || item.classification_features || {},
         status: item.scoreStatus === 'needs_source_data' ? 'pooled' : 'analyzed' };
       if (preserveLockedRoute) {
+        delete candidateUpdate.article_route_approved;
         delete candidateUpdate.content_route;
         delete candidateUpdate.format;
         delete candidateUpdate.material_type;
@@ -118,7 +119,7 @@ export class CandidateSelectionService {
       if (item.socialScoreDetails) this.repositories.socialCandidates.saveScore(row.id, item.socialScoreDetails);
     }
     const placeholders = selectedCandidateIds.map(() => '?').join(',');
-    this.db.prepare(`DELETE FROM candidate_tracks WHERE track='social_cards' AND pool_role LIKE 'AI %图文预选'
+    this.db.prepare(`DELETE FROM candidate_tracks WHERE track='social_cards' AND status IN ('pooled','analyzed','scored') AND pool_role LIKE 'AI %图文预选'
       AND candidate_row_id IN (SELECT id FROM candidates WHERE batch_id=?)
       ${selectedCandidateIds.length ? `AND candidate_row_id NOT IN (${placeholders})` : ''}`)
       .run(batchId, ...selectedCandidateIds);

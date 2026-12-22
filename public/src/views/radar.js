@@ -528,7 +528,7 @@ function eventCard(event,index,opened,{drawer=false}={}){
   return `<article class="radar-event-card in-drawer${event.newProgress?" has-progress":""}" data-event-card="${esc(event.id)}">
     <header class="radar-drawer-hero">
       <div class="radar-event-main">
-      <div class="radar-badges">${badges}<span class="radar-chip">${event.contentKind === "tool_cards" ? "工具图文" : "事件图文 + 文章"}</span></div>
+      <div class="radar-badges">${badges}<span class="radar-chip">研判后分流</span></div>
         <h3>${!hasSummary&&fact?.roundup?"简报共同提及 · ":""}${esc(heading)}</h3>
         ${originalTitle?`<p class="radar-event-original-title"><span>素材标题</span>${esc(originalTitle)}</p>`:""}
         <div class="radar-event-meta"><span>${event.items.length} 篇报道</span><span>${reportStats.sources} 个来源</span><span>${event.platforms} 个平台</span><span>${time(event.time)} 更新</span>${signal?`<span>HN ${signal.points} 积分 / ${signal.comments} 评论</span>`:""}</div>

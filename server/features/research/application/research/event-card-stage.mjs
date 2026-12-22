@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { radarBatchToolIds } from '../../../../shared/domain/radar-content-routing.mjs';
 import path from 'node:path';
 import { batchTopicsDir } from '../../../../platform/core/workspace-paths.mjs';
 import { isResearchEligibleHotspot } from '../../domain/hotspot-pipeline-scope.mjs';
@@ -160,8 +159,7 @@ export async function ensureBatchEventCards({ gateway, store, batchId, provider,
   const batch = store.getBatch(batchId); if (!batch) throw new Error('批次不存在');
   const workdir = batchTopicsDir(workspaceRoot, batch);
   const eventCardsPath = path.join(workdir, 'sources', 'event-cards.json');
-  const toolIds = batch.curation_mode === 'radar' ? radarBatchToolIds(batch.hotspots) : new Set();
-  const eligible = batch.hotspots.filter(item => isResearchEligibleHotspot(item) && !toolIds.has(Number(item.id)))
+  const eligible = batch.hotspots.filter(item => isResearchEligibleHotspot(item))
     .filter((item) => isFreshForBatch(item, batch.batch_date, maxAgeHours));
   const tagged = eligible.filter((item) => { const tags = tagsOf(item); return tags.eventKey && tags.preScores; });
   if (!tagged.length) return { generated: 0, cached: 0, total: 0, failed: [], path: eventCardsPath, clusters: [] };

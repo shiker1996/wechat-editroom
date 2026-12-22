@@ -16,7 +16,6 @@ import { readRadarCanonicalMap } from './radar-lineage.mjs';
 
 import { currentJudgment, judgeRadar } from './radar-judgment.mjs';
 import { radarEvents } from '../../../../public/src/core/radar-events.js';
-import { radarContentKind } from '../../../shared/domain/radar-content-routing.mjs';
 
 const front={id:-2,source_key:'radar:hn-front',source_type:'hn',label:'Hacker News · 热门讨论'};
 const hn = {id:-1, source_key:'radar:hn', source_type:'hn', label:'Hacker News · 最新'};
@@ -551,7 +550,7 @@ export class Radar {
         .sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
       const valueStale=!!value&&value.eventDigest!==eventEvidenceDigest(event);
       const adjustment=value&&!valueStale?calibration.adjustment(value.category):0;
-      return {...event,contentKind:radarContentKind(event.items),value,valueStale,topics:topics.get(key)||[],feedback:feedbackRow?{verdict:feedbackRow.verdict,reason:feedbackRow.reason,updatedAt:feedbackRow.updated_at}:null,
+      return {...event,value,valueStale,topics:topics.get(key)||[],feedback:feedbackRow?{verdict:feedbackRow.verdict,reason:feedbackRow.reason,updatedAt:feedbackRow.updated_at}:null,
         followed:!!followed,newItems:newItems.map(item=>({id:item.id,title:item.title,url:item.url})),
         newProgress:newItems.length>0,progressKind,progressCount:newItems.length,linkedBatches,authored:linkedBatches.length>0,
         recommendScore:value&&!valueStale?Math.max(0,Math.min(100,value.score+adjustment)):null,

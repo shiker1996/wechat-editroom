@@ -6,7 +6,6 @@ import { buildDiscussionResearch } from '../server/features/research/domain/disc
 import { isFreshForBatch } from '../server/features/research/domain/hotspot-clustering.mjs';
 import { handleBatchRoutes } from '../server/platform/http/routes/batch-routes.mjs';
 import { WORKBENCH_SCHEMA_VERSION } from '../server/platform/persistence/migrations.mjs';
-import { runAutoPipeline } from '../server/features/batches/application/auto-pipeline.mjs';
 
 function setup(t) {
   const store = new Store(':memory:');
@@ -145,7 +144,7 @@ test('常规研判管线只在创作批次模式旁路初筛和 Top-K', async ()
   assert.match(pipeline, /status: batch\.batch_type === "breaking" \? "skipped_breaking" : curatedResearch \? "skipped_curated"/);
 });
 
-test('默认识别工具项目并创建仓库候选，跳过文章研判', async (t) => {
+test('仓库素材创建记录后等待研判，不提前固定路线', async (t) => {
   const { store } = setup(t);
   const radar = { curatedSelection: () => ({
     items: [{ id: 1, sourceKey: 'radar:1', sourceGroup: 'radar-curated', sourceType: 'radar',
@@ -157,16 +156,10 @@ test('默认识别工具项目并创建仓库候选，跳过文章研判', async
     body: async () => ({ radarLink: { eventIds: ['e1'] } }),
     json: (_, code, data) => { status = code; result = data; } });
   assert.equal(status, 201, JSON.stringify(result));
-  assert.deepEqual(result.requested_tracks_list, ['tool_cards']);
+  assert.deepEqual(result.requested_tracks_list, ['article', 'social_cards']);
   const candidates = store.listCandidates(result.id, 'social_cards');
-  assert.equal(candidates.length, 1);
-  assert.equal(candidates[0].material_type, 'repository');
+  assert.equal(candidates.length, 0);
   assert.equal(store.listCandidates(result.id, 'article').length, 0);
-  const progress = [];
-  const output = await runAutoPipeline({ store, batch: store.getBatch(result.id), job: { batchId: result.id },
-    onProgress: (message) => progress.push(message) });
-  assert.equal(output.selected, 1);
-  assert.match(progress.join(' '), /核验仓库/);
 });
 
 test('雷达创作拒绝已移除的手动分流参数', async (t) => {

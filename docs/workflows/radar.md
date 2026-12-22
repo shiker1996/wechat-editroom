@@ -56,7 +56,7 @@
 
 ### 文章与图文独立入池
 
-创作记录研判分别判断文章和图文资格。GitHub 项目未获文章资格时，符合图文事实门禁和自动入池分数线的项目仍可保存到图文池，使用工具图文入口。没有文章候选不阻断图文入池。两池均无合格候选时，研判保留失败原因。见 [研判流程](../../server/features/research/application/research-pipeline.mjs)和[图文资格](../../server/features/research/domain/social-scoring.mjs)。
+研判从单个或多个事件中提炼主线，推断读者表达角度。每个角度独立选择文章、事件图文或工具图文，同一事件可支持多个角度。文章进入角度评分和文章资格门禁，图文候选进入对应池并在创作时核验事实。工具图文须匹配关联素材中的 GitHub 仓库地址，无法匹配时转为事件图文待核。见[研判流程](../../server/features/research/application/research-pipeline.mjs)和[形式分流](../../server/features/research/domain/topic-expression-routing.mjs)。
 
 ## 队列、用量、入口差异与恢复
 
@@ -70,7 +70,7 @@
 
 ## 产物与验证
 
-在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理」中展开 HN 来源行的「雷达设置」手动采集，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。关注和专题交接由用户操作。选用事件时自动补充选题拆解，已有选题直接复用，失败保留选择并提示。创作记录按素材自动分流：单个 GitHub 仓库进入工具图文，其他事件进入事件图文并参与文章研判。工具图文继续核验仓库，事件文章仍需通过事实与资格门禁。分流实现见[雷达分流](../../server/shared/domain/radar-content-routing.mjs)和[候选创建](../../server/features/batches/application/curated-content-routing.mjs)。运行：
+在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理」中展开 HN 来源行的「雷达设置」手动采集，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。关注和专题交接由用户操作。选用事件时自动补充选题拆解，已有选题直接复用，失败保留选择并提示。创作记录启动研判后按具体角度分流，工具图文继续核验仓库，文章仍需通过事实与资格门禁。运行：
 
 `node --test test/radar.test.mjs test/radar-discovery-loop.test.mjs test/radar-sources.test.mjs test/radar-queue.test.mjs test/breaking-batch.test.mjs test/stage-model-routing.test.mjs test/navigation-groups.test.mjs`
 

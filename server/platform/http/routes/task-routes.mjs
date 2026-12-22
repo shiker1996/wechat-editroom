@@ -7,7 +7,7 @@ import { isFreshForBatch } from '../../../features/research/index.mjs';
 import { dailyFocusOptions } from '../../../features/articles/index.mjs';
 import { isResearchEligibleHotspot } from '../../../features/research/index.mjs';
 import { respond, boundedLimit } from '../route-helpers.mjs';
-import { skipPipelineFailure, reopenPipelineFailure, seedCuratedContentRoutes } from '../../../features/batches/index.mjs';
+import { skipPipelineFailure, reopenPipelineFailure } from '../../../features/batches/index.mjs';
 import { createRequestHarnessGateway } from '../../skills/pipeline-runtime.mjs';
 import { resolveStableBatchEvents } from '../../../features/research/application/stable-event-service.mjs';
 import { tagsOf } from '../../../features/research/domain/hotspot-clustering.mjs';
@@ -29,14 +29,6 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
       return respond(json, response, 400, { error: '提交阶段结果须提供 taskId 和 output' });
     }
     try {
-      if (batch.curation_mode === 'radar' && externalStageMatch[2] === 'prepare') {
-        const routes = seedCuratedContentRoutes({ store, batch });
-        if (routes.tools && !routes.events) {
-          store.updateBatch(batchId, { stage: 'editorial', status: 'review' });
-          return respond(json, response, 200, { status: 'completed', batchId,
-            result: { selected: routes.tools, track: 'social_cards', requiresRepositoryInspection: true } });
-        }
-      }
       const result = await advanceExternalResearch({ store, batchId, workspaceRoot: config.workspaceRoot,
         maxAgeHours: batchMaxAgeHours(batch), ...(externalStageMatch[2] === 'submit'
           ? { taskId: input.taskId, output: input.output } : { reset: input.reset === true }) });

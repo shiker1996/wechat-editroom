@@ -11,8 +11,6 @@ import { displayItemsForTopicGroups } from '../../../features/research/index.mjs
 import { selectBatchSourceGroups } from '../../../features/collection/application/batch-source-selection.mjs';
 import { inspectRsshubEnvironment } from '../../integrations/rsshub-installer.mjs';
 import { curatedRadarReusePlan } from '../../../features/batches/application/auto-pipeline.mjs';
-import { seedCuratedContentRoutes } from '../../../features/batches/index.mjs';
-import { radarSelectionKinds } from '../../../shared/domain/radar-content-routing.mjs';
 import { respond, boundedLimit } from '../route-helpers.mjs';
 
 function compactEventHeatItem(item) {
@@ -92,8 +90,7 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
       const prepared = await radar?.prepareCuratedTopics?.(input.radarLink, models);
       const selection = prepared?.selection || radar?.curatedSelection?.(input.radarLink);
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
-      const kinds = [...new Set(radarSelectionKinds(selection).values())];
-      const tracks = [...(kinds.includes('event') ? ['article', 'social_cards'] : []), ...(kinds.includes('tool_cards') ? ['tool_cards'] : [])];
+      const tracks = ['article', 'social_cards'];
       const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? '') ? input.date : new Date().toISOString().slice(0, 10);
       const first = selection.events[0] || {};
       const defaultTitle = `创作记录｜${first.topic?.title || first.eventTitle || '雷达选题'}`;
@@ -103,7 +100,6 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
         requestedTracks: tracks.length ? tracks : ['article'], curationMode: 'radar',
       });
       const imported = importCuratedRadarSelection({ store, batch, selection });
-      seedCuratedContentRoutes({ store, batch: store.getBatch(batch.id) });
       radar?.linkBatch?.(batch.id, selection.link);
       return respond(json, response, 201, { ...store.getBatch(batch.id), radar_selection: { ...imported, topicWarnings: prepared?.warnings || [], events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
@@ -127,13 +123,6 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
       const selection = prepared?.selection || radar?.curatedSelection?.(input.radarLink);
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
       const imported = importCuratedRadarSelection({ store, batch, selection });
-      const updatedBatch = store.getBatch(batch.id);
-      seedCuratedContentRoutes({ store, batch: updatedBatch });
-      const kinds = [...new Set(radarSelectionKinds(selection).values())];
-      const tracks = new Set(batch.requested_tracks_list || []);
-      if (kinds.includes('event')) { tracks.add('article'); tracks.add('social_cards'); }
-      if (kinds.includes('tool_cards')) tracks.add('tool_cards');
-      store.updateBatch(batch.id, { requested_tracks: JSON.stringify([...tracks]) });
       const note = mergeCuratedNote(mergeCuratedNote(batch.note, input.note), selection.noteBlocks);
       if (note !== (batch.note || '')) store.updateBatch(batch.id, { note });
       radar?.linkBatch?.(batch.id, selection.link);

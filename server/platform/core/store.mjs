@@ -335,8 +335,8 @@ export class Store {
     return this.listCandidates(batchId);
   }
 
-  createCompositeCandidate(batchId, hotspotIds, { title='', poolRole='综合选题', tracks=['article'], dimension='event', editorialMode='manual' } = {}) {
-    const id = this.repositories.candidates.createComposite(batchId, hotspotIds, { title, poolRole, tracks, dimension, editorialMode });
+  createCompositeCandidate(batchId, hotspotIds, { title='', poolRole='综合选题', tracks=['article'], dimension='event', editorialMode='manual', matchTitle=false } = {}) {
+    const id = this.repositories.candidates.createComposite(batchId, hotspotIds, { title, poolRole, tracks, dimension, editorialMode, matchTitle });
     return id == null ? null : this.getCandidate(id);
   }
 

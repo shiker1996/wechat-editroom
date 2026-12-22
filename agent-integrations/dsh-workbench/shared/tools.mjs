@@ -141,7 +141,7 @@ export const JIANZI_TOOLS = [
   { name: 'jianzi_radar_topic_select', description: '设置雷达选题是否加入选题篮。', inputSchema: { type: 'object', properties: { topicId: { type: 'integer', minimum: 1 }, selected: { type: 'boolean' } }, required: ['topicId','selected'] }, readOnlyHint: false },
   { name: 'jianzi_radar_feedback', description: '记录或清除事件创作反馈，会触发创作价值重评。', inputSchema: { type: 'object', properties: { eventId: radarEventId, verdict: { type: 'string', enum: ['useful','not_interested','clear'] }, reason: string('反馈原因。',{ maxLength: 500 }) }, required: ['eventId','verdict'] }, readOnlyHint: false },
   { name: 'jianzi_radar_follow', description: '设置事件关注状态。', inputSchema: { type: 'object', properties: { eventId: radarEventId, follow: { type: 'boolean' } }, required: ['eventId','follow'] }, readOnlyHint: false },
-  { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。系统自动将工具项目和事件分流到对应推荐池。无需创建采集快照。', inputSchema: { type: 'object', additionalProperties: false, properties: {
+  { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。研判形成具体角度后分流到文章、事件图文或工具图文池。无需创建采集快照。', inputSchema: { type: 'object', additionalProperties: false, properties: {
     title: string('创作记录标题。'), date: string('YYYY-MM-DD。'), note: string('备注。'),
     eventIds: radarIds, topicIds: numericIds, itemIds: numericIds
   }, anyOf: [{ required: ['eventIds'] }, { required: ['topicIds'] }, { required: ['itemIds'] }] }, readOnlyHint: false },
