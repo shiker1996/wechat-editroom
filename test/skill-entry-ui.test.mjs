@@ -1,4 +1,4 @@
-import { readStyles } from "./style-fixture.mjs";
+﻿import { readStyles } from "./style-fixture.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -129,6 +129,22 @@ test('工具图文、事件图文与早报图文共用同一 social-delivery 展
   assert.doesNotMatch(html,/id="daily-social-grid"|id="daily-social-copy"/);
   const main=fs.readFileSync(new URL('../public/src/main.js',import.meta.url),'utf8');
   assert.match(main,/daily: \["social", "editor", "system"\]/,'每日早报需加载 social 样式以复用图文成片组件');
+});
+
+test('图文成片的浅色/深色配色沿用工具图文的主题覆盖，早报不固定深色',()=>{
+  const office=fs.readFileSync(new URL('../public/styles/office-workspaces.css',import.meta.url),'utf8');
+  const tokens=fs.readFileSync(new URL('../public/styles/tokens-base.css',import.meta.url),'utf8');
+  const shared=fs.readFileSync(new URL('../public/src/core/social-delivery-view.js',import.meta.url),'utf8');
+  const scope=':is\\(#view-social-editor, #daily-social-result\\)';
+  assert.match(office,new RegExp(`${scope} \\.social-delivery \\{[\\s\\S]*?background: var\\(--surface\\)`),'交付面板背景应跟随主题 surface');
+  assert.match(office,new RegExp(`${scope} \\.social-gallery-stage \\{[\\s\\S]*?background: var\\(--editor-code-surface\\)`),'画廊舞台应跟随主题代码表面');
+  assert.match(office,new RegExp(`${scope} \\.social-proof pre \\{ background: var\\(--editor-code-surface\\); color: var\\(--editor-code-ink\\); \\}`),'证据区应跟随主题文字/表面');
+  assert.match(office,new RegExp(`${scope} \\.social-delivery-head \\.primary-button \\{[\\s\\S]*?background: var\\(--surface\\)`),'下载按钮应跟随主题表面');
+  assert.match(office,new RegExp(`${scope} \\.social-single-download \\{ color: var\\(--blue\\); \\}`),'单页下载链接浅色下应使用主题蓝');
+  assert.match(office,new RegExp(`${scope} \\.social-gallery-empty \\{ color: var\\(--muted\\); background: var\\(--surface-subtle\\); \\}`),'空态提示浅色下应可读');
+  assert.match(tokens,/--editor-code-surface: #f5f7f9;[\s\S]*?:root\[data-ui-theme="dark"\] \{[\s\S]*?--editor-code-surface: #18232d;/,'浅色主题的编辑器代码表面为浅色，深色主题单独覆盖');
+  assert.doesNotMatch(tokens,/Light themes: 图文成片[\s\S]*?--social-social-delivery-surface: var\(--surface\)/,'不为早报另建一套脱离工具图文主题覆盖的浅色色板');
+  assert.match(shared,/data-sd="gallery-image"/);
 });
 
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{

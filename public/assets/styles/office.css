@@ -235,60 +235,60 @@
 #view-system .maintenance-panel .backup-picker { color: var(--ink); border-color: var(--line-strong); background: var(--surface); }
 
 /* Priority 1: bring the social-card studio back into the same Office workspace language. */
-#view-social-editor .social-candidate-tab-strip,
-#view-social-editor .social-control-deck,
-#view-social-editor .social-storyboard-stage,
-#view-social-editor .social-delivery {
+:is(#view-social-editor, #daily-social-result) .social-candidate-tab-strip,
+:is(#view-social-editor, #daily-social-result) .social-control-deck,
+:is(#view-social-editor, #daily-social-result) .social-storyboard-stage,
+:is(#view-social-editor, #daily-social-result) .social-delivery {
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
   box-shadow: none;
   backdrop-filter: none;
 }
-#view-social-editor .social-candidate-tab-strip,
-#view-social-editor .social-control-deck { background: var(--surface-subtle); }
-#view-social-editor .social-editor-candidate { border-color: var(--line); }
-#view-social-editor .social-editor-candidate:hover { background: var(--surface-hover); }
-#view-social-editor .social-editor-candidate.active {
+:is(#view-social-editor, #daily-social-result) .social-candidate-tab-strip,
+:is(#view-social-editor, #daily-social-result) .social-control-deck { background: var(--surface-subtle); }
+:is(#view-social-editor, #daily-social-result) .social-editor-candidate { border-color: var(--line); }
+:is(#view-social-editor, #daily-social-result) .social-editor-candidate:hover { background: var(--surface-hover); }
+:is(#view-social-editor, #daily-social-result) .social-editor-candidate.active {
   color: var(--ink);
   border-color: var(--blue);
   background: var(--blue-soft);
   box-shadow: inset 3px 0 var(--blue);
 }
-#view-social-editor .social-editor-candidate.active small,
-#view-social-editor .social-editor-candidate.active em { color: var(--muted); }
-#view-social-editor .social-editor-candidate b,
-#view-social-editor .social-editor-title a,
-#view-social-editor .card-plan-preview small { color: var(--blue); }
-#view-social-editor .social-delivery { border-top: 1px solid var(--line); }
-#view-social-editor .social-delivery-head { border-bottom-color: var(--line); }
-#view-social-editor .social-delivery-head h3,
-#view-social-editor .social-delivery-head p,
-#view-social-editor .social-delivery-head .kicker { color: var(--ink); }
-#view-social-editor .social-delivery-head p { color: var(--muted); }
-#view-social-editor .social-delivery-head .outline-button,
-#view-social-editor .social-delivery-head .primary-button {
+:is(#view-social-editor, #daily-social-result) .social-editor-candidate.active small,
+:is(#view-social-editor, #daily-social-result) .social-editor-candidate.active em { color: var(--muted); }
+:is(#view-social-editor, #daily-social-result) .social-editor-candidate b,
+:is(#view-social-editor, #daily-social-result) .social-editor-title a,
+:is(#view-social-editor, #daily-social-result) .card-plan-preview small { color: var(--blue); }
+:is(#view-social-editor, #daily-social-result) .social-delivery { border-top: 1px solid var(--line); }
+:is(#view-social-editor, #daily-social-result) .social-delivery-head { border-bottom-color: var(--line); }
+:is(#view-social-editor, #daily-social-result) .social-delivery-head h3,
+:is(#view-social-editor, #daily-social-result) .social-delivery-head p,
+:is(#view-social-editor, #daily-social-result) .social-delivery-head .kicker { color: var(--ink); }
+:is(#view-social-editor, #daily-social-result) .social-delivery-head p { color: var(--muted); }
+:is(#view-social-editor, #daily-social-result) .social-delivery-head .outline-button,
+:is(#view-social-editor, #daily-social-result) .social-delivery-head .primary-button {
   color: var(--ink);
   border-color: var(--line-strong);
   background: var(--surface);
   box-shadow: none;
 }
-#view-social-editor .social-delivery-head .primary-button:hover,
-#view-social-editor .social-delivery-head .outline-button:hover { background: var(--blue-soft); }
-#view-social-editor .social-delivery-status,
-#view-social-editor .social-beautify-status {
+:is(#view-social-editor, #daily-social-result) .social-delivery-head .primary-button:hover,
+:is(#view-social-editor, #daily-social-result) .social-delivery-head .outline-button:hover { background: var(--blue-soft); }
+:is(#view-social-editor, #daily-social-result) .social-delivery-status,
+:is(#view-social-editor, #daily-social-result) .social-beautify-status {
   color: var(--ink);
   border-color: var(--line);
   border-left-color: var(--blue);
   background: var(--surface-subtle);
 }
-#view-social-editor .social-delivery-status-label,
-#view-social-editor .social-beautify-status,
-#view-social-editor .social-beautify-status strong,
-#view-social-editor .social-beautify-status small { color: var(--blue); }
-#view-social-editor .social-delivery-status p,
-#view-social-editor .social-beautify-status span { color: var(--muted); }
-#view-social-editor .social-publish-title {
+:is(#view-social-editor, #daily-social-result) .social-delivery-status-label,
+:is(#view-social-editor, #daily-social-result) .social-beautify-status,
+:is(#view-social-editor, #daily-social-result) .social-beautify-status strong,
+:is(#view-social-editor, #daily-social-result) .social-beautify-status small { color: var(--blue); }
+:is(#view-social-editor, #daily-social-result) .social-delivery-status p,
+:is(#view-social-editor, #daily-social-result) .social-beautify-status span { color: var(--muted); }
+:is(#view-social-editor, #daily-social-result) .social-publish-title {
   align-items: center;
   gap: 24px;
   padding: 18px 20px;
@@ -297,21 +297,21 @@
   background: var(--surface);
   color: var(--ink);
 }
-#view-social-editor .social-publish-title > div { min-width: 0; }
-#view-social-editor .social-publish-title .kicker {
+:is(#view-social-editor, #daily-social-result) .social-publish-title > div { min-width: 0; }
+:is(#view-social-editor, #daily-social-result) .social-publish-title .kicker {
   display: block;
   color: var(--blue);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: .14em;
 }
-#view-social-editor .social-publish-title h4 {
+:is(#view-social-editor, #daily-social-result) .social-publish-title h4 {
   margin: 5px 0 7px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
 }
-#view-social-editor .social-publish-title p {
+:is(#view-social-editor, #daily-social-result) .social-publish-title p {
   margin: 0;
   color: var(--ink);
   font-size: 18px;
@@ -319,7 +319,7 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-#view-social-editor .social-publish-title .outline-button {
+:is(#view-social-editor, #daily-social-result) .social-publish-title .outline-button {
   flex: 0 0 auto;
   min-height: 40px;
   border-color: var(--line-strong);
@@ -327,71 +327,74 @@
   background: var(--surface-subtle);
   white-space: nowrap;
 }
-#view-social-editor .social-publish-title .outline-button:hover {
+:is(#view-social-editor, #daily-social-result) .social-publish-title .outline-button:hover {
   border-color: var(--blue);
   background: var(--blue-soft);
 }
-#view-social-editor .social-publish-title .outline-button:focus-visible {
+:is(#view-social-editor, #daily-social-result) .social-publish-title .outline-button:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
-#view-social-editor .social-gallery-stage {
+:is(#view-social-editor, #daily-social-result) .social-gallery-stage {
   background: var(--editor-code-surface);
   border: 1px solid var(--line);
 }
-#view-social-editor .social-gallery-stage > button {
+:is(#view-social-editor, #daily-social-result) .social-gallery-stage > button {
   color: var(--ink);
   border-color: var(--line-strong);
   background: var(--surface);
 }
-#view-social-editor .social-gallery-stage > button:hover { color: var(--ink); background: var(--blue-soft); }
-#view-social-editor .social-gallery-tools .outline-button {
+:is(#view-social-editor, #daily-social-result) .social-gallery-stage > button:hover { color: var(--ink); background: var(--blue-soft); }
+:is(#view-social-editor, #daily-social-result) .social-gallery-tools .outline-button {
   color: var(--ink);
   border-color: var(--line-strong);
   background: var(--surface);
 }
-#view-social-editor .social-gallery-tools .outline-button:hover { color: var(--ink); background: var(--blue-soft); border-color: var(--blue); }
-#view-social-editor .social-gallery-film button { background: var(--surface-subtle); border-color: var(--line); }
-#view-social-editor .social-gallery-film button.active { border-color: var(--blue); }
-#view-social-editor .social-proof { border-color: var(--line); }
-#view-social-editor .social-proof-tabs button {
+:is(#view-social-editor, #daily-social-result) .social-gallery-tools .outline-button:hover { color: var(--ink); background: var(--blue-soft); border-color: var(--blue); }
+:is(#view-social-editor, #daily-social-result) .social-gallery-film button { background: var(--surface-subtle); border-color: var(--line); }
+:is(#view-social-editor, #daily-social-result) .social-gallery-film button.active { border-color: var(--blue); }
+:is(#view-social-editor, #daily-social-result) .social-proof { border-color: var(--line); }
+:is(#view-social-editor, #daily-social-result) .social-proof-tabs button {
   color: var(--muted);
   border: 1px solid var(--line);
   background: var(--surface-subtle);
 }
-#view-social-editor .social-proof-tabs button.active { color: var(--ink); background: var(--blue-soft); }
-#view-social-editor .social-proof pre { background: var(--editor-code-surface); color: var(--editor-code-ink); }
-#view-social-editor .social-production-bar {
+:is(#view-social-editor, #daily-social-result) .social-proof-tabs button.active { color: var(--ink); background: var(--blue-soft); }
+:is(#view-social-editor, #daily-social-result) .social-proof pre { background: var(--editor-code-surface); color: var(--editor-code-ink); }
+:is(#view-social-editor, #daily-social-result) .social-production-bar {
   color: var(--ink);
   border: 1px solid var(--line);
   background: var(--surface);
   box-shadow: none;
   backdrop-filter: none;
 }
-#view-social-editor .social-production-bar .social-stage-number { color: var(--blue); border-color: var(--blue); }
-#view-social-editor .social-production-bar p { color: var(--muted); }
-#view-social-editor .social-production-bar .primary-button,
-#view-social-editor .social-production-bar .outline-button {
+:is(#view-social-editor, #daily-social-result) .social-production-bar .social-stage-number { color: var(--blue); border-color: var(--blue); }
+:is(#view-social-editor, #daily-social-result) .social-production-bar p { color: var(--muted); }
+:is(#view-social-editor, #daily-social-result) .social-production-bar .primary-button,
+:is(#view-social-editor, #daily-social-result) .social-production-bar .outline-button {
   color: var(--ink);
   border-color: var(--line-strong);
   background: var(--surface);
   box-shadow: none;
 }
-#view-social-editor .social-production-bar .primary-button:hover,
-#view-social-editor .social-production-bar .outline-button:hover { background: var(--blue-soft); border-color: var(--blue); }
-#view-social-editor .social-skill-settings > summary,
-#view-social-editor .social-option-picker,
-#view-social-editor .storyboard-layout-control { color: var(--ink); background: var(--surface); border-color: var(--line); }
-#view-social-editor .social-option-picker select { color: var(--ink); background: var(--surface-subtle); border-color: var(--line-strong); }
+:is(#view-social-editor, #daily-social-result) .social-production-bar .primary-button:hover,
+:is(#view-social-editor, #daily-social-result) .social-production-bar .outline-button:hover { background: var(--blue-soft); border-color: var(--blue); }
+:is(#view-social-editor, #daily-social-result) .social-skill-settings > summary,
+:is(#view-social-editor, #daily-social-result) .social-option-picker,
+:is(#view-social-editor, #daily-social-result) .storyboard-layout-control { color: var(--ink); background: var(--surface); border-color: var(--line); }
+:is(#view-social-editor, #daily-social-result) .social-option-picker select { color: var(--ink); background: var(--surface-subtle); border-color: var(--line-strong); }
 
 @media (max-width: 640px) {
-  #view-social-editor .social-publish-title {
+  :is(#view-social-editor, #daily-social-result) .social-publish-title {
     align-items: stretch;
     flex-direction: column;
     gap: 14px;
   }
-  #view-social-editor .social-publish-title .outline-button { align-self: flex-start; }
+  :is(#view-social-editor, #daily-social-result) .social-publish-title .outline-button { align-self: flex-start; }
 }
+
+:is(#view-social-editor, #daily-social-result) .social-single-download { color: var(--blue); }
+:is(#view-social-editor, #daily-social-result) .social-gallery-empty { color: var(--muted); background: var(--surface-subtle); }
 
 /* P2: topic-pool explanations are informative, not attention-grabbing warnings. */
 .candidate-selection-reason {

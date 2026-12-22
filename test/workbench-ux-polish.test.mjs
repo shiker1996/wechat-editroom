@@ -92,7 +92,7 @@ test("office 主题的正文/操作色达到 4.5:1 的可读对比度", () => {
 });
 
 test("静态样式版本在页面、运行时和构建脚本间一致", () => {
-  const version = "20261222-daily-social-delivery-reuse-3";
+  const version = "20261222-social-delivery-theme-2";
   assert.ok(html.includes(`common.css?v=${version}`));
   assert.ok(main.includes(`const styleVersion = "${version}"`));
   assert.ok(read("scripts/build/build-styles.mjs").includes(`const styleVersion = '${version}'`));
