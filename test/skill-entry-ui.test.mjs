@@ -167,14 +167,33 @@ test('每日早报提供往期归档，可回看新版雷达早报与历史批�
   assert.match(css,/\.daily-archive-select select\{/);
 });
 
-test('每日早报不展示新建今日批次，快捷键与命令面板同步不提供该操作',()=>{
+test('所有页面不再提供全局新建批次入口，创作批次统一从热点雷达创建',()=>{
+  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const main=fs.readFileSync(new URL('../public/src/main.js',import.meta.url),'utf8');
+  const drawer=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
+  const dashboard=fs.readFileSync(new URL('../public/src/views/dashboard.js',import.meta.url),'utf8');
+  const firstRun=fs.readFileSync(new URL('../public/src/core/first-run.js',import.meta.url),'utf8');
+  const desktop=fs.readFileSync(new URL('../desktop/main.mjs',import.meta.url),'utf8');
+  const radar=fs.readFileSync(new URL('../public/src/views/radar.js',import.meta.url),'utf8');
   const css=fs.readFileSync(new URL('../public/styles/editor-themes.css',import.meta.url),'utf8');
-  assert.match(css,/body:has\(#view-daily\.active\) #new-batch-button\{display:none\}/,'每日早报视图隐藏右上角新建批次按钮');
-  assert.match(main,/function isDailyBriefView\(\) \{\s*return Boolean\(document\.getElementById\("view-daily"\)\?\.classList\.contains\("active"\)\);/);
-  assert.match(main,/if \(item\.id === "new-batch" && isDailyBriefView\(\)\) return false/,'命令面板在每日早报隐藏新建批次');
-  assert.match(main,/if \(command === "new-batch"\) \{\s*if \(isDailyBriefView\(\)\) return;/,'桌面命令在每日早报不打开新建批次');
-  assert.match(main,/event\.key\.toLowerCase\(\) === "n"\) \{\s*event\.preventDefault\(\);\s*if \(isDailyBriefView\(\)\) return;\s*document\.getElementById\("new-batch-button"\)\?\.click\(\)/,'Ctrl+N 在每日早报不打开新建批次');
+  const office=fs.readFileSync(new URL('../public/styles/office-workspaces.css',import.meta.url),'utf8');
+  assert.doesNotMatch(html,/id="new-batch-button"|id="dashboard-new"|id="new-breaking-button"|id="batch-dialog"|data-close-batch-dialog/,'顶部、工作台、更多菜单与全局新建批次弹窗均已移除');
+  assert.doesNotMatch(html,/新建今日批次/,'快捷键说明不再列出新建今日批次');
+  assert.match(html,/id="curated-batch-dialog"[\s\S]*id="curated-batch-form"/,'热点雷达的创作批次表单保留');
+  assert.match(html,/id="breaking-batch-dialog"[\s\S]*id="breaking-batch-form"/,'突发快评表单保留给雷达入口使用');
+  assert.doesNotMatch(main,/id: "new-batch"|new-batch-button|isDailyBriefView|command === "new-batch"/,'命令面板与桌面命令不再提供全局新建批次');
+  assert.match(main,/event\.key\.toLowerCase\(\) === "n"\) \{\s*event\.preventDefault\(\);\s*\/\/ 创作批次统一从热点雷达创建[\s\S]*?return;\s*\}/,'Ctrl+N 不再触发新建批次，只阻止默认新窗口');
+  assert.doesNotMatch(drawer,/openNewBatch|function createBatch|new-batch-button|dashboard-new|new-breaking-button|#batch-form/,'通用新建批次弹窗的 JS 创建与绑定均已移除');
+  assert.match(drawer,/if \(!state\.overview\?\.latest\) \{[\s\S]*?await window\.go\("radar"\);\s*return;/,'工作台无批次时主按钮跳转热点雷达');
+  assert.match(dashboard,/action = "radar", label = "去热点雷达建批次 →", route = "radar"/,'工作台无批次时主按钮指向热点雷达');
+  assert.match(dashboard,/今天还没有创作批次，去热点雷达选择事件后即可建立并开始采集与研判/);
+  assert.match(firstRun,/data-first-run-route="radar">去热点雷达建批次/, '首次使用向导引导到热点雷达');
+  assert.match(firstRun,/还没有批次，去热点雷达选事件后建立/);
+  assert.doesNotMatch(desktop,/new-batch|新建今日批次/,'桌面原生菜单不再提供新建批次');
+  assert.doesNotMatch(office,/new-batch-button/, '移除顶部新建批次按钮的死样式');
+  assert.doesNotMatch(css,/new-batch-button/);
+  assert.match(radar,/data-curated-basket[\s\S]*建立创作批次/,'热点雷达保留创作批次创建入口');
+  assert.match(radar,/data-curated-event/);
 });
 
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{

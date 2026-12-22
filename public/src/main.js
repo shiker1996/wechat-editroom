@@ -22,7 +22,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261222-daily-archive-3";
+const styleVersion = "20261222-radar-only-batch-1";
 const styleModules = {
   radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
@@ -103,7 +103,7 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-daily-archive-3";
+const moduleVersion = "20261222-radar-only-batch-1";
 
 const titles = {
   radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "选题总览",
@@ -118,11 +118,6 @@ const retiredViewRoutes = { topics: "overview", "social-topics": "overview/socia
 function normalizeRoute(route) {
   const value = String(route || "");
   return retiredViewRoutes[value] || value;
-}
-
-// 每日早报不依赖创作批次：该视图不展示「新建今日批次」，快捷键/命令面板也同步不提供。
-function isDailyBriefView() {
-  return Boolean(document.getElementById("view-daily")?.classList.contains("active"));
 }
 
 async function go(route) {
@@ -295,7 +290,6 @@ const commandPaletteItems = [
   { id: "editor", label: "文章编辑器", group: "工作区", shortcut: "Ctrl 4", keywords: "写作 文章 编辑" },
   { id: "logs", label: "任务日志", group: "工作区", keywords: "运行 日志" },
   { id: "system", label: "运行与配置", group: "设置", keywords: "模型 配置 环境" },
-  { id: "new-batch", label: "新建今日批次", group: "操作", shortcut: "Ctrl N", keywords: "创建 批次" },
   { id: "quick-material", label: "快速记素材", group: "操作", shortcut: "Ctrl ⇧ M", keywords: "素材 记录" },
   { id: "onboarding", label: "首次使用说明", group: "帮助", keywords: "向导 帮助 入门" },
   { id: "toggle-rail", label: "收起 / 展开侧栏", group: "视图", shortcut: "Ctrl B", keywords: "布局 sidebar" },
@@ -309,10 +303,7 @@ function renderCommandPalette(query = "") {
   const list = document.getElementById("command-palette-list");
   if (!list) return;
   const normalized = query.trim().toLocaleLowerCase("zh-CN");
-  commandPaletteItemsVisible = commandPaletteItems.filter((item) => {
-    if (item.id === "new-batch" && isDailyBriefView()) return false;
-    return !normalized || `${item.label} ${item.group} ${item.keywords}`.toLocaleLowerCase("zh-CN").includes(normalized);
-  });
+  commandPaletteItemsVisible = commandPaletteItems.filter((item) => !normalized || `${item.label} ${item.group} ${item.keywords}`.toLocaleLowerCase("zh-CN").includes(normalized));
   commandPaletteActiveIndex = Math.min(commandPaletteActiveIndex, Math.max(commandPaletteItemsVisible.length - 1, 0));
   list.innerHTML = commandPaletteItemsVisible.length
     ? commandPaletteItemsVisible.map((item, index) => `<button type="button" class="command-palette-item${index === commandPaletteActiveIndex ? " is-active" : ""}" data-command-palette-index="${index}" role="option" aria-selected="${index === commandPaletteActiveIndex}"><span><b>${item.label}</b><small>${item.group}</small></span>${item.shortcut ? `<kbd>${item.shortcut}</kbd>` : ""}</button>`).join("")
@@ -383,10 +374,6 @@ async function runDesktopCommand(command) {
   if (command === "toggle-rail") return toggleRail();
   if (command === "shortcuts") return showDesktopShortcuts();
   if (command === "onboarding") return openFirstRunWizard({ force: true });
-  if (command === "new-batch") {
-    if (isDailyBriefView()) return;
-    return document.getElementById("new-batch-button")?.click();
-  }
   if (command === "quick-material") return document.getElementById("quick-material-button")?.click();
 }
 
@@ -456,7 +443,6 @@ function bindGlobal() {
         syncImmersiveMode();
       }
     }
-    if (event.target.closest("[data-close-batch-dialog]")) document.getElementById("batch-dialog").close();
     if (event.target.closest("[data-close-drawer]")) document.getElementById("batch-drawer").close();
     if (event.target.closest("[data-close-breaking-dialog]")) document.getElementById("breaking-batch-dialog").close();
     if (event.target.closest("#close-production-job")) document.getElementById("production-job-dialog").close();
@@ -531,8 +517,7 @@ function bindGlobal() {
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "n") {
       event.preventDefault();
-      if (isDailyBriefView()) return;
-      document.getElementById("new-batch-button")?.click();
+      // 创作批次统一从热点雷达创建：Ctrl+N 不再新建批次，只阻止浏览器/桌面默认新窗口。
       return;
     }
     if (event.key !== "Escape") return;

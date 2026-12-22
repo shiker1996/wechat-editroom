@@ -214,7 +214,7 @@ function renderAttention(overview) {
       note: current.sourceTotal && current.sourceOk >= current.sourceTotal ? "采集源运行正常" : "有来源未完成或尚未运行",
       tone: current.sourceTotal && current.sourceOk >= current.sourceTotal ? "ok" : "warn", go: "sources",
     },
-    { label: "当前流程", value: stageName, note: latest ? batchDisplayTitle(latest) : "建立今日批次后开始", tone: latest ? "active" : "warn", batch: latest?.id },
+    { label: "当前流程", value: stageName, note: latest ? batchDisplayTitle(latest) : "去热点雷达建批次后开始", tone: latest ? "active" : "warn", batch: latest?.id },
   ];
   $("#dashboard-attention").innerHTML = signals.map((item) => `<button class="attention-card ${item.tone}" ${item.batch ? `data-batch="${escapeHtml(item.batch)}"` : `data-go="${item.go}"`}>
     <span>${item.label}</span><strong>${escapeHtml(String(item.value))}</strong><small>${escapeHtml(item.note)}</small>
@@ -274,12 +274,12 @@ export default async function loadOverview() {
     if (blockedBriefs) issues.push(`${blockedBriefs} 份简报未通过门禁`);
     dashboardBrief.textContent = latest
       ? `${displayTitle} 正在${stageName}阶段；${issues.length ? `当前有 ${issues.join("，")}。` : "当前没有阻塞。"}`
-      : "今天还没有编辑批次，建立后即可开始采集与研判。";
+      : "今天还没有创作批次，去热点雷达选择事件后即可建立并开始采集与研判。";
   }
   const primary = $("#dashboard-primary-action");
   if (primary) {
     const poolTotal = currentPoolSummary.article + currentPoolSummary.social_cards;
-    let action = "new", label = "建立今日批次 →", route = "";
+    let action = "radar", label = "去热点雷达建批次 →", route = "radar";
     if (latest) {
       if (failedRuns) {
         action = "failures";

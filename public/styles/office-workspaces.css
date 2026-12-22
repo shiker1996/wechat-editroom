@@ -566,7 +566,6 @@
   align-items: center;
   min-height: 36px;
 }
-#new-batch-button { flex: 0 0 auto; white-space: nowrap; padding-inline: 16px; }
 .batch-switcher { min-width: 0; max-width: 240px; text-overflow: ellipsis; }
 .topbar .eyebrow, .view .kicker { font-size: 12px; letter-spacing: .12em; }
 
@@ -770,13 +769,11 @@
   .topbar-heading { flex: 1 1 calc(100% - 56px); min-width: 0; }
   .top-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
   #clock, #theme-quick-picker, #first-run-progress { display: none; }
-  .top-actions > #new-batch-button { flex: 1 1 auto; min-height: 42px; }
   .top-actions .batch-switcher { flex: 1 1 160px; max-width: 220px; font-size: 14px; }
   .top-actions .topbar-more { margin-left: auto; }
 }
 
 @media (min-width: 600px) and (max-width: 1024px) {
-  .top-actions > #new-batch-button { flex: 0 1 auto; }
   .top-actions .batch-switcher { flex: 1 1 240px; max-width: 320px; }
 }
 

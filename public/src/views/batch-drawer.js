@@ -33,12 +33,6 @@ export function syncBreakingDirections({ applyDefaults = false } = {}) {
   return github;
 }
 
-export function openNewBatch() {
-  const dialog = $("#batch-dialog");
-  $("[name=date]", dialog).value = localDate();
-  dialog.showModal();
-}
-
 export function openBreakingBatch() {
   const dialog = $("#breaking-batch-dialog");
   const form = $("#breaking-batch-form");
@@ -76,27 +70,6 @@ export async function createBreakingBatch(event) {
     toast(error.message, "error");
   } finally {
     submit.disabled = false; submit.textContent = "建立快评 / 图文";
-  }
-}
-
-export async function createBatch(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const input = Object.fromEntries(new FormData(form));
-  if (!input.date || Number.isNaN(Date.parse(input.date))) return toast("请选择有效的批次日期", "error");
-  const submit = form.querySelector("button[type=submit]");
-  submit.disabled = true; submit.textContent = "正在建立…";
-  try {
-    const batch = await request("/api/batches", { method: "POST", body: JSON.stringify(input) });
-    state.activeBatchId = batch.id;
-    $("#batch-dialog").close();
-    toast("今日批次已建立");
-    await loadOverview();
-    openBatch(batch.id);
-  } catch (error) {
-    toast(error.message, "error");
-  } finally {
-    submit.disabled = false; submit.textContent = "建立批次";
   }
 }
 
@@ -577,7 +550,7 @@ async function decidePipelineFailure(button, action) {
   }catch(error){toast(`${action==="skip"?"跳过":"恢复"}失败：${error.message}`,"error");button.disabled=false;}
 }
 
-// 批次抽屉与新建批次对话框的事件绑定（原 app-bind.js 对应片段，由 main.js 启动时调用一次）
+// 批次抽屉与创作批次 / 突发快评表单的事件绑定（原 app-bind.js 对应片段，由 main.js 启动时调用一次）
 export function bindBatchDrawer() {
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-close-curated-dialog]")) $("#curated-batch-dialog")?.close();
@@ -620,7 +593,6 @@ export function bindBatchDrawer() {
     if(lifecycleButton)updateBatchLifecycle(lifecycleButton.dataset.batchLifecycle).catch((error)=>toast(error.message, "error"));
     if (event.target.closest("[data-batch-delete]")) deleteBatchPermanently().catch((error) => toast(error.message, "error"));
   });
-  $("#new-batch-button").addEventListener("click", openNewBatch);
   // 整卡 role="button" 的批次卡片（如工作台最新批次）支持 Enter/Space 打开；
   // 仅当焦点就在卡片本身（event.target 即卡片）时触发，避免吞掉卡片内部真实按钮的按键
   document.addEventListener("keydown", (event) => {
@@ -631,11 +603,11 @@ export function bindBatchDrawer() {
     const mode = document.querySelector(".nav-item.active")?.dataset.view === "batches" ? "archive" : "full";
     openBatch(card.dataset.batch, mode);
   });
-  $("#dashboard-new").addEventListener("click", openNewBatch);
   $("#dashboard-primary-action").addEventListener("click", async (event) => {
     const primary = event.currentTarget;
     if (!state.overview?.latest) {
-      openNewBatch();
+      // 创作批次只从热点雷达创建：没有批次时主按钮进入雷达选题，不再弹新建批次表单。
+      await window.go("radar");
       return;
     }
     if (Number(state.overview.current?.failedRuns || 0) > 0) {
@@ -653,7 +625,6 @@ export function bindBatchDrawer() {
     }
     openBatch(state.overview.latest.id);
   });
-  $("#new-breaking-button").addEventListener("click", openBreakingBatch);
   const breakingForm = $("#breaking-batch-form");
   breakingForm.addEventListener("submit", createBreakingBatch);
   breakingForm.addEventListener("input", (event) => {
@@ -681,7 +652,6 @@ export function bindBatchDrawer() {
     const sibling = other && document.querySelector(`#batch-detail input[name="breakingRoute"][value="${other}"]`);
     if (sibling) sibling.checked = false;
   });
-  $("#batch-form").addEventListener("submit", createBatch);
   $("#curated-batch-form")?.addEventListener("submit", createCuratedBatch);
   $("#curated-batch-form")?.addEventListener("change", (event) => {
     if (event.target?.name === "batchId") toggleCuratedBatchFields();

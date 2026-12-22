@@ -12,7 +12,7 @@
 
 | 入口 | 实现位置 | 说明 |
 | --- | --- | --- |
-| UI | `public/src/views/daily.js`、`public/index.html` | 三步：选择时间范围与事件 → 确认覆盖与成稿设置（文章/图文二选一）→ 查看早报结果；顶部「往期早报」归档选择器可切换新版雷达早报与历史批次旧版早报；本视图右上角不展示「新建今日批次」，`Ctrl+N` 与命令面板同步不提供该操作（主题/更多操作保留） |
+| UI | `public/src/views/daily.js`、`public/index.html` | 三步：选择时间范围与事件 → 确认覆盖与成稿设置（文章/图文二选一）→ 查看早报结果；顶部「往期早报」归档选择器可切换新版雷达早报与历史批次旧版早报；全站顶部/命令面板/`Ctrl+N`/桌面菜单均不再提供新建批次入口（主题/更多操作保留） |
 | HTTP | `server/platform/http/routes/task-routes.mjs` `GET/POST /api/daily` | 仅读取热点雷达范围事件；任务 `type=daily`；`outputKind` 缺省 `article`，`social` 为早报图文；`GET` 支持 `batchId` 回看归档并返回 `history/latestBatchId/archive` |
 | 文章管线 | `server/features/articles/llm/daily-pipeline.mjs` | 现有 `runDailyPipeline`，`source='radar'` 时跳过批次补卡 |
 | 图文管线 | `server/features/articles/application/daily-social-pipeline.mjs` | 复用现有图文故事板/视觉范式/AI 视觉/文案/交付链（见下文） |
