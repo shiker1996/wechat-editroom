@@ -22,14 +22,20 @@ description: 安装、诊断和配置见字工作台与 Codex/WorkBuddy 集成�
 3. 配置当前 Agent：执行 `node scripts/agent-integration/cli.mjs install --agent codex`、`--agent workbuddy` 或 `--agent both`。
 4. Codex 使用项目级 `.codex/config.toml` 和 `.agents/skills/`；首次使用时需要信任该项目并重启/刷新 MCP。
 5. WorkBuddy 使用项目级 `.mcp.json` 与 `.codebuddy/skills/`。若该 WorkBuddy 客户端不加载项目配置，引导用户在连接器设置中导入 `agent-integrations/workbuddy` 并检查本机 MCP 进程权限。
-6. 再次调用 `jianzi_doctor`。若服务未运行，调用 `jianzi_workbench_start` 自动拉起并等待 ready；工具会核对 `workspaceId`，避免连到另一项目。若返回 `WORKBENCH_VERSION_MISMATCH`，停止后续业务工具调用，在目标项目根目录执行 `git pull`，按项目升级说明更新依赖并重新构建，然后重启工作台和 MCP 连接，再调用 doctor 确认兼容。若启动工具报端口占用、环境检查失败、项目指纹不匹配或超时，按返回信息排障，不要盲目重复启动。服务 ready 但 MCP 仍连不上时，再重启 MCP 连接。DSH/npm 包没有源码项目上下文，需给启动工具传本机绝对路径 `projectRoot`，或给 MCP 进程配置 `JIANZI_PROJECT_ROOT`。
+6. 连接 MCP 后先检查并配置工作台模型（热点雷达必需）：调用 `jianzi_settings_summary`（或看 `jianzi_doctor.modelReadiness.hotspotRadar`），确认 `ready`。若为 false，不要沉默跳过：先明确告诉用户，热点雷达的后台打标、事实卡、事件关系和价值分析，以及雷达选题拆解、每日早报生成依赖工作台模型；外部 Agent 的研判、写稿、排版、封面与图文生成仍使用当前会话模型。然后询问用户现在配置还是暂缓：要配置时引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并确认默认；不要替用户回传或索要对话中的 API Key，也不要编辑 `.env` / `config.local.json` 的密钥字段；用户完成后再检查一次。用户明确暂缓时，说明热点雷达分析队列会报「模型服务尚未就绪」、不会生成事件卡与推荐，不要声称雷达可用，仍可继续不依赖雷达的外部 Agent 流程。
+7. 再次调用 `jianzi_doctor`。若服务未运行，调用 `jianzi_workbench_start` 自动拉起并等待 ready；工具会核对 `workspaceId`，避免连到另一项目。若返回 `WORKBENCH_VERSION_MISMATCH`，停止后续业务工具调用，在目标项目根目录执行 `git pull`，按项目升级说明更新依赖并重新构建，然后重启工作台和 MCP 连接，再调用 doctor 确认兼容。若启动工具报端口占用、环境检查失败、项目指纹不匹配或超时，按返回信息排障，不要盲目重复启动。服务 ready 但 MCP 仍连不上时，再重启 MCP 连接。DSH/npm 包没有源码项目上下文，需给启动工具传本机绝对路径 `projectRoot`，或给 MCP 进程配置 `JIANZI_PROJECT_ROOT`。若 doctor 返回 `modelReadiness.hotspotRadar.ready=false`，按第 6 步询问并引导配置。
 
 首次初始化账号画像时，按 `account-context-assistant` 技能完成分阶段确认。完成评分偏好阶段后，检查画像中的 `scoring.formulaVersion` 是否为当前版本；旧版本或缺失时同步为 `topic-scoring.mjs` 中的当前默认公式，已有当前版本的自定义公式应保留。分类偏好由创作者确认，不要让模型凭空改全局权重。
 
 新项目或隔离测试项目必须使用自己的 `config.local.json`、数据库、数据目录和可选 RSSHub checkout。不要把配置中的 RSSHub 地址改为另一个项目正在运行的服务，也不要复用其他项目的数据，除非用户明确要求迁移或共享。
 
-## 模型配置
+## 模型配置（热点雷达必需）
 
-热点雷达的后台打标、事实卡、事件关系和价值分析依赖工作台模型。安装时调用 `jianzi_settings_summary` 检查模型配置，缺失时引导用户在工作台系统设置中配置模型并测试。后台分析失败时先检查模型配置和队列状态。外部 Agent 使用当前会话完成已有素材的研判、写稿、排版、封面和图文生成，无需将会话凭据写入工作台。
+热点雷达的后台打标、事实卡、事件关系和价值分析，以及雷达选题拆解、每日早报生成，依赖工作台模型。安装时必须在配置流程中**主动检查并询问用户**是否现在配置，不能笼统告诉用户“外部 Agent 不需要配置模型”。
+
+- **检查**：调用 `jianzi_settings_summary` 或 `jianzi_doctor`，看 `modelReadiness.hotspotRadar.ready`；`ready=true` 仅表示默认供应商已配置且启用，仍建议用户在工作台测试连接。
+- **未配置时**：说明影响与两条路线的区别——外部 Agent 的研判、写稿、排版、封面与图文生成用当前会话模型；热点雷达后台分析、雷达选题拆解、每日早报生成用工作台模型。引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」添加供应商/模型、填入 API Key、测试连接并设为默认。不要让用户把 API Key 发到对话里，也不要编辑或输出 `.env`、`config.local.json` 的密钥字段。
+- **用户暂缓时**：记录该选择，说明热点雷达分析队列会报「模型服务尚未就绪」、不会生成事件卡与推荐；不要声称雷达可用，只继续当前会话可完成的外部 Agent 流程。
+- **后台分析失败时**：先检查模型配置和队列状态；若错误是「模型服务尚未就绪」，按上述步骤引导配置，而不是反复刷新等待。
 
 不要编辑或输出 `.env`、`config.local.json` 中的密钥字段。不要通过批次删除、外部发布或修改第三方账号设置来完成初始化。

@@ -9,6 +9,12 @@ const SKILL_SOURCE = path.join(REPO_ROOT, 'agent-integrations', 'skills');
 const SERVER_FILE = path.join(REPO_ROOT, 'scripts', 'agent-integration', 'mcp-server.mjs');
 const SERVER_NAME = 'jianzi_workbench';
 
+export const MODEL_SETUP_GUIDE = Object.freeze({
+  requiredFor: ['热点雷达后台打标、事件卡、事件关系与价值分析', '雷达选题拆解', '每日早报生成', '见字内部 AI 生成'],
+  usesSessionModel: ['外部 Agent 研判', '写稿', '排版', '封面', '图文生成'],
+  nextStep: '启动工作台后，在「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」添加模型供应商与模型、填入 API Key 并测试连接。连接 MCP 后调用 jianzi_settings_summary 或 jianzi_doctor 检查 modelReadiness.hotspotRadar.ready；为 false 时热点雷达后台分析不会生成事件卡和推荐。外部 Agent 写作用当前会话模型，无需将会话凭据写入工作台。',
+});
+
 function installSkills(targetRoot) {
   return syncInstalledSkillCopies(REPO_ROOT, { targetRoots: [targetRoot] }).installed.map((entry) => entry.targetDirectory);
 }
@@ -65,7 +71,7 @@ function installWorkBuddy() {
 export function installAgentIntegration({ agent = 'both' } = {}) {
   const targets = agent === 'both' ? ['codex', 'workbuddy'] : [agent];
   if (targets.some((target) => !['codex', 'workbuddy'].includes(target))) throw new Error('agent 必须是 codex、workbuddy 或 both');
-  const result = { projectRoot: REPO_ROOT, installed: [] };
+  const result = { projectRoot: REPO_ROOT, installed: [], modelSetup: MODEL_SETUP_GUIDE };
   if (targets.includes('codex')) {
     const codexConfig = installCodex();
     result.installed.push({ agent: 'codex', config: codexConfig, skills: SKILL_SOURCE, note: 'Codex 已通过项目级 MCP 配置连接；请在 Codex 中信任此项目目录后重启 MCP。' });

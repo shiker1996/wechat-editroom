@@ -17,7 +17,7 @@
 > 状态：已实施  
 > 适用于：Codex、WorkBuddy、DeepSeek Harness、Kimi 等可运行本机 MCP `stdio` 服务的 Agent 客户端；Windows 示例使用 PowerShell
 
-本文按客户端分别说明安装和连接方法，并带你配置账号画像、采集源，再通过自然语言完成采集、研判、文章、排版、封面和图文流程。
+本文按客户端分别说明安装和连接方法，并带你配置工作台模型（热点雷达后台分析与每日早报生成需要）、账号画像、采集源，再通过自然语言完成采集、研判、文章、排版、封面和图文流程。
 
 ## 1. 先理解三个组成部分
 
@@ -25,9 +25,9 @@
 |---|---|
 | Codex 项目引导插件 | 在项目尚未安装时，指导 Codex 选择目录、克隆代码、运行安装向导，并初始化账号画像和采集源。它是 Codex 专用入口。 |
 | 项目级 MCP 与 Skills | 安装在见字项目内。各客户端共用业务工具与流程规则；Codex、WorkBuddy 有安装预设，其他支持本机 MCP 的客户端可手动连接。 |
-| 见字工作台内部模型 | 可选。只有用户明确选择工作台内部 AI 路径时才需要；默认外部 Agent 用当前会话完成研判、成稿、排版、封面和图文生成。 |
+| 见字工作台内部模型 | 使用热点雷达、雷达选题拆解、每日早报生成或见字内部 AI 时需要；外部 Agent 的研判、写稿、排版、封面与图文生成使用当前会话模型。 |
 
-外部 Agent 使用当前会话模型完成分析和生成。MCP 的校验职责按产物类型区分：文章保存接口负责保存文档；`jianzi_article_local_audit` 可选地提醒 Markdown 结构、长度和标题风险，不替代事实核验或审稿，也不会因这些提醒阻止保存。排版、封面和图文提交则由工作台执行各自的结构/内容门禁；图文生成可使用浏览器审计，提交后截图并归档。因此默认外部 Agent 流程不要求配置见字内部模型。账号画像、采集源配置和创作记录数据仍由工作台保存和管理。
+外部 Agent 使用当前会话模型完成研判、写作和生成。MCP 的校验职责按产物类型区分：文章保存接口负责保存文档；`jianzi_article_local_audit` 可选地提醒 Markdown 结构、长度和标题风险，不替代事实核验或审稿，也不会因这些提醒阻止保存。排版、封面和图文提交则由工作台执行各自的结构/内容门禁；图文生成可使用浏览器审计，提交后截图并归档。因此只做外部 Agent 的研判、写稿、排版、封面与图文生成时，不要求配置见字内部模型；但**热点雷达后台打标、事实卡、事件关系和价值分析，以及雷达选题拆解、每日早报生成需要工作台模型**（见[热点雷达与每日早报](#热点雷达与每日早报)）。账号画像、采集源配置和创作记录数据仍由工作台保存和管理。
 
 ### 外部 Agent 的流程续接
 
@@ -37,7 +37,7 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 
 ### DeepSeek Harness 桌面端：在原生面板中使用见字 MCP
 
-官方 DeepSeek Harness 桌面应用（[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)）可安装见字内容工作台插件。插件在 DSH 原生面板展示工作流入口、创作记录与选题、内容日历和产物抽屉；按钮只把任务草稿放入原生会话，用户发送后，DSH Agent 通过插件附带的 `jianzi_*` MCP 工具操作见字本机服务。面板不会嵌入见字网页；写作和内容生成使用当前 DSH 会话模型，默认不需要配置见字内部模型。
+官方 DeepSeek Harness 桌面应用（[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)）可安装见字内容工作台插件。插件在 DSH 原生面板展示工作流入口、创作记录与选题、内容日历和产物抽屉；按钮只把任务草稿放入原生会话，用户发送后，DSH Agent 通过插件附带的 `jianzi_*` MCP 工具操作见字本机服务。面板不会嵌入见字网页；写作和内容生成使用当前 DSH 会话模型，但热点雷达后台分析与每日早报生成使用工作台模型，首次使用雷达前需要配置并测试（见下节）。
 
 操作时，DSH 当前会话需打开见字项目目录，见字工作台服务也需在同一台电脑运行。项目级 Skills 提供具体流程规则；MCP 提供业务读写、健康检查和产物查询。未连接时可从面板准备启动任务；若需从空目录初始化项目，使用「检查环境」流程，Agent 必须先说明并征求克隆确认，不覆盖已有文件，也不会擅自安装 RSSHub。
 
@@ -47,7 +47,11 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 
 ## 热点雷达与每日早报
 
-热点雷达后台打标、事实卡、事件关系和价值分析使用工作台模型。安装后请通过 `jianzi_settings_summary` 检查配置，并在工作台系统设置中完成模型配置和测试。外部 Agent 可使用当前会话处理已有素材和撰写文章。
+热点雷达后台打标、事实卡、事件关系和价值分析使用**工作台模型**；雷达选题拆解、每日早报生成也需要工作台模型。外部 Agent 的研判、写稿、排版、封面与图文生成仍使用当前会话模型。**通过外部 Agent 安装项目并打算使用热点雷达时，必须检查并询问用户是否配置工作台模型**，这不是可跳过项：
+
+- **检查**：连接 MCP 后调用 `jianzi_settings_summary` 或 `jianzi_doctor`，查看 `modelReadiness.hotspotRadar.ready`。`ready=true` 仅表示默认供应商已配置且启用，仍应让用户在工作台测试连接。
+- **未配置时**：Agent 应明确说明两条路线的区别——写作用当前会话模型，热点雷达后台分析、雷达选题拆解、每日早报生成用工作台模型；然后询问是否现在配置，引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并设为默认。不要让用户在对话中发送 API Key，也不要编辑 `.env` 或 `config.local.json` 的密钥字段。用户明确暂缓时，说明热点雷达分析队列会报「模型服务尚未就绪」、不会生成事件卡和推荐，不要声称雷达已可用。
+- **后台分析失败时**：调用 `jianzi_radar_queue` 或查看工作台「任务日志」。若错误为「模型服务尚未就绪」，先按上一步引导配置，再重新采集来源或刷新雷达触发分析，不要反复刷新等待。
 
 先加载 `jianzi-radar-discovery`，用 `jianzi_radar_items` 获取事件及来源。用户选定后调用 `jianzi_radar_curated_create`，再按文章或图文技能继续外部研判。`jianzi_daily_get` 可读取早报范围和归档，`jianzi_daily_generate` 使用指定的工作台模型，需要 2 至 12 个事件。详情见[雷达外部 Agent 流程](workflows/external-agent-radar.md)。
 
@@ -67,7 +71,7 @@ codex plugin marketplace add shiker1996/jianzi-editroom --ref master --sparse .a
 
 安装后，新开一个 Codex 对话并提出类似请求：
 
-> 帮我在 `E:\Jianzi` 初始化一个新的见字工作台项目。先检查 Git、Node.js 和 npm，安装时逐项解释选项；RSSHub 是可选项，先问我再安装。启动工作台后，带我配置账号画像和我指定的采集源，并测试采集源。
+> 帮我在 `E:\Jianzi` 初始化一个新的见字工作台项目。先检查 Git、Node.js 和 npm，安装时逐项解释选项；RSSHub 是可选项，先问我再安装。启动工作台后，先检查并带我配置工作台模型（热点雷达后台分析需要；写作用 Codex 当前会话模型），再带我配置账号画像和我指定的采集源，并测试采集源。
 
 Codex 会使用 `$jianzi-project-onboarding` 引导 Skill。你也可以直接在对话中提到该 Skill。确认目标目录为空或不存在；不要让 Codex 克隆到已有项目目录上。
 
@@ -82,6 +86,8 @@ Codex 会使用 `$jianzi-project-onboarding` 引导 Skill。你也可以直接�
 
 macOS/Linux 使用 `./setup-workbench.sh` 和 `./start-workbench.sh`。入口会优先使用系统中满足项目要求的 Node；缺失或版本不足时，按项目规则下载到 `.node-runtime`。安装向导会询问是否安装依赖、是否创建本地配置，以及是否安装 RSSHub。RSSHub 是可选来源；只有你需要 RSSHub 路由时才安装。工作台默认在 `http://127.0.0.1:4317` 启动。
 
+安装向导只处理依赖、本地配置和 RSSHub，不会写入模型密钥；向导结束时会提示启动工作台后配置工作台模型。热点雷达用到的模型需要用户启动后在工作台内配置并测试，不能因为“外部 Agent 写作用会话模型”就跳过。
+
 如果选择在全新项目中安装 RSSHub，首次向导先跳过 RSSHub；从 `server/platform/integrations/rsshub-installer.mjs` 读取固定 commit，在 `config.local.json` 指定的 RSSHub 目录获取并检出该 SHA，再次运行初始化入口安装 RSSHub 依赖。这样只影响新项目的 Agent 安装流程，不改动通用初始化逻辑，也不切换已有项目的 RSSHub 版本。为保留此交互步骤，不要给首次初始化入口传 `--yes`。
 
 ### 2.3 安装 MCP 与 Skills 并连接 Codex
@@ -95,7 +101,7 @@ npm run jianzi -- doctor --json
 
 安装会创建项目级 `.codex/config.toml` 和 `.agents/skills/`。随后在 Codex 中信任该项目目录，并重载或重启 MCP 连接。确认 Codex 工具列表中出现 `jianzi_*` 工具，再调用 MCP 工具 `jianzi_doctor` 验证连通、项目版本兼容和 Skill 副本指纹；CLI `doctor` 只验证工作台 API，不代替客户端 MCP 握手。若返回 `skillCopies.status: "stale"`，调用 `jianzi_skills_sync` 更新副本，然后新开会话重新载入 Skill。若返回 `WORKBENCH_VERSION_MISMATCH`，先在项目根目录 `git pull`，按升级说明更新依赖并重新构建，再重启工作台和 MCP 后重试。MCP 子进程与工作台都运行在本机，连接默认 loopback 地址。
 
-默认外部 Agent 工作流不需要在“运行与配置”中添加模型服务商。只有明确要调用 `jianzi_*_generate` 或 `jianzi_batch_auto_research` 等见字内部 AI 工具时，才配置并测试工作台模型。
+**配置工作台模型（使用热点雷达必需）**：外部 Agent 的研判、写稿、排版、封面与图文生成使用当前会话模型，不需要把会话凭据写入工作台；但热点雷达的后台打标、事实卡、事件关系与价值分析，以及雷达选题拆解、每日早报生成使用工作台模型。WorkBuddy / Codex 安装后先调用 `jianzi_settings_summary` 或 `jianzi_doctor`，查看 `modelReadiness.hotspotRadar.ready`；若为 false，Agent 应说明影响并询问是否现在配置，引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并设为默认，然后重新检查。API Key 不要发到对话里，也不要写入项目文件。用户暂缓时，热点雷达分析队列会报「模型服务尚未就绪」，不会生成事件卡和推荐；只使用外部 Agent 处理已有素材和写稿时可以不配置工作台模型。要调用 `jianzi_*_generate`、`jianzi_batch_auto_research` 等见字内部 AI 工具时，同样需要配置并测试工作台模型。
 
 ## 3. WorkBuddy：连接已有项目
 
@@ -103,7 +109,7 @@ npm run jianzi -- doctor --json
 
 例如可以这样提出请求：
 
-> 请从 `https://github.com/shiker1996/jianzi-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用，再带我设置账号画像和采集源。每个来源先测试，不要自动启动创作记录采集。默认使用 WorkBuddy 当前会话生成，不配置见字内部模型。
+> 请从 `https://github.com/shiker1996/jianzi-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用。启动后先检查并带我配置工作台模型：热点雷达后台分析和每日早报生成需要工作台模型，写作用 WorkBuddy 当前会话模型。然后带我设置账号画像和采集源；每个来源先测试，不要自动启动创作记录采集。
 
 项目克隆完成后，WorkBuddy 还可以读取仓库中的 Skill 与连接器说明，继续完成下文配置。WorkBuddy 的 MCP 进程必须运行在能访问项目文件和本机工作台的同一台电脑上。
 
@@ -118,7 +124,7 @@ npm run jianzi -- doctor --json
 
 macOS/Linux 使用 `./setup-workbench.sh` 和 `./start-workbench.sh`。
 
-默认外部 Agent 流程不要求配置工作台模型；文章、排版、封面和图文由 WorkBuddy 当前会话生成，见字负责校验、渲染和归档。只有用户选择见字内部 AI 路径时，才需要配置并测试工作台模型。
+安装向导不会写入模型密钥。使用热点雷达时，配置并测试工作台模型是必需步骤：连接 MCP 后先调用 `jianzi_settings_summary` 或 `jianzi_doctor`，查看 `modelReadiness.hotspotRadar.ready`；若为 false，由 Agent 说明影响并询问是否现在配置，引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并设为默认，然后复查。不要把 API Key 发到对话里。用户暂缓时，热点雷达分析队列会报「模型服务尚未就绪」，不会生成事件卡和推荐。只让 WorkBuddy 使用当前会话写稿、排版、封面和图文、且不使用热点雷达 / 每日早报生成时，可以不配置工作台模型。
 
 ### 3.2 安装 WorkBuddy 配置
 
@@ -130,6 +136,8 @@ npm run jianzi -- doctor --json
 ```
 
 安装命令会生成项目级 `.mcp.json`，并将业务 Skills 复制到 `.codebuddy/skills/`。在 WorkBuddy 中打开并信任该项目，启用项目 MCP 后刷新或重启连接，再让它调用 `jianzi_doctor` 确认工作台连通与项目版本兼容。若返回 `WORKBENCH_VERSION_MISMATCH`，先在项目根目录 `git pull`，按升级说明更新依赖并重新构建，再重启工作台和 MCP 后重试。
+
+`jianzi_doctor` 会同时返回 `modelReadiness.hotspotRadar`。若 `ready=false`，按上节先在工作台配置并测试模型；连接 MCP 后 Agent 应主动提示，不应等用户自己发现雷达没有事件。
 
 如果当前 WorkBuddy 客户端不读取项目级 `.mcp.json`，在 MCP 设置中添加本机 stdio 服务：
 
@@ -148,7 +156,7 @@ npm run jianzi -- doctor --json
 
 ### 3.3 其他 MCP 客户端：手动配置
 
-DeepSeek Harness 桌面端建议使用上方介绍的专用见字插件。若使用其他能在本机启动 MCP `stdio` 服务的客户端，可按下方配置连接同一个工作台 MCP；无需申请平台 Runtime OAuth，也无需在见字中配置该 Agent 平台的模型。CLI 的 `install --agent` 目前为 Codex 与 WorkBuddy 生成项目级客户端配置；其余客户端在 MCP 设置中手动添加服务，并从 `agent-integrations/skills/` 安装其支持的项目 Skills。
+DeepSeek Harness 桌面端建议使用上方介绍的专用见字插件。若使用其他能在本机启动 MCP `stdio` 服务的客户端，可按下方配置连接同一个工作台 MCP；无需申请平台 Runtime OAuth，也无需在见字中配置该 Agent 平台的模型。若使用热点雷达或每日早报生成，仍需要在见字工作台配置并测试工作台模型（见[热点雷达与每日早报](#热点雷达与每日早报)）。CLI 的 `install --agent` 目前为 Codex 与 WorkBuddy 生成项目级客户端配置；其余客户端在 MCP 设置中手动添加服务，并从 `agent-integrations/skills/` 安装其支持的项目 Skills。
 
 通用配置示例（各客户端的字段名和设置界面可能不同）：
 
@@ -286,7 +294,7 @@ npm run jianzi -- article documents --batch <创作记录ID> --candidate <候选
 npm run jianzi -- job get --job <任务ID>
 ```
 
-如果工作台使用非默认端口，可添加 `--server http://127.0.0.1:<端口>`。外部 Agent 默认使用自身会话模型；只有见字内部 AI 命令读取工作台模型配置。排版、封面与图文命令成功后，CLI JSON 结果包含 `artifactEntries` 入口。
+如果工作台使用非默认端口，可添加 `--server http://127.0.0.1:<端口>`。外部 Agent 默认使用自身会话模型；见字内部 AI 命令，以及热点雷达后台分析、雷达选题拆解、每日早报生成会读取工作台模型配置。排版、封面与图文命令成功后，CLI JSON 结果包含 `artifactEntries` 入口。
 
 ## 8. 常见问题
 
@@ -317,9 +325,13 @@ npm run jianzi -- job get --job <任务ID>
 
 查看测试结果给出的缺失配置、登录状态、地址或网络错误。只修改失败来源所需的配置，再单独重测；不要因此自动运行整批采集。
 
+### 热点雷达没有事件，或队列报「模型服务尚未就绪」
+
+热点雷达后台分析使用工作台模型，不是外部 Agent 的当前会话模型。调用 `jianzi_settings_summary` 或 `jianzi_doctor` 查看 `modelReadiness.hotspotRadar.ready`；为 false 时，到工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」添加供应商与模型、填入 API Key、测试连接并设为默认。配置后调用 `jianzi_radar_queue` 查看队列；如已有失败任务，重新采集来源或在雷达页重新触发分析，不要反复刷新等待。只让外部 Agent 处理已有素材和写稿时不需要配置工作台模型，但热点雷达不会生成事件卡和推荐。
+
 ### 文章或图文生成失败
 
-先检查任务是否走外部 Agent 提交路径，或走了见字内部 `*_generate` 路径。前者不依赖工作台模型；后者需检查工作台模型服务商是否已启用并测试成功，再查看任务错误和产物状态。Codex/WorkBuddy 与见字内部模型配置彼此独立。
+先检查任务是否走外部 Agent 提交路径，或走了见字内部 `*_generate`、热点雷达后台分析、每日早报生成路径。外部 Agent 提交与写稿路径使用当前会话模型；后几类需检查工作台模型服务商是否已启用并测试成功，再查看任务错误和产物状态。Codex/WorkBuddy 与见字内部模型配置彼此独立。
 
 ## 9. 权限与使用边界
 

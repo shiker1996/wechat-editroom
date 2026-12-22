@@ -19,7 +19,7 @@
 
 | 阶段 | 输入 | 输出/状态变化 | 关键工具 |
 | --- | --- | --- | --- |
-| 01 准备 | 无 | 检查工作台在线、RSSHub、账号画像、采集源与采集器配置；RSSHub 未装时给出手动安装步骤，不代为安装 | `jianzi_doctor`、`jianzi_collection_capabilities`、`jianzi_account_profile`、`jianzi_collection_sources_*`、`jianzi_collector_configuration_*` |
+| 01 准备 | 无 | 检查工作台在线、工作台模型（热点雷达后台分析必需）、RSSHub、账号画像、采集源与采集器配置；模型未配置时提示到「首次使用 → 连接模型 / 设置与扩展 → 运行与配置」配置并测试；RSSHub 未装时给出手动安装步骤，不代为安装 | `jianzi_doctor`、`jianzi_settings_summary`、`jianzi_collection_capabilities`、`jianzi_account_profile`、`jianzi_collection_sources_*`、`jianzi_collector_configuration_*` |
 | 02 发现与选题 | 选题方向或补充要求、可选创作记录 ID | 未指定记录时查询雷达推荐与事实卡，等待用户选择后创建创作记录。指定记录时沿用已有创作记录研判流程 | `jianzi_radar_items`、`jianzi_radar_curated_create`、`jianzi_batch_events`、`jianzi_research_stage_prepare/submit` |
 | 03 文章生产 | 用户选定的候选与补充要求 | 如有必要先加入文章候选；抓取来源、读取账号和材料，确认编辑角度，保存并回读文章草稿 | `jianzi_candidate_add`、`jianzi_candidate_source_fetch`、`jianzi_candidate_get`、`jianzi_article_document_save` |
 | 04 排版交付 | 用户确认的文章终稿 | 生成 HTML 并提交确定性排版，生成封面；当前会话提供图像生成/编辑工具时，可调用漫画增强 Skill 处理适合的原创插画层并保留文字/数据；否则按原图流程完成。返回排版与封面入口，不发布 | `jianzi_article_documents`、`jianzi_article_typeset_submit`、`jianzi_cover_submit`、`article-manga-illustrations` Skill（可选） |

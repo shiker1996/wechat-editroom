@@ -70,7 +70,7 @@ Windows 桌面版提供原生窗口、菜单、快捷键、首次使用引导和
 4. 在默认首页「热点雷达」查看推荐事件，按需启用来源自动采集。选择事件或选题后创建创作记录。
 5. 在选题总览查看文章与图文选题池，进入对应创作流程。每日早报可直接选择雷达事件生成。
 
-Windows 桌面版不需要单独安装 Node.js。你也不必一开始装齐所有采集器：先用 RSS/Atom 跑通流程，RSSHub、Chrome 等能力等需要时再添加。使用 Codex、WorkBuddy 或 DSH 时，可直接按 [Agent 接入指南](./docs/agent-usage-guide.md)操作；默认使用 Agent 当前会话模型，不需要另配见字模型。
+Windows 桌面版不需要单独安装 Node.js。你也不必一开始装齐所有采集器：先用 RSS/Atom 跑通流程，RSSHub、Chrome 等能力等需要时再添加。使用 Codex、WorkBuddy 或 DSH 时，可直接按 [Agent 接入指南](./docs/agent-usage-guide.md)操作；研判、写稿、排版、封面与图文生成使用 Agent 当前会话模型，但**热点雷达后台分析、雷达选题拆解和每日早报生成依赖工作台模型**，需要在工作台「运行与配置」中配置并测试。
 
 > 当前桌面安装包优先支持 Windows 10/11 x64。macOS 和 Linux 可以运行源码版本，但暂未提供对应桌面安装包。
 
@@ -78,14 +78,16 @@ Windows 桌面版不需要单独安装 Node.js。你也不必一开始装齐所�
 
 见字既可以独立运行，也可以作为本机内容工作台接入外部 Agent。通过 [MCP 与项目 Skills](./docs/agent-usage-guide.md)，Codex、WorkBuddy、DeepSeek Harness、Kimi 等支持本机 MCP 的 Agent 客户端可以读取账号画像和采集源、发起采集、查看研判结果，并把文章排版、封面和图文产物交给见字保存与校验。
 
-外部 Agent 使用当前会话的模型完成分析和生成。见字保存文章文档；可选的文章本地审计只提供结构、长度和标题风险提醒，不替代事实核验或审稿。排版、封面和图文提交会执行对应的结构/内容校验，图文还支持浏览器视觉审计、截图和归档。走外部 Agent 路径不需要再配置一套见字内部模型。Codex 和 WorkBuddy 有项目级安装命令；DeepSeek Harness、Kimi 等客户端可通过 MCP 的本机 `stdio` 服务连接，并按客户端方式加载项目 Skills。
+外部 Agent 使用当前会话的模型完成研判、写作和生成。见字保存文章文档；可选的文章本地审计只提供结构、长度和标题风险提醒，不替代事实核验或审稿。排版、封面和图文提交会执行对应的结构/内容校验，图文还支持浏览器视觉审计、截图和归档。Codex 和 WorkBuddy 有项目级安装命令；DeepSeek Harness、Kimi 等客户端可通过 MCP 的本机 `stdio` 服务连接，并按客户端方式加载项目 Skills。
+
+**热点雷达需要工作台模型**：后台打标、事件卡、事件关系和价值分析，以及雷达选题拆解、每日早报生成都使用工作台模型；外部 Agent 写稿仍使用当前会话模型，不需要把会话凭据写入工作台。安装后请检查 `jianzi_settings_summary` 或 `jianzi_doctor` 的 `modelReadiness.hotspotRadar.ready`；为 false 时在工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」添加供应商与模型、填入 API Key 并测试连接。不配置时热点雷达分析队列会报「模型服务尚未就绪」，不会生成事件卡和推荐；只让外部 Agent 处理已有素材和写稿时仍可使用。
 
 1. 安装并启动见字工作台，保持工作台和 Agent 客户端在同一台电脑上运行。
 2. 在项目根目录运行 `npm run jianzi -- install --agent codex` 或 `--agent workbuddy`；其他 MCP 客户端按其设置添加 `scripts/agent-integration/mcp-server.mjs`，命令为项目使用的 Node.js。
-3. 在客户端加载 `agent-integrations/skills/` 中的项目 Skills，刷新 MCP 连接，并调用 `jianzi_doctor` 确认连通。
-4. 让 Agent 按 [接入与操作指南](./docs/agent-usage-guide.md)配置账号画像、采集源并完成内容流程。
+3. 在客户端加载 `agent-integrations/skills/` 中的项目 Skills，刷新 MCP 连接，并调用 `jianzi_doctor` 确认连通与 `modelReadiness.hotspotRadar` 状态。
+4. 使用热点雷达时，先按 Agent 引导在工作台配置并测试工作台模型（`ready=false` 时 Agent 会提示）；随后让 Agent 配置账号画像、采集源并完成内容流程。
 
-如果只想在见字界面中使用内置 AI，仍可在“运行与配置”里配置模型；外部 Agent 接入与这项设置相互独立。
+如果在见字界面使用内置 AI，或要使用热点雷达 / 每日早报生成，请在“运行与配置”里配置并测试模型；外部 Agent 的写作用当前会话模型，不需要把会话凭据写入工作台。
 
 ## 先看效果
 
