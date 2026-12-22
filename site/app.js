@@ -1,11 +1,10 @@
 const $ = (selector) => document.querySelector(selector);
 
 const carouselSlides = [
-  { type: 'video', poster: './assets/ui-demo-cover.png', thumb: './assets/thumbs/demo-cover.jpg', href: 'https://www.bilibili.com/video/BV1KjYj6GEJU/', embed: 'https://player.bilibili.com/player.html?isOutside=true&aid=117250979792750&bvid=BV1KjYj6GEJU&cid=41783987390&p=1', kicker: '01 / FULL WORKFLOW', title: '完整工作流教程视频', description: '从总览到热点、选题、编辑和公众号排版，直接看完一条真实链路' },
-  { image: './assets/ui-dashboard.png', thumb: './assets/thumbs/dashboard.jpg', kicker: '02 / WORKSPACE', title: '总览 Dashboard', description: '批次、任务与产物一眼回到工作现场' },
-  { image: './assets/ui-atlas.png', thumb: './assets/thumbs/atlas.jpg', kicker: '03 / HOTSPOT ATLAS', title: '热点全景', description: '从信息源进入事件与候选选题' },
-  { image: './assets/ui-editorial.png', thumb: './assets/thumbs/editorial.jpg', kicker: '04 / EDITORIAL ROOM', title: '热点事件创作', description: '把事实、观点与写作边界放在同一张桌上' },
-  { image: './assets/ui-editor.png', thumb: './assets/thumbs/editor.jpg', kicker: '05 / DRAFTING', title: '文章编辑器', description: '成稿、审阅和版本修订' }
+  { image: './assets/ui-radar.png', thumb: './assets/thumbs/radar.jpg', kicker: '01 / HOT RADAR', title: '热点雷达', description: '持续汇集素材，按事件归组，查看热度与创作价值' },
+  { image: './assets/ui-topic-overview.png', thumb: './assets/thumbs/topic-overview.jpg', kicker: '02 / TOPIC OVERVIEW', title: '选题总览', description: '在同一创作记录中分别评审文章与图文选题' },
+  { image: './assets/ui-daily.png', thumb: './assets/thumbs/daily.jpg', kicker: '03 / DAILY BRIEF', title: '每日早报', description: '从近期雷达事件选择素材，生成文章或图文早报' },
+  { image: './assets/ui-sources.png', thumb: './assets/thumbs/sources.jpg', kicker: '04 / SOURCE MANAGEMENT', title: '采集源管理', description: '统一管理订阅、采集模式、来源角色与采集状态' }
 ];
 
 function initCarousel() {
@@ -19,7 +18,7 @@ function initCarousel() {
   const total = $('#carousel-total');
   const dots = $('.carousel-dots');
   const thumbs = $('.carousel-thumbs');
-  let index = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
+  let index = 0;
   let transitionToken = 0;
 
   total.textContent = String(carouselSlides.length).padStart(2, '0');
@@ -53,29 +52,6 @@ function initCarousel() {
 
   function renderMedia(slide) {
     media.replaceChildren();
-    if (slide.type === 'video') {
-      const facade = document.createElement('a');
-      facade.className = 'video-facade';
-      facade.href = slide.href;
-      facade.target = '_blank';
-      facade.rel = 'noopener noreferrer';
-      facade.setAttribute('aria-label', `播放${slide.title}（在哔哩哔哩打开）`);
-      facade.innerHTML = `<img src="${slide.poster}" alt="${slide.title}封面" width="1280" height="720" decoding="async"><span class="video-facade-label">点击播放教程视频 <small>09:47 · 哔哩哔哩</small></span>`;
-      facade.addEventListener('click', (event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        const iframe = document.createElement('iframe');
-        iframe.src = slide.embed;
-        iframe.title = `${slide.title}：见字工作台教程`;
-        iframe.setAttribute('scrolling', 'no');
-        iframe.setAttribute('frameborder', '0');
-        iframe.setAttribute('allow', 'fullscreen');
-        iframe.setAttribute('allowfullscreen', 'true');
-        media.replaceChildren(iframe);
-      });
-      media.append(facade);
-      return;
-    }
     const image = document.createElement('img');
     image.id = 'carousel-image';
     image.src = slide.image;
