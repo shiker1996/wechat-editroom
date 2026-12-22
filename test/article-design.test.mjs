@@ -84,7 +84,7 @@ test('配图规划必须先保存视觉方案，旧的内联方案字段被拒�
   const post=body=>handleMediaRoutes({request:{method:'POST'},pathname:'/api/candidates/1/images/plan',fs,path,root,
     getImageWorkspace:()=>({items:[]}),getCdnUploadConfiguration:async()=>({}),articleWorkdir:()=>root,
     writeUtf8:(file,data)=>fs.writeFileSync(file,data),body:async()=>body,
-    store:{getCandidate:()=>({id:1,batch_id:'b'}),getBatch:()=>({id:'b'}),listDocuments:()=>[],saveDocument(){},upsertArtifact(){}},
+    store:{getCandidate:()=>({id:1,batch_id:'b'}),getBatch:()=>({id:'b'}),getDocument:()=>null,saveDocument(){},upsertArtifact(){}},
     json:(_,status,data)=>({status,data})});
   const legacy=await post({placements:[],designScheme:tokens,schemeMarkdown:'数据比较'});
   assert.equal(legacy.status,400);

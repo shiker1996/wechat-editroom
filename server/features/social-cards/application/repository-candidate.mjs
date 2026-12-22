@@ -1,5 +1,28 @@
 import { parseRepositoryUrl } from '../../../platform/integrations/repository-url.mjs';
 
+export function isRepositoryHotspot(hotspot) {
+  try {
+    const url = new URL(String(hotspot?.url || ''));
+    return url.protocol === 'https:' && url.hostname.toLowerCase() === 'github.com'
+      && url.pathname.split('/').filter(Boolean).length === 2 && Boolean(parseRepositoryUrl(url.href));
+  } catch { return false; }
+}
+
+// Explicitly selected repository materials use the same manual tool route.
+// Repository inspection and the storyboarding gates still run downstream.
+export function addRepositoryCandidatesForHotspots({ store, batchId, hotspotIds }) {
+  store.addCandidates(batchId, hotspotIds, { tracks: ['social_cards'] });
+  const candidates = store.listCandidates(batchId, 'social_cards')
+    .filter((candidate) => hotspotIds.some((id) => Number(id) === Number(candidate.hotspot_id)));
+  for (const candidate of candidates) {
+    store.updateCandidate(candidate.id, { material_type: 'repository', content_class: 'github_project',
+      article_eligible: 0, content_route: 'social_only', editorial_category: '开源项目与开发者生态' });
+    store.updateCandidateTrack(candidate.id, 'social_cards', { status: 'pooled', pool_role: '工具图文', output_mode: 'wechat-tool-cards' });
+    store.saveCardEditorial(candidate.id, { ...store.getCardEditorial(candidate.id), output_mode: 'wechat-tool-cards', status: 'DISCUSS' });
+  }
+  return candidates;
+}
+
 // 手动添加仓库图文候选：仓库 URL → 手工热点 → social_cards 候选（工具图文通道）。
 // 与管线自动产生的仓库候选同构，后续「仓库核验 → 故事板 → 生成」流程完全复用。
 export function createRepositoryCandidate({ store, batchId, url, channel }) {

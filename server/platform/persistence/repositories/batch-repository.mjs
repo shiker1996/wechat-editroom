@@ -78,7 +78,7 @@ export class BatchRepository {
   }
 
   update(id, fields) {
-    const allowed = ['title', 'status', 'lifecycle_status', 'stage', 'note', 'max_age_hours'];
+    const allowed = ['title', 'status', 'lifecycle_status', 'stage', 'note', 'max_age_hours', 'requested_tracks'];
     const entries = Object.entries(fields).filter(([key]) => allowed.includes(key));
     if (!entries.length) return false;
     entries.push(['updated_at', new Date().toISOString()]);

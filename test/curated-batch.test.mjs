@@ -143,3 +143,32 @@ test('常规研判管线只在创作批次模式旁路初筛和 Top-K', async ()
   assert.match(pipeline, /curatedResearch \? clusters\.length : discussionResearchTopK/);
   assert.match(pipeline, /status: batch\.batch_type === "breaking" \? "skipped_breaking" : curatedResearch \? "skipped_curated"/);
 });
+
+test('仓库素材创建记录后等待研判，不提前固定路线', async (t) => {
+  const { store } = setup(t);
+  const radar = { curatedSelection: () => ({
+    items: [{ id: 1, sourceKey: 'radar:1', sourceGroup: 'radar-curated', sourceType: 'radar',
+      title: '工具仓库', url: 'https://github.com/acme/tool', publishedAt: new Date().toISOString() }],
+    events: [{ eventId: 'e1', eventTitle: '工具仓库', itemIds: [1] }], noteBlocks: [], link: {},
+  }) };
+  let status, result;
+  await handleBatchRoutes({ request: { method: 'POST' }, pathname: '/api/batches/curated', store, radar,
+    body: async () => ({ radarLink: { eventIds: ['e1'] } }),
+    json: (_, code, data) => { status = code; result = data; } });
+  assert.equal(status, 201, JSON.stringify(result));
+  assert.deepEqual(result.requested_tracks_list, ['article', 'social_cards']);
+  const candidates = store.listCandidates(result.id, 'social_cards');
+  assert.equal(candidates.length, 0);
+  assert.equal(store.listCandidates(result.id, 'article').length, 0);
+});
+
+test('雷达创作拒绝已移除的手动分流参数', async (t) => {
+  const { store } = setup(t);
+  let status;
+  await handleBatchRoutes({ request: { method: 'POST' }, pathname: '/api/batches/curated', store,
+    radar: { curatedSelection: () => ({ items: [{ url: 'https://example.org/news' }] }) },
+    body: async () => ({ outputKind: 'tool_cards', radarLink: { eventIds: ['e1'] } }),
+    json: (_, code) => { status = code; } });
+  assert.equal(status, 400);
+  assert.equal(store.listBatches().length, 0);
+});

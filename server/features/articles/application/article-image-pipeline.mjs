@@ -1,4 +1,5 @@
 import { ensureArticleDesign, visualBrief } from './article-design.mjs';
+import { imagePlanReviewState } from './image-plan-review-state.mjs';
 import { choices, layouts } from './infographic-design.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -256,7 +257,7 @@ export async function runArticleImagePipeline({gateway,store,batchId,candidateId
     verifySource();
     fs.writeFileSync(finalPath,planned,'utf8');
     const existing=store.getDocument(batchId,candidate.id,'final');
-    store.saveDocument({batchId,candidateId:candidate.id,kind:'final',title:existing?.title||candidate.hotspot_title||'',content:planned,filePath:finalPath,status:existing?.status||'finalized',reviewState:existing?.review_state||existing?.reviewState||null});
+    store.saveDocument({batchId,candidateId:candidate.id,kind:'final',title:existing?.title||candidate.hotspot_title||'',content:planned,filePath:finalPath,...imagePlanReviewState(existing,currentMarkdown,planned)});
     const stat=fs.statSync(finalPath);store.upsertArtifact({batchId,kind:'文章终稿',name:'09-FINAL.md',path:finalPath,size:stat.size,modifiedAt:stat.mtime.toISOString()});
     workspace=getImageWorkspace(workdir);
   }

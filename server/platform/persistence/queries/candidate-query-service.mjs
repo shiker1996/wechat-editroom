@@ -56,6 +56,15 @@ function parseObject(value) {
   }
 }
 
+function applyRadarTopicTitle(candidate, rawJson) {
+  const raw = parseObject(rawJson);
+  const title = String(raw.radarTopic?.title || '').trim();
+  if (raw.curatedSelection && title && !candidate.composite) {
+    candidate.source_title = candidate.hotspot_title;
+    candidate.hotspot_title = title;
+  }
+}
+
 function breakingArticleScore(candidate) {
   const score = { h: candidate.h_score, b: candidate.b_score, p: candidate.p_score, s: candidate.s_score, d: candidate.d_score, f: candidate.f_score };
   if (Object.values(score).every((value) => value == null)) return null;
@@ -79,6 +88,7 @@ export class CandidateQueryService {
       JOIN candidate_tracks ct ON ct.candidate_row_id=c.id AND ct.track=?
       WHERE c.batch_id=? ORDER BY COALESCE(ct.score,c.f_score,-1) DESC, c.id ASC`).all(normalizedTrack, batchId);
     return all.map((candidate) => {
+      applyRadarTopicTitle(candidate, candidate.hotspot_raw_json);
       if (candidate.composite) {
         const hotspots = this.repositories.candidates.hotspots(candidate.id);
         candidate.hotspot_count = hotspots.length;
@@ -114,7 +124,7 @@ export class CandidateQueryService {
       c.h_score, c.b_score, c.p_score, c.s_score, c.d_score,
       c.content_route, c.score_status, c.score_warning, c.editorial_category, c.material_type, c.article_route_approved, c.article_eligible, c.article_eligibility_reason, c.status,
       c.composite, c.hotspot_titles,
-      h.title AS hotspot_title, h.source, h.source_group, h.source_name,
+      h.title AS hotspot_title, h.raw_json AS radar_title_raw, h.source, h.source_group, h.source_name,
       e.brief_status,
       ct.status AS track_status, ct.score AS track_score,
       ct.pool_role AS track_pool_role, ct.output_mode,
@@ -128,6 +138,8 @@ export class CandidateQueryService {
       ${socialJoins}
       WHERE c.batch_id=? ORDER BY COALESCE(ct.score,c.f_score,-1) DESC, c.id ASC`).all(normalizedTrack, batchId);
     return all.map((candidate) => {
+      applyRadarTopicTitle(candidate, candidate.radar_title_raw);
+      delete candidate.radar_title_raw;
       if (candidate.composite) {
         candidate.hotspot_title = displayCompositeTitle(candidate,
           candidate.first_hotspot_title ? [{ title: candidate.first_hotspot_title }] : []);
@@ -150,6 +162,7 @@ export class CandidateQueryService {
     const candidate = this.db.prepare(`SELECT c.*, h.title AS hotspot_title, h.url, h.source, h.source_group, h.source_type, h.source_name, h.category, h.market_scope, h.published_at, h.raw_json AS hotspot_raw_json
       FROM candidates c LEFT JOIN hotspots h ON h.id=c.hotspot_id WHERE c.id=?`).get(id);
     if (!candidate) return null;
+    applyRadarTopicTitle(candidate, candidate.hotspot_raw_json);
     candidate.tracks = this.repositories.candidates.listTracks(id);
     if (candidate.composite) candidate.hotspot_title = displayCompositeTitle(candidate,
       this.repositories.candidates.hotspots(candidate.id));

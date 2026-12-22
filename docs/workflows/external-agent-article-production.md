@@ -28,7 +28,7 @@
 | 字数调整 | 已审稿文章、设置范围或用户指定范围 | 超范围时最多两轮扩缩；调整后复核受影响句段；本地审计可传 `articleLength:{min,max}` | `jianzi_article_local_audit`、`auditExternalArticleLocally` |
 | 标题锁定 | 审稿并完成字数调整的文章、锁定简报、事实材料和账号 `editorialPlaybook.titleStrategy` | 生成 6–10 个不同标题类型的候选并选定一个：遵守账号 `maxChars` 与 `avoid`，主旨透明、1–2 个核心搜索词、少于 25 字；记录 `pattern`/`signals`/`evidence_basis`；检查近期标题高度相似，人物/IP、有效数字、事实情绪和清楚反差按证据与账号偏好择用、不强凑；最终标题写入唯一 H1 | 外部 Agent Skill；对照 `prompts/articles/title.md`、`skills/title-generator/SKILL.md` |
 | 保存与确认 | 审稿和长度检查完成的文章 | 先保存 draft 并回读；用户确认具体文章后才保存 final | `jianzi_article_document_save`、`jianzi_article_documents` |
-| 排版前确认 | 已保存的 final | 读取审核问题与正文哈希，展示当前版本及建议，用户明确确认后提交哈希和问题指纹。正文变更或配图规划写入后须重新确认，标题校验失败须先修改。 | `jianzi_article_review_issues`、`jianzi_article_review_confirm`、`jianzi_article_typeset_submit` |
+| 排版前确认 | 已保存的 final | 检查当前审核状态。有效审核可继续排版。正文变更导致审核失效时，读取审核问题与正文哈希，用户明确确认后提交哈希和问题指纹。仅配图注释变化可保留有效审核，标题校验失败须先修改。 | `jianzi_article_review_issues`、`jianzi_article_review_confirm`、`jianzi_article_typeset_submit` |
 
 `jianzi_article_local_audit` 是确定性提醒，不是模型审稿或事实核验门禁。MCP 外部路径的审稿由外部 Agent 执行，不能声称工作台已自动审稿通过；超限且两轮后仍不符合时应报告实际字数及目标范围。
 

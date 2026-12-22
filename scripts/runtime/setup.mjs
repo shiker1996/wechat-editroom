@@ -102,6 +102,10 @@ async function main() {
   rl?.close();
   console.log('\n安装引导完成，最终环境检测：');
   const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'runtime', 'check-env.mjs')], { cwd: root, stdio: 'inherit' });
+  console.log('\n下一步：启动工作台并配置工作台模型');
+  console.log('  热点雷达后台分析、雷达选题拆解与每日早报生成依赖工作台模型；');
+  console.log('  启动后打开「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key 并测试连接。');
+  console.log('  外部 Agent 的研判、写稿、排版、封面与图文生成仍使用当前会话模型。');
   process.exit(r.status ?? 0);
 }
 

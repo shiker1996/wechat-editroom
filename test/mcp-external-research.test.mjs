@@ -14,6 +14,15 @@ import { handleTaskRoutes } from '../server/platform/http/routes/task-routes.mjs
 
 test('独立 MCP 进程通过 HTTP 领取真实研判阶段', { timeout: 30000 }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jianzi-mcp-research-'));
+  // Run the real MCP from an isolated project without the developer's
+  // installed Skill copies, whose freshness is unrelated to this test.
+  const integration = path.join(root, 'scripts', 'agent-integration');
+  fs.mkdirSync(path.dirname(integration), { recursive: true });
+  fs.cpSync(path.resolve('scripts/agent-integration'), integration, { recursive: true });
+  const domain = path.join(root, 'server', 'shared', 'domain');
+  fs.mkdirSync(path.dirname(domain), { recursive: true });
+  fs.cpSync(path.resolve('server/shared/domain'), domain, { recursive: true });
+  fs.copyFileSync(path.resolve('package.json'), path.join(root, 'package.json'));
   const store = new Store(path.join(root, 'workbench.db'));
   const date = new Date().toISOString().slice(0, 10);
   const batch = store.createBatch({ date, title: 'MCP 隔离测试' });
@@ -44,7 +53,7 @@ test('独立 MCP 进程通过 HTTP 领取真实研判阶段', { timeout: 30000 }
     } catch (error) { if (!res.writableEnded) json(res, 500, { error: error.message }); }
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const child = spawn(process.execPath, ['scripts/agent-integration/mcp-server.mjs'], {
+  const child = spawn(process.execPath, [path.join(integration, 'mcp-server.mjs')], {
     cwd: process.cwd(), env: { ...process.env, JIANZI_WORKBENCH_URL: `http://127.0.0.1:${server.address().port}` },
     stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   });

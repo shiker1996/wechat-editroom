@@ -651,6 +651,34 @@ export class Radar {
     return {ok:true,eventId:key,picked,count:event.items.length};
   }
 
+  async pickEventWithTopics(eventId,picked,models=this.models){
+    const result=this.pickEvent(eventId,picked);
+    if(!picked)return result;
+    const existing=this._topics().get(String(eventId))||[];
+    if(existing.length)return {...result,topicCount:existing.length};
+    try{
+      const generated=await this.topics(eventId,models);
+      return {...result,topicCount:generated.topics.length};
+    }catch(error){
+      return {...result,topicCount:0,topicError:String(error.message||error)};
+    }
+  }
+
+  async prepareCuratedTopics(handoff,models){
+    const selection=this.curatedSelection(handoff);
+    const pending=[...new Set(selection.events.filter(event=>!event.topic&&!event.eventId.startsWith('radar-item:')).map(event=>event.eventId))];
+    const warnings=[];
+    if(models){
+      for(let index=0;index<pending.length;index+=3){
+        await Promise.all(pending.slice(index,index+3).map(async id=>{
+          try{await this.topics(id,models);}
+          catch(error){warnings.push({eventId:id,error:String(error.message||error)});}
+        }));
+      }
+    }
+    return {selection:this.curatedSelection(handoff),warnings};
+  }
+
   pick(id,picked){
     if(!Number.isSafeInteger(id)||typeof picked!=='boolean'||!this.db.prepare('UPDATE radar_items SET picked=? WHERE id=?').run(+picked,id).changes) throw new Error('无效素材');
     if(!picked)this._clearOrphanTopics();

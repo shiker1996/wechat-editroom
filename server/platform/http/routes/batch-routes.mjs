@@ -53,7 +53,7 @@ function importCuratedRadarSelection({ store, batch, selection }) {
 }
 
 export async function handleBatchRoutes({ request, response, pathname, searchParams, root, store, jobs, body, json,
-  batchWorkdir, decorateBatch, batchMaxAgeHours, config, radar = null, buildStatus = buildBatchPipelineStatus }) {
+  batchWorkdir, decorateBatch, batchMaxAgeHours, config, radar = null, models, buildStatus = buildBatchPipelineStatus }) {
   const selectionTraceForBatch = (batch) => buildBatchSelectionTrace({
     batch, workdir: batchWorkdir(batch), hotspots: batch.hotspots,
     articleCandidates: store.listCandidates(batch.id, 'article').map((candidate) => candidate.composite
@@ -86,19 +86,22 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
   if (request.method === 'POST' && pathname === '/api/batches/curated') {
     try {
       const input = await body(request);
-      const selection = radar?.curatedSelection?.(input.radarLink);
+      if (Object.hasOwn(input, 'outputKind')) return respond(json, response, 400, { error: '雷达创作已自动分流，请移除 outputKind' });
+      const prepared = await radar?.prepareCuratedTopics?.(input.radarLink, models);
+      const selection = prepared?.selection || radar?.curatedSelection?.(input.radarLink);
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
+      const tracks = ['article', 'social_cards'];
       const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? '') ? input.date : new Date().toISOString().slice(0, 10);
       const first = selection.events[0] || {};
       const defaultTitle = `创作记录｜${first.topic?.title || first.eventTitle || '雷达选题'}`;
       const batch = store.createBatch({
         date, title: String(input.title || '').trim() || defaultTitle,
         note: mergeCuratedNote(input.note, selection.noteBlocks),
-        requestedTracks: ['article'], curationMode: 'radar',
+        requestedTracks: tracks.length ? tracks : ['article'], curationMode: 'radar',
       });
       const imported = importCuratedRadarSelection({ store, batch, selection });
       radar?.linkBatch?.(batch.id, selection.link);
-      return respond(json, response, 201, { ...store.getBatch(batch.id), radar_selection: { ...imported, events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
+      return respond(json, response, 201, { ...store.getBatch(batch.id), radar_selection: { ...imported, topicWarnings: prepared?.warnings || [], events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
   }
   const curatedSelectionMatch = pathname.match(/^\/api\/batches\/([^/]+)\/radar-selection$/);
@@ -109,18 +112,21 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
     if (batch.batch_type !== 'regular' || batch.curation_mode !== 'radar') {
       return respond(json, response, 400, { error: '只能把雷达选题加入创作记录；突发专题和常规采集批次不接收该操作' });
     }
-    if (store.listCandidates?.(batch.id).length) {
+    if (store.listCandidates?.(batch.id).length && !(batch.status === 'draft' && batch.stage === 'synthesis'
+      && store.listCandidates(batch.id).every(candidate => candidate.tracks?.every(track =>
+        track.status === 'pooled' && ['雷达事件', '工具图文', '事件图文'].includes(track.pool_role))))) {
       return respond(json, response, 409, { error: '该创作记录已经开始生成候选，请新建创作记录或移除候选后再追加选题' });
     }
     try {
       const input = await body(request);
-      const selection = radar?.curatedSelection?.(input.radarLink);
+      const prepared = await radar?.prepareCuratedTopics?.(input.radarLink, models);
+      const selection = prepared?.selection || radar?.curatedSelection?.(input.radarLink);
       if (!selection?.items?.length) return respond(json, response, 400, { error: '没有找到可导入的雷达选题素材，请重新选择事件或选题' });
       const imported = importCuratedRadarSelection({ store, batch, selection });
       const note = mergeCuratedNote(mergeCuratedNote(batch.note, input.note), selection.noteBlocks);
       if (note !== (batch.note || '')) store.updateBatch(batch.id, { note });
       radar?.linkBatch?.(batch.id, selection.link);
-      return respond(json, response, 200, { ...store.getBatch(batch.id), radar_selection: { ...imported, events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
+      return respond(json, response, 200, { ...store.getBatch(batch.id), radar_selection: { ...imported, topicWarnings: prepared?.warnings || [], events: selection.events.map(({ eventId, eventTitle, topic, itemIds }) => ({ eventId, eventTitle, topic, itemCount: itemIds.length })) } });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
   }
   if (request.method === 'POST' && pathname === '/api/batches/breaking') {

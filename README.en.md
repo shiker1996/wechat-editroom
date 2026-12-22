@@ -72,7 +72,7 @@ ChatGPT and other model tools can still be part of your workflow. 见字 connect
 4. Open Hotspot Radar to review recommended events. Select events or topics to create a creative record.
 5. Review the article and social-card pools in Topic Overview. Daily briefs can use radar events directly.
 
-The Windows desktop app does not require a separate Node.js installation. You can start with an RSS/Atom source and add RSSHub, Chrome, and other optional tools later. If you use Codex, WorkBuddy, or DeepSeek Harness, follow the [Agent setup guide](./docs/agent-usage-guide.md); these workflows use the model in your current agent session, so you do not need to configure a separate 见字 model.
+The Windows desktop app does not require a separate Node.js installation. You can start with an RSS/Atom source and add RSSHub, Chrome, and other optional tools later. If you use Codex, WorkBuddy, or DeepSeek Harness, follow the [Agent setup guide](./docs/agent-usage-guide.md); research, writing, typesetting, covers, and social cards use the model in your current agent session, but **hotspot radar background analysis, radar topic breakdown, and daily brief generation require the workbench model**, which you configure and test under Runtime & Configuration in the workbench.
 
 > The desktop installer currently targets Windows 10/11 x64. macOS and Linux can run the source workflow experimentally, but desktop installers are not published yet.
 
@@ -80,14 +80,16 @@ The Windows desktop app does not require a separate Node.js installation. You ca
 
 见字 can run on its own or serve as a local content workbench for an external agent. Through [MCP and project Skills](./docs/agent-usage-guide.md), compatible local MCP clients such as Codex, WorkBuddy, DeepSeek Harness, and Kimi can read the account profile and sources, start collection, inspect research results, and submit formatted articles, covers, and social cards for storage and validation.
 
-The external agent uses its current session model for analysis and generation. 见字 stores article documents; its optional local article audit only reports structure, length, and title-risk reminders, and does not replace fact-checking or editorial review. Typeset, cover, and social-card submissions run their corresponding structure/content checks; social cards also support browser visual audits, screenshots, and archiving. This workflow does not require a separate 见字 model configuration. Codex and WorkBuddy have project-level install commands; DeepSeek Harness, Kimi, and other MCP clients can connect through the local `stdio` server and load the project Skills using their own client settings.
+The external agent uses its current session model for research, writing, and generation. 见字 stores article documents; its optional local article audit only reports structure, length, and title-risk reminders, and does not replace fact-checking or editorial review. Typeset, cover, and social-card submissions run their corresponding structure/content checks; social cards also support browser visual audits, screenshots, and archiving. Codex and WorkBuddy have project-level install commands; DeepSeek Harness, Kimi, and other MCP clients can connect through the local `stdio` server and load the project Skills using their own client settings.
+
+**Hotspot radar requires the workbench model**: background tagging, event cards, event relationships and value analysis, radar topic breakdown, and daily brief generation all use the workbench model. Writing with an external agent still uses its current session model; no session credentials are written into the workbench. After installation, check `modelReadiness.hotspotRadar.ready` from `jianzi_settings_summary` or `jianzi_doctor`; when it is false, add a provider and model, enter the API key yourself, test the connection, and set it as default under First-run → Connect model or Settings → Runtime & Configuration. Without it, the radar analysis queue reports “模型服务尚未就绪” and produces no event cards or recommendations; external-agent writing on existing material still works.
 
 1. Install and start 见字. Keep the workbench and agent client on the same computer.
 2. From the project root, run `npm run jianzi -- install --agent codex` or `--agent workbuddy`. For other MCP clients, add `scripts/agent-integration/mcp-server.mjs` as a local `stdio` server using the Node.js runtime for this project.
-3. Load the project Skills from `agent-integrations/skills/`, refresh the MCP connection, and call `jianzi_doctor` to verify connectivity.
-4. Follow the [agent setup and usage guide](./docs/agent-usage-guide.md) to configure the account profile and sources, then run the content workflow.
+3. Load the project Skills from `agent-integrations/skills/`, refresh the MCP connection, and call `jianzi_doctor` to verify connectivity and `modelReadiness.hotspotRadar`.
+4. To use hotspot radar, configure and test the workbench model as guided by the agent (it prompts when `ready=false`); then configure the account profile, sources, and content workflow with the agent.
 
-To use built-in AI from the 见字 interface, configure a model under Runtime & Configuration. This is independent from external agent access.
+To use built-in AI from the 见字 interface, or to use hotspot radar / daily brief generation, configure and test the model under Runtime & Configuration. External-agent writing keeps using the current session model; no session credentials are written into the workbench.
 
 ## See it before installing
 

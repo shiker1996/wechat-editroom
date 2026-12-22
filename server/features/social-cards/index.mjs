@@ -23,7 +23,7 @@ export { AI_VISUAL_DOCUMENT_WRITE, filterAiVisualGenerationCatalog, runSocialCar
 
 export { CUSTOM_CONTENT_TYPES, CUSTOM_SOURCE_LEVELS, evaluateCardGate, evaluateCustomCardGate, evaluateEventCardGate } from './domain/social-card-gate.mjs';
 export { buildCustomFactSheet, customFactMarkdown, customSourceUrl, parseLines, parsePointLine } from './application/custom-fact-service.mjs';
-export { createRepositoryCandidate } from './application/repository-candidate.mjs';
+export { createRepositoryCandidate, addRepositoryCandidatesForHotspots, isRepositoryHotspot } from './application/repository-candidate.mjs';
 export { BUILTIN_SOCIAL_CARD_STORYBOARD_SKILLS, SOCIAL_CARD_STORYBOARD_CONTRACTS, buildSocialCardFactEnvelope, buildSocialCardStoryboardSystemPrompt, toLegacySocialCardPromptInput } from './application/storyboard-contracts.mjs';
 export { SOCIAL_ROUTE_VERSION, contentTypeForSocialRoute, socialRouteForCandidate, socialRouteForContentType, socialRouteForMaterialType, socialStoryboardClassForMaterialType, socialStoryboardSkillForMaterialType } from './domain/social-routing.mjs';
 export { CUSTOM_SOCIAL_AGENT_CAPABILITIES, runCustomSocialAgentTurn } from './application/agent/custom-social-adapter.mjs';

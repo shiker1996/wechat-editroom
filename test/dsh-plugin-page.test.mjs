@@ -28,9 +28,8 @@ test("DSH 插件页面文案统一为创作记录，并反映热点雷达与六�
   assert.match(readme, /与见字工作台的边界/);
   assert.match(readme, /选前 5 \/ 选前 10 \/ 选前 15/);
   assert.ok(!readme.replace("旧称「批次」", "").includes("批次"), "插件 README 正文不应残留批次旧称");
-  assert.match(site, /面板内置热点雷达实时预览/);
-  assert.match(site, /同时可选择创作记录/);
-  assert.match(site, /榜单前 5 \/ 10 \/ 15 个事件、主体 \/ 动作 \/ 场合分组快捷准备创作记录/);
+  assert.match(site, /查看热点雷达、快捷创建创作记录、追踪六个阶段任务与内容日历/);
+  assert.match(site, /写作使用当前 DSH 会话模型/);
   assert.match(site, /从热点到内容交付/);
   assert.doesNotMatch(site, /选择批次|从批次走到内容交付/);
   assert.doesNotMatch(workflow, /沿用批次研判流程/);
@@ -79,7 +78,7 @@ test("DSH 面板内置热点雷达只读预览，并通过草稿交接创作记�
   assert.match(readme, /面板本身不写数据/);
   assert.match(workflow, /\/jianzi\/radar\/items`（`jianzi_radar_items`，热点雷达只读预览）/);
   assert.match(workflow, /面板「热点雷达」区按 `recommend \/ hot \/ rising \/ events`/);
-  assert.match(site, /面板内置热点雷达实时预览/);
+  assert.match(site, /查看热点雷达、快捷创建创作记录/);
 });
 
 test("DSH 面板只保留重点信息：移除选题与执行，热点雷达前置，新增阶段候选回退", () => {

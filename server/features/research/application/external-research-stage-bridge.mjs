@@ -31,7 +31,7 @@ async function advanceUnlocked({ store, batchId, workspaceRoot, maxAgeHours, tas
   const batch = store.getBatch(batchId);
   if (!batch) throw Object.assign(new Error('批次不存在'), { statusCode: 404 });
   const sourcesDir = path.join(batchTopicsDir(workspaceRoot, batch), 'sources');
-  const eligible = batch.hotspots.filter(isResearchEligibleHotspot)
+  const eligible = batch.hotspots.filter(item => isResearchEligibleHotspot(item))
     .filter((item) => isFreshForBatch(item, batch.batch_date, maxAgeHours));
   if (!eligible.length || eligible.some((item) => !tagsOf(item).eventKey || !tagsOf(item).preScores)) {
     throw conflict('请先完成有效热点的语义打标');

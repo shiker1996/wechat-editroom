@@ -51,6 +51,36 @@ function skillCopyError(skillCopies) {
   return error;
 }
 
+function modelReadiness(models) {
+  const available = Boolean(models && Array.isArray(models.providers));
+  const providers = available ? models.providers.map(({ name, label, model, configured, enabled }) => ({
+    name, label, model, configured: Boolean(configured), enabled: enabled !== false,
+  })) : [];
+  const defaultProvider = String(models?.defaultProvider || '');
+  const readyProviders = providers.filter((provider) => provider.configured && provider.enabled);
+  const defaultProviderReady = Boolean(defaultProvider) && readyProviders.some((provider) => provider.name === defaultProvider);
+  const ready = defaultProviderReady;
+  const hotspotRadar = {
+    ready,
+    providersKnown: available,
+    defaultProvider: defaultProvider || null,
+    defaultProviderReady,
+    configuredProviders: readyProviders.map(({ name, label, model }) => ({ name, label, model })),
+    providers,
+    requiredFor: ['hotspotRadarBackgroundAnalysis', 'radarTopicsGenerate', 'dailyGenerate', 'internalAiGenerators'],
+    usesSessionModel: ['externalAgentResearch', 'externalAgentWriting', 'externalAgentTypeset', 'externalAgentCover', 'externalAgentSocialCards'],
+    note: '热点雷达后台打标、事件卡、事件关系与价值分析，以及雷达选题拆解、每日早报生成，使用工作台模型；外部 Agent 的研判、写稿、排版、封面与图文生成使用当前会话模型。ready 只表示已配置且默认供应商启用，请另在工作台测试连接。',
+  };
+  if (!ready) {
+    hotspotRadar.nextStep = !available
+      ? '无法读取工作台模型配置（可能工作台版本过旧或接口异常）。请确认工作台版本并检查 /api/models 后重试；热点雷达后台分析依赖工作台模型。'
+      : providers.length
+        ? '默认工作台模型尚未配置或未启用：请在工作台「设置与扩展 → 运行与配置」检查供应商、模型与 API Key，测试连接并设为默认；完成后重新调用 jianzi_settings_summary 或 jianzi_doctor。'
+        : '尚未配置工作台模型：请打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加模型供应商与模型、填入 API Key 并测试连接。热点雷达后台分析与每日早报生成需要它；外部 Agent 写作用当前会话模型。';
+  }
+  return { hotspotRadar };
+}
+
 function redactSensitive(value, key = '') {
   if (Array.isArray(value)) return value.map((item) => redactSensitive(item));
   if (typeof value === 'string' && /(?:url|uri)$/i.test(key)) {
@@ -111,7 +141,7 @@ export const JIANZI_TOOLS = [
   { name: 'jianzi_radar_topic_select', description: '设置雷达选题是否加入选题篮。', inputSchema: { type: 'object', properties: { topicId: { type: 'integer', minimum: 1 }, selected: { type: 'boolean' } }, required: ['topicId','selected'] }, readOnlyHint: false },
   { name: 'jianzi_radar_feedback', description: '记录或清除事件创作反馈，会触发创作价值重评。', inputSchema: { type: 'object', properties: { eventId: radarEventId, verdict: { type: 'string', enum: ['useful','not_interested','clear'] }, reason: string('反馈原因。',{ maxLength: 500 }) }, required: ['eventId','verdict'] }, readOnlyHint: false },
   { name: 'jianzi_radar_follow', description: '设置事件关注状态。', inputSchema: { type: 'object', properties: { eventId: radarEventId, follow: { type: 'boolean' } }, required: ['eventId','follow'] }, readOnlyHint: false },
-  { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。导入全部选中素材，随后在该记录上走常规研判和创作流程。无需创建采集快照。', inputSchema: { type: 'object', properties: {
+  { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。研判形成具体角度后分流到文章、事件图文或工具图文池。无需创建采集快照。', inputSchema: { type: 'object', additionalProperties: false, properties: {
     title: string('创作记录标题。'), date: string('YYYY-MM-DD。'), note: string('备注。'),
     eventIds: radarIds, topicIds: numericIds, itemIds: numericIds
   }, anyOf: [{ required: ['eventIds'] }, { required: ['topicIds'] }, { required: ['itemIds'] }] }, readOnlyHint: false },
@@ -122,7 +152,7 @@ export const JIANZI_TOOLS = [
     eventIds: { ...radarIds, minItems: 2, maxItems: 12 }, outputKind: { type: 'string', enum: ['article','social'] },
     stageSkills: { type: 'object', additionalProperties: { type: 'string' } }
   }, required: ['provider','eventIds'] }, readOnlyHint: false, openWorldHint: true },
-  { name: 'jianzi_doctor', description: '检查见字工作台连接、项目版本与 MCP/插件兼容性、Node 运行时、核心功能及已安装项目 Skill 副本是否与源目录一致。若返回 skillCopies.status=stale，先调用 jianzi_skills_sync；同步后重新载入 Skill（建议开始新会话），再继续业务工具。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_doctor', description: '检查见字工作台连接、项目版本与 MCP/插件兼容性、Node 运行时、核心功能、已安装项目 Skill 副本是否与源目录一致，以及热点雷达所需的工作台模型配置状态（modelReadiness.hotspotRadar）。若返回 skillCopies.status=stale，先调用 jianzi_skills_sync；同步后重新载入 Skill（建议开始新会话），再继续业务工具。若 modelReadiness.hotspotRadar.ready=false，安装或诊断时先提示用户在工作台配置并测试工作台模型；外部 Agent 写稿用当前会话模型。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
   { name: 'jianzi_skills_sync', description: '将当前项目 agent-integrations/skills 的最新内容同步到已安装的 Codex .agents/skills 和 WorkBuddy .codebuddy/skills 副本，并写入来源版本与 SHA-256 指纹。同步会覆盖这些目录中由项目管理的同名 Skill；完成后需重新载入 Skill，建议开始新会话。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: false },
   { name: 'jianzi_workbench_start', description: '当用户要求启动已停止的本机见字工作台，或 jianzi_doctor 报告服务未运行时，调用项目官方启动脚本并等待服务 ready，再执行健康检查。不会打开浏览器或修改业务数据。源码 MCP 默认使用当前项目根目录；打包/独立 MCP 可传项目绝对路径 projectRoot，或设置 JIANZI_PROJECT_ROOT。', inputSchema: { type: 'object', properties: { projectRoot: string('见字项目的本机绝对路径。源码集成可省略；DSH/npm 包未配置 JIANZI_PROJECT_ROOT 时必须提供。') } }, readOnlyHint: false },
   { name: 'jianzi_account_profile', description: '读取账号画像，用于选题定位、语气和受众判断。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
@@ -134,7 +164,12 @@ export const JIANZI_TOOLS = [
   { name: 'jianzi_content_feedback_adjustment_generate', description: '调用工作台两阶段模型生成文章或图文内容反哺草案。草案只保存为待确认记录，不会自动写入账号配置、标题技能、正文 Prompt 或图文技能。', inputSchema: { type: 'object', properties: { scope: { type: 'string', enum: ['article', 'social'], description: '反馈范围，默认 article；social 用于图文故事板和文案技能。' }, feedbackSnapshotId: { type: 'integer', minimum: 1, description: '可选反馈快照 ID；省略时使用最新快照。' }, provider: string('可选的工作台模型服务商 ID。') } }, readOnlyHint: false },
   { name: 'jianzi_content_feedback_adjustment_confirm', description: '将待确认内容反哺草案写入本地账号配置、标题技能、文章 Prompt 或图文技能。仅在用户明确要求应用该草案后调用。', inputSchema: { type: 'object', properties: { adjustmentId: id('待确认调整草案 ID。') }, required: ['adjustmentId'] }, readOnlyHint: false },
   { name: 'jianzi_content_feedback_adjustment_reject', description: '拒绝一条待确认内容反哺草案，不修改配置或技能文件。', inputSchema: { type: 'object', properties: { adjustmentId: id('待确认调整草案 ID。') }, required: ['adjustmentId'] }, readOnlyHint: false },
-  { name: 'jianzi_settings_summary', description: '读取非敏感设置与模型配置状态；不会返回 API Key、API 地址或调用日志。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_settings_summary', description: '读取非敏感设置与模型配置状态；不会返回 API Key、API 地址或调用日志。modelReadiness.hotspotRadar.ready 表示热点雷达默认工作台模型是否已配置并启用。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_model_configuration_list', description: '列出模型连接、模型和阶段路由的配置状态与字段 schema。不会返回密钥。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
+  { name: 'jianzi_model_configuration_create', description: '创建模型连接或模型。连接需要用户提供 label、baseUrl、apiKey 和可选 protocol。模型需要 connectionId、label、model，可用 makeDefault。仅提交用户确认的配置，勿复述密钥。', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['model-connection','model-provider'] }, configuration: { type: 'object' } }, required: ['type','configuration'] }, readOnlyHint: false },
+  { name: 'jianzi_model_configuration_save', description: '更新模型连接、模型或阶段路由。type 为 system 时 id 只能为 llm-stage-routing。先读取配置，保存保留未修改字段。密钥仅使用用户明确提供的值。', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['model-connection','model-provider','system'] }, id: string('资源 ID。'), configuration: { type: 'object' } }, required: ['type','id','configuration'] }, readOnlyHint: false },
+  { name: 'jianzi_model_connection_test', description: '测试指定模型，执行真实短文本调用，可能产生少量费用。', inputSchema: { type: 'object', properties: { provider: string('已配置的模型 ID。') }, required: ['provider'] }, readOnlyHint: false, openWorldHint: true },
+  { name: 'jianzi_model_connection_probe', description: '通过模型列表接口检查供应商地址与凭据，无需先添加模型。接口不支持时提示改用模型测试。', inputSchema: { type: 'object', properties: { connectionId: string('供应商连接 ID。') }, required: ['connectionId'] }, readOnlyHint: true, openWorldHint: true },
   { name: 'jianzi_collectors_list', description: '列出可用采集器及其配置状态；秘密字段只返回是否已配置。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
   { name: 'jianzi_collection_capabilities', description: '读取采集能力状态，包含各来源组就绪情况和 RSSHub 状态。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
   { name: 'jianzi_collector_configuration_catalog', description: '读取采集器配置目录和字段 schema；不返回凭据值。', inputSchema: { type: 'object', properties: {} }, readOnlyHint: true },
@@ -427,15 +462,19 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
   switch (name) {
     case 'jianzi_doctor': {
       try {
-        const [health, batches] = await Promise.all([client.get('/api/system/health'), client.get('/api/batches?limit=1')]);
+        const [health, batches, models] = await Promise.all([client.get('/api/system/health'), client.get('/api/batches?limit=1'), client.get('/api/models').catch(() => null)]);
         if (isVersionBelow(health?.appVersion, MCP_PACKAGE_VERSION)) throw outdatedWorkbenchError(health?.appVersion);
         const skillCopies = inspectInstalledSkillCopies(projectRoot);
+        const readiness = modelReadiness(models);
+        const nextSteps = readiness.hotspotRadar.ready ? [] : [{ type: 'configure_model', label: '配置并测试工作台模型（热点雷达需要）', message: readiness.hotspotRadar.nextStep }];
         return { connected: true, node: health.node, integrationVersion: MCP_PACKAGE_VERSION,
           toolCatalog: { count:JIANZI_TOOLS.length,
             sha256:crypto.createHash('sha256').update(JIANZI_TOOLS.map(t=>t.name).sort().join('\n')).digest('hex'),
             articleReviewIssues:JIANZI_TOOLS.some(t=>t.name==='jianzi_article_review_issues'),
             articleReviewConfirm:JIANZI_TOOLS.some(t=>t.name==='jianzi_article_review_confirm') },
-          health, sampleBatchCount: Array.isArray(batches) ? batches.length : 0, skillCopies, ...(skillCopies.status === 'stale' ? { next_action: 'jianzi_skills_sync', reloadRequired: true } : {}) };
+          health, sampleBatchCount: Array.isArray(batches) ? batches.length : 0, skillCopies, modelReadiness: readiness,
+          ...(skillCopies.status === 'stale' ? { next_action: 'jianzi_skills_sync', reloadRequired: true } : {}),
+          ...(nextSteps.length ? { next_steps: nextSteps } : {}) };
       } catch (error) {
         throw unavailableWorkbenchError(error, client.baseUrl);
       }
@@ -535,12 +574,51 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
     case 'jianzi_content_feedback_adjustment_reject': return client.post(`/api/wechat/feedback/adjustments/${positiveId(input.adjustmentId, 'adjustmentId')}/reject`, {});
     case 'jianzi_settings_summary': {
       const [settings, models] = await Promise.all([client.get('/api/system/settings'), client.get('/api/models')]);
+      const readiness = modelReadiness(models);
+      const radar = readiness.hotspotRadar;
       return {
         rsshub: (settings.rsshub || []).map(({ key, label, configured, secret }) => ({ key, label, configured: Boolean(configured), secret: Boolean(secret) })),
         articleLength: settings.articleLength || null,
-        defaultProvider: models.defaultProvider || '',
-        providers: (models.providers || []).map(({ name, label, model, configured, enabled }) => ({ name, label, model, configured: Boolean(configured), enabled: enabled !== false })),
+        defaultProvider: radar.defaultProvider || '',
+        providers: radar.providers,
+        modelReadiness: readiness,
+        ...(radar.ready ? {} : { next_step: radar.nextStep }),
       };
+    }
+    case 'jianzi_model_configuration_list': {
+      const catalog = await client.get('/api/system/configuration/catalog');
+      return { items: (catalog.items || [])
+        .filter(item => ['model-connection','model-provider'].includes(item.type) || (item.type === 'system' && item.id === 'llm-stage-routing'))
+        .map(({ type, id, name, state }) => ({ type, id, name, schema: state?.schema,
+          configured: Boolean(state?.configured), values: redactSensitive(state?.values || {}) })) };
+    }
+    case 'jianzi_model_configuration_create': {
+      if (!['model-connection','model-provider'].includes(input.type)) throw Object.assign(new Error('模型配置类型无效'), { code: 'INVALID_ARGUMENT' });
+      if (!input.configuration || typeof input.configuration !== 'object' || Array.isArray(input.configuration)) throw new Error('缺少模型配置');
+      const result = await client.post('/api/system/configuration/' + input.type, input.configuration);
+      return { type: input.type, id: result.id, configured: Boolean(result.item?.state?.configured) };
+    }
+    case 'jianzi_model_configuration_save': {
+      const type = input.type;
+      const id = requireText(input.id, 'id', 120);
+      if (!['model-connection','model-provider','system'].includes(type) || (type === 'system' && id !== 'llm-stage-routing')
+        || !/^[a-z0-9][a-z0-9_-]*$/.test(id)) throw Object.assign(new Error('模型配置资源无效'), { code: 'INVALID_ARGUMENT' });
+      if (!input.configuration || typeof input.configuration !== 'object' || Array.isArray(input.configuration)) throw new Error('缺少模型配置');
+      const path = '/api/system/configuration/' + type + '/' + encodeURIComponent(id);
+      const current = await client.get(path);
+      const values = { ...current.values, ...input.configuration };
+      const result = await client.put(path, values);
+      return { type, id, configured: Boolean(result.configured), values: redactSensitive(result.values || {}) };
+    }
+    case 'jianzi_model_connection_test': {
+      const provider = requireText(input.provider, 'provider', 120);
+      const result = await client.post('/api/models/test', { provider });
+      return { provider: result.provider, model: result.model, success: true, usage: result.latencyTokens || null };
+    }
+    case 'jianzi_model_connection_probe': {
+      const id = requireText(input.connectionId, 'connectionId', 48);
+      if (!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(id)) throw new Error('供应商连接 ID 无效');
+      return client.post(`/api/models/connections/${encodeURIComponent(id)}/test`, {});
     }
     case 'jianzi_collectors_list': {
       const data = await client.get('/api/collector-plugins');
@@ -622,6 +700,7 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
         if (input[field] !== undefined) radarLink[field] = checkedIds(input[field], field, field !== 'eventIds');
       }
       if (!Object.keys(radarLink).length) throw Object.assign(new Error('请选择雷达事件、选题或素材'), { code: 'INVALID_ARGUMENT' });
+      if (Object.hasOwn(input, 'outputKind')) throw Object.assign(new Error('雷达创作已自动分流，请移除 outputKind'), { code: 'INVALID_ARGUMENT' });
       return withArtifactEntry(client, await client.post('/api/batches/curated', { title: input.title, date: input.date, note: input.note, radarLink }), 'overview');
     }
     case 'jianzi_topic_overview': {

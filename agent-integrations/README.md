@@ -85,3 +85,5 @@ MCP 暴露 `jianzi_*` 具名工具，覆盖安装诊断、账号画像读写、�
 客户端已连接但缺少新工具时，按[Agent 使用指南的工具列表排障](../docs/agent-usage-guide.md#dsh-工具列表过旧或缺少新工具)比较目录指纹并重载连接。仅新建对话可能继续使用旧 MCP 进程。
 
 本机工作台只接受 loopback 连接，MCP 子进程必须运行在同一台电脑。远程 WorkBuddy Agent 无法直接访问用户电脑上的 `127.0.0.1`。
+
+外部 Agent 可使用 jianzi_model_configuration_list、jianzi_model_configuration_create、jianzi_model_configuration_save 和 jianzi_model_connection_test 初始化工作台模型。先创建连接，再创建模型并设置默认值，按需设置 llm-stage-routing 的 fast、balanced、quality。测试会调用真实模型并可能计费。密钥由工作台凭据存储保存，工具结果不回显。

@@ -25,6 +25,8 @@ import { DIMENSION_POOL_ROLES, dimensionPartsOf, dimensionSelections } from '../
 import { ensureBatchEventCards, generateEventCards, overviewHtml, readEventCardsFile } from './research/event-card-stage.mjs';
 import { brainstorm, breakingSynthesis, synthesize } from './research/editorial-exploration.mjs';
 import { classifyContentRoute, isDirectPracticalProject, scoreStatusForCard } from '../domain/content-routing.mjs';
+import { resolveTopicExpression } from '../domain/topic-expression-routing.mjs';
+import { persistSocialExpressions } from './persist-topic-expressions.mjs';
 import { G_SOCIAL_MATERIAL_CAPS, G_SOCIAL_THRESHOLDS, G_SOCIAL_WEIGHTS, scoreSocialCandidate, selectSocialCandidates, selectSocialPool } from '../domain/social-scoring.mjs';
 import { applyProjectReaderValuesToHeatRanking, attachProjectReaderValues, selectProjectReaderValueCandidates } from '../domain/project-reader-value.mjs';
 import { evaluateProjectReaderValue } from './project-reader-value-service.mjs';
@@ -673,6 +675,14 @@ export function finalSelectionFailureMessage(items) {
   return `没有候选通过最终文章选池${details ? `：${details}` : ''}`;
 }
 
+// Article and social candidates have separate qualification gates. A valid
+// social pool can complete research even when no article passes its gate.
+export function assertResearchPoolResults({ hasBrainstormInputs, scored, draftable, socialPool, evidenceReviews }) {
+  if (!hasBrainstormInputs || socialPool.length) return;
+  if (!scored.length) throw new Error(`暂无可正式评分候选，${evidenceReviews.length} 条已记录证据复核原因，请查看 topic-evidence-review.json`);
+  if (!draftable.length) throw new Error(finalSelectionFailureMessage(scored));
+}
+
 export function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2, backupLimit = 3 } = {}) {
   const listItems = (value) => Array.isArray(value) ? value : [];
   const eligible = [...scored].filter((item) => item.scoreStatus === 'ready' && Number.isFinite(item.f)
@@ -690,7 +700,8 @@ export function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2
       if (output.length >= limit) break;
       const id = String(item.candidateId || '');
       const eventIds = (item.source?.event_ids || []).map(String);
-      if (!id || used.has(id) || !eligibleRole(item) || eventIds.some((eventId) => (usedEvents.get(eventId) || 0) >= 1)) continue;
+      if (!id || used.has(id) || !eligibleRole(item)
+        || (!item.source?.topic_candidate?.expression_format && eventIds.some((eventId) => (usedEvents.get(eventId) || 0) >= 1))) continue;
       output.push({ ...item, source: { ...item.source, poolRole: role } });
       used.add(id);
       for (const eventId of eventIds) usedEvents.set(eventId, (usedEvents.get(eventId) || 0) + 1);
@@ -769,7 +780,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   if(batch.batch_type==='breaking')throw new Error('突发专题必须执行事实基座与双评分分析，不能进入常规 8+2 研判');
   const curatedResearch = batch.curation_mode === 'radar';
   if (!batch.hotspots.length) throw new Error('当前批次没有热点，请先完成采集');
-  const scopedHotspots=batch.hotspots.filter(isResearchEligibleHotspot);
+  const scopedHotspots=batch.hotspots.filter(item => isResearchEligibleHotspot(item));
   const eligibleHotspots=scopedHotspots.filter((item)=>isFreshForBatch(item,batch.batch_date,maxAgeHours));
   const staleCount=scopedHotspots.length-eligibleHotspots.length;
   if(staleCount) onProgress(`已排除 ${staleCount} 条超过各自来源时效范围的内容；仍保留在历史档案`);
@@ -1163,6 +1174,19 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   let ranking = preselection(clusters, batch.batch_date, scoring, eventHeatRanking.items || []);
   if (appliedProjectFeedback) ranking = applyProjectDiscoveryFeedbackToRanking(ranking, appliedProjectFeedback);
   const topicCandidates = buildTopicCandidates({ events: clusters, discussionResearch, ranking });
+  // Route each researched angle independently, including angles sharing events.
+  const expressionRoutes = new Map();
+  if (!breaking) for (const candidate of topicCandidates) {
+    const topic = candidate.topic_candidate || {};
+    if (!topic.expression_format && !curatedResearch) continue;
+    const route = resolveTopicExpression(topic, candidate.articles || []);
+    expressionRoutes.set(candidate.candidate_id, route);
+    if (route.format === 'article') {
+      candidate.articleEligible = true;
+      candidate.articleRouteApproved = true;
+      candidate.articleEligibilityReason = route.reason;
+    }
+  }
   const hasResearchBasis = (candidate) => {
     const topic = candidate?.topic_candidate || candidate?.research_context?.topic_candidate || {};
     const context = candidate?.research_context || {};
@@ -1225,8 +1249,15 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   const briefPool = breaking ? [] : selectBriefPool(clusters, ranking);
   const socialScored = breaking ? [] : selectSocialCandidates(ranking, ranking.length, true);
   const socialPoolKeys = new Set(selectSocialPool(socialScored, 10, G_SOCIAL_MATERIAL_CAPS).map((item) => item.eventId ?? item.hotspotId ?? item.title));
-  const socialRanking = socialScored.map((item,index)=>({...item,socialRank:index+1,selected:socialPoolKeys.has(item.eventId ?? item.hotspotId ?? item.title)}));
+  const useExpressionRouting = curatedResearch || expressionRoutes.size > 0;
+  const socialRanking = socialScored.map((item,index)=>({
+    ...item, socialRank:index+1, selected:socialPoolKeys.has(item.eventId ?? item.hotspotId ?? item.title),
+  }));
   const socialPool = socialRanking.filter((item)=>item.selected);
+  const routedSocial = topicSelection.selected.filter((candidate) => {
+    const route = expressionRoutes.get(candidate.candidate_id);
+    return route && route.format !== 'article';
+  });
   // 事件候选映射为脑暴输入（早报维度组单独写入 brief-pool.json）
   const dimensionEntries = breaking ? [] : pool.selected.map((group) => {
     const articles = group.events.flatMap((event) => event.articles || []);
@@ -1253,10 +1284,13 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   });
   writeFile(path.join(sourcesDir,'preselection-ranking.json'),JSON.stringify({generated_at:new Date().toISOString(),items:ranking},null,2));
   writeFile(path.join(sourcesDir,'brief-pool.json'),JSON.stringify({generated_at:new Date().toISOString(),items:briefPool},null,2));
-  writeFile(path.join(sourcesDir,'social-card-preselection.json'),JSON.stringify({generated_at:new Date().toISOString(),items:socialPool},null,2));
+  writeFile(path.join(sourcesDir,'social-card-preselection.json'),JSON.stringify({generated_at:new Date().toISOString(),
+    items:useExpressionRouting ? routedSocial.map(item => ({ title: item.title, event_ids: item.event_ids,
+      ...expressionRoutes.get(item.candidate_id) })) : socialPool},null,2));
   writeFile(path.join(sourcesDir,'social-card-ranking.json'),JSON.stringify({generated_at:new Date().toISOString(),items:socialRanking},null,2));
   // 常规脑暴消费全部通过近期事实、可回答性与研判依据门禁的候选；核心/黑马/候补名额在角度评分后再分配。
-  const brainstormInputs = breaking ? pool.selected : topicSelection.selected.filter(hasResearchBasis);
+  const brainstormInputs = breaking ? pool.selected : topicSelection.selected.filter((candidate) =>
+    hasResearchBasis(candidate) && !routedSocial.includes(candidate));
   if (!breaking && topicSelection.selected.length && !brainstormInputs.length) {
     onProgress('候选均缺少事件内/事件间研判依据，已阻止未研判事件摘要进入脑暴');
   }
@@ -1347,7 +1381,6 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       materialFitReason: item.materialFitReason || '',
     })),
   }, null, 2));
-  if (!scored.length && hasBrainstormInputs) throw new Error(`暂无可正式评分候选，${evidenceReviews.length} 条已记录证据复核原因，请查看 topic-evidence-review.json`);
   const finalTopicSelection = breaking ? null : selectFinalArticleTopics(scored, { coreLimit: 8, blackLimit: 2, backupLimit: 3 });
   const rankedForOutput = finalTopicSelection?.all || scored;
   const draftPool = finalTopicSelection?.selected || scored;
@@ -1364,7 +1397,9 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     : draftPool.filter((item) => item.scoreStatus === 'ready' && item.f >= DRAFT_FLOOR);
   const dropped = rankedForOutput.length - draftable.length;
   if (dropped) onProgress(`${dropped} 个候选因状态、文章资格、读者入口门禁或最终名额未进入文章候选池；未入选原因写入候选排名产物`);
-  if (!draftable.length && hasBrainstormInputs) throw new Error(finalSelectionFailureMessage(rankedForOutput));
+  assertResearchPoolResults({ hasBrainstormInputs, scored: rankedForOutput, draftable,
+    socialPool: useExpressionRouting ? routedSocial : socialPool, evidenceReviews });
+  if (!draftable.length && socialPool.length) onProgress(`文章池无合格候选，${socialPool.length} 条合格图文继续入池`);
   onProgress('写入临时总榜、编辑议题卡与选题池');
   store.saveEliminationReasons(batchId,ranking);
   writeFile(path.join(workdir,'editorial-agenda.md'),markdownAgenda(rankedForOutput));
@@ -1383,7 +1418,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     format:item.format || '',materialType:item.materialType || '',historicalType:item.hProfile?.historicalType || '',
     contentRoute:item.contentRoute || 'article', scoreStatus:item.scoreStatus || 'ready', scoreWarning:item.scoreWarning || '',
     editorialCategory:item.source.editorialCategory || item.source.category,
-    articleEligible:item.source.articleEligible, articleEligibilityReason:item.source.articleEligibilityReason }));
+    articleEligible:item.source.articleEligible, articleEligibilityReason:item.source.articleEligibilityReason,
+    distinctTopic:expressionRoutes.has(item.source.candidate_id), articleRouteApproved:item.source.articleRouteApproved }));
   store.saveAnalyzedCandidates(batchId, analyzedRecords);
   const persistedCandidates = store.listCandidates(batchId, 'article');
   if(breaking){
@@ -1396,7 +1432,10 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       if(!tracks.includes('article'))store.removeCandidateTrack(candidate.id,'article');
     }
   } else {
-    store.saveSocialPreselection(batchId, socialPool);
+    if (useExpressionRouting) {
+      const routed = persistSocialExpressions({ store, batchId, candidates: routedSocial, routes: expressionRoutes });
+      onProgress(`已将 ${routed.length} 条选题角度分入事件图文或工具图文池`);
+    } else store.saveSocialPreselection(batchId, socialPool);
     if (finalTopicSelection?.selected.length) onProgress(`最终文章候选：${finalTopicSelection.selected.map((item) => `${item.source.editorialCategory || item.source.category}·${item.source.poolRole}·${item.source.title}`).join('、')}`);
     if (briefPool.length) onProgress(`已生成 ${briefPool.length} 个早报维度组：${briefPool.map((group) => group.title).join('、')}`);
   }

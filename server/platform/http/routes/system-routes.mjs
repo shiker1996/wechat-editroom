@@ -157,7 +157,7 @@ export async function handleSystemRoutes(context) {
       } else if(request.method==='POST' && ['/api/radar/pick','/api/radar/event-pick','/api/radar/configure','/api/radar/refresh','/api/radar/item-role','/api/radar/topics','/api/radar/topic-select','/api/radar/feedback','/api/radar/follow','/api/radar/follow-seen'].includes(pathname)){
         const input=await body(request);
         if(pathname==='/api/radar/pick') json(response,200,radar.pick(input.id,input.picked));
-        else if(pathname==='/api/radar/event-pick') json(response,200,radar.pickEvent(input.eventId,input.picked));
+        else if(pathname==='/api/radar/event-pick') json(response,200,await radar.pickEventWithTopics(input.eventId,input.picked,models));
         else if(pathname==='/api/radar/configure') json(response,200,radar.configure(input.key,input));
         else if(pathname==='/api/radar/refresh') json(response,200,await radar.refresh(input.key));
         else if(pathname==='/api/radar/item-role') json(response,200,radar.setItemRole(input.id,input.role));

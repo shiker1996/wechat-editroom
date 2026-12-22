@@ -528,7 +528,7 @@ function eventCard(event,index,opened,{drawer=false}={}){
   return `<article class="radar-event-card in-drawer${event.newProgress?" has-progress":""}" data-event-card="${esc(event.id)}">
     <header class="radar-drawer-hero">
       <div class="radar-event-main">
-        <div class="radar-badges">${badges}</div>
+      <div class="radar-badges">${badges}<span class="radar-chip">研判后分流</span></div>
         <h3>${!hasSummary&&fact?.roundup?"简报共同提及 · ":""}${esc(heading)}</h3>
         ${originalTitle?`<p class="radar-event-original-title"><span>素材标题</span>${esc(originalTitle)}</p>`:""}
         <div class="radar-event-meta"><span>${event.items.length} 篇报道</span><span>${reportStats.sources} 个来源</span><span>${event.platforms} 个平台</span><span>${time(event.time)} 更新</span>${signal?`<span>HN ${signal.points} 积分 / ${signal.comments} 评论</span>`:""}</div>
@@ -926,7 +926,8 @@ async function handleRadarClick(e){
   if(d.pickEvent){
     await perform(b,async()=>{
       const result=await post("event-pick",{eventId:d.pickEvent,picked:d.picked!=="1"});
-      toast(`已${d.picked==="1"?"移出":"选入"} ${result.count||0} 条素材`);
+      toast(result.topicError ? `素材已选入，选题拆解失败：${result.topicError}` :
+        `已${d.picked==="1"?"移出":"选入"} ${result.count||0} 条素材${result.topicCount ? ` · ${result.topicCount} 个选题` : ""}`, result.topicError ? "error" : undefined);
     });return;
   }
   await perform(b,async token=>{

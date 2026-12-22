@@ -54,6 +54,10 @@
 - **历史文章关联**：事件先查显式 `radar_event_links → batches`，再按素材规范化 URL 匹配既有 `hotspots.url` 与 `hotspot_materials.url`，返回 `linkedBatches` 及创作记录内 `final/daily-final` 文档标题；卡片可打开创作档案或带当前事件/新进展进入原有突发表单。删除创作记录会级联删掉显式关联，URL 历史匹配随原创作记录消失。
 - **反馈校准**：`radar_feedback` 记录 `useful` / `not_interested`。同一分类净偏好按样本量平滑为 ±8 的即时 `feedbackAdjustment`，只作用于推荐排序的 `recommendScore`；原始 `value.score` 不变。编辑反馈与最新公众号内容反馈摘要进入下次价值评估的指纹和提示词，因此输入变化后会重新评分。
 
+### 文章与图文独立入池
+
+研判从单个或多个事件中提炼主线，推断读者表达角度。每个角度独立选择文章、事件图文或工具图文，同一事件可支持多个角度。文章进入角度评分和文章资格门禁，图文候选进入对应池并在创作时核验事实。工具图文须匹配关联素材中的 GitHub 仓库地址，无法匹配时转为事件图文待核。见[研判流程](../../server/features/research/application/research-pipeline.mjs)和[形式分流](../../server/features/research/domain/topic-expression-routing.mjs)。
+
 ## 队列、用量、入口差异与恢复
 
 - **生产者**：`Radar.save` 在采集刷新或 `/api/radar/ingest` 入库成功后把 `analyze` 任务写入 `radar_inference_jobs`（中央迁移 v52）。等待中的同类任务合并为一条；已有同类任务运行时，新素材会保留一条后续任务，避免丢失更新。修改素材角色、修改来源角色、提交/清除反馈、保存账号定位也会自动入队 `evaluate`，对应 `reason` 分别为 `item-role`、`source-role`、`feedback`、`account-context`；只改采集频率不会触发重评。
@@ -66,7 +70,7 @@
 
 ## 产物与验证
 
-在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理」中展开 HN 来源行的「雷达设置」手动采集，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。选题拆解、关注和专题交接仍由用户操作。运行：
+在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理」中展开 HN 来源行的「雷达设置」手动采集，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。关注和专题交接由用户操作。选用事件时自动补充选题拆解，已有选题直接复用，失败保留选择并提示。创作记录启动研判后按具体角度分流，工具图文继续核验仓库，文章仍需通过事实与资格门禁。运行：
 
 `node --test test/radar.test.mjs test/radar-discovery-loop.test.mjs test/radar-sources.test.mjs test/radar-queue.test.mjs test/breaking-batch.test.mjs test/stage-model-routing.test.mjs test/navigation-groups.test.mjs`
 
