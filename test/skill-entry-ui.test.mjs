@@ -196,6 +196,28 @@ test('所有页面不再提供全局新建批次入口，创作批次统一从�
   assert.match(radar,/data-curated-event/);
 });
 
+test('热点雷达是默认首页，工作台总览保留为次级继续入口',()=>{
+  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+  const main=fs.readFileSync(new URL('../public/src/main.js',import.meta.url),'utf8');
+  const radar=fs.readFileSync(new URL('../public/src/views/radar.js',import.meta.url),'utf8');
+  const desktop=fs.readFileSync(new URL('../desktop/main.mjs',import.meta.url),'utf8');
+  assert.match(html,/<button class="nav-item active" aria-label="热点雷达" data-view="radar" aria-current="page">/,'侧栏默认选中热点雷达');
+  assert.ok(html.indexOf('data-view="radar"')<html.indexOf('data-view="dashboard"'),'导航顺序热点雷达在工作台总览之前');
+  assert.match(html,/<h1 id="page-title">热点雷达<\/h1>/,'初始页面标题为热点雷达');
+  assert.match(html,/<section class="view active" id="view-radar"/,'初始激活视图为热点雷达');
+  assert.match(html,/<section class="view" id="view-dashboard">/,'工作台总览保留但不再是初始激活视图');
+  assert.match(main,/const current = view === "models" \? "logs" : \(view in titles \? route : "radar"\)/,'无 hash / 未知路由回落热点雷达');
+  assert.match(main,/const routes = \{ "1": "radar", "2": "batches", "3": "sources", "4": "editor" \}/,'Ctrl+1 指向热点雷达');
+  assert.match(main,/\{ id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1"/,'命令面板首页项为热点雷达');
+  assert.match(desktop,/\{ label: '热点雷达', accelerator: 'CmdOrCtrl\+1', click: \(\) => sendDesktopCommand\('radar'\) \}/,'桌面菜单 Ctrl+1 指向热点雷达');
+  assert.match(desktop,/\{ label: '工作台总览', click: \(\) => sendDesktopCommand\('dashboard'\) \}/,'桌面菜单仍可进入工作台总览');
+  assert.match(radar,/import \{state\} from "\.\.\/core\/state\.js"/);
+  assert.match(radar,/const currentBatch=state\.overview\?\.latest\|\|null/);
+  assert.match(radar,/data-continue-batch="\$\{esc\(currentBatch\.id\)\}"/,'雷达工具栏提供继续当前批次入口');
+  assert.match(radar,/if\(d\.continueBatch\)\{[\s\S]*?await openBatch\(d\.continueBatch\)/, '继续当前批次可打开批次抽屉');
+  assert.match(html,/热点雷达（首页）[\s\S]*Ctrl[\s\S]*1/,'快捷键说明同步首页为热点雷达');
+});
+
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{
   assert.match(html,/id="tutorial-creation-skill-settings"/);
   assert.match(html,/id="tutorial-skill-summary"/);

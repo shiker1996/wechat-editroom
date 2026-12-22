@@ -22,7 +22,7 @@ const viewModules = {
 // 三个导航入口共用同一视图 DOM：工具图文 / 自定义图文 / 事件图文都落在 #view-social-editor
 const viewSectionAliases = { "social-custom": "view-social-editor", "social-event": "view-social-editor" };
 
-const styleVersion = "20261222-radar-only-batch-1";
+const styleVersion = "20261222-radar-home-1";
 const styleModules = {
   radar: "/assets/styles/radar.css",
   social: "/assets/styles/social.css",
@@ -103,7 +103,7 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-radar-only-batch-1";
+const moduleVersion = "20261222-radar-home-1";
 
 const titles = {
   radar: "热点雷达", dashboard: "工作台总览", batches: "批次管理", overview: "选题总览",
@@ -281,8 +281,8 @@ function showDesktopShortcuts() {
 }
 
 const commandPaletteItems = [
-  { id: "dashboard", label: "工作台总览", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 今日工作 总览" },
-  { id: "radar", label: "热点雷达", group: "工作区", keywords: "资讯 选题篮" },
+  { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 发现台 新热点 资讯 选题篮" },
+  { id: "dashboard", label: "工作台总览", group: "工作区", keywords: "继续创作 当前批次 今日工作 总览" },
   { id: "batches", label: "批次管理", group: "工作区", shortcut: "Ctrl 2", keywords: "批次 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
   { id: "overview", label: "选题总览", group: "工作区", keywords: "热点发现 热点全景 批次事件 文章选题池 图文选题池" },
@@ -369,7 +369,7 @@ function bindCommandPalette() {
 
 async function runDesktopCommand(command) {
   if (command === "material-inbox" || command === "overview") return go(command);
-  const routes = { dashboard: "dashboard", batches: "batches", sources: "sources", editor: "editor", logs: "logs", system: "system" };
+  const routes = { radar: "radar", dashboard: "dashboard", batches: "batches", sources: "sources", editor: "editor", logs: "logs", system: "system" };
   if (routes[command]) return go(routes[command]);
   if (command === "toggle-rail") return toggleRail();
   if (command === "shortcuts") return showDesktopShortcuts();
@@ -457,7 +457,7 @@ function bindGlobal() {
   });
   document.getElementById("batch-switcher").addEventListener("change", (event) => {
     state.activeBatchId = event.target.value;
-    const current = document.querySelector(".nav-item.active")?.dataset.view || "dashboard";
+    const current = document.querySelector(".nav-item.active")?.dataset.view || "radar";
     go(current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);
   });
   document.getElementById("rail-toggle")?.addEventListener("click", toggleRail);
@@ -511,7 +511,7 @@ function bindGlobal() {
     }
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && /^[1-4]$/.test(event.key)) {
       event.preventDefault();
-      const routes = { "1": "dashboard", "2": "batches", "3": "sources", "4": "editor" };
+      const routes = { "1": "radar", "2": "batches", "3": "sources", "4": "editor" };
       void go(routes[event.key]);
       return;
     }
@@ -631,7 +631,7 @@ async function onReady() {
   // 首屏视图激活：切导航/视图样式、设置标题、加载 ESM 视图（go 内部已处理 batch-switcher 显隐）
   const route = normalizeRoute(location.hash.slice(1));
   const view = route.split("/")[0];
-  const current = view === "models" ? "logs" : (view in titles ? route : "dashboard");
+  const current = view === "models" ? "logs" : (view in titles ? route : "radar");
   // 批次切换器与各视图共用 state.batches/overview；dashboard 视图会由 go 自行加载，避免重复请求
   if (current !== "dashboard") {
     try { await loadOverview(); } catch (error) { toast("工作台加载失败：" + error.message, "error"); }

@@ -40,7 +40,7 @@ export async function runBrowserSmoke({ baseUrl, routes, diagnosticsDir = null }
 
   try {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(() => document.querySelector('#view-dashboard.view.active') !== null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('#view-radar.view.active') !== null, { timeout: 30000 });
     await delay(150);
 
     const results = [];
@@ -116,7 +116,7 @@ export async function runBrowserMainlineFlow({ baseUrl, socialCandidateId, facts
   attachPageDiagnostics(page);
   try {
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(() => document.querySelector('#view-dashboard.view.active') !== null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('#view-radar.view.active') !== null, { timeout: 30000 });
     await page.evaluate(() => window.go('social-editor'));
     await page.waitForSelector(`[data-social-candidate="${Number(socialCandidateId)}"]`, { visible: true, timeout: 30000 });
     await page.click(`[data-social-candidate="${Number(socialCandidateId)}"]`);

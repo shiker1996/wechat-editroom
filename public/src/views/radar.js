@@ -1,6 +1,7 @@
 import {radarEvents} from "../core/radar-events.js";
 import {request} from "../core/http.js";
 import {escapeHtml as esc,toast} from "../core/ui.js";
+import {state} from "../core/state.js";
 import {openBreakingBatch,openBatch,openCuratedBatch,syncBreakingDirections} from "./batch-drawer.js";
 
 const root=document.querySelector("#view-radar");
@@ -694,6 +695,7 @@ export default async function renderRadar(){
   const activeSources=(data.sources||[]).filter(s=>s.fetchable&&["auto","heat"].includes(s.mode));
   const nextAuto=activeSources.map(s=>s.due).filter(t=>t&&t>Date.now()).sort((a,b)=>a-b)[0];
   const highest=data.items?.[0];
+  const currentBatch=state.overview?.latest||null;
   root.innerHTML=`
     <header class="radar-hero">
       <div class="radar-hero-copy"><span class="kicker">SIGNAL DESK / 发现台</span>
@@ -714,6 +716,7 @@ export default async function renderRadar(){
       }).join("")}
     </nav>
     <div class="radar-toolbar">
+      ${currentBatch?`<button class="ghost-button radar-continue-batch" data-continue-batch="${esc(currentBatch.id)}" title="继续当前批次：${esc(currentBatch.title||"")}">继续当前批次 →</button>`:""}
       <button class="text-button" data-reload>刷新列表</button>
       <button class="ghost-button" data-curated-basket ${data.count?"":"disabled"}>建立创作批次 · ${data.count||0}</button>
       <button class="primary-button" data-create ${data.count?"":"disabled"}>建立突发快评/图文 · ${data.count||0}</button>
@@ -837,6 +840,7 @@ async function handleRadarClick(e){
   if(openTarget){e.preventDefault();openEventDrawer(openTarget.dataset.openEvent);return;}
   const b=e.target.closest("button");if(!b)return;
   const d=b.dataset;
+  if(d.continueBatch){e.preventDefault();try{await openBatch(d.continueBatch);}catch(error){toast(error.message,"error");}return;}
   if(d.drawerJump){
     e.preventDefault();
     const target=eventDrawer?.querySelector(`[data-drawer-section="${d.drawerJump}"]`);

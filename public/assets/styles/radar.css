@@ -24,6 +24,8 @@
 :is(#view-radar, #radar-event-drawer) .radar-toolbar { margin: 2px 0 4px; }
 :is(#view-radar, #radar-event-drawer) .radar-toolbar [data-curated-basket] { margin-left: auto; }
 :is(#view-radar, #radar-event-drawer) .radar-toolbar [data-reload] { padding-inline: 4px; }
+:is(#view-radar, #radar-event-drawer) .radar-toolbar .radar-continue-batch { border-color: var(--blue); color: var(--blue); }
+:is(#view-radar, #radar-event-drawer) .radar-toolbar .radar-continue-batch:hover { border-color: var(--blue); background: var(--blue-soft); }
 :is(#view-radar, #radar-event-drawer) .radar-activity { display: flex; align-items: flex-start; gap: 10px; margin: 2px 0 4px; padding: 12px 16px; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--ink); font-size: 13px; line-height: 1.65; }
 :is(#view-radar, #radar-event-drawer) .radar-activity[hidden] { display: none; }
 :is(#view-radar, #radar-event-drawer) .radar-activity-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 18%, transparent); }
