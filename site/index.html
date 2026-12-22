@@ -135,7 +135,7 @@
             <span>路线 A · 推荐新手</span><b>独立使用见字</b><small>Windows 桌面版；不需要单独装 Node.js</small>
           </button>
           <button type="button" class="tut-path-tab" id="path-tab-agent" role="tab" aria-selected="false" aria-controls="path-panel-agent" data-path-tab="agent" tabindex="-1">
-            <span>路线 B · 给习惯 Agent 的你</span><b>连接外部 Agent</b><small>DSH 插件 / WorkBuddy / Codex 等本机 MCP</small>
+            <span>路线 B · 给习惯 Agent 的你</span><b>连接外部 Agent</b><small>写作用会话模型；热点雷达后台分析需要工作台模型</small>
           </button>
         </div>
 
@@ -203,9 +203,17 @@
             <li class="tut-step">
               <span class="tut-step-num">3</span>
               <div class="tut-step-body">
+                <h3>配置并测试工作台模型（热点雷达需要）</h3>
+                <p>外部 Agent 的<strong>研判、写稿、排版、封面与图文生成</strong>使用当前会话模型；但<strong>热点雷达的后台打标、事实卡、事件关系与价值分析</strong>（以及雷达选题拆解、每日早报生成）使用<strong>工作台模型</strong>。连接后调用 <code>jianzi_settings_summary</code> 查看 <code>modelReadiness.hotspotRadar.ready</code>；若为 false，先在工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」添加供应商与模型、填入 API Key 并测试连接，再让 Agent 复查。</p>
+                <p class="tut-tip">不配置工作台模型时，外部 Agent 仍可处理已有素材和写稿，但热点雷达分析队列会报「模型服务尚未就绪」，不会生成事件卡与推荐，DSH 面板的雷达也会是空的。API Key 只由用户自己在工作台界面填写，不要发到对话里。</p>
+              </div>
+            </li>
+            <li class="tut-step">
+              <span class="tut-step-num">4</span>
+              <div class="tut-step-body">
                 <h3>打开项目工作区并确认连接</h3>
-                <p>在 Agent 客户端打开见字项目目录，加载项目 Skills，然后调用 <code>jianzi_doctor</code> 确认连通。DSH 面板会内置热点雷达预览、六个阶段任务和内容日历；勾选事件即可准备创作记录草稿。</p>
-                <p class="tut-tip">外部 Agent 路线使用 Agent 当前会话模型生成内容，<strong>不需要再配置见字内部模型</strong>。更完整的客户端说明见下方<a href="#agents">外部 Agent 接入</a>。</p>
+                <p>在 Agent 客户端打开见字项目目录，加载项目 Skills，然后调用 <code>jianzi_doctor</code> 确认连通与模型配置状态（查看 <code>modelReadiness.hotspotRadar.ready</code>）。DSH 面板会内置热点雷达预览、六个阶段任务和内容日历；勾选事件即可准备创作记录草稿。</p>
+                <p class="tut-tip">更完整的客户端说明见下方<a href="#agents">外部 Agent 接入</a>与<a href="https://github.com/shiker1996/jianzi-editroom/blob/master/docs/agent-usage-guide.md" target="_blank" rel="noreferrer">Agent 接入指南 ↗</a>。</p>
               </div>
             </li>
           </ol>
@@ -225,7 +233,7 @@
           <div class="tut-head-copy">
             <p class="eyebrow">第二步 / 让工作台认识你和你的选题</p>
             <h2>只配置三件事：<br><span>模型、画像、采集源。</span></h2>
-            <p class="tut-lede">打开右上角「首次使用」，跟着向导走。第一次不必把所有能力都配齐：先让模型可用、画像准确、有一个能工作的采集源，就能开始第一条创作。</p>
+            <p class="tut-lede">打开右上角「首次使用」，跟着向导走。第一次不必把所有能力都配齐：先让模型可用、画像准确、有一个能工作的采集源，就能开始第一条创作。走外部 Agent 路线也要完成第 1 项：写作用会话模型，但热点雷达后台分析依赖工作台模型。</p>
           </div>
           <label class="tut-check"><input type="checkbox" data-step-check="configure"><span class="tut-check-box" aria-hidden="true"></span><span>本章完成</span></label>
         </header>
@@ -245,7 +253,7 @@
                   <li><i>1</i><div><b>右上角「首次使用」</b><span>4 步进度；关闭后随时可以重新打开。</span></div></li>
                   <li><i>2</i><div><b>模型连接</b><span>确认当前模型是否「已连接」；本地 Runtime 使用你配置的模型。</span></div></li>
                   <li><i>3</i><div><b>去配置模型 →</b><span>填入供应商与 API Key 并测试；密钥只在服务端保存。</span></div></li>
-                  <li><i>4</i><div><b>走外部 Agent 路线？</b><span>可跳过见字内部模型，直接用 Agent 的当前会话模型。</span></div></li>
+                  <li><i>4</i><div><b>走外部 Agent 路线？</b><span>写稿、排版、封面与图文用会话模型；但热点雷达后台分析仍需要这里配置并测试的工作台模型。</span></div></li>
                 </ul>
               </div>
               <details class="tut-details">
@@ -501,7 +509,7 @@
       <section class="agent-section section-wrap" id="agents">
         <div class="section-intro reveal">
           <div><p class="eyebrow">路线 B / EXTERNAL AGENTS</p><h2>更习惯用 Agent？<br><span>把它接到见字。</span></h2></div>
-          <p class="agent-intro-copy">外部 Agent 使用自己的会话模型，通过本机 MCP 调用见字的雷达、采集、研判和产物能力。见字负责保存文章与视觉产物并执行校验与归档；走这条路线不需要再配置见字内部模型。</p>
+          <p class="agent-intro-copy">外部 Agent 使用自己的会话模型，通过本机 MCP 调用见字的雷达、采集、研判和产物能力，见字负责保存文章与视觉产物并执行校验与归档。<strong>写作用会话模型；热点雷达后台分析与每日早报生成，仍需要在见字配置并测试工作台模型。</strong></p>
         </div>
         <div class="agent-grid">
           <article class="agent-card agent-card-primary reveal">
@@ -520,7 +528,7 @@
             <span class="agent-card-mark" aria-hidden="true">连</span>
           </article>
         </div>
-        <p class="agent-local-note"><span class="live-dot"></span> 外部 Agent 和见字工作台需要在同一台电脑上访问项目目录与本机 MCP；安装后切换到项目工作区并刷新 MCP。使用外部 Agent 当前会话时，不需要额外配置见字内部模型。</p>
+        <p class="agent-local-note"><span class="live-dot"></span> 外部 Agent 和见字工作台需要在同一台电脑上访问项目目录与本机 MCP；安装后切换到项目工作区并刷新 MCP。外部 Agent 写作用当前会话模型；若要用热点雷达，仍需在工作台配置并测试工作台模型，否则后台分析队列无法生成事件卡与推荐。</p>
       </section>
 
       <!-- 常见问题 -->
@@ -532,7 +540,11 @@
         <div class="tut-faq-list reveal">
           <details>
             <summary><span>01</span><b>我不想配置模型 API Key，能直接用吗？</b></summary>
-            <p>可以。走外部 Agent 路线时，生成使用 Agent 当前会话模型，不需要见字内部模型；独立使用内置 AI 时，才需要在「运行与配置 → 运行与配置中心」配置模型供应商与 API Key。</p>
+            <p>要看你是否使用热点雷达。外部 Agent 的研判、写稿、排版、封面和图文生成使用当前会话模型，不需要工作台模型；但热点雷达的后台打标、事件卡、事件关系、价值分析，以及雷达选题拆解、每日早报生成，都需要在「运行与配置 → 运行与配置中心」配置并测试工作台模型。完全不用雷达、只让外部 Agent 处理已有素材和写稿时，可以不配置工作台模型。</p>
+          </details>
+          <details>
+            <summary><span>08</span><b>外部 Agent 已装好，为什么热点雷达没有事件或一直失败？</b></summary>
+            <p>先检查工作台模型。热点雷达后台分析依赖工作台模型：调用 <code>jianzi_settings_summary</code> 或 <code>jianzi_doctor</code> 查看 <code>modelReadiness.hotspotRadar.ready</code>；若为 false，在工作台「设置与扩展 → 运行与配置」添加供应商与模型、填入 API Key 并测试连接。再调用 <code>jianzi_radar_queue</code> 或到工作台「任务日志」查看队列；模型未配置时队列会报「模型服务尚未就绪」，雷达不会生成事件卡和推荐。外部 Agent 写稿仍用当前会话模型，配置好工作台模型后要重新触发雷达分析（或重新采集 / 刷新来源）。</p>
           </details>
           <details>
             <summary><span>02</span><b>热点雷达为什么是空的，或者一直没有新事件？</b></summary>
