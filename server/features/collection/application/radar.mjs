@@ -16,6 +16,7 @@ import { readRadarCanonicalMap } from './radar-lineage.mjs';
 
 import { currentJudgment, judgeRadar } from './radar-judgment.mjs';
 import { radarEvents } from '../../../../public/src/core/radar-events.js';
+import { radarContentKind } from '../../../shared/domain/radar-content-routing.mjs';
 
 const front={id:-2,source_key:'radar:hn-front',source_type:'hn',label:'Hacker News · 热门讨论'};
 const hn = {id:-1, source_key:'radar:hn', source_type:'hn', label:'Hacker News · 最新'};
@@ -550,7 +551,7 @@ export class Radar {
         .sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
       const valueStale=!!value&&value.eventDigest!==eventEvidenceDigest(event);
       const adjustment=value&&!valueStale?calibration.adjustment(value.category):0;
-      return {...event,value,valueStale,topics:topics.get(key)||[],feedback:feedbackRow?{verdict:feedbackRow.verdict,reason:feedbackRow.reason,updatedAt:feedbackRow.updated_at}:null,
+      return {...event,contentKind:radarContentKind(event.items),value,valueStale,topics:topics.get(key)||[],feedback:feedbackRow?{verdict:feedbackRow.verdict,reason:feedbackRow.reason,updatedAt:feedbackRow.updated_at}:null,
         followed:!!followed,newItems:newItems.map(item=>({id:item.id,title:item.title,url:item.url})),
         newProgress:newItems.length>0,progressKind,progressCount:newItems.length,linkedBatches,authored:linkedBatches.length>0,
         recommendScore:value&&!valueStale?Math.max(0,Math.min(100,value.score+adjustment)):null,
@@ -649,6 +650,34 @@ export class Radar {
       this.db.exec('RELEASE radar_event_pick');
     }catch(error){this.db.exec('ROLLBACK TO radar_event_pick; RELEASE radar_event_pick');throw error;}
     return {ok:true,eventId:key,picked,count:event.items.length};
+  }
+
+  async pickEventWithTopics(eventId,picked,models=this.models){
+    const result=this.pickEvent(eventId,picked);
+    if(!picked)return result;
+    const existing=this._topics().get(String(eventId))||[];
+    if(existing.length)return {...result,topicCount:existing.length};
+    try{
+      const generated=await this.topics(eventId,models);
+      return {...result,topicCount:generated.topics.length};
+    }catch(error){
+      return {...result,topicCount:0,topicError:String(error.message||error)};
+    }
+  }
+
+  async prepareCuratedTopics(handoff,models){
+    const selection=this.curatedSelection(handoff);
+    const pending=[...new Set(selection.events.filter(event=>!event.topic&&!event.eventId.startsWith('radar-item:')).map(event=>event.eventId))];
+    const warnings=[];
+    if(models){
+      for(let index=0;index<pending.length;index+=3){
+        await Promise.all(pending.slice(index,index+3).map(async id=>{
+          try{await this.topics(id,models);}
+          catch(error){warnings.push({eventId:id,error:String(error.message||error)});}
+        }));
+      }
+    }
+    return {selection:this.curatedSelection(handoff),warnings};
   }
 
   pick(id,picked){

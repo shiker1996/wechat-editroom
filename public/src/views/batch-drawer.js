@@ -115,7 +115,7 @@ export async function openCuratedBatch({ title = "", summary = "", radarLink = "
   const selection = $("#curated-batch-selection");
   if (selection) selection.textContent = summary || "已选入的雷达选题将带入创作记录。";
   const impact = $("#curated-batch-impact");
-  if (impact) impact.textContent = "导入后从创作记录抽屉依次执行：语义打标 → 事件卡 → 开始事件研判。选入的每个事件都会进入一次联网深研，调用量随事件数增加；不再做轻量初筛或 Top-K 淘汰。";
+  if (impact) impact.textContent = "系统按素材自动分流。单个 GitHub 仓库进入工具图文；其他事件进入事件图文并参与文章研判。开始后可在选题总览查看候选，图文仍需核验事实。";
   const batches = await request("/api/batches?limit=100").catch(() => []);
   const drafts = (Array.isArray(batches) ? batches : []).filter((batch) => batch.batch_type === "regular"
     && batch.curation_mode === "radar"
@@ -163,8 +163,10 @@ export async function createCuratedBatch(event) {
       return;
     }
     $("#curated-batch-dialog").close();
-    toast(imported.added
-      ? `已加入创作记录：新增 ${imported.added} 条素材${imported.skipped ? `，${imported.skipped} 条已在创作记录中` : ""}。下一步从语义打标开始完整研判。`
+    toast(imported.topicWarnings?.length
+      ? `已导入素材，${imported.topicWarnings.length} 个事件选题拆解失败，可在雷达重试。`
+      : imported.added
+      ? `已加入创作记录：新增 ${imported.added} 条素材，已自动分流选题。`
       : `选题素材已在创作记录中，无需重复导入`);
     await loadOverview();
     openBatch(batch.id);
@@ -250,7 +252,7 @@ export async function openBatch(id, mode) {
   const intakeSection = isBreaking
     ? `<section class="drawer-section breaking-intake-section"><div class="pipeline-heading"><div><span class="kicker">BREAKING INTAKE</span><h3>突发专题素材</h3></div><span class="composite-badge">独立创作记录</span></div><p>该事件不参与每日热点的“核心 8 条 + 黑马 2 条”竞争；研判后按创建时选择的方向进入文章池或图文池。</p><div class="breaking-material-list">${materialLinks.map((item, index) => `<a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer"><b>${String(index + 1).padStart(2, "0")}</b><span>${escapeHtml(item.title || item.url)}</span><em class="material-status ${escapeHtml(item.status || "pending")}">${item.status === "ok" ? "已抓取" : item.status === "error" ? "抓取失败" : "待抓取"}</em></a>`).join("")}</div><details class="breaking-add-material"><summary>补充更多素材链接</summary><textarea id="breaking-more-materials" rows="3" placeholder="每行一个链接"></textarea><button class="outline-button" data-breaking-add-material>添加素材</button></details></section>`
     : isCurated
-      ? `<section class="drawer-section curated-intake-section" data-section="intake"><div class="pipeline-heading"><div><span class="kicker">RADAR CURATED BATCH</span><h3>创作记录 · 雷达选题</h3></div><span class="composite-badge">全量深研</span></div><p>本创作记录不运行采集源；以下 ${curatedHotspots.length} 条素材来自你从热点雷达选入的选题。<strong>优先复用雷达近期标签与事件卡，直接进入常规联网深研</strong>，跳过重复打标、事件卡生成、轻量初筛与 Top-K 名额；若个别事件缺少近期标签/事件卡，会自动回退补全后再深研。事实证据与候选资格门禁仍然保留。</p><div class="curated-material-list">${curatedMaterialGroups(curatedHotspots)}</div></section>`
+      ? `<section class="drawer-section curated-intake-section" data-section="intake"><div class="pipeline-heading"><div><span class="kicker">RADAR CURATED BATCH</span><h3>创作记录 · 雷达选题</h3></div><span class="composite-badge">全量深研</span></div><p>本创作记录不运行采集源；以下 ${curatedHotspots.length} 条素材来自你从热点雷达选入的选题。<strong>单个 GitHub 仓库进入工具图文，其他事件进入事件图文并参与文章研判</strong>，跳过重复打标、事件卡生成、轻量初筛与 Top-K 名额；若个别事件缺少近期标签/事件卡，会自动回退补全后再深研。事实证据与候选资格门禁仍然保留。</p><div class="curated-material-list">${curatedMaterialGroups(curatedHotspots)}</div></section>`
       : `<section class="drawer-section" data-section="intake"><h3>采集今日热点</h3><p>采集范围由“采集源”台账中的启用状态决定，本次将自动执行全部已启用来源：<strong>${escapeHtml(enabledSourceSummary)}</strong>。采集完成后将自动进入语义打标与事件研判。</p><div class="check-row"><label>时间范围 <select id="collect-max-age">${[24, 48, 72, 120, 168].map((hours) => `<option value="${hours}"${(Number(batch.max_age_hours) || 24) === hours ? " selected" : ""}>${hours / 24} 天</option>`).join("")}</select></label></div><div class="drawer-action-row"><button class="primary-button" data-collect ${readyCollectionCapabilities.length ? "" : "disabled"}>${readyCollectionCapabilities.length ? "一键采集并研判" : "请先启用采集源"}</button></div></section>`;
   const analysis = breakingAnalysis?.analysis;
   const recommendationLabel = { recommend: "建议入池", conditional: "补充材料后可入池", hold: "建议暂缓" };
@@ -271,8 +273,8 @@ export async function openBatch(id, mode) {
     ${latestAiRun?.status === "failed" ? `<div class="pipeline-error"><b>最近任务失败 · ${escapeHtml(latestAiRun.type)}</b><span>${escapeHtml(latestAiRun.error || latestAiRun.progress)}</span></div>` : ""}
   </section>` : "";
   const regularAiSection = !isBreaking ? `<section class="drawer-section ai-pipeline-section" data-section="ai-pipeline"><div class="pipeline-heading"><div><span class="kicker">AI NEWSROOM FLOW</span><h3>${isCurated ? "全量深研流程" : "打标与事件研判"}</h3></div><select id="batch-ai-provider" aria-label="创作记录模型">${providerOptions(preferred)}</select></div>
-      <div class="pipeline-steps"><div data-pipeline-step="collect" class="${isCurated ? "done" : stepClass("collect")}"><b>01</b><span>${isCurated ? "雷达选题" : "采集"}<small>${isCurated ? `${batch.hotspots.length} 条素材已导入，不运行采集源` : `${batch.freshness?.fresh ?? batch.hotspots.length} 条有效${batch.freshness?.paperCount ? ` · 论文按 ${batch.freshness.paperMaxAgeHours} 小时` : ""}${batch.freshness?.stale ? ` · ${batch.freshness.stale} 条旧闻归档` : ""}`}</small></span></div><i>→</i><div data-pipeline-step="tag" class="${curatedTagClass}"><b>02</b><span>${isCurated ? "复用雷达标签" : "语义打标"}<small>${curatedTagLabel}</small></span></div><i>→</i><div data-pipeline-step="event-cards" class="${curatedCardClass}"><b>03</b><span>${isCurated ? "复用事件卡" : "事件卡"}<small>${curatedCardLabel}</small></span></div><i>→</i><div data-pipeline-step="research" class="${stepClass("research")}"><b>04</b><span>${isCurated ? "全部事件深研" : "事件研判"}<small>${researchDone ? "已完成" : isCurated ? "全部指定事件，跳过 Top-K" : "Top-K 研判与选题生成"}</small></span></div></div>
-      <p>${isCurated ? "素材全部来自你选入的雷达选题；优先复用已就绪的雷达标签与事件卡，只为缺少的素材补全，然后让全部指定事件进入常规讨论式深研，之后照常生成候选与 v4 评分。不再做轻量初筛、热度配额或 Top-K 淘汰。" : "打标覆盖全量热点，生成事件语义指纹、地区、风险和预评估证据；研判随后完成全量聚类、核心 8 + 黑马 2、探索脑暴与临时复排。"}</p>
+      <div class="pipeline-steps"><div data-pipeline-step="collect" class="${isCurated ? "done" : stepClass("collect")}"><b>01</b><span>${isCurated ? "雷达选题" : "采集"}<small>${isCurated ? `${batch.hotspots.length} 条素材已导入，不运行采集源` : `${batch.freshness?.fresh ?? batch.hotspots.length} 条有效${batch.freshness?.paperCount ? ` · 论文按 ${batch.freshness.paperMaxAgeHours} 小时` : ""}${batch.freshness?.stale ? ` · ${batch.freshness.stale} 条旧闻归档` : ""}`}</small></span></div><i>→</i><div data-pipeline-step="tag" class="${curatedTagClass}"><b>02</b><span>${isCurated ? "复用雷达标签" : "语义打标"}<small>${curatedTagLabel}</small></span></div><i>→</i><div data-pipeline-step="event-cards" class="${curatedCardClass}"><b>03</b><span>${isCurated ? "复用事件卡" : "事件卡"}<small>${curatedCardLabel}</small></span></div><i>→</i><div data-pipeline-step="research" class="${stepClass("research")}"><b>04</b><span>${isCurated ? "全部事件深研" : "事件研判"}<small>${researchDone ? "已完成" : isCurated ? "事件深研，工具核验" : "Top-K 研判与选题生成"}</small></span></div></div>
+      <p>${isCurated ? "素材全部来自你选入的雷达选题；优先复用已就绪的雷达标签与事件卡，只为缺少的素材补全，工具项目进入仓库核验，其他事件进入常规深研并生成文章与事件图文候选。不再做轻量初筛、热度配额或 Top-K 淘汰。" : "打标覆盖全量热点，生成事件语义指纹、地区、风险和预评估证据；研判随后完成全量聚类、核心 8 + 黑马 2、探索脑暴与临时复排。"}</p>
       <p class="muted action-hint">${isCurated ? "只有缺少雷达标签/事件卡的素材才补全调用 LLM；全部选入事件都会执行一次联网深研，调用量随选入事件数增加。" : "打标、事件卡与研判均调用 LLM（按所选服务商计费）；研判可能使用联网搜索，会向搜索服务商发送查询词。"}</p>
       <div class="pipeline-actions"><div class="pipeline-next"><small>当前下一步</small>${pipelinePrimaryAction}</div><details class="pipeline-retry-menu"><summary>高级操作</summary><div><button class="ghost-button" data-ai-retag ${!batch.hotspots.length ? "disabled" : ""}>重新打标全部</button><button class="ghost-button" data-ai-event-cards-force ${!ai.tagged ? "disabled" : ""}>重新生成全部事件卡</button><button class="ghost-button" data-ai-research ${ai.tagged < ai.total || !ai.total ? "disabled" : ""}>重新执行事件研判</button></div></details></div>
       ${isCurated && curatedReuse ? (reuseAll
@@ -400,7 +402,7 @@ async function refreshPipelineSteps(job) {
     setPipelineStep("event-cards", autoPhase === "event-cards" ? "active" : autoPhase === "tag" ? "" : cardsReady ? "done" : cards.count > 0 ? "active" : "", `${cards.count} / ${cards.total}`);
   }
   setPipelineStep("research", autoPhase === "research" ? "active" : autoPhase ? "" : researchDone ? "done" : ai.latestResearch?.status === "running" ? "active" : "",
-    researchDone && !autoPhase ? "已完成" : isCurated ? "全部指定事件，跳过 Top-K" : "Top-K 研判与选题生成");
+    researchDone && !autoPhase ? "已完成" : isCurated ? "事件深研，工具核验" : "Top-K 研判与选题生成");
 }
 
 export async function startCollection() {

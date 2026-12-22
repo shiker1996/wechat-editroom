@@ -2,6 +2,8 @@
 
 ## 本地安全会话
 
+- `POST /api/models/connections/:param/test` 测试指定模型连接，返回连接探测结果。
+
 - `GET /api/security/session`：建立当前进程内的本地会话并返回随机 CSRF token。
 - `POST /api/security/confirmation`：在 CSRF 校验通过后签发 60 秒、一次性、绑定操作类型的敏感操作确认 token。
 - `GET /api/appearance-theme`：读取当前工作区持久化的外观主题标识，返回 `{ "theme": "office|harbor|dark", "persisted": true|false }`；未设置或值无效时回退到 `office`。
@@ -14,7 +16,7 @@
 - `POST /api/radar/analyze` 入队一次归组任务，立即返回 202 与 `{ queued: true, deduplicated, job, queue }`。等待中的同类任务会合并；已有归组运行时再次收到新素材会保留一条后续任务。实际归组复用逐条事实及候选关系缓存，结果见队列最近任务。
 - `POST /api/radar/evaluate` 入队一次创作价值评估任务，立即返回 202；自动消费者每次最多新评 120 个事件，尚有候选时自动续批，返回摘要保存在任务 `result`。该接口不会同步等待模型。
 - `POST /api/radar/pick` 使用 {id, picked} 设置单条素材的选题篮状态，picked 为布尔值。
-- `POST /api/radar/event-pick` 使用 {eventId, picked} 一次选择或移出事件当前全部素材。
+- `POST /api/radar/event-pick` 使用 {eventId, picked} 一次选择或移出事件当前全部素材。选入时复用已有选题，缺少时调用工作台模型拆解；返回 topicCount，失败时返回 topicError 并保留素材选择。
 - `POST /api/radar/item-role` 使用 {id, role} 覆盖单条素材角色，role 为 `fact|heat|opinion|mixed`，空字符串恢复跟随来源。
 - `POST /api/radar/topics` 使用 {eventId} 按账号定位将事件拆为 1–3 个持久化创作选题；返回 `{ eventId, topics }`，重复调用保留已采用选题。
 - `POST /api/radar/topic-select` 使用 {id, selected} 采用或取消采用一个选题；采用时把该选题对应事件的素材加入选题篮。
@@ -202,11 +204,13 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 → API / 自动化调用
 
 ### POST /api/batches/curated
+
+创建时缺少选题的事件会自动调用工作台模型拆解，失败信息写入 `radar_selection.topicWarnings`。默认按项目与事件分流，单个 GitHub 仓库及明确介绍该仓库的报道进入工具图文，其他事件进入事件图文和待研判文章池。显式 `outputKind=tool_cards` 仅接受 GitHub 仓库。工具继续核验仓库，文章继续执行事实与资格门禁。
 创建创作记录（仍是 `regular` 创作记录，`curation_mode="radar"`）并从热点雷达导入选题。请求体 `{ date?, title?, note?, radarLink }`；`radarLink` 形如 `{ eventIds?, itemIds?, topicIds? }` 或 JSON 字符串：`eventIds` 导入整事件素材（支持多个事件 ID，顺序保留；雷达「快捷创作」前 5/10/15 即按榜单顺序传多个 `eventIds`），`itemIds` 导入选题篮中指定素材，`topicIds` 仅导入该选题的 `item_ids`。服务端把素材登记为创作记录热点（来源键 `radar:<itemId>`），自动带入选题标题/命题/角度与雷达事件备注，并写入 `radar_event_links`；重复素材幂等跳过。返回创作记录详情及 `radar_selection` 导入计数。后续由常规 `ai/auto` 或 `ai/tag → ai/event-cards → ai/research` 流程执行语义打标、事件卡与全量讨论式深研；所有指定事件进入深研，不经过采集、轻量初筛或 Top-K 名额。
 → 热点雷达（事件/选题「加入创作记录」、选题篮「建立创作记录」）
 
 ### POST /api/batches/:id/radar-selection
-向尚无候选的现有创作记录追加雷达选题：请求体 `{ radarLink, note? }`，规则同 `POST /api/batches/curated`。只接受 `batch_type=regular` 且 `curation_mode=radar` 的活跃创作记录；已有候选返回 409，突发专题或普通采集创作记录返回 400。重复导入按来源键幂等并跳过已有备注块。
+向尚未开始研判的现有创作记录追加雷达选题：请求体 `{ radarLink, note? }`，规则同 `POST /api/batches/curated`。只接受 `batch_type=regular` 且 `curation_mode=radar` 的草稿或尚无候选的记录；已有其他候选返回 409，突发专题或普通采集创作记录返回 400。重复导入按来源键幂等并跳过已有备注块。
 → 热点雷达（加入创作记录表单选择已有创作记录）
 
 ### POST /api/batches/breaking

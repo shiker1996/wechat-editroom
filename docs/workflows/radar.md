@@ -70,7 +70,7 @@
 
 ## 产物与验证
 
-在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理」中展开 HN 来源行的「雷达设置」手动采集，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。选题拆解、关注和专题交接仍由用户操作。运行：
+在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理」中展开 HN 来源行的「雷达设置」手动采集，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。关注和专题交接由用户操作。选用事件时自动补充选题拆解，已有选题直接复用，失败保留选择并提示。创作记录按素材自动分流：单个 GitHub 仓库进入工具图文，其他事件进入事件图文并参与文章研判。工具图文继续核验仓库，事件文章仍需通过事实与资格门禁。分流实现见[雷达分流](../../server/shared/domain/radar-content-routing.mjs)和[候选创建](../../server/features/batches/application/curated-content-routing.mjs)。运行：
 
 `node --test test/radar.test.mjs test/radar-discovery-loop.test.mjs test/radar-sources.test.mjs test/radar-queue.test.mjs test/breaking-batch.test.mjs test/stage-model-routing.test.mjs test/navigation-groups.test.mjs`
 

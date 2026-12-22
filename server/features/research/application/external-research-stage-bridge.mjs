@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { radarBatchToolIds } from '../../../shared/domain/radar-content-routing.mjs';
 import { batchTopicsDir } from '../../../platform/core/workspace-paths.mjs';
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
 import { isResearchEligibleHotspot } from '../domain/hotspot-pipeline-scope.mjs';
@@ -31,7 +32,8 @@ async function advanceUnlocked({ store, batchId, workspaceRoot, maxAgeHours, tas
   const batch = store.getBatch(batchId);
   if (!batch) throw Object.assign(new Error('批次不存在'), { statusCode: 404 });
   const sourcesDir = path.join(batchTopicsDir(workspaceRoot, batch), 'sources');
-  const eligible = batch.hotspots.filter(isResearchEligibleHotspot)
+  const toolIds = batch.curation_mode === 'radar' ? radarBatchToolIds(batch.hotspots) : new Set();
+  const eligible = batch.hotspots.filter(item => isResearchEligibleHotspot(item) && !toolIds.has(Number(item.id)))
     .filter((item) => isFreshForBatch(item, batch.batch_date, maxAgeHours));
   if (!eligible.length || eligible.some((item) => !tagsOf(item).eventKey || !tagsOf(item).preScores)) {
     throw conflict('请先完成有效热点的语义打标');

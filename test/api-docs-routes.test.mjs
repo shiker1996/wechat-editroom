@@ -31,6 +31,7 @@ function regexToCollapsed(raw) {
   value = value.replace(/\((?:\?:)?[^()]*\|[^()]*\)/g, ':param');
   if (/\([^()]*\)\?/.test(value)) throw new Error(`包含可选分组，需登记 MANUAL_OVERRIDES：${raw}`);
   value = value
+    .replaceAll('([a-z0-9][a-z0-9_-]{0,47})', ':param')
     .replaceAll('([^/]+)', ':param')
     .replaceAll('(\\d+)', ':param')
     .replaceAll('(.+)', ':param');
@@ -49,6 +50,7 @@ function regexToPaths(raw) {
   }
   if (/\([^()]*\)\?/.test(value)) throw new Error(`包含可选分组，需登记 MANUAL_OVERRIDES：${raw}`);
   value = value
+    .replaceAll('([a-z0-9][a-z0-9_-]{0,47})', ':param')
     .replaceAll('([^/]+)', ':param')
     .replaceAll('(\\d+)', ':param')
     .replaceAll('(.+)', ':param');

@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeJianziTool, findJianziTool } from '../scripts/agent-integration/tools.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { executeJianziTool as executeTool, findJianziTool } from '../scripts/agent-integration/tools.mjs';
 import { APP_VERSION } from '../server/platform/version.mjs';
+
+const executeJianziTool = (client, name, input) => executeTool(client, name, input, {
+  projectRoot: path.join(os.tmpdir(), `jianzi-tool-test-uninstalled-${process.pid}`),
+});
 
 function clientStub() {
   const calls = [];

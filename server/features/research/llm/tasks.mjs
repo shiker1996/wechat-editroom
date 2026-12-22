@@ -1,3 +1,4 @@
+import { radarBatchToolIds } from '../../../shared/domain/radar-content-routing.mjs';
 import { completeTagRequest } from './shared-tag-request.mjs';
 import { isFreshForBatch } from '../index.mjs';
 import { isResearchEligibleHotspot } from '../domain/hotspot-pipeline-scope.mjs';
@@ -105,7 +106,8 @@ export async function tagBatch({ gateway, store, batchId, provider, limit, hotsp
   const batch = store.getBatch(batchId);
   if (!batch) throw new Error('批次不存在');
   // 超过有效时间窗口的旧闻不会进入研判，打标纯属浪费 token，直接跳过（仍保留在批次档案中）
-  const scoped = batch.hotspots.filter(isResearchEligibleHotspot);
+  const toolIds = batch.curation_mode === 'radar' ? radarBatchToolIds(batch.hotspots) : new Set();
+  const scoped = batch.hotspots.filter(item => isResearchEligibleHotspot(item) && !toolIds.has(Number(item.id)));
   const fresh = scoped.filter((item) => isFreshForBatch(item, batch.batch_date, maxAgeHours));
   const staleCount = scoped.length - fresh.length;
   if (staleCount) onProgress(`已跳过 ${staleCount} 条超过各自来源时效范围的内容，不再打标；仍保留在历史档案`);

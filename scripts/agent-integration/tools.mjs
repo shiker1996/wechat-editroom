@@ -143,7 +143,7 @@ export const JIANZI_TOOLS = [
   { name: 'jianzi_radar_follow', description: '设置事件关注状态。', inputSchema: { type: 'object', properties: { eventId: radarEventId, follow: { type: 'boolean' } }, required: ['eventId','follow'] }, readOnlyHint: false },
   { name: 'jianzi_radar_curated_create', description: '从明确选定的雷达事件、选题或素材创建创作记录。导入全部选中素材，随后在该记录上走常规研判和创作流程。无需创建采集快照。', inputSchema: { type: 'object', properties: {
     title: string('创作记录标题。'), date: string('YYYY-MM-DD。'), note: string('备注。'),
-    outputKind: { type: 'string', enum: ['article', 'tool_cards'], description: '默认文章。明确要求工具图文时选 tool_cards，仅接受 GitHub 仓库素材，后续须核验仓库并完成故事板。' },
+    outputKind: { type: 'string', enum: ['auto', 'article', 'tool_cards'], description: '默认 auto，单仓库项目进入工具图文，事件进入事件图文并参与文章研判。旧值 article 按自动分流处理。明确指定 tool_cards 时仅接受 GitHub 仓库。' },
     eventIds: radarIds, topicIds: numericIds, itemIds: numericIds
   }, anyOf: [{ required: ['eventIds'] }, { required: ['topicIds'] }, { required: ['itemIds'] }] }, readOnlyHint: false },
   { name: 'jianzi_topic_overview', description: '读取指定创作记录的文章和图文选题池，分别返回两池候选及状态。', inputSchema: { type: 'object', properties: { batchId: string('创作记录 ID。',{ minLength: 1 }) }, required: ['batchId'] }, readOnlyHint: true },
@@ -701,7 +701,7 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
         if (input[field] !== undefined) radarLink[field] = checkedIds(input[field], field, field !== 'eventIds');
       }
       if (!Object.keys(radarLink).length) throw Object.assign(new Error('请选择雷达事件、选题或素材'), { code: 'INVALID_ARGUMENT' });
-      if (input.outputKind && !['article','tool_cards'].includes(input.outputKind)) throw Object.assign(new Error('创作方向无效'), { code: 'INVALID_ARGUMENT' });
+      if (input.outputKind && !['auto','article','tool_cards'].includes(input.outputKind)) throw Object.assign(new Error('创作方向无效'), { code: 'INVALID_ARGUMENT' });
       return withArtifactEntry(client, await client.post('/api/batches/curated', { title: input.title, date: input.date, note: input.note, radarLink, ...(input.outputKind ? { outputKind: input.outputKind } : {}) }), 'overview');
     }
     case 'jianzi_topic_overview': {

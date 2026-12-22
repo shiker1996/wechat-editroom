@@ -166,7 +166,7 @@ test('明确选择工具图文时创建仓库候选并跳过文章研判', async
   const output = await runAutoPipeline({ store, batch: store.getBatch(result.id), job: { batchId: result.id },
     onProgress: (message) => progress.push(message) });
   assert.equal(output.selected, 1);
-  assert.match(progress[0], /核验仓库/);
+  assert.match(progress.join(' '), /核验仓库/);
 });
 
 test('工具图文入口拒绝非仓库素材', async (t) => {

@@ -3,6 +3,7 @@ import { runResearchPipeline, ensureBatchEventCards } from '../../research/index
 import { runArticlePipeline, runArticleReview, runTypesetPipeline, runBreakingAnalysisPipeline, runDailyPipeline, runDailySocialPipeline, runTutorialPipeline, runCoverImageJob, runArticleImagePipeline } from '../../articles/index.mjs';
 import { runSocialCardBeautify, runSocialCardCopyOnly } from '../../social-cards/index.mjs';
 import { runAutoPipeline } from './auto-pipeline.mjs';
+import { seedCuratedContentRoutes } from './curated-content-routing.mjs';
 import { retryPipelineFailure } from './pipeline-failure-retry.mjs';
 import { bindPipelineHarnessGateway } from '../../../platform/skills/pipeline-runtime.mjs';
 
@@ -48,7 +49,19 @@ export function createAiJobHandlers({ store, gateway, config, log, onThinking = 
     ['tag', async ({ job, maxAgeHours, options }) => { store.updateBatch(job.batchId, { stage: 'synthesis', status: 'running' }); const result = await tagBatch({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.provider, hotspotIds: options.hotspotIds, force: Boolean(options.force), maxAgeHours, workspaceRoot: config.workspaceRoot, runId: job.id, onProgress: progress(job) }); for (const failure of store.listPipelineFailures(job.batchId, { statuses: ['open', 'retrying'], stages: ['tag'] })) if (result.updatedIds?.includes(Number(failure.hotspot_id))) store.resolvePipelineFailure(failure.id); store.updateBatch(job.batchId, { stage: 'synthesis', status: 'review' }); return result; }],
     ['retag', async ({ job, maxAgeHours }) => { store.updateBatch(job.batchId, { stage: 'synthesis', status: 'running' }); const result = await tagBatch({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.provider, force: true, maxAgeHours, workspaceRoot: config.workspaceRoot, runId: job.id, onProgress: progress(job) }); store.updateBatch(job.batchId, { stage: 'synthesis', status: 'review' }); return result; }],
     ['event-cards', async ({ job, maxAgeHours, options }) => { store.updateBatch(job.batchId, { stage: 'synthesis', status: 'running' }); const result = await ensureBatchEventCards({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.provider, workspaceRoot: config.workspaceRoot, maxAgeHours, regenerate: Boolean(options.force), runId: job.id, onProgress: progress(job) }); store.updateBatch(job.batchId, { stage: 'synthesis', status: 'review' }); if (result.failed.length) throw new Error(`${result.failed.length} 张事件卡生成失败，可点击“继续生成事件卡”重试`); return result; }],
-    ['research', async ({ job, maxAgeHours, options }) => { const result = await runResearchPipeline({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.provider, workspaceRoot: config.workspaceRoot, maxAgeHours, resumeFrom: options.resumeFrom || '', onProgress: progress(job) }); for (const failure of store.listPipelineFailures(job.batchId, { statuses: ['open', 'retrying'], stages: ['research'] })) store.resolvePipelineFailure(failure.id); return result; }],
+    ['research', async ({ job, maxAgeHours, options }) => {
+      const batch = store.getBatch(job.batchId);
+      if (batch?.curation_mode === 'radar') {
+        const routes = seedCuratedContentRoutes({ store, batch });
+        if (routes.tools && !routes.events) {
+          store.updateBatch(job.batchId, { stage: 'editorial', status: 'review' });
+          return { selected: routes.tools, track: 'social_cards', requiresRepositoryInspection: true };
+        }
+      }
+      const result = await runResearchPipeline({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.provider, workspaceRoot: config.workspaceRoot, maxAgeHours, resumeFrom: options.resumeFrom || '', onProgress: progress(job) });
+      for (const failure of store.listPipelineFailures(job.batchId, { statuses: ['open', 'retrying'], stages: ['research'] })) store.resolvePipelineFailure(failure.id);
+      return result;
+    }],
     ['pipeline-failure-retry', async ({ job, maxAgeHours, options }) => retryPipelineFailure({ failureId: options.failureId, batchId: job.batchId, provider: job.provider, store, gateway: jobGateway(job), config, maxAgeHours, onProgress: progress(job) })],
     ['breaking-analysis', ({ job }) => runBreakingAnalysisPipeline({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.provider, workspaceRoot: config.workspaceRoot, onProgress: progress(job) })],
     ['article', ({ job, options }) => withAttempts((attempts) => runArticlePipeline({ gateway: jobGateway(job), store, batchId: job.batchId, candidateId: options.candidateId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, snapshotId: job.snapshotId, stageSelections: job.stageSelections, articleLength: config.articleLength, rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, onProgress: progress(job), attempts }))],

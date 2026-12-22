@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { radarBatchToolIds } from '../../../shared/domain/radar-content-routing.mjs';
 import path from 'node:path';
 import { batchTopicsDir } from '../../../platform/core/workspace-paths.mjs';
 import { estimateTokens } from '../../../platform/llm/context-manager.mjs';
@@ -777,7 +778,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   if(batch.batch_type==='breaking')throw new Error('突发专题必须执行事实基座与双评分分析，不能进入常规 8+2 研判');
   const curatedResearch = batch.curation_mode === 'radar';
   if (!batch.hotspots.length) throw new Error('当前批次没有热点，请先完成采集');
-  const scopedHotspots=batch.hotspots.filter(isResearchEligibleHotspot);
+  const toolIds = curatedResearch ? radarBatchToolIds(batch.hotspots) : new Set();
+  const scopedHotspots=batch.hotspots.filter(item => isResearchEligibleHotspot(item) && !toolIds.has(Number(item.id)));
   const eligibleHotspots=scopedHotspots.filter((item)=>isFreshForBatch(item,batch.batch_date,maxAgeHours));
   const staleCount=scopedHotspots.length-eligibleHotspots.length;
   if(staleCount) onProgress(`已排除 ${staleCount} 条超过各自来源时效范围的内容；仍保留在历史档案`);
@@ -1233,7 +1235,19 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   const briefPool = breaking ? [] : selectBriefPool(clusters, ranking);
   const socialScored = breaking ? [] : selectSocialCandidates(ranking, ranking.length, true);
   const socialPoolKeys = new Set(selectSocialPool(socialScored, 10, G_SOCIAL_MATERIAL_CAPS).map((item) => item.eventId ?? item.hotspotId ?? item.title));
-  const socialRanking = socialScored.map((item,index)=>({...item,socialRank:index+1,selected:socialPoolKeys.has(item.eventId ?? item.hotspotId ?? item.title)}));
+  // Radar selections are explicit editorial choices. Keep them visible in the
+  // social pool while retaining their discovery score and downstream gates.
+  const curatedSocial = curatedResearch ? store.listCandidates(batchId, 'social_cards')
+    .filter(item => ['工具图文', '事件图文'].includes(item.track_pool_role || item.pool_role)) : [];
+  const curatedHotspots = new Set(curatedSocial.map(item => Number(item.hotspot_id)));
+  const socialRanking = socialScored.map((item,index)=>{
+    const selectedHotspot = curatedHotspots.has(Number(item.hotspotId)) ? Number(item.hotspotId)
+      : Number((item.articles || []).find(article => curatedHotspots.has(Number(article.hotspot_id)))?.hotspot_id) || 0;
+    const editorialSelection = selectedHotspot > 0;
+    return {...item, socialRank:index+1, ...(editorialSelection ? { selectionSource: 'radar', hotspotId: selectedHotspot,
+      poolRole: item.materialType === 'repository' ? '工具图文' : '事件图文' } : {}),
+      selected:editorialSelection || socialPoolKeys.has(item.eventId ?? item.hotspotId ?? item.title)};
+  });
   const socialPool = socialRanking.filter((item)=>item.selected);
   // 事件候选映射为脑暴输入（早报维度组单独写入 brief-pool.json）
   const dimensionEntries = breaking ? [] : pool.selected.map((group) => {
@@ -1371,7 +1385,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     : draftPool.filter((item) => item.scoreStatus === 'ready' && item.f >= DRAFT_FLOOR);
   const dropped = rankedForOutput.length - draftable.length;
   if (dropped) onProgress(`${dropped} 个候选因状态、文章资格、读者入口门禁或最终名额未进入文章候选池；未入选原因写入候选排名产物`);
-  assertResearchPoolResults({ hasBrainstormInputs, scored: rankedForOutput, draftable, socialPool, evidenceReviews });
+  assertResearchPoolResults({ hasBrainstormInputs, scored: rankedForOutput, draftable,
+    socialPool: socialPool.length ? socialPool : curatedSocial, evidenceReviews });
   if (!draftable.length && socialPool.length) onProgress(`文章池无合格候选，${socialPool.length} 条合格图文继续入池`);
   onProgress('写入临时总榜、编辑议题卡与选题池');
   store.saveEliminationReasons(batchId,ranking);

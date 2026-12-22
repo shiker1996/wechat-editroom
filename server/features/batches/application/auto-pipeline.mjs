@@ -4,6 +4,8 @@ import { ensureBatchEventCards, runResearchPipeline } from '../../research/index
 import { runBreakingAnalysisPipeline } from '../../articles/index.mjs';
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
 import { editorialCategoryConfigFor } from '../../research/domain/editorial-categories.mjs';
+import { seedCuratedContentRoutes } from './curated-content-routing.mjs';
+import { radarBatchToolIds } from '../../../shared/domain/radar-content-routing.mjs';
 
 function parseHotspotRaw(item) {
   try { return JSON.parse(item?.raw_json || '{}'); } catch { return {}; }
@@ -50,7 +52,9 @@ export function seedCuratedBatchFromRadar({ store, batchId, workspaceRoot }) {
   if (!curatedRadarReusePlan({ store, batchId })?.applicable) return { seeded: 0, seededIds: [], missingIds: [] };
   const categories = editorialCategoryConfigFor(getAccountContext({ workspaceRoot }));
   const prepared = [], seededIds = [], missingIds = [];
+  const toolIds = radarBatchToolIds(batch.hotspots);
   for (const item of batch.hotspots) {
+    if (toolIds.has(Number(item.id))) continue;
     const raw = parseHotspotRaw(item);
     const facts = raw.radarFacts;
     const parts = radarReuseParts(raw);
@@ -86,12 +90,14 @@ export function seedCuratedBatchFromRadar({ store, batchId, workspaceRoot }) {
 
 export async function runAutoPipeline({ gateway, store, config, job, batch, maxAgeHours, onProgress }) {
   if (batch?.batch_type === 'breaking') return runBreakingAnalysisPipeline({ gateway, store, batchId: job.batchId, provider: job.provider, workspaceRoot: config.workspaceRoot, onProgress });
-  if (batch?.curation_mode === 'radar' && batch.requested_tracks_list?.length === 1 && batch.requested_tracks_list[0] === 'tool_cards') {
-    const candidates = store.listCandidates(job.batchId, 'social_cards');
-    if (!candidates.length) throw new Error('尚未创建工具图文候选，请重新选择 GitHub 仓库');
-    store.updateBatch(job.batchId, { stage: 'editorial', status: 'review' });
-    onProgress(`已选定 ${candidates.length} 条工具图文，下一步核验仓库并准备故事板`);
-    return { selected: candidates.length, track: 'social_cards', requiresRepositoryInspection: true };
+  if (batch?.curation_mode === 'radar') {
+    const routes = seedCuratedContentRoutes({ store, batch });
+    onProgress(`雷达自动分流：${routes.tools} 个工具项目进入工具图文，${routes.events} 个事件进入事件图文并参与文章研判`);
+    if (routes.tools && !routes.events) {
+      store.updateBatch(job.batchId, { stage: 'editorial', status: 'review' });
+      onProgress('工具图文候选已就绪，下一步核验仓库并准备故事板');
+      return { selected: routes.tools, track: 'social_cards', requiresRepositoryInspection: true };
+    }
   }
   store.updateBatch(job.batchId, { stage: 'synthesis', status: 'running' });
   job.phase = 'tag';
