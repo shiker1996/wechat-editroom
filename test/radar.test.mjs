@@ -369,3 +369,38 @@ test('关系判断首轮漏项时只补问缺失候选，成功后不重复判�
   assert.equal(radar.list('events').total,1);
   assert.equal(radar.list('events').items[0].items.length,3);
 });
+
+test('列表口径与统计默认折叠，采集设置统一迁入采集源管理',()=>{
+  const read=(file)=>fs.readFileSync(new URL(file,import.meta.url),'utf8');
+  const radar=read('../public/src/views/radar.js');
+  const settings=read('../public/src/views/radar-source-settings.js');
+  const sources=read('../public/src/views/subscriptions.js');
+  const html=read('../public/index.html');
+  const routes=read('../server/platform/http/routes/system-routes.mjs');
+  const radarCss=read('../public/assets/styles/radar.css');
+  const systemCss=read('../public/styles/system-console.css');
+  assert.doesNotMatch(radar,/radar-settings|data-source-mode|data-source-role|data-refresh=/,'雷达页不再渲染采集设置与来源控制');
+  assert.match(radar,/let contextOpen=false;/,'列表口径默认折叠');
+  assert.match(radar,/radar-context-details/);
+  assert.match(radar,/<details class="radar-context-details" \$\{contextOpen\?"open":""\}>/);
+  assert.match(radar,/data-context-toggle-copy/);
+  assert.match(radar,/radar-context-summary-meta/);
+  assert.match(radar,/data-go="sources">采集源管理 →/,'雷达保留去采集源管理的入口');
+  assert.match(radar,/root\.addEventListener\("toggle",[\s\S]*?contextOpen=details\.open/,'展开状态跨自动刷新保留');
+  assert.match(html,/id="radar-source-settings"[\s\S]*?data-radar-source-list/,'采集源管理页包含雷达采集设置面板');
+  assert.ok(html.indexOf('id="view-sources"')<html.indexOf('id="radar-source-settings"'));
+  assert.match(sources,/import \{ bindRadarSourceSettings, loadRadarSourceSettings \} from "\.\/radar-source-settings\.js"/);
+  assert.match(sources,/bindRadarSourceSettings\(settings\)/);
+  assert.match(sources,/loadRadarSourceSettings\(settings\)/);
+  assert.match(sources,/renderSubscriptions\(\); await loadRadarSourceSettings\(\)/,'订阅源启停后刷新雷达采集设置');
+  assert.match(settings,/export async function loadRadarSourceSettings/);
+  assert.match(settings,/export function bindRadarSourceSettings/);
+  assert.match(settings,/request\("\/api\/radar\/sources"\)/);
+  assert.match(settings,/data-source-mode=/);
+  assert.match(settings,/data-source-role=/);
+  assert.match(settings,/data-refresh=/);
+  assert.match(routes,/pathname==='\/api\/radar\/sources'[\s\S]*?radar\.status\(\)/,'雷达来源设置通过独立 GET 接口读取');
+  assert.doesNotMatch(radarCss,/\.radar-settings|\.radar-source-controls|\.radar-source-id/,'旧设置样式已从雷达样式包移除');
+  assert.match(systemCss,/#view-sources \.radar-settings, #view-sources \.radar-source-settings \{/,'设置样式随页面迁入 system 样式包');
+  assert.match(systemCss,/#view-sources \.radar-source-controls/);
+});

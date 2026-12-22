@@ -10,7 +10,6 @@ const tabs={recommend:"为我推荐",hot:"热榜",events:"事件全景",latest:"
 const routeModes=new Set([...Object.keys(tabs),"rising"]);
 const roles={fact:"事实",heat:"热度",opinion:"观点",mixed:"混合"};
 const roleClasses={fact:"radar-role-fact",heat:"radar-role-heat",opinion:"radar-role-opinion",mixed:"radar-role-mixed"};
-const modes={auto:"自动发现",heat:"仅提供热度",manual:"手动采集",push:"外部推送"};
 const dimensions={audienceFit:"账号受众",usefulness:"实用价值",informationGain:"新信息",differentiation:"差异化",evidenceAccess:"一手证据",historyNovelty:"历史新颖",formatFit:"形式适配"};
 const time=t=>t?new Date(t).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"尚未采集";
 const post=(action,data={})=>request("/api/radar/"+action,{method:"POST",body:JSON.stringify(data)});
@@ -23,6 +22,7 @@ const activities=new Map();
 const queueKinds={analyze:"语义归组与近期事件标签",evaluate:"创作价值评估"};
 let queueNotice="";
 let queueFailedKind="";
+let contextOpen=false;
 
 function queueMessage(queue){
   queueFailedKind="";
@@ -72,40 +72,7 @@ function hashMode(){
     if(location.hash==="#radar"){mode="recommend";page=0;category="";}
   }
 }
-function duration(ms){
-  if(!ms)return "0 秒";
-  return ms>=60000?`${(ms/60000).toFixed(1)} 分钟`:`${Math.max(1,Math.round(ms/1000))} 秒`;
-}
 function currentTab(){return mode==="rising"?"hot":mode;}
-function modeHint(source){
-  if(source.enabled===false)return "已在采集源中停用，启用后可继续采集";
-  if(source.mode==="push")return "由外部工具推送，不主动抓取";
-  if(source.mode==="manual")return "只在点击立即采集时运行";
-  const evidence=source.runs7d?` · 近 7 天 ${source.runs7d} 次、平均新增 ${source.avgAdded7d} 条/次`:"";
-  const cadence=`${source.adaptive?"按近 7 天产出自适应":"固定间隔"} · 约每 ${source.minutes} 分钟${evidence}`;
-  const due=source.due>Date.now()?` · 下次 ${time(source.due)}`:source.checked?" · 等待调度":" · 等待首次采集";
-  return cadence+due;
-}
-
-function sourceRow(s){
-  const inactive=s.enabled===false;
-  const available=s.fetchable?["auto","heat","manual"]:s.mode==="push"?["push"]:[];
-  const options=inactive?`<option value="${esc(s.mode)}" selected>来源已停用</option>`:
-    available.map(value=>`<option value="${value}" ${s.mode===value?"selected":""}>${modes[value]}</option>`).join("")||
-    `<option value="${esc(s.mode)}" selected>不可抓取</option>`;
-  return `<article class="radar-source${inactive?" is-disabled":""}" data-source-row="${esc(s.key)}">
-    <div class="radar-source-id"><strong>${esc(s.name)}</strong>
-      <small>${s.checked?time(s.checked)+" · ":"尚未采集"}新增 ${s.added||0} 条 · 读取 ${s.scanned||0} 条${s.duration_ms?` · 耗时 ${duration(s.duration_ms)}`:""}${s.error?" · "+esc(s.error):""}</small>
-      <span class="radar-source-hint">${esc(modeHint(s))}</span>
-    </div>
-    <div class="radar-source-controls">
-      <label>模式<select data-source-mode="${esc(s.key)}" aria-label="${esc(s.name)} 采集模式" ${inactive?"disabled":""}>${options}</select></label>
-      <label>来源角色<select data-source-role="${esc(s.key)}" aria-label="${esc(s.name)} 来源角色" ${inactive?"disabled":""}>${Object.entries(roles).map(([value,label])=>`<option value="${value}" ${s.role===value?"selected":""}>${label}</option>`).join("")}</select></label>
-      <button class="ghost-button" data-refresh="${esc(s.key)}" ${s.fetchable&&!s.busy?"":"disabled"}>${inactive?"已停用":s.busy?"采集中":"立即采集"}</button>
-    </div>
-  </article>`;
-}
-
 function roleBadges(i){
   const origins=i.origins?.length?i.origins:[];return origins.map(origin=>`<span class="radar-role ${roleClasses[origin.role]||roleClasses.mixed}" title="${esc(origin.label||origin.source)}">${roles[origin.role]||"混合"}</span>`).join("");
 }
@@ -689,7 +656,6 @@ export default async function renderRadar(){
   const groupedTimeline=mode==="events"&&eventView==="grouped"&&data.grouped;
   const groupedEvents=groupedTimeline?[...data.grouped.groups.flatMap(group=>group.events),...data.grouped.otherEvents]:[];
   visible=groupedTimeline?groupedEvents:data.items;
-  const settingsOpen=root.querySelector(".radar-settings")?.open??false;
   const grouped=["recommend","hot","rising","events","following"].includes(mode);
   const tab=currentTab();
   const activeSources=(data.sources||[]).filter(s=>s.fetchable&&["auto","heat"].includes(s.mode));
@@ -718,17 +684,21 @@ export default async function renderRadar(){
     <div class="radar-toolbar">
       ${currentBatch?`<button class="ghost-button radar-continue-batch" data-continue-batch="${esc(currentBatch.id)}" title="继续当前批次：${esc(currentBatch.title||"")}">继续当前批次 →</button>`:""}
       <button class="text-button" data-reload>刷新列表</button>
+      <button class="text-button" data-go="sources">采集源管理 →</button>
       <button class="ghost-button" data-curated-basket ${data.count?"":"disabled"}>建立创作批次 · ${data.count||0}</button>
       <button class="primary-button" data-create ${data.count?"":"disabled"}>建立突发快评/图文 · ${data.count||0}</button>
     </div>
     ${activityNotice()}
     ${legacy?'<p class="radar-legacy-note">当前服务仍是旧版本：新推荐、关注和角色评分暂不可用，页面先按单条素材展示。重启或更新后会使用服务端归组。</p>':""}
-    <details class="panel radar-settings" ${settingsOpen?"open":""}><summary>采集设置 · ${data.sources.length} 个来源<span>模式、角色与最近一次结果</span></summary>
-      <p class="radar-settings-intro">这里列出全部采集源：已启用的内置来源可直接手动、自动或仅提供热度采集；停用来源请先到「采集源」启用。自动模式会由工作台每分钟检查到期来源，并根据近 7 天新增产出每天调整间隔。外部推送和原有批次采集不受影响。</p>
-      <div class="radar-source-list">${data.sources.map(sourceRow).join("")}</div>
+    ${grouped?`<details class="radar-context-details" ${contextOpen?"open":""}>
+      <summary class="radar-context-summary">
+        <span class="radar-context-summary-title"><span class="kicker">LIST NOTES</span><b>列表口径与统计</b></span>
+        <span class="radar-context-summary-meta"><span>${data.valueCount??0} 个事件已有创作价值${data.totalValueCandidates?` · ${data.totalValueCandidates} 个候选`:""}</span><small>${data.judged?`上次归组 ${time(data.judged)} · ${data.analyzed||0} 条参与`:"尚未进行语义归组"}</small></span>
+        <span class="radar-context-toggle"><span class="radar-context-pulse" aria-hidden="true"></span><span data-context-toggle-copy>${contextOpen?"收起":"展开说明"}</span><i aria-hidden="true">⌄</i></span>
+      </summary>
+      <section class="radar-context"><div>${legacy?"当前服务尚未加载语义归组，暂按单条素材展示。":summary(data,mode)}</div>
+      <div class="radar-context-actions"><span>${legacy?"旧服务兼容":`最多读取最新 2,000 条${data.catalog?` · 近期标签 ${data.catalog.tagged||0} · 事件卡 ${data.catalog.cards||0}`:""}`}</span></div></section>
     </details>
-    ${grouped?`<section class="radar-context"><div>${legacy?"当前服务尚未加载语义归组，暂按单条素材展示。":summary(data,mode)}</div>
-      <div class="radar-context-actions"><span class="radar-context-pulse"></span><span>${legacy?"旧服务兼容":`最多读取最新 2,000 条${data.catalog?` · 近期标签 ${data.catalog.tagged||0} · 事件卡 ${data.catalog.cards||0}`:""}`}</span></div></section>
       ${legacy?"":groupHeader(data,mode)}`:""}
     <div class="radar-list ${groupedTimeline?"radar-grouped-list":grouped?"panel radar-news-list":"panel"}">${groupedTimeline?groupedTimelineHtml(data.grouped):(data.items.length?(grouped?data.items.map((item,index)=>compactNewsEvent(item,index)).join(""):data.items.map(i=>itemRow(i)).join("")):emptyState(data))}</div>
     ${groupedTimeline?"":`<div class="radar-toolbar radar-pager">
@@ -829,9 +799,7 @@ async function perform(control,action,{refresh=true}={}){
 
 function handleRadarChange(e){
   const el=e.target;
-  if(el.matches("[data-source-mode]")){const key=el.dataset.sourceMode;const modeValue=el.value;perform(el.parentElement?.querySelector("button")||el,()=>post("configure",{key,mode:modeValue}));}
-  else if(el.matches("[data-source-role]")){const key=el.dataset.sourceRole;const role=el.value;perform(el,()=>post("configure",{key,role}));}
-  else if(el.matches("[data-item-role]")){perform(el,()=>post("item-role",{id:Number(el.dataset.itemRole),role:el.value}));}
+  if(el.matches("[data-item-role]")){perform(el,()=>post("item-role",{id:Number(el.dataset.itemRole),role:el.value}));}
 }
 root.onchange=handleRadarChange;
 
@@ -840,6 +808,7 @@ async function handleRadarClick(e){
   if(openTarget){e.preventDefault();openEventDrawer(openTarget.dataset.openEvent);return;}
   const b=e.target.closest("button");if(!b)return;
   const d=b.dataset;
+  if(d.go)return;
   if(d.continueBatch){e.preventDefault();try{await openBatch(d.continueBatch);}catch(error){toast(error.message,"error");}return;}
   if(d.drawerJump){
     e.preventDefault();
@@ -888,12 +857,6 @@ async function handleRadarClick(e){
       const result=await post(d.queueRetry);
       toast(result.deduplicated?"任务已在队列中，无需重复提交":"已重新入队，后台会继续处理并自动刷新");
     }
-    if(d.refresh){
-      setActivity(token,`正在采集来源 ${d.refresh}，完成后会自动刷新。`);
-      b.textContent="采集中…";
-      const result=await post("refresh",{key:d.refresh});
-      toast(`采集完成，新增 ${result.added} 条素材${result.added?"，已交给自动分析队列":""}`);
-    }
     if("create" in d)await compose();
     if(d.follow){
       const follow=d.follow==="1";
@@ -931,6 +894,13 @@ async function handleRadarClick(e){
 }
 
 root.onclick=handleRadarClick;
+root.addEventListener("toggle",(event)=>{
+  const details=event.target;
+  if(!details?.matches?.(".radar-context-details"))return;
+  contextOpen=details.open;
+  const copy=details.querySelector("[data-context-toggle-copy]");
+  if(copy)copy.textContent=contextOpen?"收起":"展开说明";
+},true);
 if(eventDrawer){
   eventDrawer.onclick=e=>{
     if(e.target===eventDrawer||e.target.closest("[data-close-event-drawer]")){e.preventDefault();closeEventDrawer();return;}

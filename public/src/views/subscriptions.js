@@ -2,6 +2,7 @@ import { $, $$ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { escapeHtml, toast, confirmAction } from "../core/ui.js";
 import { state } from "../core/state.js";
+import { bindRadarSourceSettings, loadRadarSourceSettings } from "./radar-source-settings.js";
 
 const LEGACY_KINDS = new Set(["direct", "twitter", "rsshub", "github"]);
 const CREATABLE_PLUGINS = new Set(["reddit-collector", "feed-collector", "rsshub-collector", "x-search-collector", "tech-twitter-collector", "wechat-account-collector", "paper-radar-collector", "declarative-web-page", "browser-web-page"]);
@@ -170,7 +171,7 @@ function renderSourceTypeFilter() {
   filter.innerHTML = '<option value="all">全部类型</option>' + kinds.map((kind) => `<option value="${escapeHtml(kind)}">${escapeHtml(TYPE_LABELS[kind] || kind)}</option>`).join("");
   filter.value = kinds.includes(current) ? current : "all";
 }
-async function reloadSources() { const result = await request("/api/collection-sources"); state.collectionSources = result.items || []; renderSourceTypeFilter(); renderSubscriptions(); }
+async function reloadSources() { const result = await request("/api/collection-sources"); state.collectionSources = result.items || []; renderSourceTypeFilter(); renderSubscriptions(); await loadRadarSourceSettings(); }
 async function testSource(payload, button, id = null) {
   const output = $("#subscription-test-result"); button.disabled = true; output.className = "subscription-test-result testing"; output.textContent = "正在连接并解析采集源…";
   try { const result = await request(id ? `/api/collection-sources/${id}/test` : payload.pluginId ? "/api/collection-sources/test" : "/api/subscriptions/test", { method: "POST", body: JSON.stringify(payload) }); const items = Array.isArray(result.items) ? result.items.slice(0, 5) : []; output.className = "subscription-test-result ok"; output.innerHTML = `<strong>连接成功 · ${escapeHtml(result.title || result.sourceLabel || "采集源可用")} · ${result.itemCount ?? items.length} 条</strong>${result.matched != null ? `<small>页面匹配到 ${Number(result.matched)} 个候选元素</small>` : ""}${items.length ? `<ol>${items.map((item) => `<li><a href="${escapeHtml(item.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title || "未命名条目")}</a><code>${escapeHtml(item.url || "未返回链接")}</code></li>`).join("")}</ol>` : '<small>该采集器未返回条目预览，请结合条目数量判断。</small>'}`; return result; }
@@ -230,4 +231,9 @@ function bindSubscriptions() {
   });
 }
 
-export default async function loadSubscriptionsView() { bindSubscriptions(); return loadSubscriptions(); }
+export default async function loadSubscriptionsView() {
+  bindSubscriptions();
+  const settings = document.getElementById("radar-source-settings");
+  bindRadarSourceSettings(settings);
+  await Promise.all([loadSubscriptions(), loadRadarSourceSettings(settings)]);
+}

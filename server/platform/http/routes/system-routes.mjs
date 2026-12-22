@@ -136,6 +136,8 @@ export async function handleSystemRoutes(context) {
           groupBy:['who','what','where'].includes(String(searchParams.get('groupBy')||''))?String(searchParams.get('groupBy')):'who',
           grouped:searchParams.get('grouped')==='1',
         }));
+      } else if(request.method==='GET' && pathname==='/api/radar/sources'){
+        json(response,200,{sources:radar.status()});
       } else if(request.method==='GET' && pathname==='/api/radar/queue'){
         json(response,200,radar.queueStatus());
       } else if(request.method==='POST' && pathname==='/api/radar/ingest'){

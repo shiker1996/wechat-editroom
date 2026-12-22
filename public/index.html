@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
           <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-overview-single-tab-1">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-radar-context-sources-1">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
@@ -990,6 +990,11 @@
       <div class="section-intro"><div><span class="kicker">SOURCE REGISTER · LIVE CONFIG</span></div><p>把 RSSHub 路由、X 账号和直连 RSS/Atom 放在同一张编辑台账里。变更会立即写入本地配置，下一次采集直接生效，无需手改 JSON。</p></div>
       <div class="source-register-summary" id="subscription-summary"></div>
       <div class="source-health-dots" id="subscription-health"></div>
+      <details class="panel radar-settings radar-source-settings" id="radar-source-settings" data-radar-source-settings>
+        <summary>雷达采集设置<span>正在读取来源…</span></summary>
+        <p class="radar-settings-intro">这里列出全部雷达采集源：已启用来源可设手动、自动发现或仅提供热度，并调整来源角色、立即采集；停用来源请在下方订阅台账中启用。自动模式由后台每分钟检查到期来源，并按近 7 天新增产出每天调整间隔。<button type="button" class="text-button" data-source-settings-reload>刷新来源状态</button></p>
+        <div class="radar-source-list" data-radar-source-list><div class="empty-state">正在读取采集源…</div></div>
+      </details>
       <div class="source-register-layout">
         <form class="source-compose" id="subscription-form">
           <div class="compose-stamp">ADD<br>SOURCE</div>
@@ -1149,6 +1154,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261222-overview-single-tab-1"></script>
+  <script type="module" src="/src/main.js?v=20261222-radar-context-sources-1"></script>
 </body>
 </html>

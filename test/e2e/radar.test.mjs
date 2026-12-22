@@ -187,13 +187,25 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
       if (guide?.open) guide.querySelector('[data-first-run-later]')?.click();
     });
     await page.waitForSelector('#view-radar .radar-empty', { visible: true, timeout: 15000 });
+    const contextInitial = await page.evaluate(() => {
+      const details = document.querySelector('#view-radar .radar-context-details');
+      return { exists: Boolean(details), open: details?.open === true, summary: details?.querySelector('summary')?.innerText || '' };
+    });
+    assert.equal(contextInitial.exists, true, '列表口径与统计应存在');
+    assert.equal(contextInitial.open, false, '列表口径与统计默认折叠');
+    assert.match(contextInitial.summary, /列表口径与统计/);
+    assert.match(contextInitial.summary, /展开说明/);
     assert.equal((await page.$$('#view-radar [data-pipeline], #view-radar [data-analyze], #view-radar [data-evaluate]')).length, 0, '正常状态不再显示手动 AI 按钮');
     assert.equal(model.requests.length, 0, '打开、浏览和拉取列表不应调用模型');
     assert.equal((await page.$$('#view-radar .radar-news-item, #view-radar .radar-event-card')).length, 0);
     const sourceStatus = await workbench.api('/api/radar/items?mode=recommend&page=0');
-    await page.click('#view-radar .radar-settings > summary');
-    await page.waitForFunction(() => document.querySelector('#view-radar .radar-settings')?.open === true);
-    const sourceRows = await page.evaluate(() => [...document.querySelectorAll('#view-radar .radar-source')].map((row) => ({
+    // 采集设置已统一迁入采集源管理页，雷达页不再展示。
+    await page.evaluate(() => window.go('sources'));
+    await page.waitForFunction(() => document.querySelector('#view-sources.view.active #radar-source-settings') !== null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelectorAll('#view-sources .radar-source').length > 0, { timeout: 30000 });
+    await page.click('#view-sources #radar-source-settings > summary');
+    await page.waitForFunction(() => document.querySelector('#view-sources #radar-source-settings')?.open === true);
+    const sourceRows = await page.evaluate(() => [...document.querySelectorAll('#view-sources .radar-source')].map((row) => ({
       key: row.dataset.sourceRow,
       inactive: row.classList.contains('is-disabled'),
       modeDisabled: row.querySelector('[data-source-mode]')?.disabled === true,
@@ -201,7 +213,7 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
       refreshDisabled: row.querySelector('[data-refresh]')?.disabled === true,
       text: row.innerText,
     })));
-    assert.equal(sourceRows.length, sourceStatus.sources.length, '采集设置应展示接口返回的全部采集源');
+    assert.equal(sourceRows.length, sourceStatus.sources.length, '采集源管理中的雷达采集设置应展示接口返回的全部采集源');
     for (const key of ['x:fixed:AI radar:Latest', 'wechat:ghid:e2e']) {
       const row = sourceRows.find(item => item.key === key);
       assert.ok(row, `应展示已启用的内置来源 ${key}`);
@@ -216,8 +228,12 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
     assert.equal(paused.roleDisabled, true);
     assert.equal(paused.refreshDisabled, true);
     assert.match(paused.text, /已停用/);
-    await page.click('#view-radar .radar-settings > summary');
-    await page.waitForFunction(() => document.querySelector('#view-radar .radar-settings')?.open === false);
+    await page.click('#view-sources #radar-source-settings > summary');
+    await page.waitForFunction(() => document.querySelector('#view-sources #radar-source-settings')?.open === false);
+    await page.evaluate(() => window.go('radar'));
+    await page.waitForFunction(() => document.querySelector('#view-radar.view.active .radar-empty') !== null, { timeout: 30000 });
+    assert.equal((await page.$$('#view-radar .radar-settings, #view-radar .radar-source')).length, 0, '雷达页不再保留采集设置面板与来源行');
+    assert.equal(await page.$eval('#view-radar [data-go="sources"]', (node) => node.textContent.trim()), '采集源管理 →');
 
       // 采集只负责生产入队；浏览器不点击任何 AI 按钮，后台消费者自动归组并评分。
       const firstIngest = await ingest(workbench.baseUrl, initialItems);
@@ -288,6 +304,8 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
       await page.waitForFunction(() => document.querySelector('#view-radar [data-hot-sort="rising"]')?.classList.contains('primary-button')
         && document.querySelector('#view-radar [data-tab="hot"]')?.classList.contains('primary-button')
         && location.hash === '#radar/rising', { timeout: 15000 });
+      await page.click('#view-radar .radar-context-details > summary');
+      await page.waitForFunction(() => document.querySelector('#view-radar .radar-context-details')?.open === true);
       const risingState = await page.evaluate(() => ({
         hash: location.hash,
         hotSelected: document.querySelector('#view-radar [data-hot-sort="hot"]')?.classList.contains('primary-button'),

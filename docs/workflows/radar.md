@@ -10,8 +10,8 @@
 - 抽屉的来源核对区显示本版新增来源、正文及长摘要数、原文链接、来源增量和未成功的抓取。批量调用同一接口时按事件去重，默认每组最多 9 个事件、抓取最多并发 3 个事件（`config.radarEnrich.maxBulkEvents/maxConcurrentEvents`），不自动触发全榜抓取。
 - 在事件中点击「补充详情」，先复用已有的长摘要（阈值取 `config.sourceFetch.rssContentMinChars`，默认 800 字符），对需要联网的链接按已知发布方域名与主题、项目仓库及论文原文优先，再按事实、混合、观点、热度顺序，**通过现有 `fetchUrlContent` 能力入口（`cap_content_url_fetch` / `web-page` 槽位）**抓取。抓取路由与升级策略完全沿用 URL 抓取插件配置和 `sourceFetch`：RSS/长摘要 / GitHub API·README / Python 本地 / 按质量阈值升级 Firecrawl（计费），并写入统一工具执行审计；域名标签只表示来源类型，不能替代事实核对。抓取预算由 `config.radarEnrich` 配置：`perEventFetchLimit`（默认 `0` 不限制；设为 N 则每次点击每事件最多联网尝试 N 个链接）、`dailyFetchLimit`（默认 `0` 不限制；设为 N 则每 UTC 日全站最多 N 次尝试）、`failureCooldownMs`（默认 3600000，失败冷却；`0` 不冷却）、`maxContentChars`（默认 30000）；默认不设次数上限，需要控成本时再配置。直连 RSS 仅在雷达任务优先保留较长的正文，批次沿用原摘要。
 - 正文独立存入 `radar_details`，每条最多 `maxContentChars`（默认 30,000）字符；表与预算表 `radar_detail_budget` 由 schema 迁移 v56 管理（既有运行时表数据保留）。证据区只返回状态、长度和失败原因，`method` 记录实际抓取方式（`python`、`github-api`、`firecrawl-mcp` 等）或 `material`（复用长摘要）。事件卡最多选 8 条，每篇正文取前 1,800 字符，按输入指纹复用配置模型的结果。新增成员做增量合并，原成员补正文时重算这一张卡，失败保留旧版。重复点击会继续处理剩余链接，已成功的 URL 在素材存续期内不会主动重抓；失败在冷却后可重试。模型调用可能计费。
-- [雷达页面](../../public/src/views/radar.js) 提供为我推荐、热榜、事件、最新动态、全部素材、我的关注和选题篮。修改素材角色、来源模式、选题与反馈都会持久化。
-- [后台服务](../../server/features/collection/application/radar.mjs) 内置 Hacker News 最新与热门讨论；「采集设置」同时展示全部内置与外部采集源，包括已停用来源。已启用的直连 RSS、RSSHub、Reddit、X 搜索、微信公众号、GitHub 项目发现和论文雷达复用各自原采集插件并按单源采集；停用来源只读展示，不参与定时或手动抓取。不同轮次超过上游返回数量的内容仍可能漏采。
+- [雷达页面](../../public/src/views/radar.js) 提供为我推荐、热榜、事件、最新动态、全部素材、我的关注和选题篮。列表顶部的「列表口径与统计」默认折叠，展开状态跨自动刷新保留；雷达工具栏保留「采集源管理 →」入口，不直接渲染采集设置面板。修改素材角色、选题与反馈都会持久化。
+- [后台服务](../../server/features/collection/application/radar.mjs) 内置 Hacker News 最新与热门讨论；「采集源管理 → 雷达采集设置」（`public/src/views/radar-source-settings.js`，读 `GET /api/radar/sources`）同时展示全部内置与外部采集源，包括已停用来源。已启用的直连 RSS、RSSHub、Reddit、X 搜索、微信公众号、GitHub 项目发现和论文雷达复用各自原采集插件并按单源采集；停用来源只读展示，不参与定时或手动抓取。不同轮次超过上游返回数量的内容仍可能漏采。
 - 来源模式：`manual`（默认）、`auto`（自动发现）、`heat`（仅提供热度）、`push`（外部推送）。已启用的内置采集源均可选择 `manual`、`auto` 或 `heat`；`push` 仍保留给通过外部接口推送、且不在本机采集源目录中的来源。旧调用 `configure(key, minutes)` 仍以固定间隔运行。
 - `auto` / `heat` 默认 `adaptive=1`：每分钟检查到期来源，按近七天已成功运行的平均新增产出调整当前间隔，每天最多重算一次。有持续新增会缩短到下限，连续没有产出会拉长到上限；不同来源类型上下限见 `adaptiveMinutesFor`。每次实际运行写入 `radar_runs`（新增、读取数、耗时、状态、错误），最近结果同步保存在 `radar_schedule`。批次采集进行时调度让行。
 - [系统路由](../../server/platform/http/routes/system-routes.mjs) 接收 X 和公众号推送。沿用[外部采集文档](../external-collection-ingest.md)，在本机带会话 CSRF 与 Bearer 令牌 POST `/api/radar/ingest`，无需 batchId。顶层 `role` 作为新来源默认角色，条目 `role` 覆盖该条。
@@ -66,7 +66,7 @@
 
 ## 产物与验证
 
-在工作台打开 `#radar`，首次使用可展开「采集设置」手动采集 HN，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。选题拆解、关注和专题交接仍由用户操作。运行：
+在工作台打开 `#radar`（默认首页），首次使用可到「采集源管理 → 雷达采集设置」手动采集 HN，或给来源选择自动模式；采集或外部推送到新素材后，自动队列会完成归组与创作价值评估，完成后推荐自动刷新。雷达页的「列表口径与统计」默认折叠，需要时展开。选题拆解、关注和专题交接仍由用户操作。运行：
 
 `node --test test/radar.test.mjs test/radar-discovery-loop.test.mjs test/radar-sources.test.mjs test/radar-queue.test.mjs test/breaking-batch.test.mjs test/stage-model-routing.test.mjs test/navigation-groups.test.mjs`
 
