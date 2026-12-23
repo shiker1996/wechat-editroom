@@ -6,10 +6,10 @@ import { dimensionLabels } from "../core/dimensions.js";
 import { distributionLane, distributionLaneClass, readerStakeText } from "../core/distribution-view.js";
 
 let activeTrackValue = "article";
-const poolCandidates = { article: [], social_cards: [] };
+const poolCandidates = { article: [], social_cards: [], micro_post: [] };
 
 export function setActivePoolTrack(track) {
-  activeTrackValue = track === "social_cards" ? "social_cards" : "article";
+  activeTrackValue = ["social_cards", "micro_post"].includes(track) ? track : "article";
 }
 
 function activeTrack() {
@@ -21,6 +21,7 @@ function announcePool(track, candidates) {
 }
 
 function trackElements(track) {
+  if (track === "micro_post") return { count: "micro-candidate-count", list: "micro-candidate-list" };
   return track === "social_cards"
     ? { count: "social-candidate-count", list: "social-candidate-list" }
     : { count: "candidate-count", list: "candidate-list" };
@@ -195,6 +196,16 @@ function renderCandidates(candidates, track = activeTrack()) {
   if (count) count.textContent = visible.length + " 条";
   const list = document.getElementById(elements.list);
   if (!list) return;
+  if (track === "micro_post") {
+    list.innerHTML = visible.map(item => `<article class="panel">
+      <h3>${escapeHtml(item.hotspot_title || item.angle || item.candidate_id)}</h3>
+      <p>${escapeHtml(item.track_pool_role || "贴文")} · 评分 ${escapeHtml(String(item.track_score ?? "—"))}</p>
+      ${item.angle && item.angle !== item.hotspot_title ? `<p>${escapeHtml(item.angle)}</p>` : ""}
+      <button type="button" class="ink-button" data-go="micro-editor/${Number(item.id)}">进入贴文编辑 →</button>
+      <button type="button" class="text-button" data-remove-track="micro_post" data-candidate-id="${Number(item.id)}">移出贴文池</button>
+    </article>`).join("") || '<div class="empty-state">暂无贴文候选，可重新研判创作记录或在突发专题中选择贴文。</div>';
+    return;
+  }
   // 重叠标注：候选之间共享热点（同一事件被多个维度候选覆盖）时给出提示
   const overlapByCandidate = new Map();
   for (const item of visible) {
@@ -386,7 +397,7 @@ function renderSocialRankingList(items,container){
 export async function loadTopicPool(track = activeTrack()) {
   const batch = state.batches.find((b) => b.id === state.activeBatchId);
   if (!batch) return null;
-  track = track === "social_cards" ? "social_cards" : "article";
+  track = ["social_cards", "micro_post"].includes(track) ? track : "article";
   const list = document.getElementById(trackElements(track).list);
   if (list) {
     list.setAttribute("aria-busy", "true");
@@ -403,7 +414,7 @@ export async function loadTopicPool(track = activeTrack()) {
     state.candidates = poolCandidates[track];
     renderCandidates(poolCandidates[track], track);
     announcePool(track, poolCandidates[track]);
-    if (track === "article") await loadRanking(); else await loadSocialRanking();
+    if (track === "article") await loadRanking(); else if (track === "social_cards") await loadSocialRanking();
     return poolCandidates[track];
   } catch (error) {
     if (state.activeBatchId !== batch.id) return null;
@@ -445,8 +456,8 @@ if (!window.__candidateTrackActionsBound) {
     }
     const remove = event.target.closest("[data-remove-track]");
     if (remove) {
-      const label = remove.dataset.removeTrack === "social_cards" ? "图文池" : "文章池";
-      if (!await confirmAction(`确认只从${label}移出？另一个池及候选主体不会删除。`, { confirmText: "移出" })) return;
+      const label = remove.dataset.removeTrack === "micro_post" ? "贴文池" : remove.dataset.removeTrack === "social_cards" ? "图文池" : "文章池";
+      if (!await confirmAction(`确认只从${label}移出？其他选题池及候选主体不会删除。`, { confirmText: "移出" })) return;
       try {
         await request(`/api/candidates/${Number(remove.dataset.candidateId)}/tracks/${encodeURIComponent(remove.dataset.removeTrack)}`, { method: "DELETE" });
         toast(`已移出${label}`);

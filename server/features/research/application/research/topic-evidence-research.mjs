@@ -12,7 +12,7 @@ function publicUrl(value) {
 }
 
 /** Search once per candidate and read up to two source pages before another angle assessment. */
-export async function researchTopicEvidence(cards, { workspaceRoot, executeSlot = executeInformationCapabilitySlot, nativeSearch } = {}) {
+export async function researchTopicEvidence(cards, { workspaceRoot, executeSlot = executeInformationCapabilitySlot, nativeSearch, excludeUrls=[] } = {}) {
   const results = [];
   for (const card of cards.slice(0, 3)) {
     const title = text(card.source?.title, 200);
@@ -43,7 +43,7 @@ export async function researchTopicEvidence(cards, { workspaceRoot, executeSlot 
         }
       }
       if (search?.status !== 'ok') throw new Error(search?.error?.message || '网络搜索失败');
-      const seen = new Set();
+      const seen = new Set(excludeUrls.map(publicUrl).filter(Boolean));
       for (const hit of (search.data?.results || []).slice(0, 4)) {
         const url = publicUrl(hit.url);
         if (!url || seen.has(url) || record.sources.length >= 2) continue;
@@ -55,8 +55,11 @@ export async function researchTopicEvidence(cards, { workspaceRoot, executeSlot 
             record.warnings.push(`正文读取失败：${url}${page?.error?.message ? `（${text(page.error.message, 160)}）` : ''}`);
             continue;
           }
+          const finalUrl = publicUrl(page.data.final_url || page.data.url) || url;
+          if (finalUrl !== url && seen.has(finalUrl)) continue;
+          seen.add(finalUrl);
           record.sources.push({ source_id: `supplement:${card.candidateId}:${record.sources.length + 1}`,
-            title: text(page.data.title || hit.title, 240), url: publicUrl(page.data.final_url || page.data.url) || url,
+            title: text(page.data.title || hit.title, 240), url: finalUrl,
             snippet: text(hit.snippet, 800), content, evidence_level: 'full_text',
             fetched_at: new Date().toISOString(), status: 'needs_review' });
         } catch (error) {

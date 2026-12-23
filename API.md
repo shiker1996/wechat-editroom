@@ -1,5 +1,17 @@
 # API 接口文档
 
+## 贴文候选与草稿
+
+- `GET /api/batches/:id/candidates?track=micro_post` 读取贴文候选。
+- `GET /api/candidates/:id/micro-post` 读取草稿，未生成时返回 null。
+- `PUT /api/candidates/:id/micro-post` 保存 title、body、tags，修改后重置审稿状态。
+- `POST /api/candidates/:id/micro-post/generate` 使用已抓取来源调用工作台模型生成草稿。可传 provider。
+- `POST /api/candidates/:id/micro-post/review` 调用工作台模型审稿。可传 provider。
+- 抓取来源使用 `POST /api/candidates/:id/source`。生成和审稿需要有效来源正文。
+
+详见 [贴文流程契约](docs/workflows/micro-post.md)。
+
+
 ## 本地安全会话
 
 - `POST /api/models/connections/:param/test` 测试指定模型连接，返回连接探测结果。
@@ -409,7 +421,7 @@ URL 规范化为裸仓库地址（https://github.com/owner/repo）；经手工�
 向突发任务补充材料 URL，`urls` 可为数组或换行文本；材料会进入后续突发分析的来源处理链。
 
 ### POST /api/batches/:id/breaking-analysis/route
-确认后续路线与编辑决策 `{ tracks }`，使任务进入文章或图文生产链。`article` 写文章轨道；`social_cards` 写事件图文（`wechat-event-cards`）；`tool_cards` 仅适用于 GitHub 仓库项目，写工具图文（`wechat-tool-cards`）并标记 `material_type=repository`、`content_class=github_project`，之后沿用仓库事实核验与工具图文故事板。工具图文与事件图文互斥。
+确认后续路线与编辑决策 `{ tracks, confirmMicroReview? }`。`micro_post` 写贴文轨道，已评分但暂缓时须明确传入 `confirmMicroReview: true`，候选标为需核验。缺少评分时需重新研判。`article` 写文章轨道；`social_cards` 写事件图文（`wechat-event-cards`）；`tool_cards` 仅适用于 GitHub 仓库项目，写工具图文（`wechat-tool-cards`）并标记 `material_type=repository`、`content_class=github_project`，之后沿用仓库事实核验与工具图文故事板。工具图文与事件图文互斥。
 
 ---
 

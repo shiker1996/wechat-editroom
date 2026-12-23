@@ -80,7 +80,12 @@ test('确认分流后文章和事件图文使用各自评分',()=>{
 
 test('突发批次页面提供分析和人工确认分流',()=>{
   const ui=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
-  assert.match(ui,/事实基座与双评分/);
+  assert.match(ui,/事实基座与创作评分/);
+  assert.ok(ui.includes('["failures", "materials", "context", "logs", "artifacts"]'));
+  assert.ok(ui.includes('class="breaking-pool-link"'));
+  assert.ok(ui.includes('isCurated || isBreaking ? ""'));
+  const styles=fs.readFileSync(new URL('../public/styles/production.css',import.meta.url),'utf8');
+  assert.ok(styles.includes('.breaking-record > .drawer-head { position: static; }'));
   assert.match(ui,/breaking-analysis\/route/);
   assert.match(ui,/data-breaking-analyze/);
   assert.match(ui,/data-breaking-route/);
@@ -160,4 +165,35 @@ test('突发快评/图文方向只提供工具图文与社交图文，复选框�
   assert.match(css,/\.breaking-track-choice label\s*\{[^}]*white-space:nowrap/);
   assert.match(css,/\.breaking-track-choice input\[type="checkbox"\]\s*\{[^}]*width:16px[^}]*min-height:16px/);
   assert.match(common,/\.breaking-track-choice input\[type="checkbox"\][^}]*width:16px/);
+});
+
+test('突发研判在请求前展开日志，阻止重复提交，刷新后保留日志，提交失败可重试', async () => {
+  const ui=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
+  const code=ui.slice(ui.indexOf('export async function startBreakingAnalysis'),ui.indexOf('export async function confirmBreakingRoute')).replace('export ','');
+  const panel={open:false,scrollIntoView(){}};
+  const button={textContent:'重新研判'}, model={value:'test'}, route={};
+  const log={closest:()=>panel}, updatedPanel={}, updated={closest:()=>updatedPanel};
+  const nodes={'[data-breaking-analyze]':button,'#batch-ai-provider':model,'#job-console':log,
+    '#record-current-stage':{setAttribute(){}},'[data-breaking-route]':route,'input[name=breakingRoute]:checked:enabled':{}};
+  const root={isConnected:true,querySelector:key=>key==='[data-breaking-analyze]:disabled'?button.disabled:nodes[key]};
+  let calls=0, fail=false;
+  const request=async url=>{
+    calls++;
+    if(fail)throw new Error('断开');
+    return url.includes('/jobs/')?{status:'completed',logs:[{message:'评分记录'}]}:{id:'job'};
+  };
+  const start=Function('$','state','request','toast','formatTime','loadOverview',code+';return startBreakingAnalysis')(
+    key=>key.endsWith('#job-console')?updated:root,{currentBatch:{id:'b'},activeBatchId:'b'},request,()=>{},()=>'',async()=>{});
+  const pending=start();
+  assert.ok(panel.open && button.disabled && route.disabled);
+  assert.match(log.textContent,/正在提交/);
+  await start();
+  await pending;
+  assert.equal(calls,2);
+  assert.ok(updatedPanel.open);
+  assert.match(updated.textContent,/评分记录.*\n突发研判完成/);
+  fail=true;
+  await assert.rejects(start(),/提交失败/);
+  assert.match(log.textContent,/断开/);
+  assert.ok(!button.disabled && !model.disabled && !route.disabled);
 });

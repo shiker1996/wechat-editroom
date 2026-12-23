@@ -27,6 +27,7 @@ import { brainstorm, breakingSynthesis, synthesize } from './research/editorial-
 import { classifyContentRoute, isDirectPracticalProject, scoreStatusForCard } from '../domain/content-routing.mjs';
 import { resolveTopicExpression } from '../domain/topic-expression-routing.mjs';
 import { buildUnifiedCreativeRecommendations } from '../domain/creative-recommendation.mjs';
+import { persistMicroPosts } from './persist-micro-posts.mjs';
 import { persistSocialExpressions } from './persist-topic-expressions.mjs';
 import { G_SOCIAL_MATERIAL_CAPS, G_SOCIAL_THRESHOLDS, G_SOCIAL_WEIGHTS, scoreSocialCandidate, selectSocialCandidates, selectSocialPool } from '../domain/social-scoring.mjs';
 import { applyProjectReaderValuesToHeatRanking, attachProjectReaderValues, selectProjectReaderValueCandidates } from '../domain/project-reader-value.mjs';
@@ -678,8 +679,8 @@ export function finalSelectionFailureMessage(items) {
 
 // Article and social candidates have separate qualification gates. A valid
 // social pool can complete research even when no article passes its gate.
-export function assertResearchPoolResults({ hasBrainstormInputs, scored, draftable, socialPool, evidenceReviews }) {
-  if (!hasBrainstormInputs || socialPool.length) return;
+export function assertResearchPoolResults({ hasBrainstormInputs, scored, draftable, socialPool, microPool = [], evidenceReviews }) {
+  if (!hasBrainstormInputs || socialPool.length || microPool.length) return;
   if (!scored.length) throw new Error(`暂无可正式评分候选，${evidenceReviews.length} 条已记录证据复核原因，请查看 topic-evidence-review.json`);
   if (!draftable.length) throw new Error(finalSelectionFailureMessage(scored));
 }
@@ -1180,7 +1181,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   const expressionRoutes = new Map();
   if (!breaking) for (const candidate of topicCandidates) {
     const topic = candidate.topic_candidate || {};
-    if (!['article', 'event_cards', 'tool_cards'].includes(topic.expression_format)) continue;
+    if (!['article', 'event_cards', 'tool_cards', 'micro_post'].includes(topic.expression_format)) continue;
     const route = resolveTopicExpression(topic, candidate.articles || []);
     expressionRoutes.set(candidate.candidate_id, route);
     if (route.format === 'article') {
@@ -1416,8 +1417,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       format_reason: route?.reason || '', value_reason: topic.value_reason || '', article_selected: articleSelected };
   }));
   const candidatesById = new Map(topicSelection.selected.map(item => [item.candidate_id, item]));
-  const socialById = new Map(recommendations.filter(item => item.format !== 'article').map(item => [item.id, item]));
-  const routedSocial = recommendations.filter(item => item.format !== 'article' && item.recommended)
+  const socialById = new Map(recommendations.filter(item => ['event_cards','tool_cards'].includes(item.format)).map(item => [item.id, item]));
+  const routedSocial = recommendations.filter(item => ['event_cards','tool_cards'].includes(item.format) && item.recommended)
     .map(item => candidatesById.get(item.id)).filter(Boolean);
   writeFile(path.join(sourcesDir,'social-card-preselection.json'), JSON.stringify({ generated_at: new Date().toISOString(),
     items: useExpressionRouting ? routedSocial.map(item => ({ title: item.title, event_ids: item.event_ids,
@@ -1428,7 +1429,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   }, null, 2));
   const dropped = rankedForOutput.length - draftable.length;
   if (dropped) onProgress(`${dropped} 个候选因状态、文章资格、读者入口门禁或最终名额未进入文章候选池；未入选原因写入候选排名产物`);
-  assertResearchPoolResults({ hasBrainstormInputs, scored: rankedForOutput, draftable,
+  const microPool = recommendations.filter(item => item.format === 'micro_post' && item.recommended);
+  assertResearchPoolResults({ hasBrainstormInputs, microPool, scored: rankedForOutput, draftable,
     socialPool: useExpressionRouting ? routedSocial : socialPool, evidenceReviews });
   if (!draftable.length && (useExpressionRouting ? routedSocial.length : socialPool.length)) {
     onProgress(`文章池无合格候选，${useExpressionRouting ? routedSocial.length : socialPool.length} 条合格图文继续入池`);
@@ -1466,6 +1468,9 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     }
   } else {
     if (useExpressionRouting) {
+      const microById = new Map(recommendations.filter(item => item.format === 'micro_post').map(item => [item.id, item]));
+      const posts = persistMicroPosts({ store, batchId, candidates: topicSelection.selected, routes: expressionRoutes, recommendations: microById });
+      onProgress(`已将 ${posts.length} 条选题分入贴文池`);
       const routed = persistSocialExpressions({ store, batchId, candidates: routedSocial, routes: expressionRoutes, recommendations: socialById });
       onProgress(`已将 ${routed.length} 条选题角度分入事件图文或工具图文池`);
     } else store.saveSocialPreselection(batchId, socialPool);

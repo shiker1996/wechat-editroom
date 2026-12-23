@@ -1,3 +1,4 @@
+import { getMicroPost, saveMicroPost, runMicroPost } from '../../../features/micro-post/application/micro-post-service.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isPureProjectEvent, readDiscussionResearchContext, scoreCards } from '../../../features/research/index.mjs';
@@ -156,6 +157,27 @@ function compositeScoreContext({ root, batchId, hotspots, store }) {
 export async function handleCandidateRoutes({ request, response, pathname, searchParams, root, config, store, body, json, models, aiJobs, localSecurity,
   batchWorkdir, articleWorkdir, socialCardWorkdir, writeUtf8, candidateRepositoryUrl, candidateEventGroups, attachEventConclusions,
   evaluateCustomCardGate }) {
+  const microMatch = pathname.match(/^\/api\/candidates\/(\d+)\/micro-post$/);
+  const microActionMatch = pathname.match(/^\/api\/candidates\/(\d+)\/micro-post\/(generate|review)$/);
+  if (microMatch || microActionMatch) {
+    const id = Number((microMatch || microActionMatch)[1]), action = microActionMatch?.[2];
+    const candidate = store.getCandidate(id);
+    if (!candidate?.tracks.some(track => track.track === 'micro_post')) return respond(json, response, 404, { error: '贴文候选不存在' });
+    try {
+      if (request.method === 'GET' && microMatch) return respond(json, response, 200, getMicroPost(store, id));
+      if (request.method === 'PUT' && microMatch) {
+        const input = await body(request);
+        return respond(json, response, 200, saveMicroPost(store, id, { title: input.title, body: input.body, tags: input.tags }));
+      }
+      if (request.method === 'POST' && microActionMatch) {
+        const input = await body(request);
+        const result = await runMicroPost({ store, gateway: models, id, action, provider: input.provider, workspaceRoot: root });
+        return respond(json, response, 200, result);
+      }
+      return respond(json, response, 405, { error: '不支持的请求方法' });
+    } catch (error) { return respond(json, response, 400, { error: error.message }); }
+  }
+
   const similarMatch = pathname.match(/^\/api\/candidates\/(\d+)\/similar$/);
   if (similarMatch && request.method === 'GET') return respond(json, response, 200, store.findSimilarArticles(Number(similarMatch[1])));
   const similarSocialMatch = pathname.match(/^\/api\/candidates\/(\d+)\/similar-social$/);
@@ -207,7 +229,7 @@ export async function handleCandidateRoutes({ request, response, pathname, searc
   }
   const breakingRouteMatch = pathname.match(/^\/api\/batches\/([^/]+)\/breaking-analysis\/route$/);
   if (breakingRouteMatch && request.method === 'POST') {
-    try { const input = await body(request); return respond(json, response, 200, routeBreakingAnalysis({ store, batchId: decodeURIComponent(breakingRouteMatch[1]), tracks: input.tracks })); }
+    try { const input = await body(request); return respond(json, response, 200, routeBreakingAnalysis({ store, batchId: decodeURIComponent(breakingRouteMatch[1]), tracks: input.tracks, confirmMicroReview: input.confirmMicroReview })); }
     catch (error) { return respond(json, response, 400, { error: error.message }); }
   }
   if (candidatesMatch && request.method === 'POST') {

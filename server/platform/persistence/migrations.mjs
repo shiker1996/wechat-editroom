@@ -2,7 +2,7 @@ import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 59;
+export const WORKBENCH_SCHEMA_VERSION = 60;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -1159,6 +1159,31 @@ export function runDatabaseMigrations(db, migrateSchema) {
       );
       CREATE INDEX IF NOT EXISTS radar_item_identities_item ON radar_item_identities(item_id);`);
       db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(59,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=60').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`CREATE TABLE candidate_tracks_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, candidate_row_id INTEGER NOT NULL,
+        track TEXT NOT NULL CHECK(track IN ('article','social_cards','micro_post')),
+        status TEXT NOT NULL DEFAULT 'pooled', score REAL, pool_role TEXT NOT NULL DEFAULT '',
+        output_mode TEXT NOT NULL DEFAULT '', selected_at TEXT NOT NULL, locked_at TEXT,
+        updated_at TEXT NOT NULL, UNIQUE(candidate_row_id,track),
+        FOREIGN KEY(candidate_row_id) REFERENCES candidates(id) ON DELETE CASCADE
+      );
+      INSERT INTO candidate_tracks_new SELECT * FROM candidate_tracks;
+      DROP TABLE candidate_tracks;
+      ALTER TABLE candidate_tracks_new RENAME TO candidate_tracks;
+      CREATE INDEX IF NOT EXISTS idx_candidate_tracks_track ON candidate_tracks(track,candidate_row_id);
+      CREATE TABLE IF NOT EXISTS micro_posts (
+        candidate_row_id INTEGER PRIMARY KEY REFERENCES candidates(id) ON DELETE CASCADE,
+        title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', tags_json TEXT NOT NULL DEFAULT '[]',
+        sources_json TEXT NOT NULL DEFAULT '[]', review_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'draft', updated_at TEXT NOT NULL
+      );`);
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(60,?)').run(new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

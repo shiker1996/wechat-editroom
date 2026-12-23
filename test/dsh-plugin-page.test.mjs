@@ -13,9 +13,9 @@ test("DSH 插件页面文案统一为创作记录，并反映热点雷达与六�
   // 允许为历史标题做展示归一化的 replace(/创作批次/g, "创作记录")；其余可见文案不再出现旧称。
   const visibleClient = client.replace("String(value || '').replace(/创作批次/g, '创作记录')", "");
   assert.ok(!visibleClient.includes("批次"), "DSH 面板可见文案不应残留「批次」旧称");
-  assert.match(client, /heading: 'From signal to publish-ready'/);
-  assert.match(client, /heading: '从热点到可交付文章'/);
-  assert.match(client, /intro: '先看热点雷达，再选择一个阶段，让 DSH Agent 通过见字 MCP 工具推进流程。业务记录仍保存在见字，这里只展示重点信息并准备任务草稿。'/);
+  assert.match(client, /heading: 'Articles, social cards and short posts'/);
+  assert.match(client, /heading: '从热点到文章、图文和贴文'/);
+  assert.match(client, /intro: '从热点雷达选题，用阶段卡准备文章或图文任务。写贴文时，直接在 DSH 会话中让 Agent 列出贴文候选。任务由你发送，记录保存在本机见字工作台。'/);
   assert.match(client, /stage2Title: '发现热点并研判选题'/);
   assert.match(client, /stage2Detail: '从热点雷达发现事件——可快捷选择榜单前 5 \/ 10 \/ 15 个事件，或按主体 \/ 动作 \/ 场合分组创作；也可研判已有创作记录，最后停下来等你选题。'/);
   assert.match(client, /promptTopics: "加载 jianzi-radar-discovery 和 jianzi-topic-to-article。指定创作记录时沿用已有记录研判流程/);

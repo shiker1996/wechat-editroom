@@ -15,6 +15,10 @@
 | MCP 服务入口 | `agent-integrations/dsh-workbench/mcp-server.mjs` | 使用打包进插件的共用 MCP server core、工具定义、执行器与 API 客户端 |
 | 见字 MCP 实现 | `scripts/agent-integration/mcp-server.mjs`、`scripts/agent-integration/tools.mjs`、`scripts/agent-integration/client.mjs` | 见字独立 MCP 服务与 DSH 包共用工具和业务 API 路径 |
 
+## 会话中的贴文创作
+
+六张阶段卡之外，用户在 DSH 会话中要求写贴文时，用 `jianzi_batch_candidates` 指定 `track: "micro_post"` 读取候选。选定后核验来源，保存并回读草稿。仅用户明确要求时调用工作台模型审稿。修改后重新审稿，通过后由作者复制发布。见[贴文流程](micro-post.md)。
+
 ## 阶段与门禁
 
 | 阶段 | 输入 | 输出/状态变化 | 关键工具 |

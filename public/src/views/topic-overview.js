@@ -6,7 +6,7 @@ let sequence = 0;
 let selectedTrack = "article";
 
 function hashTrack() {
-  return ["#overview/social", "#overview/social_cards"].includes(location.hash) ? "social_cards" : "article";
+  return location.hash === "#overview/micro" ? "micro_post" : ["#overview/social", "#overview/social_cards"].includes(location.hash) ? "social_cards" : "article";
 }
 
 function poolStatusLabel(item, track) {
@@ -16,14 +16,14 @@ function poolStatusLabel(item, track) {
 }
 
 function candidateScore(item, track) {
-  const raw = track === "article" ? (item.f_score ?? item.track_score) : (item.social_score?.score?.finalScore ?? item.track_score);
+  const raw = track === "micro_post" ? item.track_score : track === "article" ? (item.f_score ?? item.track_score) : (item.social_score?.score?.finalScore ?? item.track_score);
   const value = Number(raw);
   return raw == null || !Number.isFinite(value) ? null : value;
 }
 
 function summarize(track, rows) {
   if (rows === null) return { count: "—", note: "读取失败，可在下方面板重试" };
-  if (!rows.length) return { count: "0", note: "暂无候选，可在下方预选意见中加入" };
+  if (!rows.length) return { count: "0", note: track === "micro_post" ? "暂无贴文候选" : "暂无候选，可在下方预选意见中加入" };
   const statuses = new Map();
   for (const item of rows) {
     const label = poolStatusLabel(item, track);
@@ -33,7 +33,7 @@ function summarize(track, rows) {
   const scores = rows.map(item => candidateScore(item, track)).filter(value => value != null);
   if (scores.length) {
     const max = Math.max(...scores);
-    parts.push(`最高 ${track === "article" ? "F" : "G_social"} ${Number.isInteger(max) ? max : max.toFixed(1)}`);
+    parts.push(`最高 ${track === "article" ? "F" : track === "micro_post" ? "贴文分" : "G_social"} ${Number.isInteger(max) ? max : max.toFixed(1)}`);
   }
   return { count: String(rows.length), note: parts.join(" · ") };
 }
@@ -47,7 +47,7 @@ function updateSummary(track, rows) {
 }
 
 function selectPool(track, { focus = false } = {}) {
-  selectedTrack = track === "social_cards" ? "social_cards" : "article";
+  selectedTrack = ["social_cards", "micro_post"].includes(track) ? track : "article";
   setActivePoolTrack(selectedTrack);
   const root = document.getElementById("pool-overview");
   if (!root) return;
@@ -59,7 +59,7 @@ function selectPool(track, { focus = false } = {}) {
   root.querySelectorAll("[data-pool-panel]").forEach(panel => {
     panel.hidden = panel.dataset.poolPanel !== selectedTrack;
   });
-  const hash = selectedTrack === "social_cards" ? "#overview/social" : "#overview";
+  const hash = selectedTrack === "micro_post" ? "#overview/micro" : selectedTrack === "social_cards" ? "#overview/social" : "#overview";
   if (location.hash !== hash) history.replaceState(null, "", hash);
   if (focus) root.querySelector(`[role="tab"][data-pool-tab="${selectedTrack}"]`)?.focus();
 }
@@ -70,14 +70,15 @@ function poolShell(batch) {
     <div>
       <span class="kicker">${esc(batch.batch_date || "")} · ${esc(lifecycle)}</span>
       <h2>${esc(batch.title || batch.id)}</h2>
-      <p class="pool-heading-note">同一创作记录的文章与图文候选在这里统一评审。用下方页签切换候选、评分与预选意见（页签悬停可看状态摘要与最高分）；需要新增或调整入池范围时，请从热点雷达或创作管理重新研判。</p>
+      <p class="pool-heading-note">同一创作记录的文章、图文与贴文候选在这里统一评审。用下方页签切换候选、评分与预选意见（页签悬停可看状态摘要与最高分）；需要新增或调整入池范围时，请从热点雷达或创作管理重新研判。</p>
     </div>
     <div class="pool-heading-actions"><button type="button" class="ghost-button" data-pool-refresh>刷新选题</button></div>
   </div>
   <nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">
     <button type="button" role="tab" id="pool-tab-article" aria-controls="pool-panel-article" aria-selected="true" data-pool-tab="article">文章选题池<span data-pool-tab-count="article">—</span></button>
     <button type="button" role="tab" id="pool-tab-social_cards" aria-controls="pool-panel-social_cards" aria-selected="false" tabindex="-1" data-pool-tab="social_cards">图文选题池<span data-pool-tab-count="social_cards">—</span></button>
-    <span class="pool-tabs-note">两池独立评审，互不替代</span>
+    <button type="button" role="tab" id="pool-tab-micro_post" aria-controls="pool-panel-micro_post" aria-selected="false" tabindex="-1" data-pool-tab="micro_post">贴文选题池<span data-pool-tab-count="micro_post">—</span></button>
+    <span class="pool-tabs-note">各池独立评审</span>
   </nav>
   <section class="candidate-board pool-board" id="pool-panel-article" role="tabpanel" aria-labelledby="pool-tab-article" data-pool-panel="article">
     <div class="workspace-head"><div><span class="kicker">ARTICLE SHORTLIST</span><h3>文章候选</h3></div><span class="panel-count" id="candidate-count">0 条</span></div>
@@ -98,7 +99,12 @@ function poolShell(batch) {
       <div class="workspace-head"><div><span class="kicker">AI SOCIAL PRESELECT</span><h3>AI 图文预选意见</h3></div><button class="ghost-button" id="toggle-social-ranking">展开</button></div>
       <div id="social-ranking-list" class="ranking-list"></div>
     </div>
-  </section>`;
+  </section>
+  <section class="candidate-board pool-board" id="pool-panel-micro_post" role="tabpanel" aria-labelledby="pool-tab-micro_post" data-pool-panel="micro_post" hidden>
+    <div class="workspace-head"><h3>贴文候选</h3><span class="panel-count" id="micro-candidate-count">0 条</span></div>
+    <div id="micro-candidate-list" class="candidate-list"></div>
+  </section>
+`;
 }
 
 function bindOverviewEvents() {
@@ -127,7 +133,7 @@ function bindOverviewEvents() {
     window.__topicOverviewPoolEventsBound = true;
     document.addEventListener("topic-pool:updated", event => {
       const { track, candidates } = event.detail || {};
-      if ((track === "article" || track === "social_cards") && document.getElementById("pool-overview")) updateSummary(track, candidates);
+      if ((["article", "social_cards", "micro_post"].includes(track)) && document.getElementById("pool-overview")) updateSummary(track, candidates);
     });
   }
 }
@@ -136,10 +142,11 @@ async function reloadPools(button) {
   const token = ++sequence;
   const original = button?.textContent;
   if (button) { button.disabled = true; button.textContent = "刷新中…"; }
-  const results = await Promise.allSettled([loadTopicPool("article"), loadTopicPool("social_cards")]);
+  const results = await Promise.allSettled([loadTopicPool("article"), loadTopicPool("social_cards"), loadTopicPool("micro_post")]);
   if (token !== sequence) return;
   updateSummary("article", results[0].status === "fulfilled" ? results[0].value : null);
   updateSummary("social_cards", results[1].status === "fulfilled" ? results[1].value : null);
+  updateSummary("micro_post", results[2].status === "fulfilled" ? results[2].value : null);
   if (button) { button.disabled = false; button.textContent = original || "刷新选题"; }
 }
 
@@ -149,7 +156,7 @@ export default async function loadTopicOverview() {
   const root = document.getElementById("pool-overview");
   if (!root) return;
   if (!batch) {
-    root.innerHTML = `<div class="pool-heading"><div><span class="kicker">TOPIC OVERVIEW</span><h2>选题汇总</h2><p class="pool-heading-note">文章选题池与图文选题池聚合在这里；选择记录后即可查看、研判和进入创作。</p></div></div><div class="empty-state">还没有选择记录。<button class="text-button" data-go="batches">打开创作管理 →</button></div>`;
+    root.innerHTML = `<div class="pool-heading"><div><span class="kicker">TOPIC OVERVIEW</span><h2>选题汇总</h2><p class="pool-heading-note">文章、图文与贴文选题池聚合在这里；选择记录后即可查看、研判和进入创作。</p></div></div><div class="empty-state">还没有选择记录。<button class="text-button" data-go="batches">打开创作管理 →</button></div>`;
     return;
   }
   selectedTrack = hashTrack();
@@ -157,8 +164,9 @@ export default async function loadTopicOverview() {
   bindOverviewEvents();
   root.innerHTML = poolShell(batch);
   selectPool(selectedTrack);
-  const results = await Promise.allSettled([loadTopicPool("article"), loadTopicPool("social_cards")]);
+  const results = await Promise.allSettled([loadTopicPool("article"), loadTopicPool("social_cards"), loadTopicPool("micro_post")]);
   if (token !== sequence) return;
   updateSummary("article", results[0].status === "fulfilled" ? results[0].value : null);
   updateSummary("social_cards", results[1].status === "fulfilled" ? results[1].value : null);
+  updateSummary("micro_post", results[2].status === "fulfilled" ? results[2].value : null);
 }

@@ -9,7 +9,7 @@ import { bindFirstRunWizard, openFirstRunWizard, shouldOpenFirstRunWizard } from
 
 const viewModules = {
   radar: "./views/radar.js",
-  dashboard: "./views/dashboard.js", batches: "./views/batches.js", overview: "./views/topic-overview.js",
+  dashboard: "./views/dashboard.js", batches: "./views/batches.js", overview: "./views/topic-overview.js", "micro-editor": "./views/micro-post.js",
   daily: "./views/daily.js", tutorial: "./views/tutorial.js", "social-editor": "./views/social-editor.js", "social-custom": "./views/social-editor.js", "social-event": "./views/social-editor.js", editorial: "./views/editorial.js",
   editor: "./views/editor.js", preview: "./views/preview.js", cover: "./views/cover.js", publication: "./views/publication.js",
   hotspots: "./views/hotspots.js", artifacts: "./views/artifacts.js",
@@ -103,10 +103,10 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-record-workspace-2";
+const moduleVersion = "20261223-micro-editor-1";
 
 const titles = {
-  radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览",
+  radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览", "micro-editor": "贴文编辑",
   daily: "每日早报", tutorial: "自主写作", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
   preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
@@ -144,7 +144,7 @@ async function go(route) {
   const previousView = document.querySelector(".nav-item.active,.nav-utility.active")?.dataset.view;
   const isViewChange = previousView !== view;
   const bs = document.getElementById("batch-switcher");
-  if (bs) bs.classList.toggle("visible", ["dashboard","overview","tutorial","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
+  if (bs) bs.classList.toggle("visible", ["dashboard","overview","micro-editor","tutorial","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
   let activeNavItem = null;
   $$(".nav-item").forEach((item) => {
     const active = item.dataset.view === view;
@@ -294,6 +294,7 @@ const commandPaletteItems = [
   { id: "batches", label: "创作管理", group: "工作区", shortcut: "Ctrl 2", keywords: "创作记录 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
   { id: "overview", label: "选题总览", group: "工作区", keywords: "热点发现 热点全景 创作记录事件 文章选题池 图文选题池" },
+  { id: "micro-editor", label: "贴文编辑", group: "贴文创作", keywords: "微头条 草稿 审稿" },
   { id: "sources", label: "采集源", group: "工作区", shortcut: "Ctrl 3", keywords: "采集 rsshub reddit github" },
   { id: "editor", label: "文章编辑器", group: "工作区", shortcut: "Ctrl 4", keywords: "写作 文章 编辑" },
   { id: "logs", label: "任务日志", group: "工作区", keywords: "运行 日志" },
@@ -431,7 +432,7 @@ function bindGlobal() {
     const item = event.target.closest("[data-view]");
     if (item) {
       if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
-      go(item.dataset.view);
+      go(item.dataset.route || item.dataset.view);
     }
   });
   document.addEventListener("click", (event) => {

@@ -458,7 +458,7 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
       assert.match(handoff.note, /^选题：/);
       assert.deepEqual(handoff.link.eventIds, [firstEventId]);
       assert.equal(handoff.link.itemIds.length, 3);
-      assert.deepEqual(handoff.tracks.map((item) => [item.value, item.checked, item.disabled]), [['tool_cards', false, true], ['social_cards', true, false]], '普通事件快评默认社交图文，工具图文仅对 GitHub 仓库开放；深度文章改走创作批次');
+      assert.deepEqual(handoff.tracks.map((item) => [item.value, item.checked, item.disabled]), [['tool_cards', false, true], ['social_cards', true, false], ['micro_post', false, false]], '普通事件默认社交图文，贴文可选，工具图文仅对 GitHub 仓库开放');
       assert.ok(handoff.tracks.every((item) => item.width <= 24 && item.height <= 24 && item.labelHeight <= 32), '方向复选框应保持紧凑，不被弹窗文本输入样式拉成全宽');
 
       const createResponse = page.waitForResponse((response) => {

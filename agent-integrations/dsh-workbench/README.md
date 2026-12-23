@@ -1,6 +1,8 @@
 # 见字 DSH 内容工作台
 
-在[官方 DeepSeek Harness 桌面应用](https://github.com/deepseek-ai/deepseek-harness)里安装见字插件，把找选题、写文章、看内容日历和打开交付物放在一个入口中。按钮会先准备一条会话草稿；你检查并发送后，DSH Agent 再通过见字 MCP 工具执行。文章仍由当前 DSH 会话模型生成，业务记录保存在本机见字项目。热点雷达后台分析与每日早报生成使用工作台模型，需要在见字工作台另外配置并测试。
+把本机见字内容创作工作台接入[官方 DeepSeek Harness 桌面应用](https://github.com/deepseek-ai/deepseek-harness)。从热点雷达发现选题，用六张阶段卡准备文章和图文任务，或在会话里选择贴文候选、起草微头条。面板只准备任务草稿，发送后才由 DSH Agent 执行。创作记录保存在本机。
+
+**写作使用当前 DSH 会话模型。** 热点雷达后台分析、雷达选题拆解、每日早报生成和贴文审稿工具使用工作台模型。
 
 ![见字内容工作台在 DeepSeek Harness 中的产品截图](./assets/dsh-workbench-overview.jpg)
 
@@ -14,6 +16,14 @@
 6. 打开「见字内容工作台」，选择阶段和创作记录（选题研判也可以直接从热点雷达开始），检查自动准备的会话草稿后发送。
 
 未连接时，可从状态卡准备启动任务。启动操作需要当前 DSH 会话能识别所选工作空间的本机绝对路径；如果项目目录尚不存在，请先通过检查环境流程确认初始化方案。启动不会自动克隆项目或安装 RSSHub。
+
+## 在 DSH 会话中写贴文
+
+贴文通过原生会话发起，无需在六张阶段卡里找贴文按钮。可以直接发送以下请求。
+
+> 列出这条创作记录的贴文候选，显示候选 ID、角度和风险，等我选定。然后抓取原文，核对事实，起草一条微头条，保存并回读草稿和来源。先不要调用工作台模型审稿。
+
+如果没有贴文候选，先在见字「选题总览 → 贴文选题池」检查当前记录，或在突发专题分流时选择贴文。需要审稿时，明确要求调用工作台模型，这会消耗模型额度。修改后需重新审稿。通过后到「贴文创作 → 贴文编辑」复制文案，自行发布。
 
 **常见问题**
 
@@ -68,7 +78,7 @@
 - `GET /jianzi/radar/items?mode=...&page=0` → `jianzi_radar_items`（面板热点雷达只读预览）
 - 以下为保留的只读兼容路由，当前面板不再加载：`GET /jianzi/batches?limit=8` → `jianzi_batches_list`
 - `GET /jianzi/radar/queue` → `jianzi_radar_queue`（面板雷达分析队列提示）
-- `GET /jianzi/candidates?batch=<id>&track=article` → `jianzi_batch_candidates`（缺 batch 返回 400；`track=social_cards` 时读取图文候选）
+- `GET /jianzi/candidates?batch=<id>&track=article` → `jianzi_batch_candidates`（缺 batch 返回 400；`track=social_cards` 读取图文候选，`track=micro_post` 读取贴文候选）
 - `GET /jianzi/social-ranking?batch=<id>` → `jianzi_batch_social_ranking`（图文选题、G_social、素材类型）
 - `GET /jianzi/jobs?batch=<id>&limit=8` → `/api/jobs`（后台任务执行情况）
 - `GET /jianzi/calendar?month=YYYY-MM` → `jianzi_calendar_list`（内容日历：文章、已交付图文与写作计划）

@@ -65,7 +65,8 @@ export function apply(ctx) {
       if (!batchId) {
         return json({ ok: false, error: { code: 'BATCH_REQUIRED', message: 'batch query parameter is required' } }, 400);
       }
-      const track = url.searchParams.get('track') === 'social_cards' ? 'social_cards' : 'article';
+      const requested = url.searchParams.get('track');
+      const track = ['social_cards', 'micro_post'].includes(requested) ? requested : 'article';
       return json(await read('jianzi_batch_candidates', { batchId, track, kind: 'all' }));
     },
   }), 'jianzi: candidates route');

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="440" viewBox="0 0 1600 440" role="img" aria-labelledby="title desc">
-  <title id="title">见字编辑工作台横幅</title>
-  <desc id="desc">深蓝灰背景与朱红印章，搭配从信息采集到文章交付的编辑流程图形。</desc>
+  <title id="title">见字内容创作工作台横幅</title>
+  <desc id="desc">深蓝灰背景与朱红印章，搭配从信息采集到文章、图文和贴文交付的编辑流程图形。</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#1f2d38"/>

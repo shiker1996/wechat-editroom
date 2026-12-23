@@ -243,7 +243,7 @@ export function applyWorkbenchSchema(db) {
       CREATE TABLE IF NOT EXISTS candidate_tracks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         candidate_row_id INTEGER NOT NULL,
-        track TEXT NOT NULL CHECK(track IN ('article','social_cards')),
+        track TEXT NOT NULL CHECK(track IN ('article','social_cards','micro_post')),
         status TEXT NOT NULL DEFAULT 'pooled',
         score REAL,
         pool_role TEXT NOT NULL DEFAULT '',

@@ -635,7 +635,7 @@ export function buildDiscussionResearchModelMessages({ workspaceRoot, input = {}
     phaseInstruction += '\n使用已提供的 mainlines：每个候选输出 mainline_id 和 mainline_event_ids（候选引用的主线事件范围）。候选的 event_ids 可以只覆盖主线中的部分事件，但必须全部属于该主线的事件范围，不要在本阶段重写或新增另一套主线。结合 creative_context.history 的历史标题与反馈推演角度，避免重复；反馈样本不足时仅作参考，不推断因果。所有事实仍须由输入材料支持。';
   }
   if (phase === 'expression_decision') {
-    phaseInstruction = '现在只执行第 4 阶段：表达形式决策。输入 angle_candidates 是上一阶段已经形成的角度，mainlines 是主线，creative_context 只用于判断作者意图，events 提供事实及可用仓库 URL。为每个 candidate_id 独立选择且仅选择一种表达形式：article（适合深入解释和论证）、event_cards（适合事实、时间线和对比图解）、tool_cards（适合具体工具的用途、操作和限制）；不得因事件含 GitHub 来源就让所有角度选工具图文，不得改写候选事件或新增候选。输出 JSON {"decisions":[{"candidate_id":"MR-T-001","expression_format":"article|event_cards|tool_cards","format_reason":"选择理由","repository_url":"仅 tool_cards 时填候选关联事件已有的 GitHub 仓库 URL","value_dimensions":{},"value_reason":"评分依据"}]}。每个 angle_candidates 的 candidate_id 必须返回恰好一条 decision。article 不填 value_dimensions，沿用既有文章评分和资格门禁；event_cards 的 value_dimensions 必须包含 reader_value、evidence、account_fit、visual_clarity；tool_cards 必须包含 reader_value、evidence、account_fit、practical_use、usability，并必须提供可核对 repository_url，没有关联仓库时不得选 tool_cards。所有 value_dimensions 各项为 0–100 数字，依据不足给低分并在 value_reason 说明。用户意图只表示作者想表达什么，不能作为事实证据。';
+    phaseInstruction = '现在只执行第 4 阶段：表达形式决策。输入 angle_candidates 是上一阶段已经形成的角度，mainlines 是主线，creative_context 只用于判断作者意图，events 提供事实及可用仓库 URL。为每个 candidate_id 独立选择且仅选择一种表达形式：article（适合深入解释和论证）、event_cards（适合事实、时间线和对比图解）、tool_cards（适合具体工具的用途、操作和限制）、micro_post（适合今日头条微头条的单一事实提醒、澄清或简短观点，能够独立读懂且无需长篇论证）；不得因事件含 GitHub 来源就让所有角度选工具图文，不得改写候选事件或新增候选。输出 JSON {"decisions":[{"candidate_id":"MR-T-001","expression_format":"article|event_cards|tool_cards|micro_post","format_reason":"选择理由","repository_url":"仅 tool_cards 时填候选关联事件已有的 GitHub 仓库 URL","value_dimensions":{},"value_reason":"评分依据"}]}。每个 angle_candidates 的 candidate_id 必须返回恰好一条 decision。article 不填 value_dimensions，沿用既有文章评分和资格门禁；micro_post 必须包含 reader_value、evidence、account_fit、timeliness、concise_fit，依据不足给低分；event_cards 的 value_dimensions 必须包含 reader_value、evidence、account_fit、visual_clarity；tool_cards 必须包含 reader_value、evidence、account_fit、practical_use、usability，并必须提供可核对 repository_url，没有关联仓库时不得选 tool_cards。所有 value_dimensions 各项为 0–100 数字，依据不足给低分并在 value_reason 说明。用户意图只表示作者想表达什么，不能作为事实证据。';
   }
   if (phase === 'single_event' && input?.policy?.native_web_search === false) {
     phaseInstruction = phaseInstruction.replace(
@@ -1082,7 +1082,7 @@ function normalizeTopic(raw, selectedIds, allSources, allowedRelations, index, a
     internal_signal_refs: signalRefs,
     material_ids: materialIds,
     topic_type: text(raw?.topic_type, 80) || 'model_discussion',
-    expression_format: ['article', 'event_cards', 'tool_cards'].includes(raw?.expression_format) ? raw.expression_format : '',
+    expression_format: ['article', 'event_cards', 'tool_cards', 'micro_post'].includes(raw?.expression_format) ? raw.expression_format : '',
     format_reason: text(raw?.format_reason, 500),
     repository_url: text(raw?.repository_url, 500),
     intent_comment_ids: intentCommentRefs.ids,
