@@ -790,11 +790,11 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   if (missing) throw new Error(`仍有 ${missing} 条热点缺少完整语义标注，请先执行“打标”`);
   const workdir = batchTopicsDir(workspaceRoot, batch);
   const sourcesDir = path.join(workdir, 'sources');
-  onProgress('冻结账号上下文与作者资产');
+  onProgress('第 1 阶段：事实研究｜冻结账号上下文与作者资产');
   const account = accountSnapshot(workspaceRoot);
   const snapshotText = `# 账号上下文快照\n\n生成时间：${new Date().toISOString()}\n\n${account.map((x)=>`## ${x.label}\n来源：${x.file || '降级模式'}\n\n${x.content}`).join('\n\n')}`;
   const snapshotPath = path.join(sourcesDir,'account-context-snapshot.md'); writeFile(snapshotPath,snapshotText);
-  onProgress('生成稳定语义事件');
+  onProgress('事实研究｜生成稳定语义事件');
   const shadowPath = path.join(sourcesDir, 'event-resolution-shadow.json');
   const shadowDiffPath = path.join(sourcesDir, 'event-resolution-shadow-diff.json');
   let shadowResult;
@@ -816,7 +816,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     }, null, 2));
     store.saveEventResolutionShadow?.(batch.id, shadowResult);
     if (!shadowResult.conservation.ok) throw new Error('稳定事件解析报道数不守恒');
-    onProgress(`稳定事件解析完成：${shadowResult.shadow.event_count} 组，待复核 ${shadowResult.differences.review_queue.length} 条`);
+    onProgress(`事实研究｜稳定事件解析完成：${shadowResult.shadow.event_count} 组，待复核 ${shadowResult.differences.review_queue.length} 条`);
   } catch (error) {
     const message = String(error?.message || error);
     writeFile(shadowPath, JSON.stringify({ schema_version: 1, resolver_version: 'stable-v1', algorithm_version: 'structured-v2', mode: 'stable', generated_at: new Date().toISOString(), batch_id: batch.id, status: 'error', error: message }, null, 2));
@@ -834,13 +834,13 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   const researchEvents=resolvedEvents.filter((event)=>!skippedEventIds.has(event.event_id));
   if(!researchHotspots.length)throw new Error('所有有效事件均已跳过，当前批次没有可研判内容');
   if (researchEvents.reduce((sum,event)=>sum+event.report_count,0) !== researchHotspots.length) throw new Error('稳定事件门禁失败：报道数不守恒');
-  if(skippedEvents.length)onProgress(`已按人工决策排除 ${skippedEvents.length} 个事件、${skippedHotspotIds.size} 条报道`);
+  if(skippedEvents.length)onProgress(`事实研究｜已按人工决策排除 ${skippedEvents.length} 个事件、${skippedHotspotIds.size} 条报道`);
   const phaseG = { generated_at:new Date().toISOString(), excluded_stale_count:staleCount,excluded_skipped_event_count:skippedEvents.length, items:researchHotspots.map((item)=>({category_id:`G${String(item.id).padStart(5,'0')}`, hotspot_id:item.id,title:item.title,source:item.source,url:item.url,published_at:item.published_at,topic_category:item.category,market_scope:item.market_scope,...tagsOf(item)})) };
   const clustersJson = { generated_at:new Date().toISOString(), total_articles:researchHotspots.length,excluded_stale_count:staleCount,excluded_skipped_event_count:skippedEvents.length,total_events:researchEvents.length,events:researchEvents };
   writeFile(path.join(sourcesDir,'phase-G-output.json'),JSON.stringify(phaseG,null,2));
   writeFile(path.join(sourcesDir,'event-clusters.json'),JSON.stringify(clustersJson,null,2));
   writeFile(path.join(workdir,'hotspot-overview.html'),overviewHtml(researchEvents));
-  onProgress('检查事件事实卡');
+  onProgress('事实研究｜检查事件事实卡');
   const eventCardsPath = path.join(sourcesDir,'event-cards.json');
   const eventCardResult = await ensureBatchEventCards({gateway,store,batchId,provider,workspaceRoot,maxAgeHours,events:researchEvents,onProgress});
   const cardsByEvent = new Map((eventCardResult.clusters || []).map((event) => [event.event_id, event.card]));
@@ -859,14 +859,14 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     const projectFeedback = store.getLatestAppliedGithubProjectFeedbackSnapshot?.();
     if (projectFeedback) {
       eventHeatRanking = applyProjectDiscoveryFeedbackToHeatRanking(eventHeatRanking, projectFeedback);
-      onProgress(`已应用项目发现反馈：${projectFeedback.id}，只调整下一批项目排序偏置`);
+      onProgress(`事实研究｜已应用项目发现反馈：${projectFeedback.id}，只调整下一批项目排序偏置`);
     }
     writeFile(eventHeatPath, JSON.stringify(eventHeatRanking, null, 2));
-    onProgress(`${editorialCategories.length} 类题材榜单生成完成：${eventHeatRanking.totalEvents || 0} 个稳定事件`);
+    onProgress(`事实研究｜${editorialCategories.length} 类题材榜单生成完成：${eventHeatRanking.totalEvents || 0} 个稳定事件`);
   } catch (error) {
     eventHeatRanking = { schemaVersion: 1, generatedAt: new Date().toISOString(), batchId: batch.id, status: 'error', error: String(error?.message || error), items: [] };
     writeFile(eventHeatPath, JSON.stringify(eventHeatRanking, null, 2));
-    onProgress(`题材榜单生成失败：${eventHeatRanking.error}`);
+    onProgress(`事实研究｜题材榜单生成失败：${eventHeatRanking.error}`);
   }
   const heatByEvent = new Map((eventHeatRanking.items || []).map((item) => [item.eventId, item]));
   for (const event of resolvedEvents) {
@@ -891,7 +891,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     } catch { /* 旧批次没有阶段 3 快照时走完整研判兼容路径。 */ }
     if (resumeSnapshot?.clusters?.length) clusters = resumeSnapshot.clusters;
     if (resumeSnapshot?.event_heat_ranking?.items?.length) eventHeatRanking = resumeSnapshot.event_heat_ranking;
-    onProgress(resumeSnapshot ? '重试阶段 3：复用已完成的阶段 1/2 研判产物' : '未找到阶段 3 快照，兼容执行完整研判');
+    onProgress(resumeSnapshot ? '五阶段研判｜复用已完成的事实研究与主线产物，重试创作角度推演' : '五阶段研判｜未找到阶段 3 快照，兼容执行完整研判');
   }
   const readerImpactScreeningPath = path.join(sourcesDir, "reader-impact-screening.json");
   let readerScreening = resumeSnapshot?.reader_screening || null;
@@ -900,7 +900,7 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
       selectionMode: 'global_heat', readerRecallLimit: 0, directProjectLimit: 0, categories: editorialCategories });
     const screeningIds = new Set(screeningScope.scope.items.map((item) => item.event_id));
     const screeningEvents = clusters.filter((event) => screeningIds.has(event.event_id));
-    onProgress(`阶段 0.5：对热榜中 ${screeningEvents.length} 个合格事件执行轻量选题机会初筛`);
+    onProgress(`第 1 阶段：事实研究｜对热榜中 ${screeningEvents.length} 个合格事件执行轻量选题机会初筛`);
     readerScreening = await screenReaderImpactEvents({
       gateway, store, events: screeningEvents, batchId: batch.id, provider, workspaceRoot,
       accountContext: formatAccountContext(getAccountContext({ workspaceRoot })), onProgress,
@@ -925,8 +925,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     ...discussionResearchBase.scope,
   }, null, 2));
   onProgress(curatedResearch
-    ? `阶段 0 完成：创作批次已指定 ${discussionResearchBase.scope.selected_count} 个事件，全部进入深研（跳过 Top-K 筛选）`
-    : `阶段 0 完成：${discussionResearchBase.scope.selected_count} 个事件进入深研，其中选题机会初筛通过 ${discussionResearchBase.scope.reader_opportunity_selected_count || 0} 个`);
+    ? `第 1 阶段：事实研究｜创作批次已指定 ${discussionResearchBase.scope.selected_count} 个事件，全部进入深研（跳过 Top-K 筛选）`
+    : `第 1 阶段：事实研究｜${discussionResearchBase.scope.selected_count} 个事件进入深研，其中选题机会初筛通过 ${discussionResearchBase.scope.reader_opportunity_selected_count || 0} 个`);
   const discussionResearchInputPath = path.join(sourcesDir, 'discussion-research-input.json');
   const discussionResearchReportsPath = path.join(sourcesDir, 'discussion-research-reports.md');
   const researchDigestPath = path.join(sourcesDir, 'research-digest.json');
@@ -1167,8 +1167,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   writeFile(eventRelationsPath, JSON.stringify({ generated_at: discussionResearch.generated_at, batch_id: batch.id, mode: discussionResearch.mode, items: discussionResearch.relations, reference_events: discussionResearch.reference_events || [], verified_research_materials: discussionResearch.verified_research_materials || [] }, null, 2));
   writeFile(verifiedResearchMaterialsPath, JSON.stringify({ generated_at: discussionResearch.generated_at, batch_id: batch.id, mode: discussionResearch.mode, items: discussionResearch.verified_research_materials || [] }, null, 2));
   writeFile(discussionResearchReportPath, discussionResearchMarkdown(discussionResearch));
-  onProgress(`阶段 1-3 模型讨论研判完成：全局热度范围 ${discussionResearch.scope.selected_count} 个事件，形成 ${discussionResearch.verified_research_materials.length} 条研判素材和 ${discussionResearch.relations.length} 条有证据关系`);
-  onProgress('执行事件级预评估；文章候选先通过近期触发事实、可回答性和研判依据门禁，再进入角度展开');
+  onProgress(`研判汇总｜模型讨论研判完成：全局热度范围 ${discussionResearch.scope.selected_count} 个事件，形成 ${discussionResearch.verified_research_materials.length} 条研判素材和 ${discussionResearch.relations.length} 条有证据关系`);
+  onProgress('研判汇总｜执行事件级预评估；文章候选先通过近期触发事实、可回答性和研判依据门禁，再进入角度展开');
   const breaking=batch.batch_type==='breaking';
   if(breaking)onProgress('执行突发事件单题研判，不参与常规 8+2 竞争');
   const scoring = resolveScoring(accountContext);
@@ -1221,8 +1221,8 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   writeFile(topicPreselectionPath, JSON.stringify({ generated_at: new Date().toISOString(), batch_id: batch.id, selection_summary: topicSelection.summary, core: topicSelection.core, black: topicSelection.black, backup: topicSelection.backup, items: topicCandidatesWithRoles }, null, 2));
   writeFile(topicCoveragePath, JSON.stringify({ schema_version: 2, generated_at: new Date().toISOString(), batch_id: batch.id, event_count: topicCoverage.length, covered_count: topicCoverage.filter((item) => item.status === 'covered').length, uncovered_count: topicCoverage.filter((item) => item.status === 'uncovered').length, unreported_count: topicCoverage.filter((item) => item.status === 'unreported').length, coverage_repair_attempted: Boolean(topicResult.audit?.coverage_repair_attempted), coverage_repair_event_count: topicResult.audit?.coverage_repair_event_count || 0, items: topicCoverage }, null, 2));
   writeFile(topicCandidateReportPath, topicCandidatesMarkdown({ candidates: topicCandidatesWithRoles, selection: topicSelection, coverage: topicCoverage }));
-  if (topicCoverage.length) onProgress(`阶段 3 事件覆盖：${topicCoverage.filter((item) => item.status === 'covered').length} 个有候选，${topicCoverage.filter((item) => item.status === 'uncovered').length} 个明确未形成，${topicCoverage.filter((item) => item.status === 'unreported').length} 个未报告或关联无效`);
-  onProgress(`阶段 3 选题资格门禁完成：${topicSelection.all.length} 条候选，其中 ${topicSelection.selected.length} 条有研判依据，进入具体角度展开；最终名额待评分后确定`);
+  if (topicCoverage.length) onProgress(`创作角度推演｜事件覆盖：${topicCoverage.filter((item) => item.status === 'covered').length} 个有候选，${topicCoverage.filter((item) => item.status === 'uncovered').length} 个明确未形成，${topicCoverage.filter((item) => item.status === 'unreported').length} 个未报告或关联无效`);
+  onProgress(`创作角度推演｜选题资格门禁完成：${topicSelection.all.length} 条候选，其中 ${topicSelection.selected.length} 条有研判依据，进入具体角度展开；最终名额待评分后确定`);
   const projectReaderValueCandidates = selectProjectReaderValueCandidates({ clusters, eventHeatRanking, topK: curatedResearch ? clusters.length : discussionResearchTopK });
   const projectReaderValue = await evaluateProjectReaderValue({ gateway, workspaceRoot, projects: projectReaderValueCandidates,
     provider, batchId, topK: curatedResearch ? clusters.length : discussionResearchTopK });
@@ -1240,9 +1240,9 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
     ranking = attachProjectReaderValues(ranking, projectReaderValue.results);
     eventHeatRanking = applyProjectReaderValuesToHeatRanking(eventHeatRanking, projectReaderValue.results);
     writeFile(eventHeatPath, JSON.stringify(eventHeatRanking, null, 2));
-    onProgress(`阶段 3 项目读者价值完成：研判 Top-${projectReaderValue.topK} 个项目，更新项目图文榜单`);
+    onProgress(`研判汇总｜项目读者价值完成：研判 Top-${projectReaderValue.topK} 个项目，更新项目图文榜单`);
   } else {
-    onProgress(`阶段 3 项目读者价值跳过：${projectReaderValue.reason || '没有可用研判结果'}；保留确定性项目榜单`);
+    onProgress(`研判汇总｜项目读者价值跳过：${projectReaderValue.reason || '没有可用研判结果'}；保留确定性项目榜单`);
   }
   // 维度优先统一选题：who（含单事件主体）/ what / where 混排，账号契合加分来自 account-context.json
   const pool = breaking

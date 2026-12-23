@@ -115,6 +115,29 @@ test('表达形式决策独立覆盖角度阶段残留字段，并向统一推�
   assert.deepEqual(incomplete.missing, ['MR-T-009']);
 });
 
+test('图文表达形式决策必须包含完整有效的评分分项，缺项不得记为 decided', () => {
+  const topics = [{ candidate_id: 'MR-T-001' }, { candidate_id: 'MR-T-002' }, { candidate_id: 'MR-T-003' }];
+  const applied = applyExpressionDecisions(topics, { decisions: [
+    { candidate_id: 'MR-T-001', expression_format: 'event_cards', format_reason: '适合事实图解' },
+    { candidate_id: 'MR-T-002', expression_format: 'tool_cards', format_reason: '适合工具介绍',
+      repository_url: 'https://github.com/acme/tool',
+      value_dimensions: { reader_value: 80, evidence: 80, account_fit: 80, practical_use: 80 } },
+    { candidate_id: 'MR-T-003', expression_format: 'event_cards', format_reason: '适合时间线',
+      value_dimensions: { reader_value: 80, evidence: '80', account_fit: 80, visual_clarity: 101 } },
+  ] });
+  assert.deepEqual(applied.decisions, []);
+  assert.deepEqual(applied.rejected, [
+    { candidate_id: 'MR-T-001', reason: 'missing_value_dimensions' },
+    { candidate_id: 'MR-T-002', reason: 'missing_value_dimensions' },
+    { candidate_id: 'MR-T-003', reason: 'invalid_value_dimensions' },
+  ]);
+  assert.deepEqual(applied.missing, ['MR-T-001', 'MR-T-002', 'MR-T-003']);
+  assert.ok(applied.topics.every((topic) => topic.expression_decision_status === 'missing' && topic.expression_format === ''));
+  assert.match(applied.validationFeedback, /MR-T-001（event_cards）的 value_dimensions 缺少 reader_value、evidence、account_fit、visual_clarity/);
+  assert.match(applied.validationFeedback, /MR-T-002（tool_cards）的 value_dimensions 缺少 usability/);
+  assert.match(applied.validationFeedback, /MR-T-003（event_cards）的 value_dimensions evidence、visual_clarity 必须是 0–100 的数字/);
+});
+
 test('历史内容和反馈按来源提供，空历史可正常研判', () => {
   assert.deepEqual(creativeHistory().recent_content, []);
   const history = creativeHistory({

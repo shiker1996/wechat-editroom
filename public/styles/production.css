@@ -765,3 +765,8 @@
 
 /* 批次列表直接进入当前批次的文章/图文选题汇总 */
 .ledger-overview-link { display:flex; align-items:center; width:fit-content; margin-top:7px; font-size:11px; }
+
+/* 全量深研流程：五阶段横向进度，窄屏自动换行。 */
+.pipeline-steps.curated-research-steps { grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); }
+@media (max-width:760px) { .pipeline-steps.curated-research-steps { grid-template-columns:1fr; } }
+.record-workspace #record-pool-summary[hidden] { display:none; }

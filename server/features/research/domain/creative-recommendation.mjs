@@ -71,24 +71,49 @@ export function filterIntentCommentRefs(requested, eventIds = [], comments = [])
 
 export const CREATIVE_EXPRESSION_FORMATS = Object.freeze(['article', 'event_cards', 'tool_cards']);
 
+const WEIGHTS = {
+  event_cards: { reader_value: .25, evidence: .30, account_fit: .15, visual_clarity: .30 },
+  tool_cards: { reader_value: .20, evidence: .20, account_fit: .15, practical_use: .30, usability: .15 },
+};
+
+function inspectCreativeDimensions(format, value) {
+  const required = Object.keys(WEIGHTS[format] || {});
+  if (!required.length) return null;
+  const dimensions = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const missing = required.filter(key => !Object.hasOwn(dimensions, key));
+  const invalid = required.filter(key => Object.hasOwn(dimensions, key)
+    && !(typeof dimensions[key] === 'number' && Number.isFinite(dimensions[key]) && dimensions[key] >= 0 && dimensions[key] <= 100));
+  if (!missing.length && !invalid.length) return null;
+  return { reason: missing.length ? 'missing_value_dimensions' : 'invalid_value_dimensions', missing, invalid };
+}
+
 export function applyExpressionDecisions(topics = [], raw = {}) {
   const items = list(topics);
   const allowed = new Map(items.map(topic => [String(topic.candidate_id || ''), topic]));
   const decisions = [];
   const rejected = [];
+  const validationMessages = [];
   const seen = new Set();
   for (const item of list(raw?.decisions)) {
     const candidateId = clean(item?.candidate_id || item?.id, 100);
-    const reason = !candidateId || !allowed.has(candidateId) ? 'unknown_candidate'
+    let reason = !candidateId || !allowed.has(candidateId) ? 'unknown_candidate'
       : seen.has(candidateId) ? 'duplicate_decision'
       : !CREATIVE_EXPRESSION_FORMATS.includes(item?.expression_format) ? 'invalid_format'
       : !clean(item?.format_reason, 500) ? 'missing_format_reason' : '';
+    const format = item?.expression_format;
+    const dimensionProblem = reason ? null : inspectCreativeDimensions(format, item?.value_dimensions);
+    if (dimensionProblem) {
+      reason = dimensionProblem.reason;
+      const details = [];
+      if (dimensionProblem.missing.length) details.push(`缺少 ${dimensionProblem.missing.join('、')}`);
+      if (dimensionProblem.invalid.length) details.push(`${dimensionProblem.invalid.join('、')} 必须是 0–100 的数字`);
+      validationMessages.push(`${candidateId}（${format}）的 value_dimensions ${details.join('；')}`);
+    }
     if (reason) {
       rejected.push({ candidate_id: candidateId, reason });
       continue;
     }
     seen.add(candidateId);
-    const format = item.expression_format;
     const dims = item?.value_dimensions && typeof item.value_dimensions === 'object' && !Array.isArray(item.value_dimensions)
       ? item.value_dimensions : {};
     decisions.push({
@@ -114,13 +139,8 @@ export function applyExpressionDecisions(topics = [], raw = {}) {
       repository_url: decision.repository_url, value_dimensions: decision.value_dimensions,
       value_reason: decision.value_reason, expression_decision_status: 'decided' };
   });
-  return { topics: decided, decisions, rejected, missing };
+  return { topics: decided, decisions, rejected, missing, validationFeedback: validationMessages.join('；') };
 }
-
-const WEIGHTS = {
-  event_cards: { reader_value: .25, evidence: .30, account_fit: .15, visual_clarity: .30 },
-  tool_cards: { reader_value: .20, evidence: .20, account_fit: .15, practical_use: .30, usability: .15 },
-};
 
 export function scoreCreativeAngle(format, dimensions = {}) {
   const weights = WEIGHTS[format];
