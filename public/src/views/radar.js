@@ -773,6 +773,14 @@ async function loadBasketSelection(){
   return {items,topics};
 }
 
+function curatedEventRow(event){
+  return {
+    title:event.eventCard?.conclusion||event.title,
+    category:event.tags?.category||event.value?.category||"",
+    materials:event.items?.length||0,
+  };
+}
+
 async function compose(){
   const {items,topics}=await loadBasketSelection();
   if(!items.length)return toast("选题篮为空");
@@ -790,6 +798,14 @@ async function composeCurated(){
     title:topics[0]?.title||items[0].title,
     summary:`已选 ${items.length} 条素材${topics.length?` · ${topics.length} 个选题`:""}。全部素材将进入常规创作记录深研，不再做 Top-K 筛选。`,
     radarLink:{itemIds:items.map(i=>i.id),topicIds:topics.map(t=>t.id).filter(Number.isSafeInteger)},
+    selection:{
+      context:"来自选题篮",
+      counts:[{value:items.length,label:"条素材"},...(topics.length?[{value:topics.length,label:"个选题"}]:[])],
+      items:[
+        ...topics.map(topic=>({title:topic.title,meta:"已选选题"})),
+        ...items.map(item=>({title:item.title,meta:(item.origins||[]).map(origin=>origin.label).filter(Boolean).slice(0,2).join(" / ")||item.sources||""})),
+      ],
+    },
   });
 }
 
@@ -800,6 +816,12 @@ async function composeCuratedFromEvent(event){
     title:topic?.title||event.eventCard?.conclusion||event.title,
     summary:`1 个事件 · ${event.items.length} 条素材${topic?` · 选题「${topic.title}」`:""}。全部素材将进入常规创作记录深研，不再做 Top-K 筛选。`,
     radarLink:{eventIds:[String(event.id)]},
+    selection:{
+      context:"来自热点雷达 · 事件",
+      eventCount:1,
+      counts:[{value:1,label:"个事件"},{value:event.items.length,label:"条素材"}],
+      items:[curatedEventRow(event)],
+    },
   });
 }
 
@@ -811,6 +833,11 @@ async function composeCuratedFromTopic(topicId,eventId){
     title:topic.title,
     summary:`1 个选题「${topic.title}」及其对应素材将进入常规创作记录深研，不再做 Top-K 筛选。`,
     radarLink:{topicIds:[Number(topicId)]},
+    selection:{
+      context:"来自热点雷达 · 选题",
+      counts:[{value:1,label:"个选题"}],
+      items:[{title:topic.title,meta:"按该选题对应素材导入"}],
+    },
   });
 }
 
@@ -842,6 +869,13 @@ async function composeCuratedFromRanking(count){
     title:`${mode==="following"?"关注前":"榜单前"} ${picked.length} 个事件`,
     summary:`已从当前列表选择前 ${picked.length} 个事件 · ${materials} 条素材，全部进入常规创作记录深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.eventCard?.conclusion||event.title}`).join("\n")}${picked.length<requested?"\n当前列表可用事件不足，已选择全部。":""}`,
     radarLink:{eventIds:picked.map(event=>String(event.id))},
+    selection:{
+      context:`${mode==="following"?"关注列表":"当前榜单"} · 前 ${picked.length} 个事件`,
+      eventCount:picked.length,
+      counts:[{value:picked.length,label:"个事件"},{value:materials,label:"条素材"}],
+      items:picked.map(curatedEventRow),
+      note:picked.length<requested?"当前列表可用事件不足，已选择全部。":"",
+    },
   });
 }
 
@@ -865,6 +899,13 @@ async function composeCuratedFromGroup(dimension,value,limit){
     title:`${def.label} · ${value} · ${all?`全部 ${pool.length} 个事件`:`前 ${picked.length} 个事件`}`,
     summary:`已从事件全景选择${def.label}「${value}」：${scope} · ${materials} 条素材，全部进入常规创作记录深研（不做 Top-K 筛选）：\n${picked.map((event,index)=>`${index+1}. ${event.title}`).join("\n")}`,
     radarLink:{eventIds:picked.map(event=>String(event.id))},
+    selection:{
+      context:`事件全景 · ${def.label}「${value}」`,
+      eventCount:picked.length,
+      counts:[{value:picked.length,label:"个事件"},{value:materials,label:"条素材"}],
+      items:picked.map(curatedEventRow),
+      note:all?"":`共 ${pool.length} 个事件，本次带入前 ${picked.length} 个。`,
+    },
   });
 }
 
