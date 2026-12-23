@@ -21,6 +21,8 @@ node scripts/normalize-html.mjs article.ai.draft.html article.ai.html
 
 远程 stylesheet 不允许联网加载；检测到时失败并报告 URL。需要的 CSS 必须先写进初稿 `<style>` 或元素内联样式。
 
+脚本在 DOM 就绪后等待样式表、字体及本地图片加载结束，最长等待 15 秒。远程请求会被拦截。
+
 ## 保真规则
 
 - 保留可见文字、顺序、链接、图片、来源、alt 和文案语义。
