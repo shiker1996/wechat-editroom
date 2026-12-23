@@ -1,6 +1,6 @@
 {
   "name": "jianzi-content-workbench",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "icon": "./icon.svg",
   "description": "连接本机见字内容创作工作台，在 DSH 中发现热点、研判选题、写文章、制作图文和起草微头条。",
   "repository": {
