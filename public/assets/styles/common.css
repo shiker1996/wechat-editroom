@@ -1825,9 +1825,9 @@ body.rail-collapsed .rail-foot { border-top:0; }
 .curated-creative-note b { color: var(--blue); font-size: 12px; }
 .curated-creative-note p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .curated-record-note p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.curated-user-intent { border-left: 3px solid var(--accent, #367bad); padding-left: 14px; }
-.curated-selection-context { color: var(--muted, #566473); }
-.curated-legacy-note { border-left: 3px solid #a48448; padding-left: 14px; }
+.curated-user-intent { border-left: 3px solid var(--blue); padding-left: 14px; }
+.curated-selection-context { color: var(--muted); }
+.curated-legacy-note { border-left: 3px solid var(--warning); padding-left: 14px; }
 .record-workspace .drawer-inner { padding: 0; }
 .record-workspace .drawer-head { gap: 16px; align-items: start; flex-wrap: wrap; }
 .record-pool-links { display: flex; flex-wrap: wrap; gap: 8px; }
