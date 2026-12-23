@@ -5,6 +5,12 @@ function messageOf(error) {
   return String(error?.message || error || '未知错误').slice(0, 500);
 }
 
+const CONTENT_MODERATION_PATTERN = /DataInspectionFailed|Output data may contain inappropriate content|content[\s_-]*(?:filter|policy|moderation|inspection)|inappropriate content|内容(?:过滤|审核|安全)|敏感内容|违规内容/i;
+
+export function isContentModerationError(error) {
+  return CONTENT_MODERATION_PATTERN.test(`${error?.code || ''} ${messageOf(error)}`);
+}
+
 function resultJson(value) {
   try { return JSON.stringify(value ?? {}); } catch { return '{}'; }
 }
@@ -145,6 +151,14 @@ export class RadarInferenceQueue {
     this.prune();
   }
 
+  skip(job, error) {
+    const message = '模型服务内容审核未通过，疑似含不适宜公开的内容';
+    this.db.prepare(`UPDATE radar_inference_jobs SET status='completed',finished_at=?,error='',result_json=? WHERE id=?`)
+      .run(this.now(), resultJson({ skipped: true, reason: 'content-moderation', message, detail: messageOf(error) }), job.id);
+    this.logger.warn?.('[radar-queue]', `任务 #${job.id} 内容审核未通过，已跳过：${messageOf(error)}`);
+    this.prune();
+  }
+
   fail(job, error) {
     const now = this.now();
     const message = messageOf(error);
@@ -185,7 +199,8 @@ export class RadarInferenceQueue {
             this.enqueue('evaluate', { reason: 'pending' });
           }
         } catch (error) {
-          this.fail(job, error);
+          if (isContentModerationError(error)) this.skip(job, error);
+          else this.fail(job, error);
         }
       }
     })();

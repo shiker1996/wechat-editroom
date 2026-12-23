@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../server/platform/core/store.mjs';
 import { Radar } from '../server/features/collection/application/radar.mjs';
-import { RadarInferenceQueue } from '../server/features/collection/application/radar-queue.mjs';
+import { isContentModerationError, RadarInferenceQueue } from '../server/features/collection/application/radar-queue.mjs';
 import { handleSystemRoutes } from '../server/platform/http/routes/system-routes.mjs';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -113,6 +113,45 @@ test('模型失败按重试时间重新排队，恢复后继续成功；超过�
   await waitUntil(() => failing.status().last?.status === 'failed');
   assert.match(failing.status().last.error, /永久失败/);
   assert.equal(failing.status().last.attempts, 1);
+});
+
+test('模型内容审核拒绝输出时直接跳过，不重试也不续排价值评估', async t => {
+  const store = new Store(':memory:');
+  t.after(() => store.close());
+  let analyzeCalls = 0;
+  let evaluateCalls = 0;
+  const queue = new RadarInferenceQueue(store.db, { now: () => 1000, maxAttempts: 3, handlers: {
+    analyze: async () => {
+      analyzeCalls += 1;
+      throw new Error('qwen <400> InternalError.Algo.DataInspectionFailed: Output data may contain inappropriate content.');
+    },
+    evaluate: async () => { evaluateCalls += 1; return { pending: 0, evaluated: 0 }; },
+  } });
+  t.after(() => queue.stop());
+  queue.start();
+  queue.enqueue('analyze', { reason: 'collection' });
+  await waitUntil(() => !queue.status().active && queue.status().last?.result?.skipped === true);
+
+  const status = queue.status();
+  const row = store.db.prepare("SELECT * FROM radar_inference_jobs WHERE kind='analyze'").get();
+  assert.equal(analyzeCalls, 1, '内容审核错误不按退避重试');
+  assert.equal(evaluateCalls, 0, '被跳过的归组任务不续排价值评估');
+  assert.equal(status.queued.length, 0);
+  assert.equal(status.counts.failed, 0);
+  assert.equal(status.counts.completed, 1);
+  assert.equal(status.last.status, 'completed');
+  assert.equal(status.last.error, '');
+  assert.equal(status.last.result.skipped, true);
+  assert.equal(status.last.result.reason, 'content-moderation');
+  assert.equal(status.last.result.message, '模型服务内容审核未通过，疑似含不适宜公开的内容');
+  assert.equal(row.attempts, 1);
+  assert.equal(row.id, status.last.id);
+});
+
+test('内容审核错误识别覆盖 qwen 与 content_filter 文案', () => {
+  assert.equal(isContentModerationError(new Error('qwen <400> InternalError.Algo.DataInspectionFailed: Output data may contain inappropriate content.')), true);
+  assert.equal(isContentModerationError(new Error('qwen3.8-flash 输出触发内容过滤，未返回内容')), true);
+  assert.equal(isContentModerationError(new Error('模型请求超时')), false);
 });
 
 test('服务中断时 running 任务重新排队，重启后的消费者接着完成', async t => {
