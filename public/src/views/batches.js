@@ -7,8 +7,10 @@ import { stages, batchDisplayTitle } from "./dashboard.js";
 let lifecycleFilter="all";
 let ledgerActionBusy=false;
 
-function recordLifecycle(batch) {
-  return batch.batch_type === "daily" ? "completed" : (batch.lifecycle_status || "active");
+export function recordLifecycle(batch) {
+  const archived = (batch.lifecycle_status || "active") === "archived";
+  if (batch.batch_type === "daily") return archived ? "archived" : batch.status === "completed" ? "completed" : "active";
+  return batch.lifecycle_status || "active";
 }
 
 function recordTime(batch) {
@@ -19,16 +21,23 @@ function recordTitle(batch) {
   return batchDisplayTitle(batch);
 }
 
-function renderLifecycleAction(batch, lifecycle) {
-  if (batch.batch_type === "daily") return "";
+export function nextLifecycleAction(batch) {
+  const lifecycle = recordLifecycle(batch);
+  if (batch.batch_type === "daily" && batch.status !== "completed" && lifecycle !== "archived") return null;
+  if (lifecycle === "active") return { type: "complete", nextStatus: "completed", label: "标记完成" };
+  if (lifecycle === "completed") return { type: "archive", nextStatus: "archived", label: "归档" };
+  if (lifecycle === "archived") return { type: "delete", label: "彻底删除" };
+  return null;
+}
+
+export function renderLifecycleAction(batch) {
+  const next = nextLifecycleAction(batch);
+  if (!next) return "";
   const title = recordTitle(batch);
-  if (lifecycle === "archived") {
+  if (next.type === "delete") {
     return `<button type="button" class="ghost-button ledger-lifecycle-action is-danger" data-ledger-delete aria-label="彻底删除：${escapeHtml(title)}">彻底删除</button>`;
   }
-  if (lifecycle !== "active" && lifecycle !== "completed") return "";
-  const next = lifecycle === "active" ? "completed" : "archived";
-  const label = lifecycle === "active" ? "标记完成" : "归档";
-  return `<button type="button" class="ghost-button ledger-lifecycle-action" data-ledger-lifecycle="${next}" aria-label="${escapeHtml(label)}：${escapeHtml(title)}">${label}</button>`;
+  return `<button type="button" class="ghost-button ledger-lifecycle-action" data-ledger-lifecycle="${next.nextStatus}" aria-label="${escapeHtml(next.label)}：${escapeHtml(title)}">${next.label}</button>`;
 }
 
 function renderBatchRow(batch) {
@@ -36,7 +45,7 @@ function renderBatchRow(batch) {
   const [stage] = stages[batch.stage] ?? [batch.stage];
   const lifecycle = recordLifecycle(batch);
   const statusLabel = daily
-    ? (batch.status === "completed" ? "已生成" : "生成中")
+    ? (lifecycle === "archived" ? "已归档" : batch.status === "completed" ? "已生成" : "生成中")
     : ({ active: "进行中", completed: "已完成", archived: "已归档" }[lifecycle] || lifecycle);
   const note = daily
     ? "每日早报：早报文章与图文成片交付；可进入每日早报查看或继续编辑。"
@@ -49,13 +58,16 @@ function renderBatchRow(batch) {
   const action = daily
     ? `<button type="button" class="text-button ledger-overview-link" data-daily-record="${escapeHtml(batch.id)}">查看每日早报 →</button>`
     : `<button type="button" class="text-button ledger-overview-link" data-batch-overview="${escapeHtml(batch.id)}">打开创作记录 →</button>`;
-  const lifecycleAction = renderLifecycleAction(batch, lifecycle);
+  const lifecycleAction = renderLifecycleAction(batch) || `<span class="ledger-action-placeholder" aria-hidden="true">—</span>`;
   return `<article class="ledger-row${daily ? " ledger-daily" : ""}" ${openAttr}>
     <div class="ledger-date">${escapeHtml(batch.batch_date.slice(5).replace("-", " / "))}</div>
-    <div class="ledger-title"><b>${escapeHtml(recordTitle(batch))}</b><small>${escapeHtml(note)}</small><div class="ledger-title-actions">${action}${lifecycleAction}</div></div>
-    <span class="stage-badge batch-status-${escapeHtml(lifecycle)}">${escapeHtml(statusLabel)}${daily ? "" : ` · ${escapeHtml(stage || "")}`}</span>
-    <div class="ledger-count">${daily ? "—" : escapeHtml(String(batch.hotspot_count ?? 0))}<small>热点</small></div>
-    <div class="ledger-count">${escapeHtml(String(batch.artifact_count ?? 0))}<small>产物</small></div>
+    <div class="ledger-title"><b>${escapeHtml(recordTitle(batch))}</b><small>${escapeHtml(note)}</small>${action}</div>
+    <div class="ledger-status"><span class="stage-badge batch-status-${escapeHtml(lifecycle)}">${escapeHtml(statusLabel)}${daily ? "" : ` · ${escapeHtml(stage || "")}`}</span></div>
+    <div class="ledger-metrics">
+      <div class="ledger-count">${daily ? "—" : escapeHtml(String(batch.hotspot_count ?? 0))}<small>热点</small></div>
+      <div class="ledger-count">${escapeHtml(String(batch.artifact_count ?? 0))}<small>产物</small></div>
+    </div>
+    <div class="ledger-actions">${lifecycleAction}</div>
   </article>`;
 }
 
@@ -83,17 +95,18 @@ async function updateLedgerLifecycle(batchId, nextStatus, button) {
   if (ledgerActionBusy || !["completed", "archived"].includes(nextStatus)) return;
   const batch = state.batches.find((item) => item.id === batchId);
   if (!batch) return;
+  const noun = batch.batch_type === "daily" ? "每日早报" : "创作记录";
   ledgerActionBusy = true;
   const original = button.textContent;
   try {
-    if (nextStatus === "archived" && !await confirmAction(`归档创作记录「${recordTitle(batch)}」？归档后，它不再出现在当前创作记录选择器与「进行中 / 已完成」列表中，但可在「已归档」中查看、重新打开或彻底删除。`, { confirmText: "确认归档" })) return;
+    if (nextStatus === "archived" && !await confirmAction(`归档${noun}「${recordTitle(batch)}」？归档后，它不再出现在当前创作记录选择器与「进行中 / 已完成」列表中，但可在「已归档」中查看、重新打开或彻底删除。`, { confirmText: "确认归档" })) return;
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
     button.textContent = nextStatus === "completed" ? "正在标记…" : "正在归档…";
     await request(`/api/batches/${encodeURIComponent(batch.id)}`, { method: "PATCH", body: JSON.stringify({ lifecycleStatus: nextStatus }) });
     if (["completed", "archived"].includes(nextStatus) && state.activeBatchId === batch.id) state.activeBatchId = "";
     if (state.currentBatch?.id === batch.id) state.currentBatch = null;
-    toast(nextStatus === "completed" ? "已标记完成，可在「已完成」中查看或归档" : "已归档，可在「已归档」中查看或彻底删除");
+    toast(nextStatus === "completed" ? "已标记完成，可在「已完成」中查看或归档" : `${noun}已归档，可在「已归档」中查看或彻底删除`);
     await window.go("batches");
   } catch (error) {
     toast(error.message, "error");
@@ -111,6 +124,7 @@ async function deleteLedgerBatch(batchId, button) {
   if (ledgerActionBusy) return;
   const batch = state.batches.find((item) => item.id === batchId);
   if (!batch || recordLifecycle(batch) !== "archived") return;
+  const noun = batch.batch_type === "daily" ? "每日早报" : "创作记录";
   ledgerActionBusy = true;
   const original = button.textContent;
   try {
@@ -127,12 +141,12 @@ async function deleteLedgerBatch(batchId, button) {
       dirs.length ? `产物目录 ${dirs.length} 个（${dirs.reduce((sum, item) => sum + item.files, 0)} 个文件）将一并删除` : "无产物目录需要删除",
     ];
     if (skippedDirs.length) lines.push(`另有 ${skippedDirs.length} 个与其他创作记录共享的遗留目录将保留`);
-    if (!await confirmAction(`彻底删除创作记录「${recordTitle(batch)}」？此操作不可恢复，建议先在「设置与数据」导出备份。\n${lines.join("\n")}`, { confirmText: "彻底删除" })) return;
+    if (!await confirmAction(`彻底删除${noun}「${recordTitle(batch)}」？此操作不可恢复，建议先在「设置与数据」导出备份。\n${lines.join("\n")}`, { confirmText: "彻底删除" })) return;
     button.textContent = "正在彻底删除…";
     await request(`/api/batches/${encodeURIComponent(batch.id)}`, { method: "DELETE", confirmation: "batch-delete" });
     if (state.activeBatchId === batch.id) state.activeBatchId = "";
     if (state.currentBatch?.id === batch.id) state.currentBatch = null;
-    toast("创作记录已彻底删除");
+    toast(`${noun}已彻底删除`);
     await window.go("batches");
   } catch (error) {
     toast(error.message, "error");
@@ -178,7 +192,8 @@ function bindBatchActions() {
     event.preventDefault();
     event.stopPropagation();
     if (control.disabled) return;
-    const batchId = control.closest("[data-batch]")?.dataset.batch;
+    const row = control.closest("[data-batch], [data-daily-record]");
+    const batchId = row?.dataset.batch || row?.dataset.dailyRecord;
     if (!batchId) return;
     if (control.hasAttribute("data-ledger-delete")) deleteLedgerBatch(batchId, control).catch((error) => toast(error.message, "error"));
     else updateLedgerLifecycle(batchId, control.dataset.ledgerLifecycle, control).catch((error) => toast(error.message, "error"));

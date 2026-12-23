@@ -22,7 +22,8 @@ test("创作管理支持生命周期筛选、标题搜索，并把每日早报�
   assert.match(batches,/lifecycleFilter === "all" \|\| lifecycle === lifecycleFilter/);
   assert.match(batches,/const all = \[\.\.\.state\.batches\]\.sort/);
   assert.match(batches,/recordTime\(b\) - recordTime\(a\)/);
-  assert.match(batches,/batch\.batch_type === "daily" \? "completed"/);
+  assert.match(batches,/batch\.batch_type === "daily"\) return archived/,"每日早报归档后保留已归档状态");
+  assert.match(batches,/batch\.status === "completed" \? "completed" : "active"/,"已完成每日早报进入已完成，生成中归入进行中");
   assert.match(batches,/data-daily-record=/);
   assert.match(batches,/每日早报/);
   assert.match(batches,/data-daily-record=/);
