@@ -4,7 +4,7 @@ import { generateEventCards } from '../../research/application/research/event-ca
 import { ask, initCache } from './radar-facts.mjs';
 import { readRadarCanonicalMap } from './radar-lineage.mjs';
 
-export const RADAR_CATALOG_TAG_VERSION = 'radar-event-tags-v2';
+export const RADAR_CATALOG_TAG_VERSION = 'radar-event-tags-v3';
 export const RADAR_CATALOG_CARD_VERSION = 'radar-event-cards-v3';
 // Tags and event cards always share one rolling catalog scope. The legacy
 // tag/card limit exports stay equal so API consumers report one number.
@@ -64,6 +64,8 @@ const SUBJECT_ALIASES = new Map(Object.entries({
   deepseek: 'DeepSeek', google: '谷歌', alphabet: 'Alphabet', microsoft: '微软',
   apple: '苹果', nvidia: '英伟达', meta: 'Meta', github: 'GitHub',
   huggingface: 'Hugging Face', 'hugging face': 'Hugging Face',
+  'moonshot ai': '月之暗面', moonshot: '月之暗面', '月之暗面': '月之暗面',
+  '京东集团': '京东', 'jd.com': '京东', '追觅科技': '追觅',
 }));
 
 const GENERIC_SUBJECTS = new Set([
@@ -140,6 +142,28 @@ function normalizeSubjects(value, fallback = []) {
   return result;
 }
 
+// A source can be a digest covering several unrelated events. Its extracted
+// actors must never be copied wholesale into each event's subject tags.
+function groundedSubjects(value, event) {
+  const title = String(event.title || '');
+  const primary = cleanList(event.decision?.who);
+  const context = [title, ...primary].join(' ').normalize('NFKC').toLowerCase();
+  const matches = (subject) => {
+    const canonical = SUBJECT_ALIASES.get(subject.toLowerCase()) || subject;
+    const names = [subject, canonical, ...[...SUBJECT_ALIASES.entries()]
+      .filter(([, target]) => target === canonical).map(([alias]) => alias)];
+    return names.some((name) => {
+      const needle = name.normalize('NFKC').toLowerCase();
+      if (!/^[a-z0-9 .+-]+$/.test(needle)) return context.includes(needle);
+      const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`, 'i').test(context);
+    });
+  };
+  const candidates = [...primary, ...cleanList(value)]
+    .flatMap((candidate) => normalizeSubjects([candidate])).filter(matches);
+  return normalizeSubjects(candidates);
+}
+
 function normalizeTaxonomy(value, allowed, aliases, fallback, limit = 3) {
   const result = [];
   const seen = new Set();
@@ -154,7 +178,7 @@ function normalizeTaxonomy(value, allowed, aliases, fallback, limit = 3) {
 }
 
 function normalizeTagRow(raw, item, categories) {
-  const subjects = normalizeSubjects(raw?.subjects ?? raw?.subject, item.fallbackSubjects);
+  const subjects = groundedSubjects(raw?.subjects ?? raw?.subject, item.event);
   const actions = normalizeTaxonomy(raw?.actions ?? raw?.actionTypes ?? raw?.actionType, RADAR_ACTION_TYPES, ACTION_ALIASES, '其他');
   const occasions = normalizeTaxonomy(raw?.occasions ?? raw?.occasion, RADAR_OCCASION_TYPES, OCCASION_ALIASES, '其他');
   const category = categories.includes(text(raw?.category, 80)) ? text(raw?.category, 80) : '未分类';
@@ -240,7 +264,7 @@ function buildTagPrompt(categories) {
 分类 category 只能从以下账号分类中选一个最贴近的名称，无法判断才写“未分类”：${categories.map((item) => `${item.name}（${item.description}）`).join('；')}。
 marketScope 表示事件主要影响市场：国内、国外、全球；无法判断写“未标注”。
 riskLevel 表示发布/引用风险：低、中、高；无法判断写“未评估”。
-subjects 是事件的主要当事主体，1–3 个，优先使用最短稳定实体名并统一中英文别名（例如 OpenAI、DeepSeek、Anthropic、谷歌）；不要把“用户、作者、开发者、网友、公司、平台、官方、AI、Hacker News、Show HN、Reddit、X”等泛称角色当作主体，无法确定具体主体就返回空数组。
+subjects 是当前事件的主要当事主体，1–3 个，优先使用事件标题和 decision.who 中的当事方。facts 和 members 可能来自包含多个事件的早报，只采用与当前事件的动作和对象对应的主体。不要加入同篇早报的其他事件、仅作背景比较的公司或产品。统一中英文别名。不要把“用户、作者、开发者、网友、公司、平台、官方、AI、Hacker News、Show HN、Reddit、X”等泛称角色当作主体，无法确定具体主体就返回空数组。
 actions 是动作类型，从以下受控词表选 1–3 个，不要自造：${RADAR_ACTION_TYPES.join('、')}。每个动作尽量具体，确实无法归类才用“其他”。
 occasions 是发生场合/场景类型，从以下受控词表选 1–3 个，不要自造：${RADAR_OCCASION_TYPES.join('、')}。避免把来源平台名当场合；确实无法归类才用“其他”。
 keywords 给 3–8 个短关键词，不含泛词。每个输入事件必须恰好返回一次；不要遗漏，不要把不同事件合并。`;
@@ -280,8 +304,7 @@ async function generateRadarEventTags({ db, models, target, accountContext, syst
           write.run(item.key, item.fingerprint, '{}', 'failed', error, now, now);
           continue;
         }
-        const fallbackSubjects = [...new Set(item.input.facts.map((fact) => fact.who).filter(Boolean))];
-        const tags = normalizeTagRow(raw, { event: item.event, fallbackSubjects }, categoryNames);
+        const tags = normalizeTagRow(raw, { event: item.event }, categoryNames);
         tags.eventId = item.key;
         write.run(item.key, item.fingerprint, JSON.stringify(tags), 'ready', '', now, now);
         generated += 1;
@@ -595,7 +618,11 @@ export function attachRadarCatalog(db, events = []) {
       return {
         ...event,
         canonicalId: event.catalogId,
-        tags: catalog.tags.get(key) || null,
+        tags: catalog.tags.has(key) ? (() => {
+          const tags = catalog.tags.get(key);
+          const subjects = groundedSubjects(tags.subjects ?? tags.subject, event);
+          return { ...tags, subjects, subject: subjects[0] || '' };
+        })() : null,
         eventCard: catalog.cards.get(key) || null,
         tagStatus: catalog.tagStatus.get(key) || 'untagged',
         eventCardStatus: catalog.cardStatus.get(key) || 'untagged',

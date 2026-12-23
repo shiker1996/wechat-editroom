@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Store } from '../server/platform/core/store.mjs';
 import { Radar } from '../server/features/collection/application/radar.mjs';
-import { refreshRadarCatalog, radarDimensionGroups, selectRadarCatalogTargets, RADAR_CATALOG_TAG_LIMIT, RADAR_CATALOG_CARD_LIMIT, RADAR_CATALOG_TAG_VERSION, RADAR_CATALOG_CARD_VERSION } from '../server/features/collection/application/radar-catalog.mjs';
+import { refreshRadarCatalog, attachRadarCatalog, radarDimensionGroups, radarDimensionFacets, selectRadarCatalogTargets, RADAR_CATALOG_TAG_LIMIT, RADAR_CATALOG_CARD_LIMIT, RADAR_CATALOG_TAG_VERSION, RADAR_CATALOG_CARD_VERSION } from '../server/features/collection/application/radar-catalog.mjs';
 
 const account = {
   name: '雷达目录测试号', description: '关注 AI 产品与开发者生态',
@@ -91,6 +91,53 @@ function setup(t) {
   const radar = new Radar(store, null, () => false, { accountContext: () => account });
   return { store, radar };
 }
+
+test('多事件早报的旧主体标签按当前事件过滤，避免跨事件挂组', (t) => {
+  const { store } = setup(t);
+  const db = store.db;
+  const write = db.prepare('INSERT INTO radar_event_tags(event_id,fingerprint,tags_json,status,error,generated_at,updated_at) VALUES(?,?,?,?,?,?,?)');
+  const events = [
+    { id: 'jd', title: '京东集团向追觅科技注资', decision: { who: '京东集团' }, subjects: ['京东', '追觅', 'Kimi', 'SpaceX'] },
+    { id: 'space', title: 'SpaceX 星舰试飞回收', decision: { who: 'SpaceX' }, subjects: ['京东', 'Kimi', 'SpaceX'] },
+    { id: 'moon', title: '月之暗面发布 Kimi K3.2 Flash', decision: { who: 'Moonshot AI' }, subjects: ['月之暗面', 'Kimi', 'OpenAI'] },
+    { id: 'open', title: 'OpenAI 发布 Voyager 计划', decision: { who: 'OpenAI' }, subjects: ['OpenAI', 'GPT-5.2', '美团'] },
+  ];
+  for (const event of events) write.run(event.id, 'old', JSON.stringify({ subjects: event.subjects }), 'ready', '', 1, 1);
+  const attached = attachRadarCatalog(db, events).events;
+  const groups = radarDimensionGroups(attached, 'who', { minCount: 1 }).groups;
+  assert.deepEqual(groups.find((group) => group.value === '京东').events.map((event) => event.id), ['jd']);
+  assert.deepEqual(groups.find((group) => group.value === 'Kimi').events.map((event) => event.id), ['moon']);
+  assert.deepEqual(groups.find((group) => group.value === 'SpaceX').events.map((event) => event.id), ['space']);
+  assert.deepEqual(groups.find((group) => group.value === 'OpenAI').events.map((event) => event.id), ['open']);
+  assert.equal(groups.some((group) => group.value === '美团' || group.value === 'GPT-5.2'), false);
+  assert.equal(radarDimensionFacets(attached).who.some((group) => group.value === '美团'), false);
+});
+
+test('生成标签时仅保留当前事件的主体，忽略模型混入的早报其他主体', async (t) => {
+  const { store } = setup(t);
+  const models = catalogModels();
+  const complete = models.complete;
+  models.complete = async (request) => {
+    if (request.purpose === 'radar-catalog-tags') {
+      const { events } = JSON.parse(request.messages[1].content);
+      return { items: events.map((event) => ({
+        eventId: event.eventId, category: '大厂与商业战略',
+        subjects: ['京东', '追觅', 'Kimi', 'SpaceX'], actions: ['合作'], occasions: ['合作交易'],
+      })) };
+    }
+    return complete(request);
+  };
+  const now = Date.now();
+  await refreshRadarCatalog({
+    db: store.db, models, modelConfig: models.config, accountContext: account, store, root: process.cwd(), now,
+    events: [{
+      id: 'jd', title: '京东集团向追觅科技注资', decision: { who: '京东集团' }, time: now,
+      items: [{ id: 1, title: '京东注资；Kimi 发布；SpaceX 回收', url: 'https://example.org/digest', first_seen: now }],
+    }],
+  });
+  const row = store.db.prepare('SELECT tags_json FROM radar_event_tags WHERE event_id=?').get('jd');
+  assert.deepEqual(JSON.parse(row.tags_json).subjects, ['京东', '追觅']);
+});
 
 test('雷达近期事件自动打标、事件卡与分类/维度筛选', async (t) => {
   const { radar } = setup(t);
@@ -187,7 +234,7 @@ test('标签与事件卡共用同一候选范围和上限，非法分类与泛�
   assert.equal(RADAR_CATALOG_TAG_LIMIT, 100);
   assert.equal(RADAR_CATALOG_CARD_LIMIT, 100);
   assert.equal(RADAR_CATALOG_TAG_LIMIT, RADAR_CATALOG_CARD_LIMIT, '标签与事件卡使用同一上限');
-  assert.equal(RADAR_CATALOG_TAG_VERSION, 'radar-event-tags-v2');
+  assert.equal(RADAR_CATALOG_TAG_VERSION, 'radar-event-tags-v3');
   assert.equal(RADAR_CATALOG_CARD_VERSION, 'radar-event-cards-v3');
 
   // 两种产物必须落在完全相同的 event_id 集合里。
