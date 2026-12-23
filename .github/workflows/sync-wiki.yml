@@ -1,0 +1,59 @@
+name: Sync docs to GitHub Wiki
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/sync-wiki.yml'
+      - 'scripts/wiki/**'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-github-wiki
+  cancel-in-progress: false
+
+jobs:
+  sync-wiki:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build Wiki content
+        run: node scripts/wiki/sync-wiki.mjs build --out "$RUNNER_TEMP/wiki-content"
+
+      - name: Push to GitHub Wiki
+        shell: bash
+        env:
+          # Optional override for repositories where GITHUB_TOKEN cannot write Wiki.
+          WIKI_TOKEN: ${{ secrets.WIKI_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          wiki_dir="$RUNNER_TEMP/wiki-repo"
+          if ! git clone --depth 1 "https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" "$wiki_dir"; then
+            echo "::error::Cannot clone the Wiki repository. Confirm Wiki has a first page and the token can write repository contents."
+            exit 1
+          fi
+          node scripts/wiki/sync-wiki.mjs apply --content "$RUNNER_TEMP/wiki-content" --wiki "$wiki_dir"
+          cd "$wiki_dir"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki is already up to date."
+            exit 0
+          fi
+          git commit -m "docs: sync from ${GITHUB_SHA::7}"
+          git push origin HEAD

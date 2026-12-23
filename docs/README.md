@@ -40,6 +40,7 @@
 | [extending.md](./extending.md) | 扩展开发：技能包 / 本地插件 / 远程插件的示例、权限说明、失败语义与版本兼容规则 |
 | [safety-defaults.md](./safety-defaults.md) | 模型、对话 Agent 与信息工具的超时、重试、并发与预算安全默认值 |
 | [threat-model.md](./threat-model.md) | 威胁建模：安全边界假设、入口防护、已接受风险 |
+| [wiki-sync.md](./wiki-sync.md) | GitHub Wiki 自动同步：触发路径、页面来源、链接改写规则和凭据说明 |
 | [examples/](./examples/) | 技能包、工具插件、采集器插件的可校验示例（CI 使用） |
 
 ## 设计方案（design/）
