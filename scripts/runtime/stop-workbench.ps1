@@ -1,6 +1,19 @@
-param([int]$Port = 4317)
+param([ValidateRange(1,65535)][int]$Port)
 
 $ErrorActionPreference = "Stop"
+
+if (-not $PSBoundParameters.ContainsKey('Port')) {
+  $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+  $node = Get-Command node.exe -ErrorAction SilentlyContinue
+  if ($node) { $nodePath = $node.Source }
+  else {
+    $localNode = Get-ChildItem -Path (Join-Path $projectRoot '.node-runtime/node-v*/node.exe') -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $localNode) { throw 'Node.js is required to resolve the configured port. Pass -Port explicitly.' }
+    $nodePath = $localNode.FullName
+  }
+  $Port = & $nodePath (Join-Path $PSScriptRoot 'resolve-workbench-port.mjs')
+  if ($LASTEXITCODE -ne 0) { throw 'Could not resolve workbench port.' }
+}
 
 $rsshubStopScript = Join-Path $PSScriptRoot "rsshub-stop.ps1"
 if (Test-Path -LiteralPath $rsshubStopScript -PathType Leaf) {
