@@ -41,6 +41,9 @@ function queueMessage(queue){
     queueFailedKind=queue.last.kind;
     messages.push(`上次自动分析失败：${queue.last.error||"未知错误"}。可点击右侧按钮重新入队。`);
   }
+  if(!queue.active&&queue.last?.result?.skipped===true){
+    messages.push(`上次自动分析已跳过：${queue.last.result?.message||queue.last.error||"模型服务内容审核未通过"}。无需重试。`);
+  }
   return messages.join(" ");
 }
 
