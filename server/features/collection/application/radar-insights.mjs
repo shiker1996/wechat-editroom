@@ -71,7 +71,7 @@ export function compactAccount(accountContext = {}) {
 export function eventInput(event) {
   const fact = event.decision;
   const roleCounts = event.roleCounts || {};
-  return {
+  const input = {
     eventId: String(event.id),
     title: event.title,
     time: new Date(event.time).toISOString(),
@@ -90,6 +90,29 @@ export function eventInput(event) {
       };
     }),
   };
+  const repository = event.repositoryMeta;
+  if (repository && (repository.repository || repository.description)) {
+    input.repository = {
+      repository: clean(repository.repository, 180),
+      description: clean(repository.description, 600),
+      language: clean(repository.language, 80),
+      stars: Number.isFinite(Number(repository.stars)) ? Number(repository.stars) : null,
+      topics: (repository.topics || []).slice(0, 10),
+      license: repository.license?.type || repository.license || '',
+      latestRelease: typeof repository.latestRelease === 'object' ? repository.latestRelease?.version || '' : String(repository.latestRelease || ''),
+      installation: (repository.installation || []).slice(0, 4).map((item) => clean(item, 240)),
+      capabilities: (repository.coreCapabilities || []).slice(0, 8).map((item) => clean(item, 240)),
+    };
+  }
+  if (event.evidence) {
+    input.evidenceReadiness = {
+      status: event.evidence.status,
+      sourceTypes: event.evidence.sourceTypes || [],
+      repositoryCount: Number(event.evidence.repositoryCount) || 0,
+      gaps: (event.evidence.gaps || []).slice(0, 4).map((gap) => gap.code),
+    };
+  }
+  return input;
 }
 export const eventEvidenceDigest = event => digest(eventInput(event));
 

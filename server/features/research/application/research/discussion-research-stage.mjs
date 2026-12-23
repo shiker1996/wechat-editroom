@@ -289,6 +289,11 @@ function compactEvent(event, scopeItem, store, searchEvidence = [], { includeCon
         language: text(repositoryMeta.language, 80),
         stars: repositoryMeta.stars ?? null,
         topics: list(repositoryMeta.topics).map((item) => text(item, 80)).filter(Boolean).slice(0, 12),
+        license: text(repositoryMeta.license?.type || repositoryMeta.license, 40),
+        latestRelease: text(repositoryMeta.latestRelease?.version || repositoryMeta.latestRelease, 80),
+        supportedPlatforms: list(repositoryMeta.supportedPlatforms).map((item) => text(item, 40)).filter(Boolean).slice(0, 8),
+        installation: list(repositoryMeta.installation).map((item) => text(item, 220)).filter(Boolean).slice(0, 6),
+        capabilities: list(repositoryMeta.coreCapabilities).map((item) => text(item, 240)).filter(Boolean).slice(0, 10),
       } : null,
     };
   });

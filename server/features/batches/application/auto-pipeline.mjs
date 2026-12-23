@@ -4,6 +4,7 @@ import { ensureBatchEventCards, runResearchPipeline } from '../../research/index
 import { runBreakingAnalysisPipeline } from '../../articles/index.mjs';
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
 import { editorialCategoryConfigFor } from '../../research/domain/editorial-categories.mjs';
+import { ensureBatchRadarEvidence } from '../../collection/application/radar-evidence-batch.mjs';
 
 function parseHotspotRaw(item) {
   try { return JSON.parse(item?.raw_json || '{}'); } catch { return {}; }
@@ -90,6 +91,12 @@ export async function runAutoPipeline({ gateway, store, config, job, batch, maxA
   job.phase = 'tag';
   let result;
   let seededRadar = { seeded: 0, seededIds: [], missingIds: [] };
+  let evidence = null;
+  if (config?.radarEvidence?.enabled) {
+    onProgress('统一证据补证：核验仓库、原文与来源缺口…');
+    evidence = await ensureBatchRadarEvidence({ store, config, batchId: job.batchId, now: Date.now(), root: config.workspaceRoot });
+    onProgress(`证据补证完成：ready ${evidence.ready}，partial ${evidence.partial}，needs_evidence ${evidence.needsEvidence}`);
+  }
   if (batch?.curation_mode === 'radar') {
     seededRadar = seedCuratedBatchFromRadar({ store, batchId: job.batchId, workspaceRoot: config.workspaceRoot });
     if (seededRadar.seeded) onProgress(`预检复用：${seededRadar.seeded} 条素材复用雷达事件卡与标签${seededRadar.missingIds.length ? `，${seededRadar.missingIds.length} 条需补全` : ""}`);
@@ -111,5 +118,5 @@ export async function runAutoPipeline({ gateway, store, config, job, batch, maxA
   store.updateBatch(job.batchId, { stage: 'synthesis', status: 'review' });
   job.phase = 'research';
   const research = await runResearchPipeline({ gateway, store, batchId: job.batchId, provider: job.provider, workspaceRoot: config.workspaceRoot, maxAgeHours, onProgress });
-  return { ...result, research };
+  return { ...result, evidence, research };
 }
