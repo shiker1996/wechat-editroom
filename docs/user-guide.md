@@ -44,7 +44,7 @@ setup-workbench.cmd
 start-workbench.cmd
 ```
 
-服务默认位于 `http://127.0.0.1:4317`。重复启动会检测已有实例。停止时关闭启动脚本对应的终端窗口，或按 `Ctrl+C`。
+服务默认位于 `http://127.0.0.1:4317`。启停脚本读取 `config.local.json` 的 `port`，并支持通过 `WORKBENCH_PORT` 覆盖。显式传入 Windows 的 `-Port` 或 Bash 的 `--port` 时优先使用该值。重复启动会检测已有实例。使用 `stop-workbench.cmd` 或 `stop-workbench.sh` 停止服务。
 
 ### 1.4 演示模式
 

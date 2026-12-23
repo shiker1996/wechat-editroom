@@ -3,7 +3,7 @@
 # 用法: scripts/runtime/start-workbench.sh [--port 4317] [--no-browser] [--demo] [--demo-production]
 set -e
 cd "$(dirname "$0")/../.."
-PORT=4317
+PORT=""
 NO_BROWSER=0
 DEMO=0
 DEMO_PRODUCTION=0
@@ -17,14 +17,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-ADDRESS="http://127.0.0.1:$PORT/"
-HEALTH="${ADDRESS}api/overview"
-
 health_ok() { curl -fsS --max-time 2 "$HEALTH" >/dev/null 2>&1; }
 
 # shellcheck source=scripts/runtime/ensure-node.sh
 . "$(dirname "$0")/ensure-node.sh"
 ensure_node || exit 1
+if [ -z "$PORT" ]; then PORT=$(node scripts/runtime/resolve-workbench-port.mjs); fi
+case "$PORT" in ''|*[!0-9]*) echo '端口必须为 1–65535 的整数。' >&2; exit 2 ;; esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then echo '端口必须为 1–65535 的整数。' >&2; exit 2; fi
+ADDRESS="http://127.0.0.1:$PORT/"
+HEALTH="${ADDRESS}api/overview"
 node scripts/runtime/check-env.mjs || { echo "环境检测未通过，请根据上方提示处理（或运行 scripts/runtime/setup.mjs）。" >&2; exit 1; }
 
 if ! health_ok; then
@@ -36,7 +38,7 @@ if ! health_ok; then
   NODE_ARGS=(scripts/runtime/start-server.mjs)
   if [ "$DEMO" -eq 1 ]; then NODE_ARGS+=(--demo); fi
   if [ "$DEMO_PRODUCTION" -eq 1 ]; then NODE_ARGS+=(--demo-production); fi
-  nohup node "${NODE_ARGS[@]}" >>logs/workbench.log 2>>logs/workbench.error.log &
+  WORKBENCH_PORT="$PORT" nohup node "${NODE_ARGS[@]}" >>logs/workbench.log 2>>logs/workbench.error.log &
   echo "$!" > logs/workbench.pid
   deadline=$((SECONDS + 45))
   while [ $SECONDS -lt $deadline ] && ! health_ok; do sleep 0.5; done

@@ -13,7 +13,7 @@
 | 源码 MCP 上下文 | `scripts/agent-integration/mcp-server.mjs`、`scripts/agent-integration/install.mjs` | 从当前源码集成路径确定项目根目录 |
 | DSH npm 包 MCP | `agent-integrations/dsh-workbench/mcp-server.mjs` | 从 `JIANZI_PROJECT_ROOT` 或工具参数 `projectRoot` 获取源码项目绝对路径；面板启动提示词要求 Agent 传入当前 DSH 会话工作空间路径 |
 | CLI | `scripts/agent-integration/cli.mjs` | `npm run jianzi -- workbench-start [--json]` |
-| 启动与健康检查 | `scripts/runtime/start-workbench.ps1`、`scripts/runtime/start-workbench.sh`、`server/platform/http/routes/system-routes.mjs` | 现有脚本不打开浏览器、处理重复启动并轮询 `/api/overview`；健康 API 返回不透明 `workspaceId` 和 `appVersion` |
+| 启动与健康检查 | `scripts/runtime/start-workbench.ps1`、`scripts/runtime/start-workbench.sh`、`scripts/runtime/resolve-workbench-port.mjs`、`server/platform/http/routes/system-routes.mjs` | 脚本按显式端口参数、`WORKBENCH_PORT`、配置文件及默认值的顺序确定端口，传给服务并轮询 `/api/overview`。Agent 无浏览器启动；健康 API 返回不透明 `workspaceId` 和 `appVersion` |
 
 ## 阶段与数据流
 

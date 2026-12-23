@@ -184,7 +184,7 @@ export function splitTitleLines(title){
   if(charLength(text)<=COVER_LIMITS.lineChars)return [text];
   const lines=[];let rest=text;
   while(charLength(rest)>COVER_LIMITS.lineChars&&lines.length<COVER_LIMITS.titleLines-1){
-    const window=[...rest].slice(0,COVER_LIMITS.lineChars+1).join('');
+    const window=[...rest].slice(0,COVER_LIMITS.lineChars).join('');
     // 可用断点：标点后；小数点（后随数字的 .）不算断点，避免切散 1.4 这类数值。
     // 强标点（逗号句号等）允许稍短的半行，弱断点（空格/连接号）太短不如硬切，保住每行信息量
     const breaks=[...window.matchAll(/[：:，,。.！!？?—\-·\s]/g)]
