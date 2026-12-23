@@ -24,6 +24,24 @@ test('贴文表达必须包含有效分项并独立评分', () => {
   assert.equal(scoreCreativeAngle('micro_post', dims).score, 82.5);
   assert.equal(buildUnifiedCreativeRecommendations([{ id: 'T1', format: 'micro_post', dimensions: dims, eligible: true }])[0].recommended, true);
 });
+test('贴文候选列表摘要携带切入角度与论点，文章摘要不扩展详情字段', () => {
+  const f = fixture();
+  try {
+    const batch = f.store.createBatch({ date: '2026-12-23', title: '贴文摘要' });
+    f.store.addHotspots(batch.id, 'rsshub', [{ title: '事件标题', source: 'rsshub' }]);
+    const hotspot = f.store.getBatch(batch.id).hotspots[0];
+    const candidate = f.store.addCandidates(batch.id, [hotspot.id])[0];
+    f.store.updateCandidate(candidate.id, { angle: '从读者成本切入', thesis: '解释成本变化' });
+    f.store.addCandidateTracks(candidate.id, ['micro_post'], { status: 'pooled', score: 72.5, pool_role: 'AI 贴文预选' });
+    const article = f.store.listCandidateSummaries(batch.id, 'article')[0];
+    assert.equal('angle' in article, false);
+    const micro = f.store.listCandidateSummaries(batch.id, 'micro_post')[0];
+    assert.equal(micro.angle, '从读者成本切入');
+    assert.equal(micro.thesis, '解释成本变化');
+    assert.equal(micro.track_score, 72.5);
+    assert.equal(micro.track_pool_role, 'AI 贴文预选');
+  } finally { f.close(); }
+});
 test('突发贴文分流、来源、保存与修改后审稿重置', () => {
   const f = fixture();
   try {

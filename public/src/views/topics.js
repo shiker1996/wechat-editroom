@@ -46,7 +46,7 @@ function scoreValue(value) {
 }
 const editorialStatusLabels = {
   DISCUSS: "讨论中", WRITE_NOW: "可成稿", TEST_FIRST: "待实践验证", RESEARCH_FIRST: "待补事实",
-  DROP: "暂不推进", LOCKED: "简报已锁定", pooled: "已入池", scored: "已评分", analyzed: "已研判", needs_source_data: "待补评分资料",
+  DROP: "暂不推进", LOCKED: "简报已锁定", pooled: "已入池", scored: "已评分", analyzed: "已研判", review: "待核验", needs_source_data: "待补评分资料",
 };
 export function statusLabel(value) { return editorialStatusLabels[String(value || "")] || String(value || "待处理"); }
 
@@ -77,6 +77,40 @@ const contentClassLabels = {
   open_source_trend: "开源趋势",
   github_project: "纯项目",
 };
+
+// 贴文复用图文的候选卡片骨架；保留贴文评分/编辑入口与“待核验”状态语义。
+export function microPostCardHtml(item) {
+  const headline = item.hotspot_title || item.angle || item.candidate_id || `贴文 #${item.id}`;
+  const contentClass = item.content_class || item.contentClass || item.classification?.content_class || item.classification?.contentClass;
+  const contentClassTag = contentClass
+    ? `<span class="dimension-tag content-class-tag">${escapeHtml(contentClassLabels[contentClass] || contentClass)}</span>`
+    : ' <span class="dimension-tag">贴文</span>';
+  const compositeTag = item.composite ? ' <span class="composite-tag">综合</span>' : "";
+  const angle = String(item.angle || "").trim();
+  const angleHtml = angle && angle !== headline
+    ? `<p class="candidate-selection-reason"><b>切入角度</b>${escapeHtml(angle)}</p>`
+    : "";
+  const meta = [
+    item.track_pool_role || item.pool_role || "贴文",
+    item.source_name || item.source_group || item.source || "",
+    item.risk_level ? `风险 ${item.risk_level}` : "",
+  ].filter(Boolean);
+  const social = item.social_score?.score || {};
+  const creativeDims = social.dimensions && typeof social.dimensions === "object" ? social.dimensions : {};
+  const creative = social.scoreModel === "creative-v1";
+  const scoreParts = creative
+    ? [["读者", creativeDims.reader_value], ["证据", creativeDims.evidence], ["账号", creativeDims.account_fit], ["时效", creativeDims.timeliness], ["简洁", creativeDims.concise_fit], ["评分", social.finalScore ?? item.track_score]]
+    : [["类型", "贴文"], ["评分", scoreValue(item.track_score ?? social.finalScore)], ["渠道", "微头条"]];
+  const scoreCells = scoreParts.map(([label, value]) => `<span>${escapeHtml(label)}<b>${typeof value === "number" ? scoreValue(value) : escapeHtml(String(value ?? "—"))}</b></span>`).join("");
+  const status = statusLabel(item.track_status || item.status || "pooled");
+  return `<article class="candidate-card${item.composite ? " composite" : ""}" data-id="${escapeHtml(item.candidate_id || `M${item.id}`)}">
+    <h4>${escapeHtml(headline)}${contentClassTag}${compositeTag}</h4>
+    ${angleHtml}
+    <div class="candidate-meta">${meta.map(value => `<span>${escapeHtml(value)}</span>`).join("")}</div>
+    <div class="score-strip micro-score-strip${creative ? " is-creative" : ""}">${scoreCells}</div>
+    <div class="candidate-actions"><span class="status-pill">${escapeHtml(status)}</span><div class="candidate-action-cluster"><button type="button" class="ink-button candidate-primary-action" data-go="micro-editor/${Number(item.id)}">进入贴文编辑 →</button><details class="candidate-more"><summary aria-label="更多贴文操作">更多</summary><button type="button" class="text-button muted" data-remove-track="micro_post" data-candidate-id="${Number(item.id)}">移出贴文池</button></details></div></div>
+  </article>`;
+}
 
 function uniqueBy(items, keyOf) {
   const seen = new Set();
@@ -197,13 +231,9 @@ function renderCandidates(candidates, track = activeTrack()) {
   const list = document.getElementById(elements.list);
   if (!list) return;
   if (track === "micro_post") {
-    list.innerHTML = visible.map(item => `<article class="panel">
-      <h3>${escapeHtml(item.hotspot_title || item.angle || item.candidate_id)}</h3>
-      <p>${escapeHtml(item.track_pool_role || "贴文")} · 评分 ${escapeHtml(String(item.track_score ?? "—"))}</p>
-      ${item.angle && item.angle !== item.hotspot_title ? `<p>${escapeHtml(item.angle)}</p>` : ""}
-      <button type="button" class="ink-button" data-go="micro-editor/${Number(item.id)}">进入贴文编辑 →</button>
-      <button type="button" class="text-button" data-remove-track="micro_post" data-candidate-id="${Number(item.id)}">移出贴文池</button>
-    </article>`).join("") || '<div class="empty-state">暂无贴文候选，可重新研判创作记录或在突发专题中选择贴文。</div>';
+    list.innerHTML = visible.length
+      ? visible.map(microPostCardHtml).join("")
+      : '<div class="empty-state">暂无贴文候选，可重新研判创作记录或在突发专题中选择贴文。</div>';
     return;
   }
   // 重叠标注：候选之间共享热点（同一事件被多个维度候选覆盖）时给出提示

@@ -2,7 +2,7 @@
 
 ## 贴文候选与草稿
 
-- `GET /api/batches/:id/candidates?track=micro_post` 读取贴文候选。
+- `GET /api/batches/:id/candidates?track=micro_post` 读取贴文候选；列表摘要只为贴文携带 `angle/thesis`（文章摘要不加载详情字段），并带 `track_score/track_pool_role/track_status` 供统一卡片展示。
 - `GET /api/candidates/:id/micro-post` 读取草稿，未生成时返回 null。
 - `PUT /api/candidates/:id/micro-post` 保存 title、body、tags，修改后重置审稿状态。
 - `POST /api/candidates/:id/micro-post/generate` 使用已抓取来源调用工作台模型生成草稿。可传 provider。
