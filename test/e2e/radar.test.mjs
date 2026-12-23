@@ -261,6 +261,10 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
       assert.equal(listRows[0].hasActions, false, '创作/反馈操作应在事件抽屉中');
       assert.ok(listRows[0].trend.length > 0 && listRows[0].hasTrendSpark, '资讯行应展示热度变化趋势与迷你折线');
       assert.equal(listRows[0].unverified, '未核实 1', '资讯行应提示事件卡里的未核实项数量');
+      const initialRecommended = await workbench.api('/api/radar/items?mode=recommend&page=0');
+      assert.equal(initialRecommended.recommendedCount, 2);
+      assert.equal(initialRecommended.recommendMinScore, 60);
+      assert.deepEqual(Object.fromEntries(initialRecommended.categoryFacets.map(item => [item.name, item.count])), { AI产品: 1, 商业变化: 1 });
       // 首次从 #radar 进入时点击分类必须保留筛选并展示响应数据，不能被后续渲染/自动刷新重置回全部分类。
       const categoryChips = await page.evaluate(() => [...document.querySelectorAll('#view-radar [data-category]')].map((button) => ({ value: button.dataset.category, active: button.classList.contains('primary-button') })));
       const pickedCategory = categoryChips.find((chip) => chip.value);
@@ -300,8 +304,8 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
       await closeEventDrawer();
       await openEventByIndex(1);
       cards = await page.evaluate(cardState);
-      assert.equal(cards[0].value, '35');
-      assert.equal(cards[0].suggestion, '暂不创作');
+      assert.equal(cards[0].value, '62');
+      assert.equal(cards[0].suggestion, '可以创作');
       await closeEventDrawer();
 
       // 热榜内切换排序：URL/请求/摘要与按钮选中态必须一起切到 rising。

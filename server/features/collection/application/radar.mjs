@@ -9,7 +9,7 @@ import { getAccountContext } from '../../../platform/application/account-context
 import { fetchUrlContent } from '../../../platform/integrations/source-fetcher.mjs';
 import { RadarModelUsage } from './radar-ai.mjs';
 import { RadarInferenceQueue } from './radar-queue.mjs';
-import { evaluateRadarEvents, eventEvidenceDigest, generateRadarTopics, recommendationFor } from './radar-insights.mjs';
+import { evaluateRadarEvents, eventEvidenceDigest, generateRadarTopics, RADAR_RECOMMEND_MIN_SCORE, recommendationFor } from './radar-insights.mjs';
 import { editorialCategoriesFor } from '../../research/domain/editorial-categories.mjs';
 import { collectDetails, initDetails, radarEnrichOptions, sourceKind } from './radar-detail.mjs';
 import { generateRadarEventCards, attachRadarCatalog, radarDimensionFacets, radarDimensionGroups, radarEventCategory, refreshRadarCatalog, RADAR_CATALOG_CARD_LIMIT, RADAR_CATALOG_PRIORITY_LIMIT, RADAR_CATALOG_TAG_LIMIT } from './radar-catalog.mjs';
@@ -601,10 +601,17 @@ export class Radar {
       const valueCount=events.filter(event=>event.value&&!event.valueStale).length;
       const categoryNames=editorialCategoriesFor(this.accountContext());
       const taggedEvents=events.filter(event=>event.tagStatus==='ready');
-      const facetEvents=events.filter(event=>event.tags?.category||(event.value?.category&&event.value.category!=='未分类'));
-      const categoryFacets=categoryNames.map(name=>({name,count:facetEvents.filter(event=>(event.tags?.category||event.value?.category)===name).length}));
-      const uncategorized=taggedEvents.filter(event=>event.tags?.category==='未分类').length;
+      const validCategories=new Set(categoryNames);
+      const eventCategory=event=>{const category=radarEventCategory(event);return validCategories.has(category)?category:'未分类';};
+      const recommendedEvents=events.filter(event=>event.value&&!event.valueStale
+        &&Number(event.value.score)>=RADAR_RECOMMEND_MIN_SCORE&&eventCategory(event)!=='未分类');
+      const facetBase=mode==='recommend'?recommendedEvents:events;
+      const facetEvents=facetBase.filter(event=>event.tags?.category||(event.value?.category&&event.value.category!=='未分类'));
+      const categoryFacets=categoryNames.map(name=>({name,count:facetEvents.filter(event=>eventCategory(event)===name).length}));
+      const uncategorized=mode==='recommend'?0:taggedEvents.filter(event=>event.tags?.category==='未分类').length;
       if(uncategorized){categoryNames.push('未分类');categoryFacets.push({name:'未分类',count:uncategorized});}
+      const shownCategories=mode==='recommend'?categoryNames.filter(name=>categoryFacets.some(item=>item.name===name&&item.count>0)):categoryNames;
+      const shownFacets=mode==='recommend'?categoryFacets.filter(item=>item.count>0):categoryFacets;
       if(options.category)events=events.filter(event=>options.category==='未分类'?event.tags?.category==='未分类':radarEventCategory(event)===options.category);
       const dimensions=radarDimensionFacets(events);
       if(options.dimension&&options.value){
@@ -615,7 +622,7 @@ export class Radar {
           return (values||[]).includes(value);
         });
       }
-      if(mode==='recommend')events=events.filter(event=>event.value&&!event.valueStale);
+      if(mode==='recommend')events=events.filter(event=>recommendedEvents.includes(event));
       if(mode==='following')events=events.filter(event=>event.followed);
       if(mode==='hot')events.sort((a,b)=>b.score-a.score||b.time-a.time);
       else if(mode==='rising')events.sort((a,b)=>b.scoreDelta-a.scoreDelta||b.score-a.score||b.time-a.time);
@@ -631,7 +638,7 @@ export class Radar {
         cardOnly,totalCarded:cardOnly?cardedCandidateCount:null,
         judged:result?.judged||0,merged:rawEvents.filter(event=>event.decision).length,analyzed:result?.size||0,
         count,sources:this.status(),followCount,progressCount,valueCount,totalValueCandidates:cardOnly?cardedCandidateCount:rawEvents.length,
-        categories:categoryNames,categoryFacets,dimensions,
+        categories:shownCategories,categoryFacets:shownFacets,recommendedCount:recommendedEvents.length,recommendMinScore:RADAR_RECOMMEND_MIN_SCORE,dimensions,
         activeDimension:options.dimension||'',activeValue:options.value||'',
         catalog:{tagLimit:RADAR_CATALOG_TAG_LIMIT,cardLimit:RADAR_CATALOG_CARD_LIMIT,
           tagged:attached.events.filter(event=>event.tagStatus==='ready').length,

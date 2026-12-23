@@ -116,11 +116,13 @@ export function eventInput(event) {
 }
 export const eventEvidenceDigest = event => digest(eventInput(event));
 
+export const RADAR_RECOMMEND_MIN_SCORE = 60;
+
 export function recommendationFor(heat, value) {
   if (!Number.isFinite(value)) return '待评估';
   const hot = Number(heat) || 0;
   if (value >= 80) return hot >= 60 ? '优先创作' : '深度体验';
-  if (value >= 65) return '可以创作';
+  if (value >= RADAR_RECOMMEND_MIN_SCORE) return '可以创作';
   if (hot >= 80 && value < 50) return '热点观察';
   return '暂不创作';
 }
