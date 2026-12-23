@@ -20,6 +20,11 @@ test('可见事实只核对展示字段，保留单位、版本、链接、披�
   assert.deepEqual(auditVisibleFacts({title:'5–10%'},'5 至 10 %',1),[]);
   assert.equal(auditVisibleFacts({title:'5–10%'},'8–10%',1)[0].code,'VISIBLE_FACT_MISSING');
   assert.equal(auditVisibleFacts({title:'-20%'},'20%',1)[0].code,'VISIBLE_FACT_MISSING');
+  for (const visible of ['25%-27%','25%–27%','25%—27%','25% 至 27%','25% 到 27%']) {
+    assert.deepEqual(auditVisibleFacts({title:'25%-27%'},visible,3),[],visible);
+  }
+  assert.deepEqual(auditVisibleFacts({title:'25%-27%'},'25%–28%',3)[0].expected,['25-27%']);
+  assert.equal(auditVisibleFacts({title:'20%'},'−20%',1)[0].code,'VISIBLE_FACT_MISSING');
 });
 
 test('设计建议不请求修页，未知故障默认阻断', () => {

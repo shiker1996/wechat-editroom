@@ -56,10 +56,19 @@ export function displayStrings(value) {
     .flatMap(key => key in value ? displayStrings(value[key]) : []);
 }
 
+const units = '%|％|倍|万元|亿元|元|美元|万|亿|毫秒|秒|分钟|小时|天|年|GB|MB|TB|ms|个|次|人|家|项|款|条|页|台|张|岁|公里';
+const rangeFacts = new RegExp(`(?<![\\d.])([+-]?\\d+(?:\\.\\d+)?)\\s*(${units})?\\s*[-~–—至到]\\s*(\\d+(?:\\.\\d+)?)\\s*(${units})?`, 'gi');
 const keyFact = /https?:\/\/[^\s,;，。；、）)】]+|(?<![\d.])(?:[+-]?\d+(?:\.\d+)?\s*[-~–—至]\s*)?[+-]?(?:v?\d+(?:\.\d+){1,3}(?![\d.])|\d+)(?:\s*(?:%|倍|万元|亿元|元|美元|万|亿|毫秒|秒|分钟|小时|天|年|GB|MB|TB|ms|个|次|人|家|项|款|条|页|台|张|岁|公里))?/gi;
-const normalize = text => text.normalize('NFKC').replace(/(\d),(?=\d{3}(?!\d))/g,'$1');
+const normalize = text => text.normalize('NFKC').replace(/(\d),(?=\d{3}(?!\d))/g,'$1').replace(/\u2212(?=\d)/g,'-');
+// “25%-27%”“25%–27%”“25% 至 27%”是同一个范围；先规范化，避免把范围分隔符当成后一个数的负号。
+function normalizeRangeFacts(text) {
+  return text.replace(rangeFacts, (raw, from, fromUnit, to, toUnit) => {
+    if (fromUnit && toUnit && fromUnit.toLowerCase() !== toUnit.toLowerCase()) return raw;
+    return `${from}-${to}${fromUnit || toUnit || ''}`;
+  });
+}
 function facts(text) {
-  return [...normalize(text).matchAll(keyFact)].map(([token]) => token.replace(/\s/g,'').replace(/^v(?=\d)/i,'').replace(/(\d)[~–—至](?=\d)/g,'$1-'))
+  return [...normalizeRangeFacts(normalize(text)).matchAll(keyFact)].map(([token]) => token.replace(/\s/g,'').replace(/^v(?=\d)/i,''))
     .filter(token => !/^\d{1,3}$/.test(token));
 }
 
