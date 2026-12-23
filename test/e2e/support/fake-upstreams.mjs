@@ -128,6 +128,9 @@ function discussionJson(payload) {
   const eventIds = (input.events || []).map((item) => item.event_id).filter(Boolean);
   const sourceId = event.sources?.[0]?.source_id || '';
   const signal = { statement: '固定采集结果具备可追踪的下游验证价值。', question: '采集结果是否真正进入最终产物？', source_ids: sourceId ? [sourceId] : [], writing_angles: ['验证采集到产物的完整链路'], thesis_seeds: ['自动化测试应检查最终交付结果。'] };
+  if (input.phase === 'mainline') return { mainlines: eventIds.map(id => ({
+    event_ids: [id], claim: '固定采集结果需要沿下游链路验证', evidence_basis: '固定来源与事件事实卡',
+  })) };
   if (input.phase === 'reader_screening') return {
     items: (input.events || []).map((item) => ({
       event_id: item.event_id,
@@ -142,8 +145,13 @@ function discussionJson(payload) {
       topic_group: 'E2E 固定主题',
     })),
   };
+  if (input.phase === 'expression_decision') return {
+    decisions: (input.angle_candidates || []).map((item) => ({
+      candidate_id: item.candidate_id, expression_format: 'article', format_reason: '需要解释完整链路',
+    })),
+  };
   if (String(input.phase || '').includes('topic_generation')) return {
-    topic_candidates: [{ candidate_title: '从固定采集到最终产物：如何验证主链路没有断', event_ids: eventIds.length ? [eventIds[0]] : [eventId], core_question: '改动后如何确认采集结果仍然进入最终内容产物？', angle: '用可复现夹具验证真实业务链路', thesis_seed: '端到端测试必须沿着真实数据流检查最终交付。', research_status: 'needs_review', evidence_source_ids: sourceId ? [sourceId] : [], target_reader: '维护内容流水线的开发者', click_reason: '想确认采集结果是否真的进入最终文章', title_hook: '采集到了，为什么文章候选却没出现？', reader_payoff: '可以沿这条固定链路快速定位交付断点', reader_entry_score: 16 }],
+    topic_candidates: [{ candidate_title: '从固定采集到最终产物：如何验证主链路没有断', event_ids: eventIds.length ? [eventIds[0]] : [eventId], mainline_id: 'ML-001', core_question: '改动后如何确认采集结果仍然进入最终内容产物？', angle: '用可复现夹具验证真实业务链路', thesis_seed: '端到端测试必须沿着真实数据流检查最终交付。', research_status: 'needs_review', evidence_source_ids: sourceId ? [sourceId] : [], target_reader: '维护内容流水线的开发者', click_reason: '想确认采集结果是否真的进入最终文章', title_hook: '采集到了，为什么文章候选却没出现？', reader_payoff: '可以沿这条固定链路快速定位交付断点', reader_entry_score: 16 }],
     event_coverage: eventIds.map((id) => ({ event_id: id, status: id === eventIds[0] ? 'covered' : 'uncovered', reason: id === eventIds[0] ? '' : '固定测试只选择文章事件' })),
   };
   return { items: [{ event_id: eventId, anomalies: [signal], interest_conflicts: [], divergence_directions: [signal] }], relations: [], topic_candidates: [] };
@@ -320,6 +328,7 @@ function jsonForRequest(payload, visualState) {
   if (/event-card|事件事实卡|classification_features/i.test(text)) return eventCardJson(payload);
   if (/脑暴输入规则|hotspot-brainstorm-explore/i.test(text)) return brainstormJson(payload);
   if (/hotspot-synthesis-provisional|综合复排/i.test(text)) return synthesisJson(payload);
+  if (/expression_decision|angle_candidates|表达形式决策/i.test(text)) return discussionJson(payload);
   if (/topic_generation|候选选题|研判素材|research_digest/i.test(text)) return discussionJson(payload);
   if (/discussion-research|事件研判报告|事件内研判/i.test(text)) return discussionJson(payload);
   if (/social-card-editorial|repository-card-storyboard|tool-cards|图文故事板/i.test(text)) return {

@@ -2,7 +2,7 @@ import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 56;
+export const WORKBENCH_SCHEMA_VERSION = 58;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -1127,6 +1127,27 @@ export function runDatabaseMigrations(db, migrateSchema) {
         );
       `);
       db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(56,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=57').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`CREATE TABLE IF NOT EXISTS radar_creative_notes(
+        event_id TEXT PRIMARY KEY, item_ids_json TEXT NOT NULL, content TEXT NOT NULL, updated_at INTEGER NOT NULL
+      )`);
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(57,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=58').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // 创作记录把用户填写的整体意图与系统生成的导入说明分开保存。
+      const columns = new Set(db.prepare('PRAGMA table_info(batches)').all().map((column) => column.name));
+      if (!columns.has('user_creative_intent')) db.exec("ALTER TABLE batches ADD COLUMN user_creative_intent TEXT NOT NULL DEFAULT ''");
+      if (!columns.has('selection_context')) db.exec("ALTER TABLE batches ADD COLUMN selection_context TEXT NOT NULL DEFAULT ''");
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(58,?)').run(new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

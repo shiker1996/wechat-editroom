@@ -550,7 +550,7 @@ export class Radar {
         .sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
       const valueStale=!!value&&value.eventDigest!==eventEvidenceDigest(event);
       const adjustment=value&&!valueStale?calibration.adjustment(value.category):0;
-      return {...event,value,valueStale,topics:topics.get(key)||[],feedback:feedbackRow?{verdict:feedbackRow.verdict,reason:feedbackRow.reason,updatedAt:feedbackRow.updated_at}:null,
+      return {...event,creativeNote:this.creativeNotesForEvent(event).map(row=>row.content).join('\n'),value,valueStale,topics:topics.get(key)||[],feedback:feedbackRow?{verdict:feedbackRow.verdict,reason:feedbackRow.reason,updatedAt:feedbackRow.updated_at}:null,
         followed:!!followed,newItems:newItems.map(item=>({id:item.id,title:item.title,url:item.url})),
         newProgress:newItems.length>0,progressKind,progressCount:newItems.length,linkedBatches,authored:linkedBatches.length>0,
         recommendScore:value&&!valueStale?Math.max(0,Math.min(100,value.score+adjustment)):null,
@@ -832,6 +832,29 @@ export class Radar {
     return {ok:true,id:topicId,selected:!!selected};
   }
 
+  creativeNotesForEvent(event){
+    const ids=new Set((event.items||[]).map(item=>Number(item.id)));
+    return this.db.prepare('SELECT * FROM radar_creative_notes ORDER BY updated_at DESC').all().filter(row=>{
+      if(row.event_id===String(event.id))return true;
+      try{return JSON.parse(row.item_ids_json).some(id=>ids.has(Number(id)));}catch{return false;}
+    });
+  }
+
+  saveCreativeNote(eventId,content){
+    if(typeof content!=='string'||content.length>4000)throw new Error('创作批注须为不超过 4000 字的文本');
+    const event=this._allEvents(this.now()).events.find(item=>String(item.id)===String(eventId));
+    if(!event)throw new Error('事件不存在或已超出分析范围');
+    const previous=this.creativeNotesForEvent(event);
+    this.db.exec('BEGIN');
+    try{
+      for(const row of previous)this.db.prepare('DELETE FROM radar_creative_notes WHERE event_id=?').run(row.event_id);
+      if(content.trim())this.db.prepare('INSERT INTO radar_creative_notes(event_id,item_ids_json,content,updated_at) VALUES(?,?,?,?)')
+        .run(String(event.id),JSON.stringify(event.items.map(item=>item.id)),content.trim(),this.now());
+      this.db.exec('COMMIT');
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+    return {ok:true,eventId:String(event.id),content:content.trim()};
+  }
+
   feedback(eventId,verdict,reason=''){
     const key=String(eventId);
     if(!['useful','not_interested','clear'].includes(verdict))throw new Error('反馈选项无效');
@@ -919,6 +942,7 @@ export class Radar {
           publishedAt:new Date(Number(row.published??row.first_seen??now)).toISOString(),
           summary:String(row.summary||'').trim(),curatedSelection:true,
           radarEventId:String(eventId),radarEventTitle:eventTitle,
+          radarCreativeNote:this.creativeNotesForEvent({id:eventId,items:[{id}]}).map(row=>row.content).join('\n'),
           radarEventDisplayTitle:eventById.get(String(eventId))?.eventCard?.conclusion||eventTitle,
           radarTopic:topic?{title:topic.title,thesis:topic.thesis,angle:topic.angle,readerBenefit:topic.readerBenefit||'',format:topic.format||''}:null,
           radarOrigins:(row.origins||[]).map(origin=>({source:origin.source,label:origin.label,role:origin.role})),

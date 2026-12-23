@@ -103,7 +103,7 @@ const jobNoticeState = new Map();
 let jobNoticeTimer = null;
 // 浏览器前进/后退触发 go 时不重复压栈
 let navigatingFromHistory = false;
-const moduleVersion = "20261222-radar-overview-dedupe-1";
+const moduleVersion = "20261222-record-workspace-2";
 
 const titles = {
   radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览",
@@ -130,6 +130,7 @@ async function go(route) {
   const normalizedRoute = rawView === "models" ? "logs" : rawRoute;
   if (!(view in titles)) return;
   const navigationId = ++navigationSequence;
+  window.__navigationSequence = navigationId;
   window.desktopBridge?.trace?.({ stage: "route-start", id: navigationId, route: normalizedRoute, view });
   try {
     await loadViewStyles(view);
@@ -160,6 +161,11 @@ async function go(route) {
   // 桌面端侧栏是单开工作区：当前页面所属工作区始终可见，其余工作区收起。
   $$(".nav-group").forEach((group) => { group.open = Boolean(activeNavItem && group.contains(activeNavItem)); });
   const sectionId = viewSectionAliases[view] ? viewSectionAliases[view] : `view-${view}`;
+  if (view !== "dashboard") {
+    document.getElementById("record-detail")?.replaceChildren();
+    const workspace = document.getElementById("record-workspace");
+    if (workspace) workspace.hidden = true;
+  }
   $$(".view").forEach((item) => item.classList.toggle("active", item.id === sectionId));
   document.getElementById("page-title").textContent = titles[view];
   // 主视图共享同一个文档滚动容器。进入新视图时必须从页面顶部开始，
@@ -208,7 +214,6 @@ function tick() {
     year: "numeric", month: "long", day: "numeric", weekday: "short",
     hour: "2-digit", minute: "2-digit",
   }).format(now);
-  document.getElementById("today-label").textContent = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric" }).format(now);
 }
 
 // 对齐到下一分钟边界再刷新，避免固定间隔轮询让分钟显示滞后/漂移
@@ -469,7 +474,8 @@ function bindGlobal() {
       return;
     }
     state.activeBatchId = value;
-    await go(current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);
+    await go(current === "dashboard" && value ? `dashboard/record/${encodeURIComponent(value)}`
+      : current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);
   });
   document.getElementById("rail-toggle")?.addEventListener("click", toggleRail);
   document.getElementById("mobile-rail-toggle")?.addEventListener("click", () => {

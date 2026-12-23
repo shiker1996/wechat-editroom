@@ -115,64 +115,8 @@
     </header>
 
     <section class="view" id="view-dashboard">
-      <section class="panel creator-resume-panel" aria-labelledby="creator-resume-heading">
-        <div class="panel-head"><div><h2 id="creator-resume-heading">继续创作</h2><small>当前创作记录文稿、待处理图文与选题入口</small></div><button type="button" class="text-button" data-go="editor">打开文章编辑器 →</button></div>
-        <div id="dashboard-resume" class="creator-resume-list" aria-live="polite"><p class="muted">正在读取文稿…</p></div>
-        <div id="dashboard-social-resume" class="creator-resume-list" aria-live="polite"></div>
-        <div id="dashboard-pool-summary" class="dashboard-pool-summary" hidden></div>
-        <div class="creator-quick-links"><button type="button" class="outline-button" data-go="overview">选题总览</button><button type="button" class="outline-button" data-go="overview/social">图文选题</button><button type="button" class="outline-button" data-go="material-inbox">查看素材箱</button><button type="button" class="outline-button" data-open-quick-material>快速记素材</button></div>
-      </section>
-      <section class="home-primary reveal" aria-labelledby="dashboard-heading">
-        <div class="home-primary-head"><div><span class="kicker">TODAY'S WORKSPACE</span><time id="today-label"></time></div><span class="home-save-state"><i></i>本机工作区</span></div>
-        <div class="home-primary-body">
-          <div class="home-primary-copy">
-            <span class="home-status-line"><i id="dashboard-status-dot"></i><b id="dashboard-status">未开始</b></span>
-            <h2 id="dashboard-heading"><span id="dashboard-batch-title">今天的编辑任务</span></h2>
-            <p id="dashboard-brief">正在读取当前创作记录和待办状态。</p>
-            <div class="home-primary-actions">
-              <button class="ink-button" id="dashboard-primary-action">去热点雷达开始创作 →</button>
-              <button class="text-button" data-go="hotspots">历史热点</button>
-            </div>
-          </div>
-          <div class="home-progress" aria-label="当前创作记录的阶段进度">
-            <span title="按当前所处阶段估算，不是任务完成数">阶段进度</span><strong id="dashboard-progress">0%</strong>
-            <div class="home-progress-track"><i id="dashboard-progress-fill"></i></div>
-            <small id="dashboard-batch-meta">尚未建立创作记录</small>
-          </div>
-        </div>
-      </section>
-
-      <section class="home-summary reveal delay-1" id="metrics" aria-label="今日摘要"></section>
-
-      <div class="home-workspace-grid">
-        <section class="panel home-task-panel reveal delay-1" aria-labelledby="attention-heading">
-          <div class="panel-head"><div><span class="kicker">NEXT ACTIONS</span><h3 id="attention-heading">下一步</h3></div><small>选择一项继续</small></div>
-          <div class="home-task-list" id="dashboard-attention"></div>
-        </section>
-        <section class="panel home-batch-panel reveal delay-2" aria-labelledby="latest-heading">
-          <div class="panel-head"><div><span class="kicker">CURRENT RECORD</span><h3 id="latest-heading">当前创作记录</h3></div><button class="text-button" data-go="batches">管理记录 →</button></div>
-          <div id="latest-batch" class="empty-state">还没有创作记录，先建立今天的编辑任务。</div>
-        </section>
-      </div>
-
-      <details class="creator-operations"><summary>运行状态与生产效率</summary>
-      <section class="efficiency-board reveal delay-2" aria-labelledby="efficiency-heading">
-        <div class="attention-head"><div><span class="kicker">PRODUCTION FEEDBACK</span><h3 id="efficiency-heading">内部生产效率</h3></div><small>基于当前创作记录真实运行记录</small></div>
-        <div class="efficiency-grid" id="dashboard-efficiency"></div>
-        <p class="efficiency-insight" id="efficiency-insight"></p>
-      </section>
-
-      <div class="home-support-grid">
-        <section class="panel reveal delay-2" aria-labelledby="sources-heading">
-          <div class="panel-head"><div><span class="kicker">SOURCE HEALTH</span><h3 id="sources-heading">采集源状态</h3></div><button class="text-button" data-go="sources">管理 →</button></div>
-          <div id="source-health" class="source-list"></div>
-        </section>
-        <section class="panel reveal delay-3" aria-labelledby="activity-heading">
-          <div class="panel-head"><div><span class="kicker">RECENT ACTIVITY</span><h3 id="activity-heading">最近活动</h3></div><small>最近的工作记录</small></div>
-          <div class="home-activity-list" id="dashboard-recent-activity"></div>
-        </section>
-      </div>
-      </details>
+      <div id="record-workspace" class="record-workspace" hidden><div id="record-detail"></div></div>
+      <div id="record-empty" class="panel" hidden><h2>暂无创作记录</h2><p>从热点雷达选择事件，建立创作记录并开始研判。</p><button type="button" class="primary-button" data-go="radar">去热点雷达</button><button type="button" class="outline-button" data-go="batches">管理记录</button></div>
     </section>
 
     <section class="view" id="view-overview">
@@ -1110,7 +1054,7 @@
         <label>创作日期<input name="date" type="date"></label>
         <label>创作记录名称<input name="title" placeholder="可留空，按首个选题自动命名"></label>
       </div>
-      <label>补充备注（可选）<textarea name="note" rows="2" placeholder="可留空；选题标题、命题、角度与雷达事件会自动带入记录备注"></textarea></label>
+      <label>补充创作思路（可选）<textarea name="note" rows="2" placeholder="可填写补充评论、关注点或希望展开的角度"></textarea></label>
       <p class="curated-batch-impact" id="curated-batch-impact"></p>
       <div class="modal-actions"><button type="button" class="ghost-button" data-close-curated-dialog>取消</button><button type="submit" class="primary-button">建立创作记录并导入</button></div>
     </form>
@@ -1149,6 +1093,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261222-radar-overview-dedupe-1"></script>
+  <script type="module" src="/src/main.js?v=20261222-record-workspace-2"></script>
 </body>
 </html>

@@ -117,6 +117,7 @@ test('雷达研判把同一项目的工具介绍与分析角度分别入池', as
 - [S1] 项目仓库｜${url}｜摘要：工具发布事实
 `;
   const topic = { event_ids: [events[0].event_id], target_reader: '开发者', click_reason: '判断是否使用',
+    mainline_id: 'ML-001',
     title_hook: '开发者工具', reader_payoff: '核对使用条件', reader_entry_score: 16,
     material_ids: [`RM-discussion_report-${events[0].event_id}`], timeliness_status: 'current',
     freshness_date: date, freshness_basis: '近期发布', freshness_source_ids: [`hotspot:${hotspot.id}`],
@@ -125,14 +126,25 @@ test('雷达研判把同一项目的工具介绍与分析角度分别入池', as
   for (let step = 0; state.status === 'pending' && step < 12; step++) {
     let output;
     if (state.stageId === 'discussion-research.single_event') output = report;
+    else if (state.stageId === 'discussion-research.mainline') output = { mainlines: [
+      { event_ids: [events[0].event_id], claim: '工具发布后需要验证使用条件', evidence_basis: '项目仓库' }] };
     else if (state.stageId === 'discussion-research.topic_generation') output = { topic_candidates: [
       { ...topic, candidate_title: '开发者工具怎么使用', core_question: '如何开始使用？', angle: '操作入口',
-        thesis_seed: '先核对使用条件', expression_format: 'tool_cards', repository_url: url, format_reason: '介绍工具用途' },
+        thesis_seed: '先核对使用条件' },
       { ...topic, candidate_title: '开发者工具如何验证可用性', core_question: '如何验证可用性？', angle: '验证成本',
-        thesis_seed: '验证实际使用成本', expression_format: 'article', format_reason: '需要深入解释' },
+        thesis_seed: '验证实际使用成本' },
       { ...topic, candidate_title: '开发者工具发布了哪些功能', core_question: '发布了哪些功能？', angle: '发布事实',
-        thesis_seed: '梳理已公布功能', expression_format: 'event_cards', format_reason: '适合事实图解' },
-    ], event_coverage: [{ event_id: events[0].event_id, status: 'covered', candidate_indexes: [1, 2, 3] }] };
+        thesis_seed: '梳理已公布功能' },
+      { ...topic, candidate_title: '缺少形式决策的角度', core_question: '这个角度是否应发表？', angle: '尚未决策',
+        thesis_seed: '形式未确定前不得入池' },
+    ], event_coverage: [{ event_id: events[0].event_id, status: 'covered', candidate_indexes: [1, 2, 3, 4] }] };
+    else if (state.stageId === 'discussion-research.expression_decision') output = { decisions: [
+      { candidate_id: 'MR-T-001', expression_format: 'tool_cards', format_reason: '介绍工具用途', repository_url: url,
+        value_dimensions: { reader_value: 80, evidence: 80, account_fit: 80, practical_use: 80, usability: 80 }, value_reason: '仓库可核对' },
+      { candidate_id: 'MR-T-002', expression_format: 'article', format_reason: '需要深入解释' },
+      { candidate_id: 'MR-T-003', expression_format: 'event_cards', format_reason: '适合事实图解',
+        value_dimensions: { reader_value: 80, evidence: 80, account_fit: 80, visual_clarity: 80 }, value_reason: '功能清单可图解' },
+    ] };
     else if (state.stageId === 'project-reader-value') output = { results: [] };
     else if (state.stageId === 'hotspot-brainstorm-explore') output = { items: [{ candidateId: 'C001', status: 'PASS',
       angle: '验证成本', thesis: '核对实际使用成本', hypotheses: [{ claim: '工具可供试用', support: '公开文档', verify: '核查文档' }],
@@ -149,4 +161,15 @@ test('雷达研判把同一项目的工具介绍与分析角度分别入池', as
   assert.ok(store.listCandidates(batch.id, 'article').length > 0);
   assert.ok(store.listCandidates(batch.id, 'social_cards').some(item => item.output_mode === 'wechat-tool-cards'));
   assert.ok(store.listCandidates(batch.id, 'social_cards').some(item => item.output_mode === 'wechat-event-cards'));
+  assert.equal(store.listCandidates(batch.id, 'social_cards').length, 2);
+  const decisions = JSON.parse(fs.readFileSync(path.join(dir, 'creative-expression-decisions.json'), 'utf8'));
+  assert.equal(decisions.decisions.length, 3);
+  assert.deepEqual(decisions.audit.missing, ['MR-T-004']);
+  const recommendations = JSON.parse(fs.readFileSync(path.join(dir, 'creative-recommendations.json'), 'utf8'));
+  assert.equal(recommendations.schema_version, 3);
+  assert.equal(recommendations.stage, 'unified-creative-recommendation');
+  const undecided = recommendations.items.find(item => item.title === '缺少形式决策的角度');
+  assert.ok(undecided);
+  assert.equal(undecided.format, '');
+  assert.equal(undecided.recommended, false);
 });

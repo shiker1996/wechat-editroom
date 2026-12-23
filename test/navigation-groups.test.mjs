@@ -110,8 +110,8 @@ test('选题总览聚合双池完整功能，独立池页与创作记录事件�
   assert.doesNotMatch(main, /"social-topics": "\.\/views\/topics\.js"/);
   assert.doesNotMatch(main, /"social-topics": "图文选题池"/);
   assert.match(main, /retiredViewRoutes = \{ topics: "overview", "social-topics": "overview\/social", "overview\/events": "overview" \}/);
-  assert.match(html, /data-go="overview">选题总览<\/button>/);
-  assert.match(html, /data-go="overview\/social">图文选题<\/button>/);
+  assert.match(html, /data-view="overview"/);
+  assert.doesNotMatch(drawer, /查看选题总览|管理记录/);
   assert.doesNotMatch(html, /data-go="overview">发现热点/);
   assert.doesNotMatch(html, /data-go="overview\/events"/);
   assert.doesNotMatch(html, />创作记录事件</);
@@ -144,9 +144,8 @@ test('选题总览聚合双池完整功能，独立池页与创作记录事件�
   assert.match(topics, /data-social-ranking-add/);
   assert.match(topics, /data-remove-track/);
   assert.match(topics, /data-topic-research/);
-  assert.match(batches, /data-batch-overview="\$\{escapeHtml\(batch\.id\)\}"[^>]*>查看选题总览/);
-  assert.match(drawer, /const overviewJump = event\.target\.closest\("\[data-batch-overview\]"\);[\s\S]*?state\.activeBatchId = overviewJump\.dataset\.batchOverview;[\s\S]*?window\.go\("overview"\);[\s\S]*?return;/);
-  assert.match(drawer, /const overviewJump = '<button type="button" class="ghost-button" data-view-research[^>]*>查看选题总览/);
-  assert.match(drawer, /if \(event\.target\.closest\("\[data-view-research\]"\)\)[\s\S]*?\$\(["']#batch-drawer["']\)\.close\(\);[\s\S]*?window\.go\("overview"\);/);
-  assert.match(drawer, /finishedResearch[\s\S]*?await window\.go\("overview"\)/);
+  assert.match(batches, /data-batch-overview="\$\{escapeHtml\(batch\.id\)\}"[^>]*>打开创作记录/);
+  assert.match(drawer, /const overviewJump = event\.target\.closest\("\[data-batch-overview\]"\);[\s\S]*?state\.activeBatchId = overviewJump\.dataset\.batchOverview;[\s\S]*?window\.go\(`dashboard\/record\//);
+  assert.doesNotMatch(drawer, /data-view-research|查看选题总览/);
+  assert.match(drawer, /finishedResearch[\s\S]*?dashboard\/record\//);
 });

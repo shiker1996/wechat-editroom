@@ -199,3 +199,14 @@ test('阶段3研判失败优先以阶段3模式重试并在成功后解决',asyn
   assert.equal(calls,1);assert.deepEqual(response.result,{candidates:3});
   assert.equal(store.getPipelineFailure(failure.id).status,'resolved');
 });
+
+test('表达形式决策失败也沿用阶段3快照重试并在成功后解决',async t=>{
+  const {root,store}=workspace(t);const batch=store.createBatch({date:'2026-08-11',title:'形式决策重试'});
+  const failure=store.recordPipelineFailure({batchId:batch.id,stage:'research',objectType:'stage',objectKey:'stage:research',
+    title:'事件研判',errorCode:'invalid_model_output',errorMessage:'讨论研判第expression_decision阶段模型输出无效：JSON 无效',
+    detail:{phase:'expression_decision',skippable:false}});
+  let calls=0;await retryPipelineFailure({failureId:failure.id,batchId:batch.id,provider:'deepseek',store,gateway:{},
+    config:{workspaceRoot:root},researchRunner:async(input)=>{calls+=1;assert.equal(input.resumeFrom,'topic_generation');return {candidates:2};}});
+  assert.equal(calls,1);
+  assert.equal(store.getPipelineFailure(failure.id).status,'resolved');
+});

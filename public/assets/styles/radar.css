@@ -455,6 +455,7 @@
 #radar-event-drawer .radar-drawer-nav-btn.is-active small { background: rgba(255,255,255,.16); color: var(--white); }
 
 #radar-event-drawer .radar-drawer-section { padding: 25px 0 23px; border-bottom: 1px solid var(--line); scroll-margin-top: 112px; }
+#radar-event-drawer [data-creative-note-form] textarea { display: block; width: 100%; box-sizing: border-box; margin: 10px 0; resize: vertical; }
 #radar-event-drawer .radar-drawer-section:last-child { border-bottom: 0; padding-bottom: 8px; }
 #radar-event-drawer .radar-drawer-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
 #radar-event-drawer .radar-drawer-section-head h4 { margin: 3px 0 0; color: var(--ink-strong); font: 700 19px/1.35 var(--display); letter-spacing: -.015em; }

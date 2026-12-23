@@ -152,8 +152,8 @@ export class Store {
 
 
 
-  createBatch({ date, title, note = '', batchType = 'regular', requestedTracks = ['article'], curationMode = '' }) {
-    const id = this.repositories.batches.create({ date, title, note, batchType, requestedTracks, curationMode });
+  createBatch({ date, title, note = '', userCreativeIntent, selectionContext = '', batchType = 'regular', requestedTracks = ['article'], curationMode = '' }) {
+    const id = this.repositories.batches.create({ date, title, note, userCreativeIntent, selectionContext, batchType, requestedTracks, curationMode });
     return this.getBatch(id);
   }
 
