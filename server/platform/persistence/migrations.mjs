@@ -2,7 +2,7 @@ import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 58;
+export const WORKBENCH_SCHEMA_VERSION = 59;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -1148,6 +1148,17 @@ export function runDatabaseMigrations(db, migrateSchema) {
       if (!columns.has('user_creative_intent')) db.exec("ALTER TABLE batches ADD COLUMN user_creative_intent TEXT NOT NULL DEFAULT ''");
       if (!columns.has('selection_context')) db.exec("ALTER TABLE batches ADD COLUMN selection_context TEXT NOT NULL DEFAULT ''");
       db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(58,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=59').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`CREATE TABLE IF NOT EXISTS radar_item_identities(
+        identity TEXT PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES radar_items(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS radar_item_identities_item ON radar_item_identities(item_id);`);
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(59,?)').run(new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

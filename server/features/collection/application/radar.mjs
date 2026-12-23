@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CollectionRunner } from './collection-runner.mjs';
 import { canonicalCollectedUrl } from '../domain/collection-quality.mjs';
+import { radarItemIdentities, backfillRadarItemIdentities, findRadarItem } from '../domain/radar-item-identity.mjs';
 import { planRepoDiscoveryQueries } from '../llm/repo-discovery.mjs';
 import { createBuiltinCollectorRegistry } from '../../../platform/collectors/builtin-registry.mjs';
 import { createCollectorRuntime } from '../../../platform/collectors/runtime-registry.mjs';
@@ -117,6 +118,7 @@ export class Radar {
     this.batchBusy = batchBusy;
     this.db = store.db;
     initDetails(this.db);
+    backfillRadarItemIdentities(this.db);
     this.config = options.config || {};
     this.detailFetcher = options.detailFetcher || fetchUrlContent;
     this.sources = store.repositories.collectionSources;
@@ -210,7 +212,9 @@ export class Radar {
     });
     if(roleOption)this.db.prepare('UPDATE radar_schedule SET role=? WHERE source=?').run(roleOption,source);
     const insert=this.db.prepare('INSERT OR IGNORE INTO radar_items(url,title,summary,published,first_seen,last_seen,role_override) VALUES(?,?,?,?,?,?,?)');
-    const update=this.db.prepare("UPDATE radar_items SET last_seen=?,published=coalesce(published,?),summary=CASE WHEN length(summary) < length(?) THEN ? ELSE summary END WHERE url=? RETURNING id");
+    const update=this.db.prepare("UPDATE radar_items SET last_seen=?,published=coalesce(published,?),summary=CASE WHEN length(coalesce(summary,'')) < length(?) THEN ? ELSE summary END WHERE id=?");
+    const remember=this.db.prepare('INSERT OR IGNORE INTO radar_item_identities(identity,item_id) VALUES(?,?)');
+    const byUrl=this.db.prepare('SELECT id FROM radar_items WHERE url=?');
     const origin=this.db.prepare('INSERT OR REPLACE INTO radar_origins VALUES(?,?,?)');
     const metrics=this.db.prepare(`INSERT INTO radar_hn VALUES(?,?,?,?,?)
       ON CONFLICT(item_id) DO UPDATE SET story=excluded.story,points=excluded.points,
@@ -221,8 +225,15 @@ export class Radar {
     this.db.exec('SAVEPOINT radar_save');
     try {
       for(const entry of prepared){
-        added+=insert.run(entry.url,entry.title,entry.summary,entry.published,now,now,entry.role).changes;
-        const {id}=update.get(now,entry.published,entry.summary,entry.summary,entry.url);
+        const keys=radarItemIdentities(entry.url,source,entry.row);
+        let id=findRadarItem(this.db,source,entry,keys);
+        if(id==null){
+          const inserted=insert.run(entry.url,entry.title,entry.summary,entry.published,now,now,entry.role);
+          added+=inserted.changes;
+          id=byUrl.get(entry.url).id;
+        }
+        update.run(now,entry.published,entry.summary,entry.summary,id);
+        for(const key of keys)remember.run(key,id);
         if(entry.role)this.db.prepare('UPDATE radar_items SET role_override=? WHERE id=?').run(entry.role,id);
         origin.run(id,source,String(label||canonical?.label||source));
         const row=entry.row;
