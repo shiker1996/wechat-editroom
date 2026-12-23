@@ -11,7 +11,7 @@ const MAX_BYTES=10_000_000;
 const ALLOWED_EXTENSIONS=new Set(['.mjs','.json','.md','.txt','.py','.ps1']);
 const SOURCE_TYPES=new Set(['trusted-repository','reviewed-package']);
 const RISK_LEVELS=new Set(['read-only','local-write','network-read','external-write']);
-const ALLOWED_RUNTIME_DEPENDENCIES=new Set(['puppeteer','@aws-sdk/client-s3']);
+const ALLOWED_RUNTIME_DEPENDENCIES=new Set(['puppeteer','elkjs','@aws-sdk/client-s3']);
 
 function locations(root){
   return {

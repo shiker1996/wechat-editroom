@@ -155,7 +155,7 @@ export async function planArticleVisuals({ articleDesign, gateway, provider, bat
     messages,
   });
   let plan=normalizeVisualPlan(parseJson(result), markdown, factBase);
-  if(plan.placements.some((item)=>!item.complexity.mobileReady)){
+  if(plan.placements.some(item=>item.type==='echarts' && !item.complexity.mobileReady)){
     const retry=await gateway.complete({
       provider,purpose:'article-visual-plan-mobile-retry',batchId,candidateId,jsonMode:true,maxOutputTokens,
       messages:[
@@ -164,11 +164,13 @@ export async function planArticleVisuals({ articleDesign, gateway, provider, bat
         {role:'user',protected:true,content:resolvePrompt('articles.visual-planner-mobile-retry').text},
       ],
     });
-    plan=normalizeVisualPlan(parseJson(retry),markdown,factBase);
+    const replacement=normalizeVisualPlan(parseJson(retry),markdown,factBase);
+    plan.placements=plan.placements.filter(item=>item.type==='mermaid').concat(replacement.placements.filter(item=>item.type==='echarts')).slice(0,3);
   }
-  const rejected=plan.placements.filter((item)=>!item.complexity.mobileReady);
+  for(const item of plan.placements) if(item.type==='mermaid' && !item.complexity.mobileReady) item.complexity.requiresRenderReview=true;
+  const rejected=plan.placements.filter(item=>item.type==='echarts' && !item.complexity.mobileReady);
   if(rejected.length){
-    plan.placements=plan.placements.filter((item)=>item.complexity.mobileReady);
+    plan.placements=plan.placements.filter(item=>item.complexity.mobileReady || item.type==='mermaid');
     plan.rejections=[...(plan.rejections||[]),'移动端复杂度返工后仍超限'];
     plan.summary=plan.placements.length
       ? `${plan.summary}；另有 ${rejected.length} 张超限图已隐藏`

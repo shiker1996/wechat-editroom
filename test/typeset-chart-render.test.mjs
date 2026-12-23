@@ -25,6 +25,7 @@ test('mermaid 围栏渲染为 PNG 并替换为图片引用', { timeout: 120000 }
   fs.writeFileSync(input, '# 测试\n\n正文。\n\n```mermaid\ngraph TD\n  A[开始] --> B[结束]\n```\n\n尾部。\n', 'utf8');
   const { stdout } = await execFileAsync(process.execPath, [MERMAID_SCRIPT, input, output], { windowsHide: true, timeout: 120000 });
   const report = JSON.parse(stdout.trim().split(/\r?\n/).at(-1));
+  assert.ok(['editorial','connected'].includes(report.quality[0].layout));
   assert.equal(report.converted, 1);
   assert.deepEqual(report.failed, []);
   const result = fs.readFileSync(output, 'utf8');
