@@ -3,13 +3,26 @@
 # 用法: scripts/runtime/stop-workbench.sh [--port 4317]
 set -e
 cd "$(dirname "$0")/../.."
-PORT=4317
+PORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --port|-p) PORT="$2"; shift 2 ;;
     *) echo "未知参数: $1" >&2; exit 2 ;;
   esac
 done
+
+if [ -z "$PORT" ]; then
+  NODE_PATH=$(command -v node || true)
+  if [ -z "$NODE_PATH" ]; then
+    for candidate in .node-runtime/node-v*/bin/node .node-runtime/node-v*/node.exe; do
+      if [ -x "$candidate" ]; then NODE_PATH="$candidate"; break; fi
+    done
+  fi
+  if [ -z "$NODE_PATH" ]; then echo '需要 Node.js 读取配置端口，或使用 --port 指定端口。' >&2; exit 1; fi
+  PORT=$("$NODE_PATH" scripts/runtime/resolve-workbench-port.mjs)
+fi
+case "$PORT" in ''|*[!0-9]*) echo '端口必须为 1–65535 的整数。' >&2; exit 2 ;; esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then echo '端口必须为 1–65535 的整数。' >&2; exit 2; fi
 
 # 读取与 Windows RSSHub 停止脚本相同的 pidFile/baseUrl 配置；没有 Node 时退回默认值。
 RSSHUB_PID_FILE="data/rsshub.pid"

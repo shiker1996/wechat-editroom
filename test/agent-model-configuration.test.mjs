@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
+import { readFileSync } from 'node:fs';
 import { executeJianziTool, JIANZI_TOOLS } from '../scripts/agent-integration/tools.mjs';
+
+const { version: appVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 function clientFixture() {
   const calls = [];
   const client = {
     async get(path) {
       calls.push(['get', path]);
-      if (path.includes('/health')) return { appVersion: '1.1.6' };
+      if (path.includes('/health')) return { appVersion };
       if (path.endsWith('/catalog')) return { items: [
         { type: 'model-connection', id: 'test', state: { configured: true, values: { apiKey: '__configured__' } } },
         { type: 'system', id: 'workbench', state: {} },

@@ -23,10 +23,10 @@ function saveRadarItem(radar, index) {
   }]);
 }
 
-test('数据库 v58 支持创作批次模式且不改变普通批次默认值', (t) => {
+test('数据库支持创作批次模式且不改变普通批次默认值', (t) => {
   const { store } = setup(t);
-  assert.equal(WORKBENCH_SCHEMA_VERSION, 58);
-  assert.equal(store.db.prepare('SELECT MAX(version) version FROM schema_migrations').get().version, 58);
+  assert.equal(WORKBENCH_SCHEMA_VERSION, 59);
+  assert.equal(store.db.prepare('SELECT MAX(version) version FROM schema_migrations').get().version, 59);
   const columns = new Set(store.db.prepare('PRAGMA table_info(batches)').all().map((column) => column.name));
   assert.equal(columns.has('user_creative_intent'), true);
   assert.equal(columns.has('selection_context'), true);
