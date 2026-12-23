@@ -257,7 +257,7 @@ function radarValueJson(payload) {
     const good = String(event.title).includes('桌面助手');
     return good
       ? { eventId: event.eventId, audienceFit: 90, usefulness: 85, informationGain: 80, differentiation: 75, evidenceAccess: 70, historyNovelty: 80, formatFit: 85, category: 'AI产品', format: '文章', reason: '直接服务核心开发者读者，可以据公开信息完成验证' }
-      : { eventId: event.eventId, audienceFit: 40, usefulness: 35, informationGain: 30, differentiation: 30, evidenceAccess: 40, historyNovelty: 30, formatFit: 40, category: '商业变化', format: '文章', reason: '与当前核心内容支柱的关联较弱' };
+      : { eventId: event.eventId, audienceFit: 65, usefulness: 65, informationGain: 60, differentiation: 60, evidenceAccess: 60, historyNovelty: 55, formatFit: 65, category: '商业变化', format: '文章', reason: '面向商业变化读者有一定参考价值，适合作为可以创作的辅助选题' };
   }) };
 }
 
