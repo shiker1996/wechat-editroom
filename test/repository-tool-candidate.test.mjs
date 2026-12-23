@@ -4,6 +4,9 @@ import { supplementRepositoryToolCandidates } from '../server/features/research/
 import { resolveTopicExpression } from '../server/features/research/domain/topic-expression-routing.mjs';
 import { buildUnifiedCreativeRecommendations } from '../server/features/research/domain/creative-recommendation.mjs';
 import { materializeStableEvents } from '../server/features/research/domain/event-resolution-shadow.mjs';
+import { Store } from '../server/platform/core/store.mjs';
+import { createCandidateSelectionService } from '../server/features/research/application/store-service-factory.mjs';
+import { persistSocialExpressions } from '../server/features/research/application/persist-topic-expressions.mjs';
 
 const repository = {
   repository: 'anomalyco/blood', sourceUrl: 'https://github.com/anomalyco/blood', evidenceStatus: 'ready',
@@ -72,4 +75,29 @@ test('稳定事件装配保留仓库来源 URL，工具图文路由不会因丢�
   const route = resolveTopicExpression(added.candidates[0].topic_candidate, added.candidates[0].articles);
   assert.equal(route.format, 'tool_cards');
   assert.equal(route.repositoryUrl, repository.sourceUrl);
+});
+
+test('创作型图文评分明细随候选入池持久化，供 API 与卡片展示', () => {
+  const store = new Store(':memory:', { candidateSelectionServiceFactory:
+    ({ db, repositories, candidateQueries }) => createCandidateSelectionService(db, repositories, candidateQueries) });
+  try {
+    const batch = store.createBatch({ date: '2026-12-23', title: '评分明细', curationMode: 'radar', requestedTracks: ['social_cards'] });
+    store.addHotspots(batch.id, 'radar-curated', [{ sourceKey: 'radar:1', title: 'Blood', url: repository.sourceUrl }]);
+    const hotspot = store.getBatch(batch.id).hotspots[0];
+    const scoring = { score: 72.9, version: 'creative-v1', weights: { reader_value: .2, evidence: .2, account_fit: .15, practical_use: .3, usability: .15 },
+      parts: { reader_value: 70, evidence: 85, account_fit: 75, practical_use: 72, usability: 60 } };
+    const item = { id: 'evidence-tool:E-BLOOD', candidate_id: 'evidence-tool:E-BLOOD', title: 'Blood 工具图文', angle: '测试角度', thesis: '测试命题' };
+    const route = { format: 'tool_cards', repositoryUrl: repository.sourceUrl, repositoryHotspotId: hotspot.id };
+    persistSocialExpressions({
+      store, batchId: batch.id, candidates: [item], routes: new Map([[item.id, route]]),
+      recommendations: new Map([[item.id, { id: item.id, score: 72.9, recommended: true, scoring }]]),
+    });
+    const [candidate] = store.listCandidates(batch.id, 'social_cards');
+    assert.equal(candidate.track_score, 72.9);
+    assert.equal(candidate.social_score.score.scoreModel, 'creative-v1');
+    assert.deepEqual(candidate.social_score.score.dimensions, scoring.parts);
+    assert.equal(candidate.social_score.score.finalScore, 72.9);
+    assert.match(candidate.social_selection_reason, /证据较充分/);
+    assert.match(candidate.social_selection_reason, /实用性明确/);
+  } finally { store.close(); }
 });

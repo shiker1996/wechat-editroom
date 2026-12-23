@@ -4,6 +4,7 @@ export function persistSocialExpressions({ store, batchId, candidates, routes, r
   const results = [];
   for (const item of candidates) {
     const route = routes.get(item.candidate_id);
+    const recommendation = recommendations.get(item.candidate_id) || null;
     if (!route || route.format === 'article') continue;
     const tool = route.format === 'tool_cards';
     const ids = tool ? [route.repositoryHotspotId] : (item.articles || []).map(article => article.hotspot_id);
@@ -25,7 +26,17 @@ export function persistSocialExpressions({ store, batchId, candidates, routes, r
       classification_reason: [route.reason, item.topic_candidate?.mainline, item.topic_candidate?.intent_reason].filter(Boolean).join('；'),
     });
     store.updateCandidateTrack(candidate.id, 'social_cards', { status: 'pooled', pool_role: role, output_mode: mode,
-      score: recommendations.get(item.candidate_id)?.score ?? null });
+      score: recommendation?.score ?? null });
+    const scoring = recommendation?.scoring || item.scoring;
+    if (scoring?.version === 'creative-v1' && scoring.parts) {
+      store.saveSocialScore(candidate.id, {
+        scoreModel: 'creative-v1', version: scoring.version,
+        dimensions: scoring.parts, weights: scoring.weights || {},
+        ...scoring.parts,
+        finalScore: Number.isFinite(Number(scoring.score)) ? Number(scoring.score) : Number(recommendation?.score ?? 0),
+        recommendation: recommendation?.recommended === true ? 'recommended' : 'not_recommended',
+      });
+    }
     const editorial = store.getCardEditorial(candidate.id);
     if (!editorial?.status || editorial.status === 'DISCUSS') {
       store.saveCardEditorial(candidate.id, { ...editorial, output_mode: mode, status: 'DISCUSS' });

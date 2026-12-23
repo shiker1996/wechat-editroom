@@ -57,6 +57,7 @@ flowchart LR
 ## 产物与验证
 
 - 持久化：工作台数据库 `radar_evidence_snapshots`；API 雷达事件响应包含 `evidence.status/version/sourceTypes/repositories/gaps`，创作记录热点 `raw_json.radarEvidence` 保存同一指纹摘要与 `repositoryMeta`。
+- 图文候选评分：`persistSocialExpressions` 将 `creative-v1` 的 `dimensions`、`weights`、`finalScore` 写入 `candidate_social_scores`；候选 API 返回 `social_score.score.scoreModel` 与完整分项，话题页按工具图文（读者/证据/账号/实用/易用）或事件图文（读者/证据/账号/视觉）展示，不再只显示总分。
 - 定向测试：`node --disable-warning=ExperimentalWarning --test test/radar-evidence.test.mjs test/radar-detail.test.mjs test/curated-radar-seeding.test.mjs test/project-reader-value.test.mjs test/research-social-only.test.mjs`。
 - 旧记录回填由 `ensureBatchRadarEvidence` 完成；仅更新证据字段，不清空人工锁定/成稿中的候选。
 

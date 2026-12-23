@@ -233,11 +233,18 @@ function renderCandidates(candidates, track = activeTrack()) {
         const social=item.social_score?.score||{};
         const eventProfile = social.scoreProfile === "event";
         const breaking=track==="article"?item.breaking_score:null;
-        const socialParts=social.scoreModel==='g_social-v1'
-          ? [['事实',social.factSupport],['视觉',social.visualPotential],['读者',social.readerValue],['清晰',social.contentClarity],['就绪',social.productionReadiness],['扣分',Number(social.saturationPenalty||0)+Number(social.riskPenalty||0)+Number(social.missingEvidencePenalty||0)],['G',social.finalScore]]
-          : (isEvent || eventProfile)
-            ? [['信息',social.informationDensity],['叙事',social.visualNarrative],['冲突',social.conflictEmotion],['时效',social.timeliness],['受众',social.audienceRelevance],['证据',social.evidenceCompleteness],['评分',social.finalScore ?? item.track_score]]
-            : [['工具',social.toolClarity],['场景',social.scenarioValue],['演示',social.demonstrability],['拆页',social.visualPotential],['收藏',social.saveSearchValue],['来源',social.sourceCompleteness],['事实扣',social.factGapPenalty],['权限扣',social.permissionRiskPenalty],['FIT',social.finalScore ?? item.track_score]];
+        const creative = social.scoreModel === 'creative-v1';
+        const creativeDims = social.dimensions && typeof social.dimensions === 'object' ? social.dimensions : social;
+        const creativeTotal = social.finalScore ?? item.track_score;
+        const socialParts=creative
+          ? (isEvent
+            ? [['读者',creativeDims.reader_value],['证据',creativeDims.evidence],['账号',creativeDims.account_fit],['视觉',creativeDims.visual_clarity],['FIT',creativeTotal]]
+            : [['读者',creativeDims.reader_value],['证据',creativeDims.evidence],['账号',creativeDims.account_fit],['实用',creativeDims.practical_use],['易用',creativeDims.usability],['FIT',creativeTotal]])
+          : social.scoreModel==='g_social-v1'
+            ? [['事实',social.factSupport],['视觉',social.visualPotential],['读者',social.readerValue],['清晰',social.contentClarity],['就绪',social.productionReadiness],['扣分',Number(social.saturationPenalty||0)+Number(social.riskPenalty||0)+Number(social.missingEvidencePenalty||0)],['G',social.finalScore]]
+            : (isEvent || eventProfile)
+              ? [['信息',social.informationDensity],['叙事',social.visualNarrative],['冲突',social.conflictEmotion],['时效',social.timeliness],['受众',social.audienceRelevance],['证据',social.evidenceCompleteness],['评分',social.finalScore ?? item.track_score]]
+              : [['工具',social.toolClarity],['场景',social.scenarioValue],['演示',social.demonstrability],['拆页',social.visualPotential],['收藏',social.saveSearchValue],['来源',social.sourceCompleteness],['事实扣',social.factGapPenalty],['权限扣',social.permissionRiskPenalty],['FIT',social.finalScore ?? item.track_score]];
         const socialChannel = String(item.output_mode||"").startsWith("xiaohongshu") ? "小红书" : "公众号";
         const customChannel = item.output_mode === "wechat-custom-cards" ? "公众号" : "小红书";
         const scoreStrip=track==='social_cards'
