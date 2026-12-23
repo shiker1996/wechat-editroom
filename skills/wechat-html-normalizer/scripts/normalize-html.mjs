@@ -56,8 +56,48 @@ try {
     if (/^https?:\/\//i.test(url)) request.abort();
     else request.continue();
   });
-  await page.goto(pathToFileURL(input).href, { waitUntil: 'networkidle0' });
-  await page.evaluate(async () => { if (document.fonts?.ready) await document.fonts.ready; });
+  await page.evaluateOnNewDocument(() => {
+    const settled = new WeakSet();
+    window.__normalizerSettledStylesheets = settled;
+    for (const event of ['load', 'error']) {
+      document.addEventListener(event, (e) => {
+        if (e.target instanceof HTMLLinkElement) settled.add(e.target);
+      }, true);
+    }
+  });
+  // The draft is local HTML. Network idleness can be delayed by scripts or
+  // blocked requests even after the DOM is ready for style computation.
+  await page.goto(pathToFileURL(input).href, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async () => {
+    const ready = (async () => {
+      const stylesheets = [...document.querySelectorAll('link[rel~="stylesheet" i]')];
+      await Promise.all(stylesheets.map((link) => new Promise((resolve) => {
+        if (link.sheet || window.__normalizerSettledStylesheets.has(link)) { resolve(); return; }
+        link.addEventListener('load', resolve, { once: true });
+        link.addEventListener('error', resolve, { once: true });
+      })));
+      // Trigger layout after stylesheets have loaded so fonts.ready covers them.
+      document.body?.getBoundingClientRect();
+      const images = [...document.images].filter((image) => {
+        try { return ['file:', 'data:', 'blob:'].includes(new URL(image.currentSrc || image.src, document.baseURI).protocol); }
+        catch { return false; }
+      });
+      await Promise.all([document.fonts?.ready, ...images.map((image) => new Promise((resolve) => {
+        image.loading = 'eager';
+        if (image.complete) { resolve(); return; }
+        image.addEventListener('load', resolve, { once: true });
+        image.addEventListener('error', resolve, { once: true });
+        if (image.complete) resolve();
+      }))]);
+    })();
+    let timer;
+    try {
+      await Promise.race([
+        ready,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Local styles, fonts or images did not become ready within 15 seconds.')), 15000); }),
+      ]);
+    } finally { clearTimeout(timer); }
+  });
 
   result = await page.evaluate(() => {
     const properties = [
