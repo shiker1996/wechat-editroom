@@ -22,7 +22,7 @@ test('批次早报执行标题、自然化、审阅与 SEO 完整阶段',()=>{
   assert.match(source,/mergeConfiguredGateIssues\(quality,configuredGate\)/);
   assert.doesNotMatch(source,/throw new Error\(`早报配置门禁未通过/);
   assert.match(source,/if\(!configuredGate\.pass\)\{/);
-  assert.match(source,/if\(visualPlanPath\)artifact\(store, batchId, '图表规划'/);
+  assert.doesNotMatch(source,/illustrateArticle|writeArticleImagePlan/);
   assert.match(source,/return \{ workdir, finalPath, title, visibleChars: count,[\s\S]*?publicationReady:quality\.pass \}/);
 });
 

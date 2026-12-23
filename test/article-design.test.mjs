@@ -21,7 +21,7 @@ function fixture(t) {
   return dir;
 }
 
-test('成稿先规划视觉，图位变化复用，改正文和标题失效，结构图继承字体圆角和配色', async t => {
+test('工作台先规划视觉，图位变化复用，改正文和标题失效，结构图继承字体圆角和配色', async t => {
   const workdir = fixture(t);
   const calls = [];
   const gateway = {complete:async req=>{
@@ -148,4 +148,43 @@ test('工作台配图写入独立规划，重跑不修改终稿或审核', async
   assert.equal(fs.readFileSync(path.join(workdir,'09-FINAL.md'),'utf8'),markdown);
   assert.match(fs.readFileSync(path.join(workdir,'09-FINAL.images.md'),'utf8'),/flowchart TB/);
   assert.ok(readArticleDesign(workdir,markdown));
+});
+
+test('早报在工作台规划图表，保留终稿并支持续跑', async t => {
+  const workspaceRoot=fixture(t);
+  const workdir=path.join(workspaceRoot,'articles','batch','daily');
+  fs.mkdirSync(workdir,{recursive:true});
+  fs.writeFileSync(path.join(workdir,'03-FINAL.md'),markdown);
+  fs.writeFileSync(path.join(workdir,'01-news-items.json'),JSON.stringify({items:[]}));
+  saveArticleDesign(workdir,markdown,{tokens,schemeMarkdown:'沿用配色'});
+  const calls=[];
+  const store={getBatch:()=>({id:'batch'}),upsertArtifact(){}};
+  const gateway={complete:async ({purpose})=>{
+    calls.push(purpose);
+    return {content:JSON.stringify({placements:purpose==='article-visual-plan'
+      ?[{type:'mermaid',afterHeading:'数据分析',code:'flowchart TB\nA --> B'}]:[]})};
+  }};
+  const input={gateway,store,workspaceRoot,batchId:'batch',documentKind:'daily-final'};
+  await runArticleImagePipeline(input);
+  await runArticleImagePipeline(input);
+  assert.equal(calls.filter(p=>p==='article-visual-plan').length,1);
+  assert.equal(fs.readFileSync(path.join(workdir,'03-FINAL.md'),'utf8'),markdown);
+  assert.match(fs.readFileSync(path.join(workdir,'03-FINAL.images.md'),'utf8'),/flowchart TB/);
+  assert.equal(getImageWorkspace(workdir).planned,true);
+});
+
+test('早报配图入口拒绝未审核终稿', async t => {
+  const workspaceRoot=fixture(t);
+  const workdir=path.join(workspaceRoot,'articles','batch','daily');
+  fs.mkdirSync(workdir,{recursive:true});
+  fs.writeFileSync(path.join(workdir,'03-FINAL.md'),markdown);
+  const result=await handleMediaRoutes({
+    request:{method:'POST'},pathname:'/api/batches/batch/daily/images/run',fs,path,
+    config:{workspaceRoot},body:async()=>({}),
+    store:{getBatch:()=>({id:'batch'}),getDocument:()=>({content:markdown,status:'needs_review'})},
+    aiJobs:{start:()=>assert.fail('未审核时不能启动配图')},
+    json:(_,status,data)=>({status,data}),
+  });
+  assert.equal(result.status,409);
+  assert.match(result.data.error,/审核/);
 });

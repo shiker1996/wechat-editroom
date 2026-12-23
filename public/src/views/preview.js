@@ -115,10 +115,14 @@ async function createSlotImage(imageId) {
 }
 
 async function runArticleImagePipeline(restartFromStart=false) {
-  const candidateId=Number(document.getElementById("typeset-candidate")?.value);
-  if(!candidateId)throw new Error("请先选择一篇文章候选");
+  const selection=document.getElementById("typeset-candidate")?.value;
+  const candidateId=Number(selection);
+  if(selection!=="daily"&&!candidateId)throw new Error("请先选择一篇文章候选");
   const provider=document.getElementById("typeset-provider")?.value||state.models?.defaultProvider;
-  const job=await request(`/api/candidates/${candidateId}/images/run`,{method:"POST",body:JSON.stringify({provider,replan:true,restartFromStart})});
+  const url=selection==="daily"
+    ? `/api/batches/${encodeURIComponent(state.activeBatchId)}/daily/images/run`
+    : `/api/candidates/${candidateId}/images/run`;
+  const job=await request(url,{method:"POST",body:JSON.stringify({provider,replan:true,restartFromStart})});
   await openProductionJob(job.id);
 }
 
@@ -235,9 +239,9 @@ function renderImageWorkspace() {
   }
   const status = document.getElementById('image-stage-status');
   const button = document.getElementById('plan-article-images');
-  if (button) button.hidden = Boolean(data.daily);
+  if (button) button.hidden = false;
   const restartButton = document.getElementById('restart-article-images');
-  if (restartButton) restartButton.hidden = Boolean(data.daily);
+  if (restartButton) restartButton.hidden = false;
   if (button) button.textContent = '检查并自动配图';
   if (status) {
     if (localOnly) status.textContent = data.cdnReason ? `未配置图片 CDN：${data.cdnReason}。将使用仅本地排版，图片位置输出为空占位符，粘贴到公众号后请逐个替换。` : '当前使用仅本地排版，图片位置会输出为空占位符，粘贴到公众号后请逐个替换。';

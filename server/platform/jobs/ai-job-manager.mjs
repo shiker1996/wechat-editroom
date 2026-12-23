@@ -23,6 +23,7 @@ export class AiJobManager {
 
   // 互斥键：批次级任务按批次互斥，候选级任务按候选互斥，二者互不阻塞。
   conflictKey(job) {
+    if (job.runOptions?.documentKind === 'daily-final' && job.type === 'article-image-pipeline') return `batch:${job.batchId}`;
     return this.batchLevelTypes.has(job.type) ? `batch:${job.batchId}` : `candidate:${job.candidateId ?? 'none'}`;
   }
 

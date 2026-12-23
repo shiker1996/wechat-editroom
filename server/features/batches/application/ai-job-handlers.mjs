@@ -74,6 +74,7 @@ export function createAiJobHandlers({ store, gateway, config, log, onThinking = 
     }],
     ['article-image-pipeline', ({ job, options }) => runArticleImagePipeline({
       gateway:jobGateway(job), store, batchId:job.batchId, candidateId:job.candidateId,
+      documentKind:options.documentKind,
       provider:job.requestedProvider, workspaceRoot:config.workspaceRoot, replan:options.replan!==false,
       restartFromStart:options.restartFromStart===true, rootRunId:`job:${job.id}`,
       workflowRunId:`job:${job.id}`, signal:job.abortController?.signal, onProgress:progress(job) })],

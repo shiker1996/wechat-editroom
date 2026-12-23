@@ -66,10 +66,20 @@ export async function handleMediaRoutes(context) {
     return json(response, 200, checkDelivery(result));
   }
   const dailyImageMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily\/images$/);
+  const dailyImageRunMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily\/images\/run$/);
+  if (dailyImageRunMatch && request.method === 'POST') {
+    const batch = store.getBatch(decodeURIComponent(dailyImageRunMatch[1]));
+    if (!batch) return json(response, 404, { error:'批次不存在' });
+    const eligibility = evaluateTypesetEligibility({ store, batchId:batch.id, documentKind:'daily-final', workspaceRoot:config.workspaceRoot, persistLint:false });
+    if (!eligibility.eligible) return json(response, 409, { error:eligibility.failure.message });
+    const input = await body(request) || {};
+    return json(response, 202, aiJobs.start({batchId:batch.id, documentKind:'daily-final', provider:input.provider||null,
+      type:'article-image-pipeline', replan:input.replan!==false, restartFromStart:input.restartFromStart===true}));
+  }
   if (dailyImageMatch && request.method === 'GET') {
     const batch = store.getBatch(decodeURIComponent(dailyImageMatch[1]));
     if (!batch) return json(response, 404, { error:'批次不存在' });
-    return json(response, 200, await imageWorkspaceResponse(path.join(batchArticlesDir(config.workspaceRoot, batch), 'daily'), { planned:true }));
+    return json(response, 200, await imageWorkspaceResponse(path.join(batchArticlesDir(config.workspaceRoot, batch), 'daily')));
   }
   const dailyImageGenerateMatch = pathname.match(/^\/api\/batches\/([^/]+)\/daily\/images\/([^/]+)\/generate$/);
   if (dailyImageGenerateMatch && request.method === 'POST') {
@@ -170,6 +180,10 @@ export async function handleMediaRoutes(context) {
     const batch = store.getBatch(candidate.batch_id); const workdir = articleWorkdir(batch, candidate);
     if (!fs.existsSync(path.join(workdir,'09-FINAL.md'))) return json(response, 409, { error:'缺少 09-FINAL.md，请先完成成稿链' });
     const input = await body(request) || {};
+    if (!input.requirePlanned) {
+      const eligibility = evaluateTypesetEligibility({ store, batchId:batch.id, candidateId:candidate.id, workspaceRoot:config.workspaceRoot, persistLint:false });
+      if (!eligibility.eligible) return json(response, 409, { error:eligibility.failure.message });
+    }
     if (input.requirePlanned && !getImageWorkspace(workdir).planned) return json(response, 409, {error:'请先提交外部 Agent 配图规划'});
     return json(response, 202, aiJobs.start({batchId:batch.id,candidateId:candidate.id,provider:input.provider||null,type:'article-image-pipeline',replan:input.requirePlanned ? false : input.replan!==false,restartFromStart:input.requirePlanned ? false : input.restartFromStart===true}));
   }

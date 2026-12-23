@@ -4,12 +4,12 @@ import { choices, layouts } from './infographic-design.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { candidateArticleDir } from '../../../platform/core/workspace-paths.mjs';
+import { batchArticlesDir, candidateArticleDir } from '../../../platform/core/workspace-paths.mjs';
 import { runPipelineStage } from '../../../platform/skills/pipeline-runtime.mjs';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 // capability-call: cap_content_web_search, cap_content_url_fetch
-import { collectCandidateImageSources } from './article-image-sources.mjs';
+import { collectCandidateImageSources, normalizeCollectedImageSources } from './article-image-sources.mjs';
 import { createArticleImageAsset } from './article-image-create.mjs';
 import { generateArticleImage, managedSpec, imageVersion } from './article-image-generator.mjs';
 import { executeInformationCapabilitySlot, listInformationCapabilitySlots } from '../../../platform/tools/capability-slots.mjs';
@@ -224,11 +224,13 @@ export async function planVisuals(context, pending, assignments, run = runPipeli
   return plans;
 }
 
-export async function runArticleImagePipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,replan=true,restartFromStart=false,rootRunId=null,workflowRunId=null,signal=null,onProgress=()=>{}}) {
-  const batch=store.getBatch(batchId),candidate=store.getCandidate(Number(candidateId));
-  if(!batch||!candidate||candidate.batch_id!==batchId)throw new Error('文章候选不存在或不属于当前批次');
-  const workdir=candidateArticleDir(workspaceRoot,batch,candidate),finalPath=path.join(workdir,'09-FINAL.md');
-  if(!fs.existsSync(finalPath))throw new Error('缺少 09-FINAL.md，请先完成成稿链');
+export async function runArticleImagePipeline({gateway,store,batchId,candidateId,documentKind=null,provider,workspaceRoot,replan=true,restartFromStart=false,rootRunId=null,workflowRunId=null,signal=null,onProgress=()=>{}}) {
+  const daily=documentKind==='daily-final';
+  const batch=store.getBatch(batchId),candidate=daily?{id:null}:store.getCandidate(Number(candidateId));
+  if(!batch||(!daily&&(!candidate||candidate.batch_id!==batchId)))throw new Error('文章候选不存在或不属于当前批次');
+  const workdir=daily?path.join(batchArticlesDir(workspaceRoot,batch),'daily'):candidateArticleDir(workspaceRoot,batch,candidate);
+  const finalPath=path.join(workdir,daily?'03-FINAL.md':'09-FINAL.md');
+  if(!fs.existsSync(finalPath))throw new Error('缺少终稿，请先完成成稿链');
   checkCancelled(signal);
 
   const checkpointPath=path.join(workdir,CHECKPOINT_NAME);
@@ -237,6 +239,14 @@ export async function runArticleImagePipeline({gateway,store,batchId,candidateId
   const persist=()=>{checkpoint.updatedAt=new Date().toISOString();const stat=writeJson(checkpointPath,checkpoint);checkpointArtifact(store,batchId,candidate.id,checkpointPath,stat);};
 
   const original = fs.readFileSync(finalPath,'utf8');
+  const readOptionalJson=(name,fallback={})=>{
+    try{return JSON.parse(fs.readFileSync(path.join(workdir,name),'utf8'));}catch{return fallback;}
+  };
+  const news=daily?readOptionalJson('01-news-items.json').items||[]:[];
+  const collectedSources=daily
+    ? normalizeCollectedImageSources(news.flatMap(item=>Array.isArray(item.sources)?item.sources:[]))
+    : [];
+  const visualPolicy=daily?'auto':readOptionalJson('00-skill-manifest.json').visualPolicy||'auto';
   const design = await ensureArticleDesign({gateway, store, batchId, candidateId:candidate.id, provider,
     workspaceRoot, workdir, markdown:original, signal, onProgress});
   const articleDesign = visualBrief(design);
@@ -254,17 +264,19 @@ export async function runArticleImagePipeline({gateway,store,batchId,candidateId
     onProgress(shouldReplan?'配图流水线 1/4：清理旧占位并重新规划':'配图流水线 1/4：读取终稿并规划配图位置');
     const currentMarkdown=readArticleImagePlan(workdir,finalPath);
     const markdown=shouldReplan?clearImagePlan(currentMarkdown):currentMarkdown;
-    const facts = ['02-fact-base.json','01-tutorial-fact-base.json'].map(name => path.join(workdir,name)).find(file => fs.existsSync(file));
+    const facts = ['02-fact-base.json','01-tutorial-fact-base.json','01-news-items.json'].map(name => path.join(workdir,name)).find(file => fs.existsSync(file));
     const {markdown:planned, visualPlan} = await illustrateArticle({
       gateway,store,batchId,candidateId:candidate.id,provider,markdown,existingDesign:design,
-      workspaceRoot,workdir,onProgress,factBase:facts ? fs.readFileSync(facts,'utf8') : '',
+      workspaceRoot,workdir,onProgress,visualPolicy,sourceCandidates:collectedSources,
+      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
+      factBase:facts ? fs.readFileSync(facts,'utf8') : '',
     });
     verifySource();
-    const planFile=writeArticleImagePlan(workdir,original,planned);
+    const planFile=writeArticleImagePlan(workdir,original,planned,finalPath);
     const stat=fs.statSync(planFile);store.upsertArtifact({batchId,kind:'配图规划文章',name:path.basename(planFile),path:planFile,size:stat.size,modifiedAt:stat.mtime.toISOString()});
     if (visualPlan.placements.length) {
       saveArticleDesign(workdir,original,design);
-      writeJson(path.join(workdir,'09-visual-plan.json'),visualPlan);
+      writeJson(path.join(workdir,daily?'07-visual-plan.json':'09-visual-plan.json'),visualPlan);
       checkCancelled(signal);
       verifySource();
     }
@@ -289,12 +301,11 @@ export async function runArticleImagePipeline({gateway,store,batchId,candidateId
 
   const sourceSlots=pending.filter((item)=>!item.generate&&!item.generated);
   const articleText=fs.readFileSync(finalPath,'utf8');
-  const collectedSources=collectCandidateImageSources(candidate,store);
   let discovered={sources:[],warnings:[]};
   onProgress(`配图流水线 2/4：联网检索 ${sourceSlots.length} 张配图的公开来源`);
   try { discovered=await discoverImageSources({workspaceRoot,slots:sourceSlots,signal}); }
   catch(error) { if(error.code==='JOB_CANCELLED')throw error; discovered={sources:[],warnings:[String(error.message||error)]}; }
-  const sources=[...collectedSources,...discovered.sources];
+  const sources=[...(daily?collectedSources:collectCandidateImageSources(candidate,store)),...discovered.sources];
   let assignments=new Map();
   try { checkCancelled(signal);onProgress(`配图流水线 2/4：Agent 正在选择截图、数据卡或示意图方案`);assignments=await planSourceAssignments({articleDesign,gateway,store,batchId,candidateId:candidate.id,provider,workspaceRoot,rootRunId,workflowRunId,slots:sourceSlots,sources,articleText,searchWarning:discovered.warning||discovered.warnings?.join('；'),signal}); }
   catch(error){if(error.code==='JOB_CANCELLED')throw error;for(const item of sourceSlots)assignments.set(item.id,{action:'failed',reason:error.message});}

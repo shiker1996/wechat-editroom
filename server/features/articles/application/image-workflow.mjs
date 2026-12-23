@@ -229,11 +229,11 @@ export function validateExternalImagePlan(markdown, placements) {
   return placements;
 }
 
-export async function planImagePlaceholders({ capabilities, workspaceRoot, articleDesign, gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '' }) {
+export async function planImagePlaceholders({ capabilities, workspaceRoot, articleDesign, gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '', sourceCandidates = [] }) {
   capabilities ??= await visualCapabilities(workspaceRoot);
   if (capabilities.fetch && !capabilities.search) {
     const candidate = candidateId != null && store?.getCandidate?.(candidateId);
-    const sources = candidate && store.listCandidateSources ? collectCandidateImageSources(candidate,store) : [];
+    const sources = candidate && store.listCandidateSources ? collectCandidateImageSources(candidate,store) : sourceCandidates;
     capabilities = {...capabilities, fetch:sources.length > 0, sources:sources.slice(0,12).map(({title,url}) => ({title,url}))};
   }
   if (!capabilities.structured && !capabilities.fetch) return applyImagePlan(markdown, []);

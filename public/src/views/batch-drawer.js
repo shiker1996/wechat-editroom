@@ -586,7 +586,7 @@ export async function pollJob(id) {
     if (job.type === "article-image-pipeline") {
       await loadOverview();
       await window.go("preview");
-      const candidateId=String(job.candidateId||job.candidate_id||"");
+      const candidateId=String(job.candidateId||job.candidate_id||"daily");
       if(candidateId){
         $("#typeset-candidate").value=candidateId;
         window.renderProductionCandidate(candidateId);

@@ -21,7 +21,7 @@
 | 待审问题报告 | `server/features/articles/application/article-review-issues.mjs` | 读取 `02/03-title-lint.json` 的 `selectedBlockers`；每个 issue 带 24 位 SHA-256 指纹；返回 `acknowledgement` 与 issue `acknowledged` 标记 |
 | 排版资格门禁 | `server/features/articles/application/typeset-eligibility.mjs`、`typeset-pipeline.mjs`、`media-routes.mjs` | `evaluateTypesetEligibility()` 校验终稿文档存在、终稿文件与文档正文一致、`status=finalized`、`review_state=passed/confirmed`、`reviewed_content_hash` 与正文 SHA-256 匹配、人工确认哈希有效，并复用 `evaluateDocumentTitleGate()` 重检最终标题、写回 lint。内部 `runTypesetPipeline()`、`POST /api/batches/:id/ai/typeset`、`POST /api/batches/:id/external/typeset` 共用 |
 | 文档保存策略 | `normalizeDocumentSaveState()`（同上） | 普通 PUT 保存 `final/daily-final` 强制写 `status=needs_review`、`review_state=unverified`，忽略客户端传入的 finalized/passed；只有自动复审或人工确认可将文档标记为 `finalized` |
-| 配置门禁保留稿件 | `server/features/articles/llm/daily-pipeline.mjs`、`tutorial-pipeline.mjs`、`server/platform/skills/configuration.mjs` | `mergeConfiguredGateIssues()` 把 error 合并进 `quality`，保存 `needs_review`；跳过自动配图，`publicationReady=false`，无自动重试 |
+| 配置门禁保留稿件 | `server/features/articles/llm/daily-pipeline.mjs`、`tutorial-pipeline.mjs`、`server/platform/skills/configuration.mjs` | `mergeConfiguredGateIssues()` 把 error 合并进 `quality`，保存 `needs_review`；`publicationReady=false`，工作台须等待审核通过 |
 | 结构化 AI 任务失败 | `server/shared/domain/pipeline-failure.mjs`、`server/platform/jobs/ai-job-manager.mjs`、`server/platform/persistence/repositories/ai-run-repository.mjs` | `classifyPipelineFailure()` 归类错误；`ai_runs.failure_json` 持久化，读取时解析为 `failure` 对象；成功时清空；`/api/jobs/:id` 与 `/api/batches/:id/daily` 返回 `failure` |
 | 数据库迁移 | `server/platform/persistence/migrations.mjs`（v50） | `documents.review_acknowledgement_json`、`ai_runs.failure_json` |
 

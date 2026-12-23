@@ -1,13 +1,13 @@
 import { visualCapabilities } from './visual-capabilities.mjs';
 import { ensureArticleDesign, visualBrief, saveArticleDesign } from './article-design.mjs';
 import { planArticleVisuals, insertVisualFences } from '../llm/visual-planner.mjs';
-import { planImagePlaceholders } from './image-workflow.mjs';
+import { applyImagePlan, planImagePlaceholders } from './image-workflow.mjs';
 
 // 成稿与工作台共用图表、图位规划，图位无需依赖图表命中。
 export async function illustrateArticle({
   capabilities, existingDesign, gateway, store, provider, batchId, candidateId = null, markdown, factBase = '',
   workdir, workspaceRoot = process.cwd(), maxOutputTokens = 5000, imageSkillPrompt = '',
-  visualPolicy = 'auto', visualNeed = 'auto', onProgress = () => {},
+  visualPolicy = 'auto', visualNeed = 'auto', sourceCandidates = [], onProgress = () => {},
 }) {
   let visualPlan = { summary:'', placements:[], rejections:[] };
   let design = existingDesign;
@@ -39,12 +39,12 @@ export async function illustrateArticle({
   } catch (error) {
     onProgress(`图表自动配图失败，跳过该环节：${error.message}`);
   }
-  if (visualPolicy === 'off' || visualNeed === 'off') return { markdown: output, visualPlan };
+  if (visualPolicy === 'off' || visualNeed === 'off') return { markdown: applyImagePlan(output, []), visualPlan };
   output = await planImagePlaceholders({
     capabilities, workspaceRoot,
     articleDesign: visualBrief(design),
     gateway, store, batchId, candidateId, provider, markdown:output,
-    maxOutputTokens:Math.min(5000, maxOutputTokens), skillPrompt:imageSkillPrompt,
+    maxOutputTokens:Math.min(5000, maxOutputTokens), skillPrompt:imageSkillPrompt, sourceCandidates,
   });
   return { markdown:output, visualPlan };
 }

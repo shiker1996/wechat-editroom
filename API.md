@@ -561,6 +561,10 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 ### GET /api/batches/:id/daily/images
 读取创作记录早报配图工作区。
 
+### POST /api/batches/:id/daily/images/run
+
+在配图工作台检查早报终稿审核状态后启动配图任务。请求可包含 `provider`、`replan` 和 `restartFromStart`。返回 202 Job，规划写入独立的 `03-FINAL.images.md`。
+
 ### POST /api/batches/:id/daily/images/:imageId
 保存创作记录早报本地图片。
 
