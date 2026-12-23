@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { executeBrokerTool } from '../server/platform/agent/tool-broker.mjs';
 import { buildConversationToolCatalog } from '../server/platform/agent/tool-catalog.mjs';
 import { runConversationAgent } from '../server/platform/agent/conversation-agent.mjs';
@@ -94,6 +95,13 @@ test('工具目录补齐风险、副作用、超时、幂等与输出契约', ()
   const catalog = buildConversationToolCatalog({ registry: { listCapabilities: () => [] }, applicationTools: [{ ...tool, riskLevel: 'local-write' }] });
   assert.equal(catalog[0].idempotent, false); assert.equal(catalog[0].sideEffect, 'local-write');
   assert.equal(catalog[0].timeoutMs, 30000); assert.deepEqual(catalog[0].outputSchema, tool.outputSchema);
+});
+
+test('图表渲染工具向 Broker 声明足够覆盖浏览器渲染的超时', () => {
+  for (const id of ['mermaid-render', 'echarts-render']) {
+    const manifest = JSON.parse(fs.readFileSync(new URL(`../plugins/${id}/manifest.json`, import.meta.url), 'utf8'));
+    assert.equal(manifest.timeoutMs, 180000, `${id} 的清单超时需与排版管线一致`);
+  }
 });
 
 test('Responses 与 Chat Completions 工具调用经过同一循环，内部事件不改变页面事件', async () => {
