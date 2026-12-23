@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { imagePlanReviewState } from '../server/features/articles/application/image-plan-review-state.mjs';
+import { readArticleImagePlan, writeArticleImagePlan } from '../server/features/articles/application/image-workflow.mjs';
 import { saveArticleDesign } from '../server/features/articles/application/article-design.mjs';
 import { handleMediaRoutes } from '../server/platform/http/routes/media-routes.mjs';
 import { handleArticleRoutes } from '../server/platform/http/routes/article-routes.mjs';
 
 const hash = content => createHash('sha256').update(content, 'utf8').digest('hex');
 
-test('配图规划仅增加注释时保留有效正文审核', async (t) => {
+test('外部配图规划写入中间文件且不修改终稿审核', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'image-review-state-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, '09-FINAL.md'), '# 标题\n\n正文。\n');
@@ -35,22 +35,26 @@ test('配图规划仅增加注释时保留有效正文审核', async (t) => {
     json: (_res, status, data) => { response = { status, data }; },
   });
   assert.equal(response.status, 200);
-  assert.equal(saved.status, 'finalized');
-  assert.equal(saved.reviewState, 'passed');
-  assert.equal(saved.reviewedContentHash, hash(saved.content));
+  assert.equal(saved, undefined);
+  assert.equal(fs.readFileSync(path.join(root,'09-FINAL.md'),'utf8'), content);
+  assert.match(fs.readFileSync(path.join(root,'09-FINAL.images.md'),'utf8'), /IMAGE-PLAN:none/);
 });
 
-test('正文变更、过期审核和不匹配的人工确认不能继承审核', () => {
-  const original = '# 标题\n\n正文。';
-  const doc = { content: original, status: 'finalized', review_state: 'confirmed',
-    reviewed_content_hash: hash(original), review_acknowledgement_json: JSON.stringify({ contentHash: hash(original) }) };
-  const planned = original + '\n\n<!-- IMAGE-PLAN:none -->';
-  const carried = imagePlanReviewState(doc, original, planned);
-  assert.equal(carried.reviewState, 'confirmed');
-  assert.equal(carried.reviewAcknowledgement.contentHash, hash(planned));
-  assert.equal(imagePlanReviewState(doc, original, planned.replace('正文', '新正文')).reviewState, 'unverified');
-  assert.equal(imagePlanReviewState({ ...doc, reviewed_content_hash: '' }, original, planned).reviewState, 'unverified');
-  assert.equal(imagePlanReviewState({ ...doc, review_acknowledgement_json: '{}' }, original, planned).reviewState, 'unverified');
+test('终稿或规划文件变化后拒绝使用过期配图规划', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'image-plan-binding-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const file = path.join(root,'09-FINAL.md'), source = '# 标题\n\n正文。';
+  const plan = source + '\n\n<!-- IMAGE-PLAN:none -->';
+  fs.writeFileSync(file,source);
+  writeArticleImagePlan(root,source,plan);
+  assert.equal(readArticleImagePlan(root,file,{strict:true}),plan);
+  fs.writeFileSync(file,source.replace('正文','新正文'));
+  assert.throws(() => readArticleImagePlan(root,file,{strict:true}), /过期/);
+  assert.equal(readArticleImagePlan(root,file),source.replace('正文','新正文'));
+  assert.throws(() => writeArticleImagePlan(root,source,plan), /终稿已修改/);
+  fs.writeFileSync(file,source);
+  fs.writeFileSync(path.join(root,'09-FINAL.images.md'),'tampered');
+  assert.throws(() => readArticleImagePlan(root,file,{strict:true}), /过期/);
 });
 
 test('外部确认拒绝过期正文哈希', async (t) => {

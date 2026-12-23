@@ -5,7 +5,7 @@
 - 工作台 UI 与外部 Agent 均可读取文章配图占位、创建（自动匹配选题采集来源并截图、时间轴、数据卡、受来源原文约束的关系示意图、ECharts）本地图片，并在用户明确要求时上传到已配置 CDN。
 - 外部 Agent 在工作台配图流水线生成本地图后，可按当前会话是否提供图像生成/编辑工具选择漫画风增强；该增强只作用于可分离的原创插画层，不改变工作台配图流水线或证据截图。
 - 占位只描述配图目标和可搜索的来源方向；流水线负责公开来源的联网发现、核验与呈现选择。只有私有材料、作者真实实测或指定授权原图无法由公开来源替代时才要求人工提供。
-- 本流程覆盖普通文章候选配图；创作记录早报配图仍只通过工作台 API/UI 操作。
+- 本流程覆盖普通文章、教程和早报。内部成稿只保存终稿与审核结果，配图工作台负责按需规划。
 - 外部 Agent 的文章制作顺序为：用户确认终稿 → 配图（如要求）→ 排版 → 封面（如要求）；配图以终稿锚点规划，排版消费已完成的配图资产。
 
 ## 入口与实现
@@ -24,15 +24,20 @@
 
 复杂图尝试 [手机单图](../../plugins/mermaid-render/reading-view.mjs)。流程图与状态图按原始节点和有向边进行分层布线，时序图保留生命线、消息箭头和条件块。图高超过 1280px 或最小字号不足 12px 时尝试两幅图。[分页规则](../../plugins/mermaid-render/mobile-quality.mjs) 要求唯一前向衔接或完整消息往返，保留分支与回路。核对原始关系编号、标签和边界后交付。不支持的语法或检查失败时保留原图并提示复核。报告见 images/mermaid-quality.json，几何检测为估算。
 
-[文章设计服务](../../server/features/articles/application/article-design.mjs) 先按题材生成并校验设计 tokens 与文字方案。成稿链在启用视觉规划时先生成方案，关闭配图时跳过；设计失败允许成稿继续，首次批量配图或排版可补建。设计阶段沿用 magazine-design 调用，命中缓存不再请求。正文去除图位注释后计算摘要；自动插入图表时沿用本次方案并更新摘要。标题、正文变化后不再读取旧方案。单张手动创建不额外请求模型；封面独立生成自己的设计方案。
+工作台通过 [内部配图编排](../../server/features/articles/application/article-illustration.mjs) 检查已审核终稿并规划配图。自动模式先规划 Mermaid/ECharts，再独立规划图位。无图表或图表规划失败时仍可规划图位。已有图表代码块时保留原图表，跳过新增图表。写作立场关闭视觉规划时记录无需配图。
+
+[工具检查](../../server/features/articles/application/visual-capabilities.mjs) 按插件健康状态、网页搜索与抓取能力、已有来源和本地结构图渲染脚本限制内部建议。漫画、漫改背景和场景插画由外部 Agent 提供。正常续跑保留已有漫画图位，显式从头重跑按内部能力重新规划。配图写入独立的 `09-FINAL.images.md`，终稿和审核记录保持不变。规划绑定终稿哈希，终稿变化后需重新规划。
+
+[文章设计服务](../../server/features/articles/application/article-design.mjs) 在首次工作台配图或排版时按题材生成并校验设计 tokens 与文字方案。设计阶段沿用 magazine-design 调用，命中缓存不再请求。正文去除图位注释后计算摘要；自动插入图表时沿用本次方案并更新摘要。标题、正文变化后不再读取旧方案。单张手动创建不额外请求模型；封面独立生成自己的设计方案。
 
 配图工作台显示“本文视觉方案”和色板。来源核验优先于题材偏好，选版仅能在当前图表规格允许的布局中选择。外部 Agent 须先通过 `jianzi_article_visual_design` 保存视觉方案，再提交图位；配图规划读取 articleDesign 并沿用，不再接受随 placements 内联的 designScheme 或 schemeMarkdown。详见 [配图接口](../../API.md)。
 
 | 阶段 | 输入 | 输出/状态变化 | 实现位置 |
 | --- | --- | --- | --- |
 | 查看 | `candidateId` | 返回配图占位、本地/CDN 状态和 CDN 是否已配置 | `GET /api/candidates/:id/images` |
-| 启动 | `candidateId`、可选 provider、可选 `restartFromStart` | 要求已有 `09-FINAL.md`；创建候选级异步任务。默认续跑缺失项；显式从占位重跑时先归档旧图片、清单和检查点 | `POST /api/candidates/:id/images/run` |
-| 外部规划 | 终稿和配图 Skill；外部 Agent 提交 placements | 工作台校验并保存占位；已有图片时拒绝重规划；外部流水线要求已规划并保留方案 | `media-routes.mjs`、`image-workflow.mjs` |
+| 启动 | `candidateId`、可选 provider、可选 `restartFromStart` | 要求已有 `09-FINAL.md`；创建候选级异步任务。默认续跑缺失项，显式重跑先归档旧图片、清单和检查点 | `POST /api/candidates/:id/images/run` |
+| 排版前检查 | 排版请求的 `autoReview=true`、当前终稿 | 审核缺失或哈希过期时自动审核一次并复验。仍未通过则停止。其他门禁失败直接返回原因 | [排版前检查](../../server/features/articles/application/typeset-review-preflight.mjs) |
+| 外部规划 | 终稿和配图 Skill；外部 Agent 提交 placements | 工作台校验并保存独立配图规划；已有图片时拒绝重规划；外部流水线要求已规划并保留方案 | `media-routes.mjs`、`image-workflow.mjs` |
 | 工作台规划 | 终稿 Markdown、`replan`、`restartFromStart` | 工作台模型按需规划；`planImagePlaceholders` 经 `completeJsonWithRetry()` 解析 placements，模型返回非法/未闭合 JSON 时同预算或扩预算自动重试一次（最多重试一次，记录首次 `invalid_output`）；显式重跑时归档旧图片与检查点 | `article-image-pipeline.mjs`、`image-workflow.mjs`、`model-json.mjs` |
 | 来源发现与匹配 | 待配图占位、候选已采集来源、已启用的 web-search 槽位 | 工作台为占位检索公开页面；Agent 只能选输入中的 sourceId。占位若给出与已采集来源完全相同的公开 URL，则确定性优先该来源用于截图，不再让模型改选同媒体的另一篇报道。搜索结果仅作候选，不算已核验事实 | `article-image-pipeline.mjs`、`article-image-agent/SKILL.md`、`capability-slots.mjs` |
 | 来源核验与呈现选择 | 已选公开来源、终稿、搜索摘要 | 网页正文抓取使用已授权的工作区根路径；capture 选择直接相关页面。公开社交帖子可直接作为可截图来源，网页正文抓取失败本身不视为登录限制。datacard 仅可使用终稿数字并要求数字同时出现在重新抓取的来源正文；diagram 可组合 1–3 个来源，并要求每条原文摘录绑定对应来源、逐字出现在重新抓取的正文；不满足时转人工确认。长文来源会优先向规划 Agent 提供与占位相关的段落 | `article-image-pipeline.mjs`、`article-image-create.mjs` |

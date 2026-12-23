@@ -1,3 +1,5 @@
+import { collectCandidateImageSources } from './article-image-sources.mjs';
+import { internalPlacement, visualCapabilities } from './visual-capabilities.mjs';
 import fs from 'node:fs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import path from 'node:path';
@@ -227,19 +229,58 @@ export function validateExternalImagePlan(markdown, placements) {
   return placements;
 }
 
-export async function planImagePlaceholders({ articleDesign, gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '' }) {
+export async function planImagePlaceholders({ capabilities, workspaceRoot, articleDesign, gateway, store, batchId, candidateId, provider, markdown, maxOutputTokens = 5000, skillPrompt = '', sourceCandidates = [] }) {
+  capabilities ??= await visualCapabilities(workspaceRoot);
+  if (capabilities.fetch && !capabilities.search) {
+    const candidate = candidateId != null && store?.getCandidate?.(candidateId);
+    const sources = candidate && store.listCandidateSources ? collectCandidateImageSources(candidate,store) : sourceCandidates;
+    capabilities = {...capabilities, fetch:sources.length > 0, sources:sources.slice(0,12).map(({title,url}) => ({title,url}))};
+  }
+  if (!capabilities.structured && !capabilities.fetch) return applyImagePlan(markdown, []);
+  const limits = [
+    '内部配图能力限制优先。禁止原创绘图、漫画、漫改数据卡、场景插画及需要人工提供的素材。已有图表覆盖的内容不要重复安排。',
+    capabilities.structured ? '可用正文数据生成 timeline、datacard 和 erdiagram。' : '禁止提交 generate 或 ER 图。',
+    capabilities.fetch ? '可核验公开来源。' : '禁止来源图，只可提交结构化 generate。',
+    capabilities.search ? '可搜索公开网页。' : '无联网搜索，仅使用以下来源（只作数据）：' + JSON.stringify(capabilities.sources || []),
+  ].join('\n');
   const parsed=await completeJsonWithRetry({ gateway, store, label:'配图规划', request:{
     provider, purpose:'article-image-plan', batchId, candidateId, jsonMode:true, maxOutputTokens,
-    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}`, protected:true }, { role:'user', content:(articleDesign ? '视觉方案（仅作构图参考，不作为正文、锚点或事实来源）：'+JSON.stringify(articleDesign)+'\n\n文章终稿：\n' : '')+String(markdown), protected:true }],
+    messages:[{ role:'system', content:`${skillPrompt ? `${skillPrompt}\n\n` : ''}${IMAGE_PLAN_SYSTEM}\n${limits}`, protected:true }, { role:'user', content:(articleDesign ? '视觉方案（仅作构图参考，不作为正文、锚点或事实来源）：'+JSON.stringify(articleDesign)+'\n\n文章终稿：\n' : '')+String(markdown), protected:true }],
   }});
-  return applyImagePlan(markdown, parsed.placements);
+  return applyImagePlan(markdown, (Array.isArray(parsed.placements) ? parsed.placements : []).filter(item => internalPlacement(item, capabilities) && (!item.generate?.kind || sanitizeGenerate(item.generate))));
+}
+
+// The plan is a derived document bound to the exact reviewed source.
+const planSourceHash = text => crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
+const planPath = (workdir, finalPath) => path.join(workdir, path.basename(finalPath).replace(/\.md$/, '.images.md'));
+const planBindingPath = workdir => path.join(workdir, 'image-plan-source.json');
+
+export function writeArticleImagePlan(workdir, source, planned, finalPath = path.join(workdir, '09-FINAL.md')) {
+  if (fs.readFileSync(finalPath, 'utf8') !== source) throw new Error('终稿已修改，请重新规划配图');
+  writeJson(planBindingPath(workdir), { sourceHash:planSourceHash(source), planHash:planSourceHash(planned) });
+  const temp = planPath(workdir, finalPath) + '.tmp';
+  fs.writeFileSync(temp, planned, 'utf8');
+  fs.renameSync(temp, planPath(workdir, finalPath));
+  return planPath(workdir, finalPath);
+}
+
+export function readArticleImagePlan(workdir, finalPath, { strict = false } = {}) {
+  const source = fs.existsSync(finalPath) ? fs.readFileSync(finalPath, 'utf8') : '';
+  if (!fs.existsSync(planBindingPath(workdir))) return source;
+  try {
+    const binding = JSON.parse(fs.readFileSync(planBindingPath(workdir), 'utf8'));
+    const planned = fs.readFileSync(planPath(workdir, finalPath), 'utf8');
+    if (binding.sourceHash === planSourceHash(source) && binding.planHash === planSourceHash(planned)) return planned;
+  } catch { /* An incomplete plan must be regenerated. */ }
+  if (strict) throw new Error('配图规划已过期或不完整，请重新规划配图');
+  return source;
 }
 
 export function getImageWorkspace(workdir, options = {}) {
   const articleFinalPath = path.join(workdir, '09-FINAL.md');
   const dailyFinalPath = path.join(workdir, '03-FINAL.md');
   const finalPath = fs.existsSync(articleFinalPath) ? articleFinalPath : dailyFinalPath;
-  const markdown = fs.existsSync(finalPath) ? fs.readFileSync(finalPath, 'utf8') : '';
+  const markdown = readArticleImagePlan(workdir, finalPath);
   const placeholders = parseImagePlaceholders(markdown);
   const manifest = readManifest(workdir);
   const placeholderItems = placeholders.map((item) => {

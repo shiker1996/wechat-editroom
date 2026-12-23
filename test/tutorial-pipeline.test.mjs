@@ -28,7 +28,7 @@ test('教程管线使用独立技能并保存标准文章终稿',()=>{
   assert.match(source,/mergeConfiguredGateIssues\(quality,configuredGate\)/);
   assert.doesNotMatch(source,/throw new Error\(`\$\{label\}配置门禁未通过/);
   assert.match(source,/if\(!configuredGate\.pass\)\{/);
-  assert.match(source,/if\(visualPlanPath\)artifact\(store,batchId,candidateId,'图表规划'/);
+  assert.doesNotMatch(source,/illustrateArticle|writeArticleImagePlan/);
 });
 
 test('教程入口创建标准文章候选并启动独立任务',()=>{

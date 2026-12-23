@@ -8,7 +8,6 @@ import { batchArticlesDir } from '../../../platform/core/workspace-paths.mjs';
 import { resolveArticleLength } from '../../../platform/core/config.mjs';
 import { markdownVisibleChars } from '../../../shared/domain/markdown-visible-chars.mjs';
 import { resolveArticleStageSkills } from '../../../platform/skills/entry-routing.mjs';
-import { illustrateArticle } from '../application/article-illustration.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import { callDecisionTool, DECISION_TITLE_PLAN_TOOL, decisionToolDefinition, normalizeDecisionTitlePlan } from '../../../platform/llm/decision-tools.mjs';
@@ -251,23 +250,10 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   const count = dailyVisibleChars(final);
   if (count<minChars||count>maxChars) onProgress(`字数警告：早报有 ${count} 个可见字符，不在 ${minChars}–${maxChars} 字区间，可稍后在编辑器手动删减，流程继续`);
   const configuredGate=evaluateConfiguredGates(runtime.config,{factBase:{items:newsItems},output:final,visibleChars:count});
-  let visualPlanPath=null;
   if(!configuredGate.pass){
     quality=mergeConfiguredGateIssues(quality,configuredGate);
     onProgress('配置门禁未通过：保留可编辑早报并标记待审，跳过自动配图');
-  } else {
-    onProgress('早报 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位');
-    const illustration=await illustrateArticle({ workdir,
-      gateway,store,provider,batchId,markdown:final,factBase:JSON.stringify({items:newsItems}),
-      workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
-      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
-      onProgress,
-    });
-    final=illustration.markdown;
-    visualPlanPath=path.join(workdir,'07-visual-plan.json');
-    writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
   }
-
   const finalPath = path.join(workdir, '03-FINAL.md');
   const gatePath = path.join(workdir, '06-quality-gate.json');
   const title = final.match(/^#\s+(.+)$/m)?.[1]?.trim() || `${batch.batch_date} ${radarSource?'热点早报':'大厂早报'}`;
@@ -289,7 +275,6 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   artifact(store, batchId, '审阅修订稿', '04-reviewed.md', reviewedPath, trace);
   artifact(store, batchId, 'SEO 优化稿', '05-seo-optimized.md', seoPath, trace);
   artifact(store, batchId, '早报质量门禁', '06-quality-gate.json', gatePath, trace);
-  if(visualPlanPath)artifact(store, batchId, '图表规划', '07-visual-plan.json', visualPlanPath, trace);
   artifact(store, batchId, '早报终稿', '03-FINAL.md', finalPath, trace);
   onProgress(`${radarSource?'热点早报':'批次早报'}完成：${selectedFocuses.length} 个关系 · ${newsItems.length} 个关联事件 · ${count} 个可见字符`);
   return { workdir, finalPath, title, visibleChars: count, eventCount: newsItems.length, focuses:selectedFocuses, source: radarSource ? 'radar' : 'batch', range: radarSource ? sourceRange : null, eventIds: newsItems.map((item)=>item.event_id), needsEditorialReview:!quality.pass, publicationReady:quality.pass };

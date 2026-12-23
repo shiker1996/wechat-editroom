@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { writeArticleImagePlan } from '../server/features/articles/application/image-workflow.mjs';
 import crypto from 'node:crypto';
 import { skipBrowser } from './helpers/tiers.mjs';
 import os from 'node:os';
@@ -131,6 +132,18 @@ function createTypesetFixture(t, markdown = '# 测试文章\n\n## 一个判断\n
   };
   return { root, artifacts, modelRequests, store, gateway };
 }
+
+test('排版读取独立配图规划并保留终稿审核内容', async t => {
+  const { root, store, gateway } = createTypesetFixture(t);
+  const finalPath = store.getDocument('batch-1',1,'final').file_path;
+  const source = fs.readFileSync(finalPath,'utf8');
+  writeArticleImagePlan(path.dirname(finalPath),source,source+'\n\n配图规划附注。\n');
+  const result = await runTypesetPipeline({gateway,store,batchId:'batch-1',candidateId:1,provider:'fake',
+    workspaceRoot:root,skillsWorkspaceRoot:process.cwd(),draftMode:'deterministic',imageDeliveryMode:'local'});
+  assert.match(fs.readFileSync(result.finalHtml,'utf8'),/配图规划附注/);
+  assert.equal(fs.readFileSync(finalPath,'utf8'),source);
+  assert.equal(fs.readFileSync(path.join(path.dirname(finalPath),'09-FINAL.images.md'),'utf8'),source+'\n\n配图规划附注。\n');
+});
 
 test('确定性回退按本篇设计 Tokens 排版，并跳过浏览器内联化', async (t) => {
   const { root, artifacts, modelRequests, store, gateway } = createTypesetFixture(t);

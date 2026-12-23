@@ -1,3 +1,4 @@
+import { runArticleImagePipeline } from '../server/features/articles/application/article-image-pipeline.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ function fixture(t) {
   return dir;
 }
 
-test('成稿先规划视觉，图位变化复用，改正文和标题失效，结构图继承字体圆角和配色', async t => {
+test('工作台先规划视觉，图位变化复用，改正文和标题失效，结构图继承字体圆角和配色', async t => {
   const workdir = fixture(t);
   const calls = [];
   const gateway = {complete:async req=>{
@@ -100,7 +101,7 @@ test('配图规划必须先保存视觉方案，旧的内联方案字段被拒�
   assert.equal((await post({})).data.articleDesign.schemeMarkdown,'数据比较');
 });
 
-test('外部视觉方案可单独读取，未确认终稿不能提交',async t=>{
+test('外部视觉方案可在排版审核前提交',async t=>{
   const root=fixture(t);
   const call=method=>handleMediaRoutes({request:{method},pathname:'/api/candidates/1/visual-design',fs,path,root,
     articleWorkdir:()=>root,body:async()=>({designScheme:tokens,schemeMarkdown:'数据比较'}),
@@ -109,7 +110,7 @@ test('外部视觉方案可单独读取，未确认终稿不能提交',async t=>
   const initial=await call('GET');
   assert.equal(initial.data.markdown,markdown);
   assert.equal(initial.data.articleDesign,null);
-  assert.equal((await call('POST')).status,409);
+  assert.equal((await call('POST')).status,200);
   saveArticleDesign(root,markdown,{tokens,schemeMarkdown:'数据比较'});
   assert.equal((await call('GET')).data.articleDesign.schemeMarkdown,'数据比较');
 });
@@ -123,4 +124,67 @@ test('工作台所有配图卡都保留手动上传/替换入口，自动生成�
   assert.match(preview,/\$\{hasImage \? "手动替换" : "手动上传"\}/);
   assert.doesNotMatch(preview,/item\.generated \|\| generatable \? ''/);
   assert.match(css,/\.image-slot-actions \[data-manual-pick\]\s*\{\s*flex:0 0 auto;\s*\}/);
+});
+
+test('工作台配图写入独立规划，重跑不修改终稿或审核', async t => {
+  const workspaceRoot = fixture(t);
+  const workdir = path.join(workspaceRoot,'articles','batch-c001');
+  fs.mkdirSync(workdir,{recursive:true});
+  fs.writeFileSync(path.join(workdir,'09-FINAL.md'),markdown);
+  saveArticleDesign(workdir,markdown,{tokens,schemeMarkdown:'沿用配色'});
+  const calls = [];
+  const store = {getBatch:()=>({id:'batch'}),getCandidate:()=>({id:1,candidate_id:'C001',batch_id:'batch'}),
+    getDocument:()=>({content:markdown}),saveDocument:()=>assert.fail('配图不能保存终稿'),upsertArtifact(){}};
+  const gateway = {complete:async ({purpose})=>{
+    calls.push(purpose);
+    const placements = purpose === 'article-visual-plan' ?
+      [{type:'mermaid',afterHeading:'数据分析',code:'flowchart TB\nA --> B'}] : [];
+    return {content:JSON.stringify({placements})};
+  }};
+  const input = {gateway,store,workspaceRoot,batchId:'batch',candidateId:1};
+  await runArticleImagePipeline(input);
+  await runArticleImagePipeline(input);
+  assert.equal(calls.filter(p=>p==='article-visual-plan').length,1);
+  assert.equal(fs.readFileSync(path.join(workdir,'09-FINAL.md'),'utf8'),markdown);
+  assert.match(fs.readFileSync(path.join(workdir,'09-FINAL.images.md'),'utf8'),/flowchart TB/);
+  assert.ok(readArticleDesign(workdir,markdown));
+});
+
+test('早报在工作台规划图表，保留终稿并支持续跑', async t => {
+  const workspaceRoot=fixture(t);
+  const workdir=path.join(workspaceRoot,'articles','batch','daily');
+  fs.mkdirSync(workdir,{recursive:true});
+  fs.writeFileSync(path.join(workdir,'03-FINAL.md'),markdown);
+  fs.writeFileSync(path.join(workdir,'01-news-items.json'),JSON.stringify({items:[]}));
+  saveArticleDesign(workdir,markdown,{tokens,schemeMarkdown:'沿用配色'});
+  const calls=[];
+  const store={getBatch:()=>({id:'batch'}),upsertArtifact(){}};
+  const gateway={complete:async ({purpose})=>{
+    calls.push(purpose);
+    return {content:JSON.stringify({placements:purpose==='article-visual-plan'
+      ?[{type:'mermaid',afterHeading:'数据分析',code:'flowchart TB\nA --> B'}]:[]})};
+  }};
+  const input={gateway,store,workspaceRoot,batchId:'batch',documentKind:'daily-final'};
+  await runArticleImagePipeline(input);
+  await runArticleImagePipeline(input);
+  assert.equal(calls.filter(p=>p==='article-visual-plan').length,1);
+  assert.equal(fs.readFileSync(path.join(workdir,'03-FINAL.md'),'utf8'),markdown);
+  assert.match(fs.readFileSync(path.join(workdir,'03-FINAL.images.md'),'utf8'),/flowchart TB/);
+  assert.equal(getImageWorkspace(workdir).planned,true);
+});
+
+test('早报配图入口拒绝未审核终稿', async t => {
+  const workspaceRoot=fixture(t);
+  const workdir=path.join(workspaceRoot,'articles','batch','daily');
+  fs.mkdirSync(workdir,{recursive:true});
+  fs.writeFileSync(path.join(workdir,'03-FINAL.md'),markdown);
+  const result=await handleMediaRoutes({
+    request:{method:'POST'},pathname:'/api/batches/batch/daily/images/run',fs,path,
+    config:{workspaceRoot},body:async()=>({}),
+    store:{getBatch:()=>({id:'batch'}),getDocument:()=>({content:markdown,status:'needs_review'})},
+    aiJobs:{start:()=>assert.fail('未审核时不能启动配图')},
+    json:(_,status,data)=>({status,data}),
+  });
+  assert.equal(result.status,409);
+  assert.match(result.data.error,/审核/);
 });

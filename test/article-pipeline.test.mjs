@@ -6,6 +6,14 @@ import path from 'node:path';
 import { articleLengthStatus, articleStageOutputIssue, articleGateBlockingIssues, articleGateNeedsEditorialReview, authorizedWritingBrief, buildDraftUserPrompt, buildDraftOutlineView, replaceArticleTitle, buildArticleStageSystem, buildReviewRepairPrompt, buildPublicationComplianceRepairPrompt, compositeSourceText, normalizePlanningResult, selectArticleType, ARTICLE_LENGTH_RANGE, ARTICLE_STAGE_CONTRACT, ARTICLE_QUALITY_GATE_TOOL, ARTICLE_REVIEW_GATE_TOOL, aiQualityGate, aiReviewGate, sourceCacheIssue, unverifiedFactBaseIssue } from '../server/features/articles/application/article-pipeline.mjs';
 import { inspectPlanningMetaLeakage } from '../server/features/articles/domain/article-quality.mjs';
 import { inspectArticleQuality, inspectTrafficStructure } from '../server/features/articles/domain/article-quality.mjs';
+
+test('成稿链只保存终稿，配图由工作台单独执行', () => {
+  const source=fs.readFileSync(new URL('../server/features/articles/application/article-pipeline.mjs',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/illustrateArticle|writeArticleImagePlan/);
+  const desk=fs.readFileSync(new URL('../server/features/articles/application/article-image-pipeline.mjs',import.meta.url),'utf8');
+  assert.match(desk,/await illustrateArticle\(/);
+  assert.match(desk,/writeArticleImagePlan\(workdir,original,planned,finalPath\)/);
+});
 import { loadSkillBundle } from '../server/platform/llm/skill-runtime.mjs';
 
 test('成稿规划兼容模型把数组字段返回为字符串', () => {

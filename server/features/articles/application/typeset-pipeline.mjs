@@ -4,7 +4,7 @@ import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { buildImagesMarkdown, getImageWorkspace, imageManifestFile, parseImagePlaceholders, registerGeneratedImageAssets, registerGeneratedSlotImage, uploadImageToCdn } from './image-workflow.mjs';
+import { readArticleImagePlan, buildImagesMarkdown, getImageWorkspace, imageManifestFile, parseImagePlaceholders, registerGeneratedImageAssets, registerGeneratedSlotImage, uploadImageToCdn } from './image-workflow.mjs';
 import { generateArticleImage, managedSpec, imageVersion } from './article-image-generator.mjs';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { batchArticlesDir, candidateArticleDir } from '../../../platform/core/workspace-paths.mjs';
@@ -110,7 +110,10 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   };
   const renderedPath = path.join(workdir, '09-FINAL.rendered.md');
   onProgress('排版 1/6：按总契约执行 wechat-md-render');
-  await runScript(skillScript(skills['wechat-md-render'], 'scripts', 'md-render.js'), [finalPath, renderedPath], workdir);
+  const planInput = readArticleImagePlan(workdir, finalPath, { strict:true });
+  const renderInput = path.join(workdir, 'typeset-source.md');
+  writeFile(renderInput, planInput);
+  await runScript(skillScript(skills['wechat-md-render'], 'scripts', 'md-render.js'), [renderInput, renderedPath], workdir);
   if (!fs.readFileSync(renderedPath, 'utf8').trim()) throw new Error('预渲染结果为空');
   record('rendered', 'wechat-md-render', renderedPath);
   addArtifact(store, batchId, '预渲染文章', path.basename(renderedPath), renderedPath, { rootRunId, workflowRunId, stageId: 'rendered' });
@@ -161,6 +164,13 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
       throw new Error(`${label} 图表渲染失败，已停止排版以避免丢图：${detail}`);
     }
     chartReport = toolResult.data;
+    if (label === 'Mermaid' && chartReport.quality?.length) {
+      const qualityPath = path.join(workdir, 'images', 'mermaid-quality.json');
+      addArtifact(store, batchId, 'Mermaid 移动端质量报告', path.basename(qualityPath), qualityPath,
+        { rootRunId, workflowRunId, stageId:'images' });
+      const warnings = chartReport.quality.filter(item => item.needsReview);
+      if (warnings.length) onProgress(`Mermaid 有 ${warnings.length} 张图需检查手机阅读效果，详见质量报告`);
+    }
     chartReadyPath = chartPath;
     const generatedWorkspace = registerGeneratedImageAssets(workdir, label, chartReport.images || []);
     const generatedPaths = new Set((chartReport.images || []).map((item) => String(item).replaceAll('\\', '/')));
@@ -225,7 +235,7 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   const imageResult = buildImagesMarkdown(workdir, fs.readFileSync(chartReadyPath, 'utf8'), { imageDeliveryMode: effectiveImageDeliveryMode });
   if (effectiveImageDeliveryMode !== 'local' && imageResult.unresolved.length) throw new Error(`配图尚未就绪：${imageResult.unresolved.join('、')}，请先提供图片并上传 CDN`);
   const versionInputs = deliveryInputs(workdir, eligibility.contentHash);
-  const imagesPath = path.join(workdir, '09-FINAL.images.md');
+  const imagesPath = path.join(workdir, daily ? '03-FINAL.images-ready.md' : '09-FINAL.images-ready.md');
   writeFile(imagesPath, imageResult.content);
   addArtifact(store, batchId, '图片就绪文章', path.basename(imagesPath), imagesPath, { rootRunId, workflowRunId, stageId: 'images' });
   const manifestPath = imageManifestFile(workdir);

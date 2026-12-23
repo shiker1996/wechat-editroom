@@ -20,6 +20,10 @@ export function collectCandidateImageSources(candidate,store) {
     if(primary)rows.push(primary);
     rows.push(...(store.listHotspotMaterials(hotspot.id)||[]));
   }
+  return normalizeCollectedImageSources(rows);
+}
+
+export function normalizeCollectedImageSources(rows) {
   const unique=new Map();
   for(const source of rows){
     const url=normalizeSourceUrl(source?.final_url||source?.url);
