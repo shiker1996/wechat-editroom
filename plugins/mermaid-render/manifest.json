@@ -6,6 +6,7 @@
     "cap_diagram_mermaid_render"
   ],
   "entry": "./adapter.mjs",
+  "runtimeDependencies": ["elkjs", "puppeteer"],
   "riskLevel": "local-write",
   "pathInputs": [
     "inputPath",

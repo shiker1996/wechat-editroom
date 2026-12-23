@@ -82,9 +82,10 @@ export function mermaidSourceWithTheme(source, tokens = {}) {
   if (/^\s*%%\{init:/i.test(source)) return source;
   // Keep short horizontal diagrams and author-defined subgraph directions intact.
   let body = source.trim();
-  const edges = body.split(/\r?\n/).filter(line => !/^\s*%%/.test(line) && /-->|==>|-\.->/.test(line));
+  const arrowCount = line => ['-->', '==>', '-.->'].reduce((count, arrow) => count + line.split(arrow).length - 1, 0);
+  const edges = body.split(/\r?\n/).filter(line => !/^\s*%%/.test(line) && arrowCount(line) > 0);
   const starts = new Set(edges.map(line => line.trim().match(/^[\w-]+/)?.[0]));
-  const chain = edges.some(line => (line.match(/-->|==>|-\.->/g) || []).length >= 3);
+  const chain = edges.some(line => arrowCount(line) >= 3);
   if ((chain || starts.size >= 3) && !/^\s*subgraph\b/m.test(body)) {
     body = body.replace(/^((?:flowchart|graph)\s+)LR\b/i,'$1TB');
   }

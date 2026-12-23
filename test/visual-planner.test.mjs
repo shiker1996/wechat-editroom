@@ -82,7 +82,7 @@ test('oversized Mermaid preserves the original graph for measured layout',async(
   assert.equal(calls.length,1);
   assert.equal(plan.placements.length,1);
   assert.equal(plan.placements[0].complexity.requiresRenderReview,true);
-  assert.equal(plan.placements[0].code.match(/-->/g).length,9);
+  assert.equal(plan.placements[0].code.split('-->').length - 1,9);
 });
 
 test('visual policy off skips model planning and returns an auditable reason', async () => {
