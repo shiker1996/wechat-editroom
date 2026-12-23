@@ -63,7 +63,7 @@
 
 - **生产者**：`Radar.save` 在采集刷新或 `/api/radar/ingest` 入库成功后把 `analyze` 任务写入 `radar_inference_jobs`（中央迁移 v52）。等待中的同类任务合并为一条；已有同类任务运行时，新素材会保留一条后续任务，避免丢失更新。修改素材角色、修改来源角色、提交/清除反馈、保存账号定位也会自动入队 `evaluate`，对应 `reason` 分别为 `item-role`、`source-role`、`feedback`、`account-context`；只改采集频率不会触发重评。
 - **消费者**：[radar-queue.mjs](../../server/features/collection/application/radar-queue.mjs) 单消费者按 FIFO 认领持久化任务。`analyze` 成功后自动入队 `evaluate`；`evaluate` 返回仍有待评候选时自动续排队，直到清空。服务启动时会恢复 `running` 任务并检查已有素材；关闭时停止认领。页面每 1.5–3 秒拉取列表与队列状态，完成后自动刷新；也可在顶部看到当前任务、排队数或最近失败。
-- **失败与重试**：消费者异常按 2 秒、15 秒退避重新排队，最多 3 次尝试，超过后任务标为 `failed` 并保留错误；页面正常状态不显示手动 AI 按钮，仅在队列失败时于提示内提供「重新入队」按钮（也可调用 API）。模型输出被截断、夹杂解释或漏项时，只自动重试解析失败的分块或补问缺失候选；已成功写出的关系缓存保留。不设调用次数预算，`radar_ai_calls` 只在实际网关调用前预留并记录结果，`model_calls` 仍是供应商与 token 用量的审计来源。
+- **失败与重试**：消费者异常按 2 秒、15 秒退避重新排队，最多 3 次尝试，超过后任务标为 `failed` 并保留错误；页面正常状态不显示手动 AI 按钮，仅在队列失败时于提示内提供「重新入队」按钮（也可调用 API）。模型服务的输入/输出内容审核拒绝（如 qwen `DataInspectionFailed`、`content_filter`）直接按跳过完成（任务结果 `skipped: true`），不重试、不续排后续评估，也不显示重新入队按钮；页面提示已跳过及疑似不适宜公开的原因说明。模型输出被截断、夹杂解释或漏项时，只自动重试解析失败的分块或补问缺失候选；已成功写出的关系缓存保留。不设调用次数预算，`radar_ai_calls` 只在实际网关调用前预留并记录结果，`model_calls` 仍是供应商与 token 用量的审计来源。
 - `POST /api/radar/analyze` 与 `POST /api/radar/evaluate` 现在只负责入队并立即返回 202，保留给失败补偿或运维手动触发；`GET /api/radar/queue` 返回当前运行任务、等待项、最近结果与失败。选题拆解仍由 `POST /api/radar/topics` 显式同步执行，不进入自动队列；反馈先即时校准排序并自动入队重评，采集、关注和反馈接口本身不直接调用模型。
 - `radar-facts`/`radar-relations`/`radar-value` 默认路由 fast，`radar-topics` 默认 balanced；在系统模型档位配置后可改用所选服务商，未配置档位时回退调用部默认 provider。GitHub AI 兴趣来源在雷达刷新时只复用有效的查询缓存或内置场景查询组，不临时生成查询或做兴趣过滤。
 - 原有 `/api/ingest/items` 仍要求 batchId 且走旧创作记录候选链路；新 `/api/radar/ingest` 独立入库。没有新增 CLI、MCP 或 Agent 工具；创作记录内部的路由/归组流程未改，仅新增可选 `radarLink` 元数据。
