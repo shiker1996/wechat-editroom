@@ -22,7 +22,7 @@ test('侧栏按创作任务组织并自动展开当前工作区', () => {
   const sharedGroup = html.match(/<details class="nav-group" data-nav-group="collection">([\s\S]*?)<\/details>/)?.[1] || "";
   assert.match(sharedGroup, /data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
   const today=html.match(/data-nav-group="today"([\s\S]*?)<\/details>/)[1];
-  assert.deepEqual([...today.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]),["radar","dashboard","batches","overview","daily","calendar"],'默认首页热点雷达排在首位，创作总览保留为第二项');
+  assert.deepEqual([...today.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]),["radar","dashboard","overview","daily","batches","calendar"],'默认首页热点雷达排在首位，创作总览保留为第二项，创作管理位于每日早报之后');
   assert.match(today,/data-view="overview"[^>]*>[\s\S]*?nav-label">选题总览/);
   assert.match(today,/data-view="daily"[^>]*>[\s\S]*?nav-label">每日早报/);
   const articleGroup=html.match(/<details class="nav-group" data-nav-group="article-production">([\s\S]*?)<\/details>/)?.[1] || "";
