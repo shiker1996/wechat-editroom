@@ -37,6 +37,7 @@ flowchart LR
 | 快照规范化 | 事件、来源正文元数据、仓库事实 | 写入 `radar_evidence_snapshots`（schema 61，主键 `canonical_id`）：版本、输入摘要、内容指纹、状态、来源类型、仓库摘要、来源缺口 | `radar-evidence.mjs` `buildRadarEvidenceSnapshot` |
 | 证据就绪门禁 | 快照 | `ready`：仓库 README 可读或普通来源已取得正文；`partial`：取得部分元数据/正文但不足；`needs_evidence`：未取得证据，记录 gaps 与失败 URL，可按冷却重试 | `radar-evidence.mjs` |
 | 下游消费 | 同一快照 | `_allEvents` 附带公开摘要与 `repositoryMeta`；雷达价值输入包含仓库能力/安装/证据状态；事件卡指纹随详情变化重算；创作导入带同一证据摘要；旧记录缺失时懒回填 | `radar.mjs`、`radar-insights.mjs`、`project-reader-value.mjs`、`discussion-research-stage.mjs` |
+| 工具图文补位 | 已补证的仓库事件与模型表达形式决策 | 模型仍可独立选择文章、事件图文或工具图文；若一个 `evidenceStatus=ready` 的仓库事件没有任何 `tool_cards` 角度，则为它补充一条独立工具图文候选（`evidence-tool:<event_id>`），不替换原角度。补位分数为确定性的候选预排，仍需编辑确认和事实核验 | `repository-tool-candidate.mjs`、`research-pipeline.mjs` |
 
 ### 缓存、重试与成本
 
@@ -51,6 +52,7 @@ flowchart LR
 - 手动“补充详情”保留原有行为（用户主动才能触发批量正文抓取），但它会在抓取后更新同一快照，不产生第二套证据格式。
 - 突发专题沿用自身事实基座与 `repository inspect`，不通过本阶段；普通雷达/关注/选题创建的常规与雷达创作记录共用本阶段。
 - 外部 Agent 目前通过创作记录读取已附带的证据拆解；外部直接研究提交仍使用其原有事实基座，暂不强制回传快照。
+- 工具图文补位只适用于常规研判，且要求稳定事件装配保留 `repositoryMeta.sourceUrl`、`evidenceStatus=ready` 并已有单事件基础候选。模型主动选择 `tool_cards` 时不会重复补位；证据未就绪时不保底，不绕过 `repository inspect` 与工具图文门禁。
 
 ## 产物与验证
 

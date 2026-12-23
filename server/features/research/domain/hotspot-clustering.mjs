@@ -29,8 +29,10 @@ function repositoryMetaOf(item) {
     || /^https:\/\/github\.com\//i.test(String(item?.url || ''));
   const enriched = raw.repositoryMeta && typeof raw.repositoryMeta === 'object' ? raw.repositoryMeta : null;
   if (!isRepository && !enriched) return null;
+  const repository = enriched?.repository || raw.repository || item.title;
   return {
-    repository: enriched?.repository || raw.repository || item.title,
+    repository,
+    sourceUrl: enriched?.sourceUrl || raw.sourceUrl || (/^https:\/\/github\.com\//i.test(String(item?.url || '')) ? item.url : ''),
     description: enriched?.description || raw.description || '',
     language: enriched?.language || raw.language || '',
     stars: Number.isFinite(Number(enriched?.stars ?? raw.stars)) ? Number(enriched?.stars ?? raw.stars) : null,

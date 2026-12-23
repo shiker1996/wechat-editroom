@@ -26,6 +26,7 @@ import { ensureBatchEventCards, generateEventCards, overviewHtml, readEventCards
 import { brainstorm, breakingSynthesis, synthesize } from './research/editorial-exploration.mjs';
 import { classifyContentRoute, isDirectPracticalProject, scoreStatusForCard } from '../domain/content-routing.mjs';
 import { resolveTopicExpression } from '../domain/topic-expression-routing.mjs';
+import { supplementRepositoryToolCandidates } from '../domain/repository-tool-candidate.mjs';
 import { buildUnifiedCreativeRecommendations } from '../domain/creative-recommendation.mjs';
 import { persistMicroPosts } from './persist-micro-posts.mjs';
 import { persistSocialExpressions } from './persist-topic-expressions.mjs';
@@ -1177,6 +1178,18 @@ export async function runResearchPipeline({ gateway, store, batchId, provider, w
   let ranking = preselection(clusters, batch.batch_date, scoring, eventHeatRanking.items || []);
   if (appliedProjectFeedback) ranking = applyProjectDiscoveryFeedbackToRanking(ranking, appliedProjectFeedback);
   const topicCandidates = buildTopicCandidates({ events: clusters, discussionResearch, ranking });
+  if (!breaking) {
+    const toolSupplements = supplementRepositoryToolCandidates({ topicCandidates, events: clusters });
+    if (toolSupplements.candidates.length) {
+      topicResult.expression_decisions = [...(topicResult.expression_decisions || []), ...toolSupplements.decisions];
+      if (topicResult.expression_decision_audit) {
+        topicResult.expression_decision_audit.requested = Number(topicResult.expression_decision_audit.requested || 0) + toolSupplements.candidates.length;
+        topicResult.expression_decision_audit.decided = Number(topicResult.expression_decision_audit.decided || 0) + toolSupplements.candidates.length;
+        topicResult.expression_decision_audit.supplemented = toolSupplements.candidates.length;
+      }
+      onProgress(`证据路由：为 ${toolSupplements.candidates.length} 个已补证仓库补充工具图文角度（不替代原文章/事件角度）`);
+    }
+  }
   // Route each researched angle independently, including angles sharing events.
   const expressionRoutes = new Map();
   if (!breaking) for (const candidate of topicCandidates) {
