@@ -2,7 +2,7 @@ import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 60;
+export const WORKBENCH_SCHEMA_VERSION = 61;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -1184,6 +1184,28 @@ export function runDatabaseMigrations(db, migrateSchema) {
         status TEXT NOT NULL DEFAULT 'draft', updated_at TEXT NOT NULL
       );`);
       db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(60,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=61').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // Canonical event-level evidence shared by radar scoring, event cards,
+      // curated batches and later research stages. event_id is the ephemeral
+      // current grouping id; canonical_id survives regroup/rename.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS radar_evidence_snapshots(
+          canonical_id TEXT PRIMARY KEY,
+          event_id TEXT NOT NULL,
+          input_digest TEXT NOT NULL DEFAULT '',
+          fingerprint TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'pending',
+          snapshot_json TEXT NOT NULL DEFAULT '{}',
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS radar_evidence_snapshots_status ON radar_evidence_snapshots(status);
+      `);
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(61,?)').run(new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

@@ -14,6 +14,7 @@ import { editorialCategoriesFor } from '../../research/domain/editorial-categori
 import { collectDetails, initDetails, radarEnrichOptions, sourceKind } from './radar-detail.mjs';
 import { generateRadarEventCards, attachRadarCatalog, radarDimensionFacets, radarDimensionGroups, radarEventCategory, refreshRadarCatalog, RADAR_CATALOG_CARD_LIMIT, RADAR_CATALOG_PRIORITY_LIMIT, RADAR_CATALOG_TAG_LIMIT } from './radar-catalog.mjs';
 import { readRadarCanonicalMap } from './radar-lineage.mjs';
+import { attachRadarEvidence, enrichRadarEvidence, publicEvidenceSummary, radarEvidenceOptions, readRadarEvidenceSnapshot, selectRadarEvidenceTargets } from './radar-evidence.mjs';
 
 import { currentJudgment, judgeRadar } from './radar-judgment.mjs';
 import { radarEvents } from '../../../../public/src/core/radar-events.js';
@@ -121,6 +122,7 @@ export class Radar {
     backfillRadarItemIdentities(this.db);
     this.config = options.config || {};
     this.detailFetcher = options.detailFetcher || fetchUrlContent;
+    this.repositoryInspector = options.repositoryInspector;
     this.sources = store.repositories.collectionSources;
     this.collect = collect;
     this.now = options.clock || (() => Date.now());
@@ -291,11 +293,14 @@ export class Radar {
         }
       };
       await Promise.all(Array.from({length:Math.min(events.length,limits.maxConcurrentEvents)},worker));
+      const evidence=await enrichRadarEvidence({db:this.db,events:[...target.values()],now,root:this.root,config:this.config,
+        options:limits,store:this.store,fetcher:this.detailFetcher,repositoryInspector:this.repositoryInspector,
+        consumerId:'radar-enrich',fetchSources:false,force:true});
       const ready=[...target.values()].filter(e=>e.items.some(i=>this.db.prepare("SELECT 1 FROM radar_details WHERE item_id=? AND content<>''").get(i.id)));
       const cards=ready.length&&!this.batchBusy()&&models?.complete
         ?await generateRadarEventCards({db:this.db,models:this._guarded(models),modelConfig:models.config,
           target:ready,store:this.store,root:this.root,now:this.now()}):null;
-      return bulk?{results,cards}:{...results[0],cards};
+      return bulk?{results,cards,evidence:evidence.summary}:{...results[0],cards,evidence:evidence.summary};
     })();
     this.enriching=run;
     try{return await run;}finally{this.enriching=null;}
@@ -308,6 +313,18 @@ export class Radar {
     const run=(async()=>{
       const at=this.now();
       const result=await judgeRadar(this.db,this._guarded(models),{now:at});
+      let evidence=null;
+      const evidenceOptions=radarEvidenceOptions(this.config);
+      if(evidenceOptions.enabled){
+        const candidates=this._allEvents(at).events;
+        const followedIds=candidates.filter(event=>this._followForEvent(event)).map(event=>String(event.id));
+        const targets=selectRadarEvidenceTargets(candidates,{limit:evidenceOptions.autoEventLimit,followedIds});
+        evidence=await enrichRadarEvidence({db:this.db,events:targets,now:at,root:this.root,config:this.config,
+          options:{...radarEnrichOptions(this.config),perEventFetchLimit:evidenceOptions.perEventFetchLimit,
+            maxConcurrentEvents:evidenceOptions.maxConcurrentEvents},
+          store:this.store,fetcher:this.detailFetcher,repositoryInspector:this.repositoryInspector,
+          consumerId:'radar-evidence',busy:()=>false});
+      }
       this.snapshotHeat(at);
       // 仅最近事件进入标签/事件卡验证范围；历史事件组不补。目录增强失败不
       // 影响已完成的归组结果，下一次分析或入队会按指纹只重试未完成项。
@@ -332,7 +349,7 @@ export class Radar {
             events:decorated,accountContext:this.accountContext(),store:this.store,root:this.root,now:at,priorityEventIds});
         }catch(error){catalog={error:String(error?.message||error)};}
       }
-      return {...result,catalog};
+      return {...result,catalog,evidence:evidence?.summary||null};
     })();
     this.analysis=run;
     try{return await run;}finally{if(this.analysis===run)this.analysis=null;}
@@ -408,7 +425,7 @@ export class Radar {
   _allEvents(now,hours=168){
     const rows=this._recentRows(now,168);
     const result=currentJudgment(this.db);
-    const events=radarEvents(rows,now,false,result?.groups||[],this._heatHistory(now));
+    const events=attachRadarEvidence(this.db,radarEvents(rows,now,false,result?.groups||[],this._heatHistory(now)));
     // Keep the same identity as follow/pick even if older members leave the hot window.
     const active=events.filter(e=>e.time>=now-hours*3600000);
     const ids=new Set(active.flatMap(e=>e.items.map(i=>i.id)));
@@ -993,12 +1010,16 @@ export class Radar {
     // batch can reuse radar tags/event cards and skip re-tagging when possible.
     const canonicalByEvent=readRadarCanonicalMap(this.db);
     const readTag=this.db.prepare('SELECT status,tags_json FROM radar_event_tags WHERE event_id=?');
-    const readCard=this.db.prepare('SELECT status,card_json FROM radar_event_cards WHERE event_id=?');
+    const readCard=this.db.prepare('SELECT status,card_json,updated_at,generated_at FROM radar_event_cards WHERE event_id=?');
     const readFacts=this.db.prepare('SELECT facts FROM radar_facts WHERE item_id=?');
     for(const block of blocks.values()){
       if(!block.itemIds.length)continue;
       const canonical=canonicalByEvent.get(String(block.eventId))||String(block.eventId);
       const tagRow=readTag.get(canonical),cardRow=readCard.get(canonical);
+      const snapshot=readRadarEvidenceSnapshot(this.db,canonical);
+      const evidence=snapshot?publicEvidenceSummary(snapshot):null;
+      const repositoryMeta=snapshot?.repositoryMeta||null;
+      const snapshotAt=Date.parse(snapshot?.generatedAt||'');
       let radarFacts=null;
       for(const id of block.itemIds){
         try{const rows=JSON.parse(readFacts.get(id)?.facts||'[]');if(Array.isArray(rows)&&rows[0]?.length>=5){radarFacts=rows[0];break;}}catch{}
@@ -1006,8 +1027,14 @@ export class Radar {
       for(const id of block.itemIds){
         const item=itemMap.get(id);if(!item)continue;
         item.radarEventCanonicalId=canonical;
+        if(evidence)item.radarEvidence=evidence;
+        if(repositoryMeta)item.repositoryMeta=repositoryMeta;
         if(tagRow?.status==='ready'){try{item.radarTags=JSON.parse(tagRow.tags_json);}catch{}}
-        if(cardRow?.status==='ready'){try{item.radarCard=JSON.parse(cardRow.card_json);}catch{}}
+        if(cardRow?.status==='ready'){
+          try{item.radarCard=JSON.parse(cardRow.card_json);}catch{}
+          if(Number.isFinite(snapshotAt)&&Number(cardRow.updated_at||cardRow.generated_at||0)>=snapshotAt)
+            item.radarCardEvidenceFingerprint=snapshot.fingerprint;
+        }
         if(radarFacts)item.radarFacts=radarFacts;
       }
     }

@@ -499,7 +499,10 @@ function drawerNav(event,card,reportStats){
 }
 
 function eventCard(event,index,opened,{drawer=false}={}){
-  const signal=event.signal,fact=event.decision,value=event.value,tag=event.tags,card=event.eventCard;
+  const signal=event.signal,fact=event.decision,value=event.value,tag=event.tags,card=event.eventCard,evidence=event.evidence;
+  const evidenceLabel=evidence?.status==="ready"?`证据已就绪${evidence.repositories?.length?` · ${evidence.repositories.slice(0,2).join(" / ")}`:""}`
+    :evidence?.status==="partial"?"证据待补全":evidence?.status==="needs_evidence"?"证据不足":"证据待补";
+  const evidenceTitle=evidence?.gaps?.length?`统一补证：${evidence.gaps.map(item=>item.message).join("；")}`:"统一证据补证阶段维护的共享快照";
   const hasSummary=Boolean(card?.conclusion);
   const heading=hasSummary?card.conclusion:event.title;
   const originalTitle=hasSummary&&event.title&&event.title!==heading?event.title:"";
@@ -511,6 +514,7 @@ function eventCard(event,index,opened,{drawer=false}={}){
   const history=historyLine(event);
   const badges=`${value&&!event.valueStale?`<span class="radar-suggestion">${esc(event.suggestion)}</span>`:`<span class="radar-suggestion radar-suggestion-pending">${esc(event.suggestion||"待评估")}</span>`}
     ${value?.category&&value.category!=="未分类"&&value.category!==tag?.category?`<span class="radar-chip">${esc(value.category)}</span>`:""}
+    ${evidence?`<span class="radar-chip ${evidence.status==="ready"?"radar-chip-evidence-ready":"radar-chip-pending"}${evidence.status==="needs_evidence"?" radar-chip-evidence-missing":""}" title="${esc(evidenceTitle)}">${esc(evidenceLabel)}</span>`:""}
     ${event.followed?`<span class="radar-chip radar-chip-followed">已关注</span>`:""}
     ${event.authored?`<span class="radar-chip radar-chip-authored">已创作</span>`:""}
     ${event.newProgress?`<span class="radar-chip radar-chip-progress">${event.progressKind==="progress"?"新进展":"新素材"}</span>`:""}

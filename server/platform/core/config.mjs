@@ -116,6 +116,14 @@ const defaults = {
     maxBulkEvents: 9,         // 一次批量补充最多事件数
     maxConcurrentEvents: 3,   // 批量补充并发事件数
   },
+  // 归组后、标签/事件卡/价值评估前的统一证据补证。只做抓取与规范化，不新增模型调用；
+  // 证据快照供雷达、创作记录和后续外部 Agent 共用。每日联网预算沿用 radarEnrich.dailyFetchLimit。
+  radarEvidence: {
+    enabled: true,
+    autoEventLimit: 12,       // 每轮优先补证的事件数，关注事件始终优先纳入
+    perEventFetchLimit: 2,    // 自动补证每个事件最多尝试的链接数
+    maxConcurrentEvents: 2,
+  },
   // AI 后台任务并发：候选级任务（文章 / 图文 / 排版 / 自主写作）按候选并行，
   // 批次级任务（打标 / 研判 / 自动流程）同批次互斥；超出上限的任务排队等待。
   aiJobs: { maxConcurrent: 2 },

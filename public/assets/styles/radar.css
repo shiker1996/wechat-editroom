@@ -206,6 +206,8 @@
 :is(#view-radar, #radar-event-drawer) .radar-chip-category { border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); background: var(--blue-soft); color: var(--blue); }
 :is(#view-radar, #radar-event-drawer) .radar-chip-risk { border-color: color-mix(in srgb, var(--red) 35%, var(--line)); color: var(--red); }
 :is(#view-radar, #radar-event-drawer) .radar-chip-pending { border-style: dashed; color: var(--muted); }
+:is(#view-radar, #radar-event-drawer) .radar-chip-evidence-ready { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); color: var(--green); }
+:is(#view-radar, #radar-event-drawer) .radar-chip-evidence-missing { border-color: color-mix(in srgb, var(--red) 45%, var(--line)); color: var(--red); }
 :is(#view-radar, #radar-event-drawer) .radar-event-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 :is(#view-radar, #radar-event-drawer) .radar-tag-item { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-subtle); color: var(--ink); font-size: 11px; line-height: 1.55; }
 :is(#view-radar, #radar-event-drawer) .radar-tag-item small { color: var(--muted); font-size: 9px; letter-spacing: .04em; }

@@ -9,6 +9,15 @@ function socialCandidatePresentation(rawJson, factSheet, socialScore) {
   const scoreModel = socialScore?.score?.scoreModel || '';
   const description = plainSummary(raw.aiTags?.relevanceReason);
   const reasons = []; const channels = raw.discoveryChannels || []; const score = socialScore?.score || {};
+  if (scoreModel === 'creative-v1') {
+    const dimensions = score.dimensions && typeof score.dimensions === 'object' ? score.dimensions : score;
+    if (Number(dimensions.reader_value) >= 70) reasons.push('读者价值明确');
+    if (Number(dimensions.evidence) >= 70) reasons.push('证据较充分');
+    if (Number(dimensions.account_fit) >= 70) reasons.push('契合账号读者');
+    if (Number(dimensions.practical_use) >= 70) reasons.push('实用性明确');
+    if (Number(dimensions.visual_clarity) >= 70) reasons.push('适合视觉叙事');
+    if (reasons.length) return { repository_description: description, social_selection_reason: reasons.slice(0, 4).join(' · ') };
+  }
   if (eventProfile) {
     if (Number(score.informationDensity) >= 14) reasons.push('信息密度高');
     if (Number(score.visualNarrative) >= 14) reasons.push('适合视觉叙事');

@@ -15,6 +15,8 @@
 | 外部 Agent 直接提交评分 | POST /api/batches/:id/external/research；server/platform/http/routes/task-routes.mjs | Agent 提交 H/B/J 与竞争扣分，工作台读取事件 T、P、国内关联并计算报告分数 |
 | 综合选题评分 | server/platform/http/routes/candidate-routes.mjs | 复用 scoreCards；缺少国内关联值时由共享评分函数归一化其余权重 |
 
+常规雷达与关注事件进入本流程前，先由[统一证据补证阶段](./evidence-readiness.md)取得事件级 `EvidenceSnapshot`。创作记录的 `repositoryMeta` 与技术栈/许可证/Release/能力证据来自该快照；旧记录在自动研判入口懒回填。缺证只能显式记为 `partial`/`needs_evidence`，不再把“没有抓到仓库证据”静默折算成低事实支持或低读者价值。
+
 ## 阶段与数据流
 
 | 阶段 | 输入 | 输出/状态变化 | 实现位置 |

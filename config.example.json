@@ -60,6 +60,12 @@
     "maxBulkEvents": 9,
     "maxConcurrentEvents": 3
   },
+  "radarEvidence": {
+    "enabled": true,
+    "autoEventLimit": 12,
+    "perEventFetchLimit": 2,
+    "maxConcurrentEvents": 2
+  },
   "aiJobs": { "maxConcurrent": 2 },
   "conversationAgent": {
     "maxModelSteps": 6,

@@ -591,21 +591,32 @@ function repositoryMetaOfHotspot(hotspot) {
   const isRepository = hotspot?.source_group === 'github'
     || hotspot?.source === 'github'
     || /^https:\/\/github\.com\//i.test(String(hotspot?.url || ''));
-  if (!isRepository) return null;
+  const enriched = raw.repositoryMeta && typeof raw.repositoryMeta === 'object' ? raw.repositoryMeta : null;
+  if (!isRepository && !enriched) return null;
+  const repository = enriched?.repository || raw.repository || hotspot.title || '';
   return {
-    repository: raw.repository || hotspot.title || '',
-    description: raw.description || '',
-    language: raw.language || '',
-    stars: Number.isFinite(Number(raw.stars)) ? Number(raw.stars) : null,
-    topics: Array.isArray(raw.topics) ? raw.topics : [],
-    createdAt: raw.createdAt || null,
-    updatedAt: raw.updatedAt || null,
+    repository,
+    sourceUrl: enriched?.sourceUrl || raw.sourceUrl || (/^https:\/\/github\.com\//i.test(String(hotspot?.url || '')) ? hotspot.url : ''),
+    description: enriched?.description || raw.description || '',
+    language: enriched?.language || raw.language || '',
+    stars: Number.isFinite(Number(enriched?.stars ?? raw.stars)) ? Number(enriched?.stars ?? raw.stars) : null,
+    forks: Number.isFinite(Number(enriched?.forks)) ? Number(enriched.forks) : null,
+    topics: Array.isArray(enriched?.topics) ? enriched.topics : Array.isArray(raw.topics) ? raw.topics : [],
+    license: enriched?.license || null,
+    latestRelease: enriched?.latestRelease || null,
+    installation: Array.isArray(enriched?.installation) ? enriched.installation : [],
+    supportedPlatforms: Array.isArray(enriched?.supportedPlatforms) ? enriched.supportedPlatforms : [],
+    coreCapabilities: Array.isArray(enriched?.coreCapabilities) ? enriched.coreCapabilities : [],
+    maturity: enriched?.maturity || raw.maturity || '',
+    evidenceStatus: raw.radarEvidence?.status || enriched?.evidenceStatus || '',
+    createdAt: enriched?.createdAt || raw.createdAt || null,
+    updatedAt: enriched?.updatedAt || raw.updatedAt || null,
     discoveryChannels: Array.isArray(raw.discoveryChannels) ? raw.discoveryChannels : [],
     primaryDiscovery: raw.primaryDiscovery || hotspot.source_type || '',
     discoveryContexts: Array.isArray(raw.discoveryContexts) ? raw.discoveryContexts.slice(0, 18) : [],
-    projectType: raw.projectType || '',
-    scenarioIds: Array.isArray(raw.scenarioIds) ? raw.scenarioIds : [],
-    directUseCase: String(raw.directUseCase || '').slice(0, 180),
+    projectType: enriched?.projectType || raw.projectType || '',
+    scenarioIds: Array.isArray(enriched?.scenarioIds) ? enriched.scenarioIds : Array.isArray(raw.scenarioIds) ? raw.scenarioIds : [],
+    directUseCase: String(enriched?.directUseCase || raw.directUseCase || '').slice(0, 180),
     agentDependency: raw.agentDependency || 'none',
     agentSignals: Array.isArray(raw.agentSignals) ? raw.agentSignals.slice(0, 6) : [],
     trendingPeriods: Array.isArray(raw.periods) ? raw.periods : raw.period ? [raw.period] : [],
