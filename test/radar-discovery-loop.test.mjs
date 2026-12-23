@@ -473,7 +473,7 @@ test('无雷达表的 v50 数据库可升级到当前 schema 并建立全部雷�
     store.db.exec('PRAGMA foreign_keys=OFF');
     for (const table of radarTables) store.db.exec(`DROP TABLE IF EXISTS ${table}`);
     store.db.exec('PRAGMA foreign_keys=ON');
-    store.db.prepare('DELETE FROM schema_migrations WHERE version IN (51,52,53,54,55,56)').run();
+    store.db.prepare('DELETE FROM schema_migrations WHERE version IN (51,52,53,54,55,56,59)').run();
     store.close();
     store = new Store(file);
     assert.equal(store.db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v, WORKBENCH_SCHEMA_VERSION);
