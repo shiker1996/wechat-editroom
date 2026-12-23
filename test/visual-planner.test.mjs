@@ -68,7 +68,7 @@ test('visual results use a full-width second row instead of squeezing the AI rew
   assert.doesNotMatch(styles,/:has\(\.visual-planner\.has-results\)/);
 });
 
-test('oversized Mermaid automatically retries as mobile-readable split diagrams',async()=>{
+test('oversized Mermaid preserves the original graph for measured layout',async()=>{
   const replies=[
     {content:JSON.stringify({summary:'完整流程',placements:[{type:'mermaid',afterHeading:'流程',purpose:'完整流程',code:`flowchart TB\n${Array.from({length:9},(_,i)=>`N${i}[${i}] --> N${i+1}[${i+1}]`).join('\n')}`}]})},
     {content:JSON.stringify({summary:'拆成两张图',placements:[
@@ -79,10 +79,10 @@ test('oversized Mermaid automatically retries as mobile-readable split diagrams'
   const calls=[];
   const gateway={complete:async(input)=>{calls.push(input);return replies.shift();}};
   const plan=await planArticleVisuals({gateway,provider:'test',batchId:'b',candidateId:1,markdown:'# 标题\n\n## 流程\n',factBase:'facts'});
-  assert.equal(calls.length,2);
-  assert.equal(calls[1].purpose,'article-visual-plan-mobile-retry');
-  assert.equal(plan.placements.length,2);
-  assert.equal(plan.placements.every((item)=>item.complexity.mobileReady),true);
+  assert.equal(calls.length,1);
+  assert.equal(plan.placements.length,1);
+  assert.equal(plan.placements[0].complexity.requiresRenderReview,true);
+  assert.equal(plan.placements[0].code.match(/-->/g).length,9);
 });
 
 test('visual policy off skips model planning and returns an auditable reason', async () => {

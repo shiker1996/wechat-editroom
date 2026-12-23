@@ -82,36 +82,7 @@ function chartShapeDefaults(series, theme) {
   return shared;
 }
 
-export function mermaidConfigForTheme(tokens = {}) {
-  const theme = chartTheme(tokens);
-  const themeSurface = theme.colors.surface;
-  const radius = theme.shape.radius;
-  const surface = {
-    fill:theme.colors.background,
-    text:theme.colors.text,
-    css:`.node rect,.node polygon,.node circle{rx:${radius}px;ry:${radius}px}\n.node .label,.nodeLabel{font-family:${theme.fontFamily};font-size:${theme.typography.nodePx}px}\n.node.aiFocus rect,.node.aiFocus polygon,.node.aiFocus circle{stroke-width:3px}\n.node.aiFocus .label{font-weight:700}`,
-  };
-  return {
-    theme:'base',
-    themeCSS:`${surface.css}\n.edgePath .path{stroke:${theme.colors.muted};stroke-width:1.8px}\n.arrowheadPath{fill:${theme.colors.accent}}\n.edgeLabel{color:${theme.colors.text}}\n.edgeLabel .label,.edgeLabel{font-family:${theme.fontFamily};font-size:${theme.typography.legendPx}px}\n.edgeLabel rect{fill:${themeSurface};rx:${Math.max(3, radius / 2)}px;ry:${Math.max(3, radius / 2)}px;opacity:.96}\n.cluster rect{fill:${themeSurface};stroke:${theme.colors.line};stroke-width:${theme.shape.borderWidth}px;rx:${radius}px;ry:${radius}px}\n.cluster-label .nodeLabel{font-family:${theme.headingFontFamily};font-weight:700}`,
-    themeVariables:{
-      background:theme.colors.background, primaryColor:surface.fill, primaryTextColor:surface.text,
-      primaryBorderColor:theme.colors.accent, lineColor:theme.colors.muted, textColor:theme.colors.text,
-      nodeBorder:theme.colors.accent, mainBkg:surface.fill, clusterBkg:themeSurface, clusterBorder:theme.colors.line,
-      edgeLabelBackground:themeSurface,
-      secondaryColor:theme.colors.accentSecondary, secondaryTextColor:theme.colors.inverseText,
-      secondaryBorderColor:theme.colors.accent, tertiaryColor:theme.colors.background,
-      fontFamily:theme.fontFamily, fontSize:`${theme.typography.nodePx}px`,
-    },
-    flowchart:{ curve:'basis', nodeSpacing:38, rankSpacing:50, padding:12, htmlLabels:true },
-  };
-}
-
-export function mermaidSourceWithTheme(source, tokens = {}) {
-  if (/^\s*%%\{init:/i.test(source)) return source;
-  const init = mermaidConfigForTheme(tokens);
-  return `%%{init: ${JSON.stringify(init)} }%%\n${source.trim()}`;
-}
+export { mermaidConfigForTheme, mermaidSourceWithTheme } from '../../../../plugins/mermaid-render/chart-theme.mjs';
 
 function merge(base, override) {
   if (!base || typeof base !== 'object' || Array.isArray(base)) return override;

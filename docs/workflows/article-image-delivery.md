@@ -20,6 +20,10 @@
 
 ## 阶段与数据流
 
+排版插件与 Skill 都先渲染原图并保留原始源码。[质量检查](../../plugins/mermaid-render/svg-quality.mjs) 估算 320、336、375px 下的字号、标签边界、连线交叉和图高。规划阶段保留完整 Mermaid，不用模型改写超限图。普通图沿用图版，显式 init 保持原样。
+
+复杂图尝试 [手机单图](../../plugins/mermaid-render/reading-view.mjs)。流程图与状态图按原始节点和有向边进行分层布线，时序图保留生命线、消息箭头和条件块。图高超过 1280px 或最小字号不足 12px 时尝试两幅图。[分页规则](../../plugins/mermaid-render/mobile-quality.mjs) 要求唯一前向衔接或完整消息往返，保留分支与回路。核对原始关系编号、标签和边界后交付。不支持的语法或检查失败时保留原图并提示复核。报告见 images/mermaid-quality.json，几何检测为估算。
+
 [文章设计服务](../../server/features/articles/application/article-design.mjs) 先按题材生成并校验设计 tokens 与文字方案。成稿链在启用视觉规划时先生成方案，关闭配图时跳过；设计失败允许成稿继续，首次批量配图或排版可补建。设计阶段沿用 magazine-design 调用，命中缓存不再请求。正文去除图位注释后计算摘要；自动插入图表时沿用本次方案并更新摘要。标题、正文变化后不再读取旧方案。单张手动创建不额外请求模型；封面独立生成自己的设计方案。
 
 配图工作台显示“本文视觉方案”和色板。来源核验优先于题材偏好，选版仅能在当前图表规格允许的布局中选择。外部 Agent 须先通过 `jianzi_article_visual_design` 保存视觉方案，再提交图位；配图规划读取 articleDesign 并沿用，不再接受随 placements 内联的 designScheme 或 schemeMarkdown。详见 [配图接口](../../API.md)。
