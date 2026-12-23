@@ -287,6 +287,7 @@ function newsTagSummary(tag){
 function compactNewsEvent(event,index){
   const card=event.eventCard,tag=event.tags,value=event.value;
   const title=card?.conclusion||event.title;
+  const newsCategory=tag?.category&&tag.category!=="未分类"?tag.category:(value?.category&&value.category!=="未分类"?value.category:"");
   const trend=trendState(event);
   const pickedCount=(event.items||[]).filter(item=>item.picked).length;
   const progress=event.newProgress?`<em class="is-progress">${event.progressKind==="progress"?"新进展":"新素材"} ${event.newItems?.length||1}</em>`:"";
@@ -298,7 +299,7 @@ function compactNewsEvent(event,index){
       <div class="radar-news-meta">
         <span class="radar-news-time">${time(event.time)}</span>
         <em class="radar-news-suggestion${value&&!event.valueStale?"":" is-pending"}">${esc(event.suggestion||"待评估")}</em>
-        ${tag?.category&&tag.category!=="未分类"?`<em>${esc(tag.category)}</em>`:""}
+        ${newsCategory?`<em>${esc(newsCategory)}</em>`:""}
         ${tag?.marketScope&&tag.marketScope!=="未标注"?`<em>${esc(tag.marketScope)}</em>`:""}
         ${tag?.riskLevel&&tag.riskLevel!=="未评估"?`<em class="radar-news-risk">${esc(tag.riskLevel)}风险</em>`:""}
         ${state}
@@ -631,8 +632,8 @@ async function localEvents(data,tab,offset,review=[]){
 
 function summary(data,tab){
   const judged=data.judged?`上次归组 ${time(data.judged)} · ${data.analyzed||0} 条参与`:"尚未进行语义归组";
-  if(tab==="recommend")return `<strong>${data.valueCount||0} 个事件已有创作价值${data.totalValueCandidates?` · ${data.totalValueCandidates} 个候选`:""}</strong>
-    <p>先看账号匹配、实用价值、新信息与历史重复，再参考热度。推荐顺序优先看创作价值；你的「值得写 / 不感兴趣」会微调顺序。</p>
+  if(tab==="recommend")return `<strong>${data.recommendedCount??data.total??0} 个事件值得推荐${data.valueCount!=null?` · ${data.valueCount} 个已有创作价值`:""}${data.totalValueCandidates?` · ${data.totalValueCandidates} 个候选`:""}</strong>
+    <p>只推荐当前评分有效、创作价值 ≥ ${data.recommendMinScore??60} 且分类明确的事件；低分或未分类事件仍可在热榜、最新动态和事件全景中查看。先看账号匹配、实用价值、新信息与历史重复，再参考热度；你的「值得写 / 不感兴趣」只微调顺序，不改变原始创作价值。</p>
     <small>${judged}${data.ai?` · 最近 24 小时模型调用 ${data.ai.usage?.day||0} 次`:""}。${data.cardOnly?`榜单只展示事件卡就绪的事件（当前 ${data.total} 个），没有事件卡的事件不进入榜单。`:"采集只负责写入素材并触发队列，AI 分析由后台消费者依次完成。"}</small>`;
   if(tab==="hot"||tab==="rising")return `<strong>近 72 小时 · ${data.merged||0} 个多篇事件 · ${data.materials||0} 条素材</strong>
     <p>${tab==="rising"?"按最近一次记录的热度增量排序，用来发现正在升温的事件。":"按热度排序：互动信号、事实/热度/观点来源角色和报道扩散共同计算，每 24 小时衰减一半。"}观点来源不会直接抬高热度。</p>
@@ -732,7 +733,7 @@ export default async function renderRadar(externalRoute){
     ${grouped?`<details class="radar-context-details" ${contextOpen?"open":""}>
       <summary class="radar-context-summary">
         <span class="radar-context-summary-title"><span class="kicker">LIST NOTES</span><b>列表口径与统计</b></span>
-        <span class="radar-context-summary-meta"><span>${data.valueCount??0} 个事件已有创作价值${data.totalValueCandidates?` · ${data.totalValueCandidates} 个候选`:""}</span><small>${data.judged?`上次归组 ${time(data.judged)} · ${data.analyzed||0} 条参与`:"尚未进行语义归组"}</small></span>
+        <span class="radar-context-summary-meta"><span>${mode==="recommend"?`${data.recommendedCount??data.total??0} 个值得推荐 · ${data.valueCount??0} 个已有创作价值`:`${data.valueCount??0} 个事件已有创作价值`}${data.totalValueCandidates?` · ${data.totalValueCandidates} 个候选`:""}</span><small>${data.judged?`上次归组 ${time(data.judged)} · ${data.analyzed||0} 条参与`:"尚未进行语义归组"}</small></span>
         <span class="radar-context-toggle"><span class="radar-context-pulse" aria-hidden="true"></span><span data-context-toggle-copy>${contextOpen?"收起":"展开说明"}</span><i aria-hidden="true">⌄</i></span>
       </summary>
       <section class="radar-context"><div>${legacy?"当前服务尚未加载语义归组，暂按单条素材展示。":summary(data,mode)}</div>
