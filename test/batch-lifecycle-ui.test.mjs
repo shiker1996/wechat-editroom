@@ -14,6 +14,24 @@ test("批次详情提供完成、归档和重新打开操作",()=>{
   assert.match(drawer,/JSON\.stringify\(\{lifecycleStatus\}\)/);
 });
 
+test("创作管理列表按状态提供下一步操作，归档与彻底删除保留确认和影响范围",()=>{
+  assert.match(batches,/function renderLifecycleAction\(batch, lifecycle\)/);
+  assert.match(batches,/if \(batch\.batch_type === "daily"\) return ""/,"每日早报不提供创作记录生命周期操作");
+  assert.match(batches,/lifecycle === "active" \? "completed" : "archived"/);
+  assert.match(batches,/data-ledger-lifecycle="\$\{next\}"/);
+  assert.match(batches,/data-ledger-delete/);
+  assert.match(batches,/event\.stopPropagation\(\)/,"操作按钮不能冒泡触发行点击打开详情");
+  assert.match(drawer,/data-ledger-lifecycle/,"详情抽屉的全局点击应与列表操作互不干扰");
+  assert.match(batches,/async function updateLedgerLifecycle\(batchId, nextStatus, button\)/);
+  assert.match(batches,/method: "PATCH", body: JSON\.stringify\(\{ lifecycleStatus: nextStatus \}\)/);
+  assert.match(batches,/if \(nextStatus === "archived" && !await confirmAction\(/);
+  assert.match(batches,/async function deleteLedgerBatch\(batchId, button\)/);
+  assert.match(batches,/\/delete-impact/,"删除前先读取真实影响范围");
+  assert.match(batches,/确认后将永久删除|此操作不可恢复/);
+  assert.match(batches,/method: "DELETE", confirmation: "batch-delete"/);
+  assert.match(batches,/window\.go\("batches"\)/,"生命周期变更后刷新创作管理列表");
+});
+
 test("当前创作记录选择器包含进行中的创作记录与新版每日早报，创作管理合并按时间倒序",()=>{
   const activeFilter=dashboard.match(/state\.batches\.filter\(\s*\((\w+)\)\s*=>\s*\(\1\.lifecycle_status\s*\|\|\s*"active"\)\s*===\s*"active"\s*\)/);
   assert.ok(activeFilter,"当前批次选择器应保留 lifecycle_status 为 active（缺省时按 active 兼容）的批次");

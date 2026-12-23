@@ -974,3 +974,15 @@ body.editor-focus #view-editor .editor-assist-grid { display: none; }
 #view-material-inbox .material-form-grid label,
 #view-material-inbox .column-form { font-size: 12px; }
 #view-material-inbox .material-unassessed { font-size: 12px; line-height: 1.65; }
+
+/* Creation management: keep the row click target intact and show the next lifecycle step beside "open". */
+#view-batches .ledger-title-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+#view-batches .ledger-title-actions .ledger-overview-link { flex: none; margin-top: 0; }
+#view-batches .ledger-lifecycle-action { flex: none; min-height: 32px; padding: 5px 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1.35; letter-spacing: 0; }
+#view-batches .ledger-lifecycle-action:hover:not(:disabled) { border-color: var(--blue); background: var(--blue-soft); color: var(--ink); }
+#view-batches .ledger-lifecycle-action.is-danger { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); color: var(--danger); }
+#view-batches .ledger-lifecycle-action.is-danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+#view-batches .ledger-lifecycle-action:disabled { opacity: .58; cursor: wait; }
+@media (max-width: 760px) {
+  #view-batches .ledger-lifecycle-action { min-height: 40px; padding: 8px 12px; }
+}
