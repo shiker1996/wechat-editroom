@@ -186,14 +186,23 @@ test('创作价值独立于热度，按账号画像评分、缓存、校准并�
   assert.equal(calls.filter(purpose => purpose === 'radar-value').length, valueCalls, '相同输入应复用价值评分');
 
   let recommend = radar.list('recommend');
-  assert.equal(recommend.total, 2);
+  assert.equal(recommend.total, 1, '低于60分的已评价值保留在总览，但不进入为我推荐');
+  assert.equal(recommend.recommendedCount, 1);
+  assert.equal(recommend.recommendMinScore, 60);
+  assert.deepEqual(recommend.categories, ['AI产品'], '分类标签只展示推荐子集中实际有事件且计数大于0的分类');
+  assert.deepEqual(recommend.categoryFacets, [{ name: 'AI产品', count: 1 }]);
+  const lowValue = radar.list('events').items.find(item => item.title.includes('裁员'));
+  assert.ok(lowValue.value.score < 60);
+  assert.equal(lowValue.suggestion, '暂不创作');
+  assert.equal(radar.list('hot').items.some(item => String(item.id) === String(lowValue.id)), true, '低分事件仍可在热榜/事件全景查看');
   assert.match(recommend.items[0].title, /桌面助手/);
   assert.equal(recommend.items[0].value.score, 82);
   assert.equal(recommend.items[0].value.category, 'AI产品');
   assert.equal(recommend.items[0].value.dimensions.audienceFit, 90);
   assert.equal(recommend.items[0].suggestion, '深度体验');
   assert.ok(recommend.items[0].score < recommend.items[0].value.score, '热度与创作价值必须独立');
-  assert.equal(radar.list('recommend', 0, { category: '商业变化' }).items[0].value.category, '商业变化');
+  assert.equal(radar.list('recommend', 0, { category: 'AI产品' }).total, 1);
+  assert.equal(radar.list('recommend', 0, { category: '商业变化' }).total, 0, '低分事件的分类不应出现在推荐筛选中');
 
   radar.feedback(recommend.items[0].id, 'useful');
   recommend = radar.list('recommend');
@@ -208,13 +217,13 @@ test('创作价值独立于热度，按账号画像评分、缓存、校准并�
   let changed = radar.list('events').items.find(item => item.title.includes('桌面助手'));
   assert.equal(changed.valueStale, true, '事件证据变化后旧价值必须标为待重评');
   assert.equal(changed.suggestion, '待重评');
-  assert.equal(radar.list('recommend').total, 1, '待重评的旧评分不继续作为当前推荐');
+  assert.equal(radar.list('recommend').total, 0, '待重评的旧评分不继续作为当前推荐');
   const refreshed = await radar.evaluate(models);
   assert.equal(refreshed.evaluated, 1);
   assert.equal(refreshed.cached, 1);
   changed = radar.list('events').items.find(item => item.title.includes('桌面助手'));
   assert.equal(changed.valueStale, false);
-  assert.equal(radar.list('recommend').total, 2);
+  assert.equal(radar.list('recommend').total, 1);
 
   const event = changed;
   const topicResult = await radar.topics(event.id, models);
@@ -239,6 +248,43 @@ test('创作价值独立于热度，按账号画像评分、缓存、校准并�
   assert.ok(reevaluated.evaluated > 0, '旧的预算配置不再限制雷达模型调用');
   assert.equal(noLimitRadar.list('recommend').items[0].value.score, 82);
   assert.ok(radar.usage.usage(now).day > 0, '实际模型调用仍有持久化用量记录');
+});
+
+test('为我推荐只统计并展示推荐子集的分类，高价值未分类事件不参与推荐', async t => {
+  const now = Date.UTC(2026, 11, 21, 8, 30, 0);
+  const { radar, store } = fixture(t, { clock: () => now });
+  radar.save('x:external:1', 'X', [
+    { title: 'A 发布桌面助手', url: 'https://example.org/a' },
+    { title: 'A 发布桌面助手，开放下载', url: 'https://example.org/b' },
+  ], { role: 'fact' });
+  radar.save('x:external:2', 'X', [{ title: 'B 公司裁员，旧业务重组', url: 'https://example.org/c' }], { role: 'fact' });
+  const models = mockModels();
+  await radar.analyze(models);
+  await radar.evaluate(models);
+  const events = radar.list('events').items;
+  const good = events.find(event => event.title.includes('桌面助手'));
+  const other = events.find(event => event.title !== good.title);
+  assert.equal(radar.list('recommend').total, 1);
+
+  // 即使分值很高，分类无法归属的事件也不进入推荐，也不生成“未分类”推荐标签。
+  store.db.prepare('UPDATE radar_value SET score=90, category=? WHERE event_id=?').run('未分类', String(other.id));
+  store.db.prepare("UPDATE radar_event_tags SET tags_json=json_set(tags_json,'$.category','未分类') WHERE event_id=?").run(String(other.id));
+  let recommend = radar.list('recommend');
+  assert.equal(recommend.total, 1);
+  assert.equal(recommend.recommendedCount, 1);
+  assert.equal(recommend.valueCount, 2);
+  assert.deepEqual(recommend.categories, ['AI产品']);
+  assert.deepEqual(recommend.categoryFacets, [{ name: 'AI产品', count: 1 }]);
+  assert.equal(recommend.items.some(event => String(event.id) === String(other.id)), false);
+  assert.equal(radar.list('events').items.some(event => String(event.id) === String(other.id)), true, '未分类事件保留在完整事件全景中可查');
+
+  // 标签缺失但创作价值已有可归属分类时仍可推荐，并按同一分类口径计入标签和卡片。
+  store.db.prepare("UPDATE radar_value SET category='商业变化' WHERE event_id=?").run(String(other.id));
+  store.db.prepare('DELETE FROM radar_event_tags WHERE event_id=?').run(String(other.id));
+  recommend = radar.list('recommend');
+  assert.equal(recommend.total, 2);
+  assert.deepEqual(Object.fromEntries(recommend.categoryFacets.map(item => [item.name, item.count])), { AI产品: 1, 商业变化: 1 });
+  assert.equal(recommend.items.find(event => String(event.id) === String(other.id)).value.category, '商业变化');
 });
 
 test('关注保留素材锚点，新进展可提示并标记已看，创作批次可双向关联且删除不影响雷达', async t => {
