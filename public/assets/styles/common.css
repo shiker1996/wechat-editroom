@@ -1886,9 +1886,9 @@ body.rail-collapsed .rail-foot { border-top:0; }
 .breaking-record .record-result-card-head small, .breaking-pool-link { color: var(--muted); font-size: 12px; }
 .breaking-pool-link { margin-top: auto; }
 .breaking-pool-link:empty { display: none; }
-.breaking-record .fit-recommend { color: var(--success); }
-.breaking-record .fit-conditional { color: var(--blue); }
-.breaking-record .fit-hold { color: var(--red); }
+.breaking-record [data-fit="recommend"] { color: var(--success); }
+.breaking-record [data-fit="conditional"] { color: var(--blue); }
+.breaking-record [data-fit="hold"] { color: var(--red); }
 .breaking-record .breaking-fact-details { margin-top: 18px; border-bottom: 0; padding-bottom: 0; }
 .breaking-record .record-materials { overflow-wrap: anywhere; }
 .breaking-record .breaking-route-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
@@ -1913,6 +1913,9 @@ body.rail-collapsed .rail-foot { border-top:0; }
 .micro-progress span { color:var(--muted); }
 .micro-progress progress { width:100%; height:7px; accent-color:var(--blue); }
 .micro-progress[role="alert"] { color:var(--red); line-height:1.6; }
+
+.micro-content { min-width:0; }
+.micro-writing { min-width:0; }
 
 /*
  * Desktop office surface.

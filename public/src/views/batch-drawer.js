@@ -279,7 +279,7 @@ export async function openBatch(id, mode) {
         ["贴文", micro, [micro?.angle]]
       ].map(([label, score, parts]) => `<article class="record-result-card">
         <div class="record-result-card-head"><h4>${label}选题</h4><strong>${escapeHtml(score?.finalScore ?? "—")}<small> 分</small></strong></div>
-        <b class="fit-${escapeHtml(score?.recommendation || "hold")}">${escapeHtml(recommendationLabel[score?.recommendation] || "请重新分析")}</b>
+        <b data-fit="${escapeHtml(score?.recommendation || "hold")}">${escapeHtml(recommendationLabel[score?.recommendation] || "请重新分析")}</b>
         <p>${escapeHtml(parts.filter(Boolean).join(" · ") || "暂无选题角度")}</p>
         <div class="breaking-pool-link"></div>
       </article>`).join("")}
@@ -300,7 +300,7 @@ export async function openBatch(id, mode) {
   const pipelineStepsHtml = isCurated ? curatedPipelineStepsHtml : legacyPipelineStepsHtml;
   const regularAiSection = !isBreaking ? `<section class="drawer-section ai-pipeline-section" data-section="ai-pipeline"><div class="pipeline-heading"><div><span class="kicker">AI NEWSROOM FLOW</span><h3>${isCurated ? "全量深研流程" : "打标与事件研判"}</h3></div>${workspace ? "" : `<select id="batch-ai-provider" aria-label="创作记录模型">${providerOptions(preferred)}</select>`}</div>
       ${pipelineStepsHtml}
-      <p>${isCurated ? "按“事实研究 → 主线提炼 → 创作角度推演 → 表达形式决策 → 统一选题推荐”五阶段推进。素材全部来自你选入的雷达选题；优先复用已就绪的雷达标签与事件卡，只为缺少的素材补全，不再做轻量初筛、热度配额或 Top-K 淘汰。" : "打标覆盖全量热点，生成事件语义指纹、地区、风险和预评估证据；研判随后完成全量聚类、核心 8 + 黑马 2、探索脑暴与临时复排。"}</p>
+      <p>${isCurated ? "按“事实研究 → 主线提炼 → 创作角度推演 → 表达形式决策 → 统一选题推荐”五阶段推进。素材全部来自你选入的雷达选题；优先复用已就绪的雷达标签与事件卡，只为缺少的素材补全，不再做轻量初筛、热度配额或 Top-K 淘汰。" : "打标覆盖全量热点，生成事件语义指纹、地区、风险和预评估证据；研判随后完成全量聚类、核心 8 条 + 黑马 2 条的 Top-K 研判与选题生成。"}</p>
       <p class="muted action-hint">${isCurated ? "只有缺少雷达标签/事件卡的素材才补全调用 LLM；全部选入事件都会执行一次联网深研，调用量随选入事件数增加。" : "打标、事件卡与研判均调用 LLM（按所选服务商计费）；研判可能使用联网搜索，会向搜索服务商发送查询词。"}</p>
       ${workspace ? "" : `<div class="pipeline-actions"><div class="pipeline-next"><small>当前下一步</small>${pipelinePrimaryAction}</div></div>`}
       ${isCurated && curatedReuse ? (reuseAll
