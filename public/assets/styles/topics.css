@@ -26,6 +26,9 @@
 .breaking-score-strip { grid-template-columns:repeat(6,minmax(0,1fr)); }
 .breaking-score-strip span { text-transform:none; }
 .breaking-score-strip span:last-child { color:var(--white); background:var(--chrome-rail); }
+.micro-score-strip { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.micro-score-strip.is-creative { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.micro-score-strip.is-creative span:last-child { color:var(--white); background:var(--chrome-rail); }
 .breaking-score-note { margin-top:10px; }
 @media (max-width:760px) {
   .candidate-actions { align-items:flex-end; }

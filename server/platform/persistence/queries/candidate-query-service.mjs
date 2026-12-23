@@ -120,6 +120,7 @@ export class CandidateQueryService {
   listSummary(batchId, track = 'article') {
     const normalizedTrack = this.repositories.candidates.normalizeTrack(track);
     const breakingArticle = normalizedTrack === 'article' && Boolean(this.db.prepare("SELECT 1 FROM batches WHERE id=? AND batch_type='breaking'").get(batchId));
+    const microColumns = normalizedTrack === 'micro_post' ? ', c.angle, c.thesis' : '';
     const socialColumns = normalizedTrack === 'social_cards' ? `,
       h.raw_json AS hotspot_raw_json,
       rs.data_json AS fact_sheet_json,
@@ -132,7 +133,7 @@ export class CandidateQueryService {
       c.research_value, c.competition_penalty, c.f_score, c.event_value, c.article_value,
       c.h_score, c.b_score, c.p_score, c.s_score, c.d_score,
       c.content_route, c.score_status, c.score_warning, c.editorial_category, c.material_type, c.article_route_approved, c.article_eligible, c.article_eligibility_reason, c.status,
-      c.composite, c.hotspot_titles,
+      c.composite, c.hotspot_titles${microColumns},
       h.title AS hotspot_title, h.raw_json AS radar_title_raw, h.source, h.source_group, h.source_name,
       e.brief_status,
       ct.status AS track_status, ct.score AS track_score,
