@@ -1,3 +1,4 @@
+import { runArticleImagePipeline } from '../server/features/articles/application/article-image-pipeline.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -123,4 +124,32 @@ test('工作台所有配图卡都保留手动上传/替换入口，自动生成�
   assert.match(preview,/\$\{hasImage \? "手动替换" : "手动上传"\}/);
   assert.doesNotMatch(preview,/item\.generated \|\| generatable \? ''/);
   assert.match(css,/\.image-slot-actions \[data-manual-pick\]\s*\{\s*flex:0 0 auto;\s*\}/);
+});
+
+test('工作台新增图表后复审，重跑保留图表不重复复审', async t => {
+  const workspaceRoot = fixture(t);
+  const workdir = path.join(workspaceRoot,'articles','batch-c001');
+  fs.mkdirSync(workdir,{recursive:true});
+  fs.writeFileSync(path.join(workdir,'09-FINAL.md'),markdown);
+  saveArticleDesign(workdir,markdown,{tokens,schemeMarkdown:'沿用配色'});
+  let document = {content:markdown}, reviews = 0;
+  const calls = [];
+  const store = {getBatch:()=>({id:'batch'}),getCandidate:()=>({id:1,candidate_id:'C001',batch_id:'batch'}),
+    getDocument:()=>document,saveDocument:value=>{document=value;},upsertArtifact(){}};
+  const gateway = {complete:async ({purpose})=>{
+    calls.push(purpose);
+    const placements = purpose === 'article-visual-plan' ?
+      [{type:'mermaid',afterHeading:'数据分析',code:'flowchart TB\nA --> B'}] : [];
+    return {content:JSON.stringify({placements})};
+  }};
+  const input = {gateway,store,workspaceRoot,batchId:'batch',candidateId:1,reviewCharts:async()=>{
+    assert.match(document.content,/flowchart TB/);
+    reviews++;
+  }};
+  await runArticleImagePipeline(input);
+  await runArticleImagePipeline(input);
+  assert.equal(reviews,1);
+  assert.equal(calls.filter(p=>p==='article-visual-plan').length,1);
+  assert.equal(document.content.match(/flowchart TB/g).length,1);
+  assert.ok(readArticleDesign(workdir,document.content));
 });

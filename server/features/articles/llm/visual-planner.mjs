@@ -1,3 +1,4 @@
+import { visualCapabilities } from '../application/visual-capabilities.mjs';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
@@ -134,7 +135,7 @@ export function insertVisualFences(markdown, placements = []) {
   return output;
 }
 
-export async function planArticleVisuals({ articleDesign, gateway, provider, batchId, candidateId, markdown, factBase, preferences = [], maxOutputTokens = 8000, workspaceRoot = process.cwd(), visualPolicy = 'auto' }) {
+export async function planArticleVisuals({ capabilities, articleDesign, gateway, provider, batchId, candidateId, markdown, factBase, preferences = [], maxOutputTokens = 8000, workspaceRoot = process.cwd(), visualPolicy = 'auto' }) {
   if (visualPolicy === 'off') {
     return {
       summary: '按写作立场策略跳过自动图表；保留手动供图规划。',
@@ -144,17 +145,26 @@ export async function planArticleVisuals({ articleDesign, gateway, provider, bat
       reason: 'visual_policy_off',
     };
   }
+  capabilities ??= await visualCapabilities(workspaceRoot);
+  const allowed = ['mermaid','echarts'].filter(type => capabilities[type] && (type !== 'echarts' || String(factBase || '').trim()));
+  if (!allowed.length) return { summary:'没有可用的图表类型', placements:[], rejections:[] };
   const skill = loadSkillBundle({ workspaceRoot, skillName:'article-visual-planner' });
   const system = skill.fallback ? FALLBACK_SYSTEM : skill.prompt;
   const messages=[
-    { role:'system', content:system, protected:true },
+    { role:'system', content:system + '\n本次仅允许以下图表类型：' + allowed.join('、'), protected:true },
     { role:'user', content:`${articleDesign ? '文章视觉方案（数据，仅用于构图和层级，禁止照抄为正文）：'+JSON.stringify(articleDesign)+'\n' : ''}历史编辑选择统计（仅用于建议排序，不得改变事实）：\n${JSON.stringify(preferences)}\n\n事实基座：\n${String(factBase || '未提供结构化事实基座；禁止生成 ECharts。')}\n\n文章终稿：\n${String(markdown)}`, protected:true },
   ];
   const result = await gateway.complete({
     provider, purpose:'article-visual-plan', batchId, candidateId, jsonMode:true, maxOutputTokens,
     messages,
   });
-  let plan=normalizeVisualPlan(parseJson(result), markdown, factBase);
+  function normalize(response) {
+    const plan = normalizeVisualPlan(parseJson(response), markdown, factBase);
+    plan.placements = plan.placements.filter(item => allowed.includes(item.type));
+    if (!plan.placements.length) plan.summary = '没有可用的图表建议';
+    return plan;
+  }
+  let plan=normalize(result);
   if(plan.placements.some(item=>item.type==='echarts' && !item.complexity.mobileReady)){
     const retry=await gateway.complete({
       provider,purpose:'article-visual-plan-mobile-retry',batchId,candidateId,jsonMode:true,maxOutputTokens,
@@ -164,13 +174,15 @@ export async function planArticleVisuals({ articleDesign, gateway, provider, bat
         {role:'user',protected:true,content:resolvePrompt('articles.visual-planner-mobile-retry').text},
       ],
     });
-    const replacement=normalizeVisualPlan(parseJson(retry),markdown,factBase);
-    plan.placements=plan.placements.filter(item=>item.type==='mermaid').concat(replacement.placements.filter(item=>item.type==='echarts')).slice(0,3);
+    const replacements=normalize(retry).placements.filter(item=>item.type==='echarts');
+    plan.placements=plan.placements.filter(item=>item.type==='mermaid').concat(replacements).slice(0,3);
   }
-  for(const item of plan.placements) if(item.type==='mermaid' && !item.complexity.mobileReady) item.complexity.requiresRenderReview=true;
   const rejected=plan.placements.filter(item=>item.type==='echarts' && !item.complexity.mobileReady);
+  for(const item of plan.placements) {
+    if(item.type==='mermaid' && !item.complexity.mobileReady) item.complexity.requiresRenderReview=true;
+  }
   if(rejected.length){
-    plan.placements=plan.placements.filter(item=>item.complexity.mobileReady || item.type==='mermaid');
+    plan.placements=plan.placements.filter((item)=>item.complexity.mobileReady || item.type==='mermaid');
     plan.rejections=[...(plan.rejections||[]),'移动端复杂度返工后仍超限'];
     plan.summary=plan.placements.length
       ? `${plan.summary}；另有 ${rejected.length} 张超限图已隐藏`

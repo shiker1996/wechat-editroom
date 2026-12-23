@@ -758,7 +758,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   // Visual work is opt-in and happens after the body lifecycle. Do not run SEO rewrites.
   const visualNeed = parseMaterialBrief(editorial.material_brief).visual_need;
   let visualPlanPath = null;
-  if (!articleGateNeedsEditorialReview(reviewDecision) && visualDecision.policy !== 'off' && visualNeed && !['off', 'auto'].includes(visualNeed)) {
+  if (!articleGateNeedsEditorialReview(reviewDecision) && visualDecision.policy !== 'off' && visualNeed !== 'off') {
     onProgress('按已确认的配图需求生成视觉内容');
     const illustrated = await illustrateArticle({ workdir, gateway, store, ...modelInput, markdown: final, factBase: JSON.stringify(articleFactAuthorityView(factBase)),
       workspaceRoot, maxOutputTokens: Math.min(8000, providerConfig.maxOutputTokens || 8000), visualPolicy: visualDecision.policy,

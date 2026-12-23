@@ -172,7 +172,7 @@ export async function handleMediaRoutes(context) {
     if (!fs.existsSync(path.join(workdir,'09-FINAL.md'))) return json(response, 409, { error:'缺少 09-FINAL.md，请先完成成稿链' });
     const input = await body(request) || {};
     if (input.requirePlanned && !getImageWorkspace(workdir).planned) return json(response, 409, {error:'请先提交外部 Agent 配图规划'});
-    return json(response, 202, aiJobs.start({batchId:batch.id,candidateId:candidate.id,provider:input.provider||null,type:'article-image-pipeline',replan:input.requirePlanned ? false : input.replan!==false,restartFromStart:input.requirePlanned ? false : input.restartFromStart===true}));
+    return json(response, 202, aiJobs.start({batchId:batch.id,candidateId:candidate.id,provider:input.provider||null,type:'article-image-pipeline',autoReview:!input.requirePlanned && input.autoReview===true,replan:input.requirePlanned ? false : input.replan!==false,restartFromStart:input.requirePlanned ? false : input.restartFromStart===true}));
   }
   const visualDesignMatch = pathname.match(/^\/api\/candidates\/(\d+)\/visual-design$/);
   if (visualDesignMatch && ['GET','POST'].includes(request.method)) {

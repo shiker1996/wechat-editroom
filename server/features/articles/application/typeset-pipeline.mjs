@@ -161,6 +161,13 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
       throw new Error(`${label} 图表渲染失败，已停止排版以避免丢图：${detail}`);
     }
     chartReport = toolResult.data;
+    if (label === 'Mermaid' && chartReport.quality?.length) {
+      const qualityPath = path.join(workdir, 'images', 'mermaid-quality.json');
+      addArtifact(store, batchId, 'Mermaid 移动端质量报告', path.basename(qualityPath), qualityPath,
+        { rootRunId, workflowRunId, stageId:'images' });
+      const warnings = chartReport.quality.filter(item => item.needsReview);
+      if (warnings.length) onProgress(`Mermaid 有 ${warnings.length} 张图需检查手机阅读效果，详见质量报告`);
+    }
     chartReadyPath = chartPath;
     const generatedWorkspace = registerGeneratedImageAssets(workdir, label, chartReport.images || []);
     const generatedPaths = new Set((chartReport.images || []).map((item) => String(item).replaceAll('\\', '/')));
