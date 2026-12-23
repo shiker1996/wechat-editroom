@@ -846,6 +846,8 @@ async function decidePipelineFailure(button, action) {
 // 创作记录抽屉与创作记录 / 突发快评表单的事件绑定（原 app-bind.js 对应片段，由 main.js 启动时调用一次）
 export function bindBatchDrawer() {
   document.addEventListener("click", (event) => {
+    // 创作管理列表内的生命周期按钮由 batches.js 处理，不能触发行点击打开抽屉。
+    if (event.target.closest("[data-ledger-lifecycle], [data-ledger-delete]")) return;
     if (event.target.closest("[data-close-curated-dialog]")) $("#curated-batch-dialog")?.close();
     const dailyRecord = event.target.closest("[data-daily-record]");
     if (dailyRecord) {

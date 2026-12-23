@@ -974,3 +974,32 @@ body.editor-focus #view-editor .editor-assist-grid { display: none; }
 #view-material-inbox .material-form-grid label,
 #view-material-inbox .column-form { font-size: 12px; }
 #view-material-inbox .material-unassessed { font-size: 12px; line-height: 1.65; }
+
+/* Creation management: lifecycle work sits in a dedicated rightmost action column. */
+#view-batches .ledger-row { grid-template-columns: 104px minmax(0, 1fr) minmax(92px, auto) 132px 112px; gap: 16px; align-items: center; }
+#view-batches .ledger-status { display: flex; align-items: center; min-width: 0; }
+#view-batches .ledger-status .stage-badge { white-space: nowrap; }
+#view-batches .ledger-metrics { display: flex; align-items: center; gap: 16px; }
+#view-batches .ledger-metrics .ledger-count { min-width: 48px; }
+#view-batches .ledger-actions { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+#view-batches .ledger-action-placeholder { color: var(--muted); font-size: 12px; }
+#view-batches .ledger-lifecycle-action { flex: none; min-height: 32px; padding: 5px 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1.35; letter-spacing: 0; }
+#view-batches .ledger-lifecycle-action:hover:not(:disabled) { border-color: var(--blue); background: var(--blue-soft); color: var(--ink); }
+#view-batches .ledger-lifecycle-action.is-danger { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); color: var(--danger); }
+#view-batches .ledger-lifecycle-action.is-danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+#view-batches .ledger-lifecycle-action:disabled { opacity: .58; cursor: wait; }
+@media (max-width: 1180px) {
+  #view-batches .ledger-row { grid-template-columns: 92px minmax(0, 1fr) 118px 104px; gap: 12px; }
+  #view-batches .ledger-status { display: none; }
+}
+@media (max-width: 760px) {
+  #view-batches .ledger-row { grid-template-columns: 42px minmax(0, 1fr) auto; grid-template-areas: "date title action" "date metrics action"; align-items: start; gap: 8px 10px; padding: 15px 8px 15px 6px; }
+  #view-batches .ledger-date { grid-area: date; }
+  #view-batches .ledger-title { grid-area: title; min-width: 0; }
+  #view-batches .ledger-metrics { grid-area: metrics; gap: 14px; }
+  #view-batches .ledger-metrics .ledger-count { min-width: 0; font-size: 18px; line-height: 1.25; }
+  #view-batches .ledger-metrics .ledger-count:nth-last-child(2) { display: block; }
+  #view-batches .ledger-actions { grid-area: action; align-self: center; }
+  #view-batches .ledger-lifecycle-action { min-height: 40px; padding: 8px 10px; }
+  #view-batches .ledger-action-placeholder { display: none; }
+}
