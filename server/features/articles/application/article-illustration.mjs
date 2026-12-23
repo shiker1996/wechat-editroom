@@ -33,7 +33,7 @@ export async function illustrateArticle({
     });
     if (visualPlan.placements.length) {
       output = insertVisualFences(output, visualPlan.placements);
-      if (design && !existingDesign) saveArticleDesign(workdir, output, design);
+      if (design && !existingDesign) saveArticleDesign(workdir, markdown, design);
       onProgress(`已自动插入 ${visualPlan.placements.length} 张 Mermaid/ECharts 图表`);
     }
   } catch (error) {

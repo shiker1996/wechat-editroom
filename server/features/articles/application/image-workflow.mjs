@@ -250,11 +250,37 @@ export async function planImagePlaceholders({ capabilities, workspaceRoot, artic
   return applyImagePlan(markdown, (Array.isArray(parsed.placements) ? parsed.placements : []).filter(item => internalPlacement(item, capabilities) && (!item.generate?.kind || sanitizeGenerate(item.generate))));
 }
 
+// The plan is a derived document bound to the exact reviewed source.
+const planSourceHash = text => crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
+const planPath = (workdir, finalPath) => path.join(workdir, path.basename(finalPath).replace(/\.md$/, '.images.md'));
+const planBindingPath = workdir => path.join(workdir, 'image-plan-source.json');
+
+export function writeArticleImagePlan(workdir, source, planned, finalPath = path.join(workdir, '09-FINAL.md')) {
+  if (fs.readFileSync(finalPath, 'utf8') !== source) throw new Error('终稿已修改，请重新规划配图');
+  writeJson(planBindingPath(workdir), { sourceHash:planSourceHash(source), planHash:planSourceHash(planned) });
+  const temp = planPath(workdir, finalPath) + '.tmp';
+  fs.writeFileSync(temp, planned, 'utf8');
+  fs.renameSync(temp, planPath(workdir, finalPath));
+  return planPath(workdir, finalPath);
+}
+
+export function readArticleImagePlan(workdir, finalPath, { strict = false } = {}) {
+  const source = fs.existsSync(finalPath) ? fs.readFileSync(finalPath, 'utf8') : '';
+  if (!fs.existsSync(planBindingPath(workdir))) return source;
+  try {
+    const binding = JSON.parse(fs.readFileSync(planBindingPath(workdir), 'utf8'));
+    const planned = fs.readFileSync(planPath(workdir, finalPath), 'utf8');
+    if (binding.sourceHash === planSourceHash(source) && binding.planHash === planSourceHash(planned)) return planned;
+  } catch { /* An incomplete plan must be regenerated. */ }
+  if (strict) throw new Error('配图规划已过期或不完整，请重新规划配图');
+  return source;
+}
+
 export function getImageWorkspace(workdir, options = {}) {
   const articleFinalPath = path.join(workdir, '09-FINAL.md');
   const dailyFinalPath = path.join(workdir, '03-FINAL.md');
   const finalPath = fs.existsSync(articleFinalPath) ? articleFinalPath : dailyFinalPath;
-  const markdown = fs.existsSync(finalPath) ? fs.readFileSync(finalPath, 'utf8') : '';
+  const markdown = readArticleImagePlan(workdir, finalPath);
   const placeholders = parseImagePlaceholders(markdown);
   const manifest = readManifest(workdir);
   const placeholderItems = placeholders.map((item) => {

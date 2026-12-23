@@ -101,7 +101,7 @@ test('配图规划必须先保存视觉方案，旧的内联方案字段被拒�
   assert.equal((await post({})).data.articleDesign.schemeMarkdown,'数据比较');
 });
 
-test('外部视觉方案可单独读取，未确认终稿不能提交',async t=>{
+test('外部视觉方案可在排版审核前提交',async t=>{
   const root=fixture(t);
   const call=method=>handleMediaRoutes({request:{method},pathname:'/api/candidates/1/visual-design',fs,path,root,
     articleWorkdir:()=>root,body:async()=>({designScheme:tokens,schemeMarkdown:'数据比较'}),
@@ -110,7 +110,7 @@ test('外部视觉方案可单独读取，未确认终稿不能提交',async t=>
   const initial=await call('GET');
   assert.equal(initial.data.markdown,markdown);
   assert.equal(initial.data.articleDesign,null);
-  assert.equal((await call('POST')).status,409);
+  assert.equal((await call('POST')).status,200);
   saveArticleDesign(root,markdown,{tokens,schemeMarkdown:'数据比较'});
   assert.equal((await call('GET')).data.articleDesign.schemeMarkdown,'数据比较');
 });
@@ -126,30 +126,26 @@ test('工作台所有配图卡都保留手动上传/替换入口，自动生成�
   assert.match(css,/\.image-slot-actions \[data-manual-pick\]\s*\{\s*flex:0 0 auto;\s*\}/);
 });
 
-test('工作台新增图表后复审，重跑保留图表不重复复审', async t => {
+test('工作台配图写入独立规划，重跑不修改终稿或审核', async t => {
   const workspaceRoot = fixture(t);
   const workdir = path.join(workspaceRoot,'articles','batch-c001');
   fs.mkdirSync(workdir,{recursive:true});
   fs.writeFileSync(path.join(workdir,'09-FINAL.md'),markdown);
   saveArticleDesign(workdir,markdown,{tokens,schemeMarkdown:'沿用配色'});
-  let document = {content:markdown}, reviews = 0;
   const calls = [];
   const store = {getBatch:()=>({id:'batch'}),getCandidate:()=>({id:1,candidate_id:'C001',batch_id:'batch'}),
-    getDocument:()=>document,saveDocument:value=>{document=value;},upsertArtifact(){}};
+    getDocument:()=>({content:markdown}),saveDocument:()=>assert.fail('配图不能保存终稿'),upsertArtifact(){}};
   const gateway = {complete:async ({purpose})=>{
     calls.push(purpose);
     const placements = purpose === 'article-visual-plan' ?
       [{type:'mermaid',afterHeading:'数据分析',code:'flowchart TB\nA --> B'}] : [];
     return {content:JSON.stringify({placements})};
   }};
-  const input = {gateway,store,workspaceRoot,batchId:'batch',candidateId:1,reviewCharts:async()=>{
-    assert.match(document.content,/flowchart TB/);
-    reviews++;
-  }};
+  const input = {gateway,store,workspaceRoot,batchId:'batch',candidateId:1};
   await runArticleImagePipeline(input);
   await runArticleImagePipeline(input);
-  assert.equal(reviews,1);
   assert.equal(calls.filter(p=>p==='article-visual-plan').length,1);
-  assert.equal(document.content.match(/flowchart TB/g).length,1);
-  assert.ok(readArticleDesign(workdir,document.content));
+  assert.equal(fs.readFileSync(path.join(workdir,'09-FINAL.md'),'utf8'),markdown);
+  assert.match(fs.readFileSync(path.join(workdir,'09-FINAL.images.md'),'utf8'),/flowchart TB/);
+  assert.ok(readArticleDesign(workdir,markdown));
 });

@@ -35,7 +35,7 @@ description: 将项目成稿 09-FINAL.md 编排为适合微信公众号编辑器
 
 ### 3. `images`
 
-将预渲染文章作为连续工作文件处理，输出 `09-FINAL.images.md`：
+读取与终稿版本匹配的配图规划，结合预渲染文章输出 `09-FINAL.images-ready.md`：
 
 1. 有 Mermaid 围栏时执行 `mermaid-render/scripts/render-mermaid.mjs`，渲染为本地 PNG 并替换围栏
 2. 有 ECharts 围栏时执行 `wechat-echarts-blocks-to-images/scripts/render-echarts.mjs`，渲染为本地 PNG 并替换围栏

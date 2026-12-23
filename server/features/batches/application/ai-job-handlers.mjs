@@ -5,7 +5,7 @@ import { runSocialCardBeautify, runSocialCardCopyOnly } from '../../social-cards
 import { runAutoPipeline } from './auto-pipeline.mjs';
 import { retryPipelineFailure } from './pipeline-failure-retry.mjs';
 import { bindPipelineHarnessGateway } from '../../../platform/skills/pipeline-runtime.mjs';
-import { reviewBeforeImagePlanning } from '../../articles/application/image-review-preflight.mjs';
+import { reviewBeforeTypeset } from '../../articles/application/typeset-review-preflight.mjs';
 
 export const AI_JOB_TYPES = Object.freeze(['tag', 'retag', 'event-cards', 'research', 'pipeline-failure-retry', 'breaking-analysis', 'article', 'article-review', 'daily', 'tutorial', 'typeset', 'article-image-pipeline', 'social-card-beautify', 'social-card-copy', 'cover-image', 'auto']);
 export const BATCH_LEVEL_AI_JOB_TYPES = new Set(['tag', 'retag', 'event-cards', 'research', 'pipeline-failure-retry', 'breaking-analysis', 'auto', 'daily']);
@@ -62,18 +62,21 @@ export function createAiJobHandlers({ store, gateway, config, log, onThinking = 
       ? runDailySocialPipeline({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, sourceEvents: options.sourceEvents || null, sourceFocus: options.sourceFocus || null, sourceRange: options.sourceRange || null, focuses: options.focuses || [], rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, onProgress: progress(job) })
       : runDailyPipeline({ gateway: jobGateway(job), store, batchId: job.batchId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, snapshotId: job.snapshotId, stageSelections: job.stageSelections, focus: options.focus, focuses: options.focuses, source: options.source || null, sourceEvents: options.sourceEvents || null, sourceFocus: options.sourceFocus || null, sourceRange: options.sourceRange || null, articleLength: config.articleLength, rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, onProgress: progress(job), attempts }))],
     ['tutorial', ({ job, options }) => withAttempts((attempts) => runTutorialPipeline({ gateway: jobGateway(job), store, batchId: job.batchId, candidateId: options.candidateId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, snapshotId: job.snapshotId, skillSelection: job.skillSelection, stageSelections: job.stageSelections, articleLength: config.articleLength, rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, onProgress: progress(job), attempts }))],
-    ['typeset', ({ job, options }) => runTypesetPipeline({ gateway: jobGateway(job), store, batchId: job.batchId, candidateId: options.candidateId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, snapshotId: job.snapshotId, documentKind: options.documentKind, imageDeliveryMode: options.imageDeliveryMode || 'local', rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, stageId: 'typeset', onProgress: progress(job) })],
-    ['article-image-pipeline', async ({ job, options }) => {
+    ['typeset', async ({ job, options }) => {
       const gateway = jobGateway(job);
-      const common = { gateway, store, batchId:job.batchId, candidateId:job.candidateId, provider:job.requestedProvider,
-        workspaceRoot:config.workspaceRoot, rootRunId:`job:${job.id}`, workflowRunId:`job:${job.id}`, onProgress:progress(job) };
-      const checkReview = () => reviewBeforeImagePlanning({ autoReview:options.autoReview===true, eligibilityInput:{
-        store, batchId:job.batchId, candidateId:job.candidateId, workspaceRoot:config.workspaceRoot },
-        onProgress:progress(job), review:() => runArticleReview({ ...common, documentKind:'final' }) });
-      await checkReview();
-      return runArticleImagePipeline({ ...common, reviewCharts:checkReview, replan:options.replan!==false, restartFromStart:options.restartFromStart===true,
-        signal:job.abortController?.signal });
+      const common = { gateway, store, batchId:job.batchId, candidateId:options.candidateId ?? null,
+        provider:job.requestedProvider, workspaceRoot:config.workspaceRoot, rootRunId:`job:${job.id}`,
+        workflowRunId:`job:${job.id}`, onProgress:progress(job) };
+      await reviewBeforeTypeset({ autoReview:options.autoReview===true, eligibilityInput:{...common, documentKind:options.documentKind},
+        onProgress:progress(job), review:() => runArticleReview({ ...common, documentKind:options.documentKind || 'final' }) });
+      return runTypesetPipeline({ ...common, snapshotId:job.snapshotId, documentKind:options.documentKind,
+        imageDeliveryMode:options.imageDeliveryMode || 'local', stageId:'typeset' });
     }],
+    ['article-image-pipeline', ({ job, options }) => runArticleImagePipeline({
+      gateway:jobGateway(job), store, batchId:job.batchId, candidateId:job.candidateId,
+      provider:job.requestedProvider, workspaceRoot:config.workspaceRoot, replan:options.replan!==false,
+      restartFromStart:options.restartFromStart===true, rootRunId:`job:${job.id}`,
+      workflowRunId:`job:${job.id}`, signal:job.abortController?.signal, onProgress:progress(job) })],
     ['social-card-beautify', ({ job, options }) => runSocialCardBeautify({ gateway: jobGateway(job), store, batchId: job.batchId, candidateId: options.candidateId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, styleBrief: options.styleBrief, resumeFrom: options.resumeFrom || '', onProgress: progress(job), onEvent: visualEventSink(job) })],
     ['social-card-copy', ({ job }) => runSocialCardCopyOnly({ gateway: jobGateway(job), store, batchId: job.batchId, candidateId: job.candidateId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, onProgress: progress(job) })],
     ['cover-image', ({ job }) => runCoverImageJob({ gateway: jobGateway(job), store, batchId: job.batchId, candidateId: job.candidateId, provider: job.requestedProvider, workspaceRoot: config.workspaceRoot, rootRunId: `job:${job.id}`, workflowRunId: `job:${job.id}`, onProgress: progress(job), onEvent: visualEventSink(job) })],

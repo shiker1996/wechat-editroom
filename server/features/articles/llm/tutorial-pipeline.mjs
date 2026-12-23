@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { illustrateArticle } from '../application/article-illustration.mjs';
+import { writeArticleImagePlan } from '../application/image-workflow.mjs';
 import { candidateArticleDir } from '../../../platform/core/workspace-paths.mjs';
 import { resolveArticleLength } from '../../../platform/core/config.mjs';
 import { markdownVisibleChars } from '../../../shared/domain/markdown-visible-chars.mjs';
@@ -134,21 +135,10 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
   }
   if(count<minChars||count>maxChars)onProgress(`字数警告：${label}有 ${count} 个可见字符，不在 ${minChars}–${maxChars} 字区间，可稍后在编辑器手动删减，流程继续`);
   const configuredGate=evaluateConfiguredGates(runtime.config,{factBase:fact,output:final,visibleChars:count});
-  let visualPlanPath=null;
+  let visualPlanPath=null, imagePlanPath=null;
   if(!configuredGate.pass){
     quality=mergeConfiguredGateIssues(quality,configuredGate);
     onProgress(`配置门禁未通过：保留可编辑${label}稿并标记待审，跳过自动配图`);
-  } else {
-    onProgress(`${label} 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位`);
-    const illustration=await illustrateArticle({ workdir,
-      gateway,store,provider,batchId,candidateId,markdown:final,factBase:JSON.stringify(fact),
-      workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
-      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
-      onProgress,
-    });
-    final=illustration.markdown;
-    visualPlanPath=path.join(workdir,'09-visual-plan.json');
-    writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
   }
   const finalPath=path.join(workdir,'09-FINAL.md'),gatePath=path.join(workdir,'08-quality-gate.json');
   const title=final.match(/^#\s+(.+)$/m)?.[1]?.trim()||fact.topic;
@@ -159,7 +149,23 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
   writeFile(finalPath,final);writeFile(gatePath,JSON.stringify(quality,null,2));writeFile(titleLintPath,JSON.stringify(finalTitleLint,null,2));
   store.saveDocument({batchId,candidateId,kind:'draft',title,content:draft,filePath:draftPath,status:'draft'});
   store.saveDocument({batchId,candidateId,kind:'final',title,content:final,filePath:finalPath,status:quality.pass?'finalized':'needs_review'});
+  if (quality.pass && configuredGate.pass) {
+    const source = fs.readFileSync(finalPath,'utf8');
+
+    onProgress(`${label} 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位`);
+    const illustration=await illustrateArticle({ workdir,
+      gateway,store,provider,batchId,candidateId,markdown:source,factBase:JSON.stringify(fact),
+      workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
+      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
+      onProgress,
+    });
+
+    visualPlanPath=path.join(workdir,'09-visual-plan.json');
+    writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
+    imagePlanPath=writeArticleImagePlan(workdir,source,illustration.markdown,finalPath);
+  }
   const trace={rootRunId,workflowRunId,stageId:'tutorial-pipeline'};
+  if(imagePlanPath)artifact(store,batchId,candidateId,'配图规划文章',path.basename(imagePlanPath),imagePlanPath,trace);
   artifact(store,batchId,candidateId,'自主写作初稿','04-draft.md',draftPath,trace);artifact(store,batchId,candidateId,'自主写作质量门禁','08-quality-gate.json',gatePath,trace);if(visualPlanPath)artifact(store,batchId,candidateId,'图表规划','09-visual-plan.json',visualPlanPath,trace);artifact(store,batchId,candidateId,'文章终稿','09-FINAL.md',finalPath,trace);
   artifact(store,batchId,candidateId,'标题候选','03-titles.md',titlePath,trace);artifact(store,batchId,candidateId,'自然化稿','05-humanized.md',humanPath,trace);
   artifact(store,batchId,candidateId,'标题策略校验','03-title-lint.json',titleLintPath,trace);

@@ -1,6 +1,5 @@
 import { illustrateArticle } from './article-illustration.mjs';
 import { ensureArticleDesign, saveArticleDesign, visualBrief } from './article-design.mjs';
-import { imagePlanReviewState } from './image-plan-review-state.mjs';
 import { choices, layouts } from './infographic-design.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +13,7 @@ import { collectCandidateImageSources } from './article-image-sources.mjs';
 import { createArticleImageAsset } from './article-image-create.mjs';
 import { generateArticleImage, managedSpec, imageVersion } from './article-image-generator.mjs';
 import { executeInformationCapabilitySlot, listInformationCapabilitySlots } from '../../../platform/tools/capability-slots.mjs';
-import { clearImagePlan, getImageWorkspace, imageManifestFile, registerGeneratedSlotImage, saveLocalImage } from './image-workflow.mjs';
+import { readArticleImagePlan, writeArticleImagePlan, clearImagePlan, getImageWorkspace, imageManifestFile, registerGeneratedSlotImage, saveLocalImage } from './image-workflow.mjs';
 
 const CHECKPOINT_NAME='article-image-pipeline.json';
 const SOURCE_TYPES=new Set(['来源','资料','参考']);
@@ -225,7 +224,7 @@ export async function planVisuals(context, pending, assignments, run = runPipeli
   return plans;
 }
 
-export async function runArticleImagePipeline({reviewCharts, gateway,store,batchId,candidateId,provider,workspaceRoot,replan=true,restartFromStart=false,rootRunId=null,workflowRunId=null,signal=null,onProgress=()=>{}}) {
+export async function runArticleImagePipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,replan=true,restartFromStart=false,rootRunId=null,workflowRunId=null,signal=null,onProgress=()=>{}}) {
   const batch=store.getBatch(batchId),candidate=store.getCandidate(Number(candidateId));
   if(!batch||!candidate||candidate.batch_id!==batchId)throw new Error('文章候选不存在或不属于当前批次');
   const workdir=candidateArticleDir(workspaceRoot,batch,candidate),finalPath=path.join(workdir,'09-FINAL.md');
@@ -253,7 +252,7 @@ export async function runArticleImagePipeline({reviewCharts, gateway,store,batch
   const shouldReplan=Boolean(replan)&&!hasReadyImages&&(!externalSlots || restartFromStart);
   if(!workspace.planned||shouldReplan){
     onProgress(shouldReplan?'配图流水线 1/4：清理旧占位并重新规划':'配图流水线 1/4：读取终稿并规划配图位置');
-    const currentMarkdown=fs.readFileSync(finalPath,'utf8');
+    const currentMarkdown=readArticleImagePlan(workdir,finalPath);
     const markdown=shouldReplan?clearImagePlan(currentMarkdown):currentMarkdown;
     const facts = ['02-fact-base.json','01-tutorial-fact-base.json'].map(name => path.join(workdir,name)).find(file => fs.existsSync(file));
     const {markdown:planned, visualPlan} = await illustrateArticle({
@@ -261,16 +260,13 @@ export async function runArticleImagePipeline({reviewCharts, gateway,store,batch
       workspaceRoot,workdir,onProgress,factBase:facts ? fs.readFileSync(facts,'utf8') : '',
     });
     verifySource();
-    fs.writeFileSync(finalPath,planned,'utf8');
-    const existing=store.getDocument(batchId,candidate.id,'final');
-    store.saveDocument({batchId,candidateId:candidate.id,kind:'final',title:existing?.title||candidate.hotspot_title||'',content:planned,filePath:finalPath,...imagePlanReviewState(existing,currentMarkdown,planned)});
-    const stat=fs.statSync(finalPath);store.upsertArtifact({batchId,kind:'文章终稿',name:'09-FINAL.md',path:finalPath,size:stat.size,modifiedAt:stat.mtime.toISOString()});
+    const planFile=writeArticleImagePlan(workdir,original,planned);
+    const stat=fs.statSync(planFile);store.upsertArtifact({batchId,kind:'配图规划文章',name:path.basename(planFile),path:planFile,size:stat.size,modifiedAt:stat.mtime.toISOString()});
     if (visualPlan.placements.length) {
-      saveArticleDesign(workdir,planned,design);
+      saveArticleDesign(workdir,original,design);
       writeJson(path.join(workdir,'09-visual-plan.json'),visualPlan);
-      if (reviewCharts) await reviewCharts();
       checkCancelled(signal);
-      if (fs.readFileSync(finalPath,'utf8') !== planned) throw new Error('审核期间终稿已修改，请重新规划配图');
+      verifySource();
     }
     workspace=getImageWorkspace(workdir);
   }

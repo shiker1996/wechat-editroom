@@ -532,7 +532,7 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 
 ### POST /api/candidates/:id/images/run
 
-可传 `autoReview: true`，在配图前对缺失或过期的审核执行一次复审。复验未通过时任务停止并返回门禁原因。工作台默认启用，新增图表代码后会对更新后的终稿再审核。外部 Agent 默认关闭，requirePlanned 模式沿用已提交的图位。
+配图规划写入独立的 `09-FINAL.images.md`，终稿与审核记录保持不变。排版接口可传 `autoReview: true`，在排版前对缺失或过期的终稿审核执行一次复审。复验未通过时停止。工作台排版默认启用，外部 Agent 默认关闭。配图接口的 requirePlanned 模式沿用已提交的图位。
 启动候选级文章配图流水线任务，正文可包含可选 `provider` 和 `replan`（默认 `true`）。没有已完成本地/CDN 图片时，会清除旧配图占位并重新规划；已有图片时保留现有占位，继续处理缺失项。可配图会先生成，待人工确认项不会阻塞其他图片。返回 Job，使用 `GET /api/jobs/:jobId` 查询进度与结果；再次启动会跳过同版图片并重试缺失项。无匹配方案时先请求 magazine-design；资料图规格、版式、比例或样式变化会触发重绘，人工图片与来源截图保留。
 → 配图预览
 

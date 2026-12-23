@@ -1,7 +1,7 @@
 import { readArticleDesign, saveArticleDesign, matchesArticleTypeset } from '../../../features/articles/application/article-design.mjs';
 import { executeCapability } from '../../tools/capability-runtime.mjs';
 import { createStoreExecutionLogger } from '../../tools/execution-log.mjs';
-import { applyImagePlan, clearImagePlan, validateExternalImagePlan, auditExternalArticleLocally, collectCandidateImageSources, createArticleImageAsset, generateArticleImage, registerGeneratedSlotImage, renderCover, validateGeneratedCoverHtml } from '../../../features/articles/index.mjs';
+import { applyImagePlan, clearImagePlan, validateExternalImagePlan, auditExternalArticleLocally, collectCandidateImageSources, createArticleImageAsset, generateArticleImage, registerGeneratedSlotImage, renderCover, validateGeneratedCoverHtml, readArticleImagePlan, writeArticleImagePlan } from '../../../features/articles/index.mjs';
 import { pipeFile } from '../route-helpers.mjs';
 import { createRequestHarnessGateway } from '../../skills/pipeline-runtime.mjs';
 import { deriveWritingStance, visualPolicyForStance } from '../../../shared/domain/writing-stance.mjs';
@@ -12,7 +12,6 @@ import { probeHtmlLayout } from '../../browser/html-layout-probe.mjs';
 import { compareExternalTypesetDesignToMeasurements, validateExternalTypesetDesignScheme } from '../../../features/articles/application/external-typeset-visual-contract.mjs';
 import { checkDelivery, deliveryInputs, recordDelivery } from '../../../features/articles/application/delivery-check.mjs';
 import { evaluateTypesetEligibility, normalizeDocumentSaveState } from '../../../features/articles/application/typeset-eligibility.mjs';
-import { imagePlanReviewState } from '../../../features/articles/application/image-plan-review-state.mjs';
 
 // capability-call: cap_diagram_mermaid_render, cap_diagram_echarts_render
 
@@ -172,7 +171,7 @@ export async function handleMediaRoutes(context) {
     if (!fs.existsSync(path.join(workdir,'09-FINAL.md'))) return json(response, 409, { error:'缺少 09-FINAL.md，请先完成成稿链' });
     const input = await body(request) || {};
     if (input.requirePlanned && !getImageWorkspace(workdir).planned) return json(response, 409, {error:'请先提交外部 Agent 配图规划'});
-    return json(response, 202, aiJobs.start({batchId:batch.id,candidateId:candidate.id,provider:input.provider||null,type:'article-image-pipeline',autoReview:!input.requirePlanned && input.autoReview===true,replan:input.requirePlanned ? false : input.replan!==false,restartFromStart:input.requirePlanned ? false : input.restartFromStart===true}));
+    return json(response, 202, aiJobs.start({batchId:batch.id,candidateId:candidate.id,provider:input.provider||null,type:'article-image-pipeline',replan:input.requirePlanned ? false : input.replan!==false,restartFromStart:input.requirePlanned ? false : input.restartFromStart===true}));
   }
   const visualDesignMatch = pathname.match(/^\/api\/candidates\/(\d+)\/visual-design$/);
   if (visualDesignMatch && ['GET','POST'].includes(request.method)) {
@@ -186,8 +185,6 @@ export async function handleMediaRoutes(context) {
     const existing = readArticleDesign(workdir,markdown);
     if (request.method === 'GET') return json(response,200,{candidateId:candidate.id,markdown,articleDesign:existing,
       instructions:'基于已确认终稿设计方案。提交 designScheme（排版 tokens）和 schemeMarkdown，后续配图、排版复用；封面独立设计。'});
-    const eligibility = evaluateTypesetEligibility({store,batchId:batch.id,candidateId:candidate.id,workspaceRoot:root,persistLint:false});
-    if (!eligibility.eligible) return json(response,409,{error:eligibility.failure.message,failure:eligibility.failure});
     const input = await body(request) || {};
     if (!input.designScheme || typeof input.schemeMarkdown !== 'string' || !input.schemeMarkdown.trim() ||
         input.schemeMarkdown.length > 16000 || Buffer.byteLength(JSON.stringify(input.designScheme)) > 250000)
@@ -212,7 +209,8 @@ export async function handleMediaRoutes(context) {
     const original = fs.readFileSync(finalPath, 'utf8');
     if (!Object.hasOwn(input, 'placements')) {
       const skill = loadSkillBundle({workspaceRoot:root, skillName:'article-image-placeholders'});
-      return json(response, 200, { candidateId:candidate.id, skill:skill.prompt, markdown:original, articleDesign:readArticleDesign(workdir,original),
+      return json(response, 200, { candidateId:candidate.id, skill:skill.prompt, markdown:original,
+        plannedMarkdown:readArticleImagePlan(workdir,finalPath), articleDesign:readArticleDesign(workdir,original),
         instructions:'先通过 jianzi_article_visual_design 保存文章视觉方案，再依据 Skill 提交 placements 数组；空数组表示无需配图。' });
     }
     const design = readArticleDesign(workdir,original);
@@ -223,11 +221,10 @@ export async function handleMediaRoutes(context) {
     try { validateExternalImagePlan(clean, input.placements); }
     catch (error) { return json(response, 422, {error:error.message}); }
     const content = applyImagePlan(clean, input.placements);
-    const file = writeUtf8(finalPath, content);
-    const existing = store.getDocument(batch.id, candidate.id, 'final');
-    store.saveDocument({ batchId:batch.id, candidateId:candidate.id, kind:'final', title:existing?.title || candidate.hotspot_title,
-      content, filePath:finalPath, ...imagePlanReviewState(existing, original, content) });
-    store.upsertArtifact({ batchId:batch.id, kind:'文章终稿', name:'09-FINAL.md', path:finalPath, ...file });
+    const planFile = writeArticleImagePlan(workdir, original, content);
+    const stat = fs.statSync(planFile);
+    store.upsertArtifact({ batchId:batch.id, kind:'配图规划文章', name:path.basename(planFile), path:planFile,
+      size:stat.size, modifiedAt:stat.mtime.toISOString() });
     return json(response, 200, await imageWorkspaceResponse(workdir));
   }
   const imageLocalMatch = pathname.match(/^\/api\/candidates\/(\d+)\/images\/([^/]+)\/local$/);
@@ -420,7 +417,7 @@ export async function handleMediaRoutes(context) {
     const candidate = daily?null:store.getCandidate(Number(input.candidateId));
     if ((!daily&&(!candidate||candidate.batch_id!==batchId))||(daily&&!store.getDocument(batchId,null,'daily-final'))) return json(response, 404, { error: '待排版文稿不存在或不属于当前批次' });
     const eligibility = evaluateTypesetEligibility({ store, batchId, candidateId: daily ? null : candidate.id, documentKind: daily ? 'daily-final' : 'final', workspaceRoot: config.workspaceRoot });
-    if (!eligibility.eligible) return json(response, 409, { code: eligibility.failure.reasonCode, error: eligibility.failure.message, failure: eligibility.failure });
+    if (!eligibility.eligible && !(input.autoReview === true && ['REVIEW_REQUIRED','REVIEW_HASH_MISMATCH'].includes(eligibility.failure.reasonCode))) return json(response, 409, { code: eligibility.failure.reasonCode, error: eligibility.failure.message, failure: eligibility.failure });
     // 排版是用户主动发起的交付动作，应默认读取当前模型/阶段路由。
     // 历史快照会冻结当时的 typeset.design 模型；只有明确要求复用时才恢复，
     // 否则切换模型后再次点击排版仍会被旧模型接管。
@@ -432,7 +429,7 @@ export async function handleMediaRoutes(context) {
     // 排版只依据系统设置中的配置状态决定交付方式；健康检查属于配置流程。
     const imageDeliveryMode = requestedMode === 'local' || cdnConfiguration.cdnConfigured !== true ? 'local' : 'cdn';
     return json(response, 202, aiJobs.start({ batchId, candidateId: candidate?.id??null,documentKind:daily?'daily-final':null,
-      provider:previousSnapshot?null:input.provider,type:'typeset',snapshotId:previousSnapshot?.id||null,
+      provider:previousSnapshot?null:input.provider,type:'typeset',autoReview:input.autoReview===true,snapshotId:previousSnapshot?.id||null,
       imageDeliveryMode }));
   }
   const documentsMatch = pathname.match(/^\/api\/batches\/([^/]+)\/documents$/);
@@ -554,8 +551,11 @@ export async function handleMediaRoutes(context) {
     const schemeCheck = validateExternalTypesetDesignScheme({ designScheme:input.designScheme });
     if (!schemeCheck.valid) return json(response,422,{error:'排版设计方案未通过契约校验',issues:schemeCheck.issues});
     if (/<script\b|<iframe\b|<object\b|<embed\b|\son[a-z]+\s*=|javascript:|<form\b|@import|<link\b/i.test(html)) return json(response, 422, { error:'HTML 含有脚本、嵌入、表单、事件处理器或外部样式资源' });
-    if (!htmlPreservesStructure(source.content, html)) return json(response, 422, { error:'HTML 未完整保留终稿中的标题、章节、链接或图片' });
     const workdir = articleWorkdir(batch, candidate);
+    let typesetSource;
+    try { typesetSource = readArticleImagePlan(workdir,path.join(workdir,'09-FINAL.md'),{strict:true}); }
+    catch (error) { return json(response,409,{error:error.message}); }
+    if (!htmlPreservesStructure(typesetSource, html)) return json(response, 422, { error:'HTML 未完整保留配图规划中的标题、章节、链接或图片' });
     const sharedDesign = readArticleDesign(workdir,source.content);
     if (!sharedDesign) return json(response,409,{error:'请先提交文章视觉方案'});
     if (!matchesArticleTypeset(sharedDesign,input.designScheme)) return json(response,422,{error:'排版方案与文章视觉方案不一致'});
@@ -571,7 +571,7 @@ export async function handleMediaRoutes(context) {
       const checkScript = resolveSkillFile({ workspaceRoot:root, skillName:'wechat-html-check-no-div', relativePath:'scripts/check-html.mjs' });
       await execFileAsync(process.execPath, [normalizeScript, draftPath, finalPath], { cwd:root, windowsHide:true, timeout:120_000, maxBuffer:2_000_000 });
       const normalized = fs.readFileSync(finalPath, 'utf8');
-      if (!htmlPreservesStructure(source.content, normalized)) throw new Error('规范化后 HTML 未保留文章结构');
+      if (!htmlPreservesStructure(typesetSource, normalized)) throw new Error('规范化后 HTML 未保留文章结构');
       const measurements = await probeHtmlLayout({ html:normalized, width:375, height:1200, pageSelector:'body', includeDesignMetrics:true });
       const visualAudit = compareExternalTypesetDesignToMeasurements({ designScheme:input.designScheme, measurements });
       if (!visualAudit.valid) {

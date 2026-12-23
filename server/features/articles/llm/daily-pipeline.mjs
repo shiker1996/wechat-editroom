@@ -9,6 +9,7 @@ import { resolveArticleLength } from '../../../platform/core/config.mjs';
 import { markdownVisibleChars } from '../../../shared/domain/markdown-visible-chars.mjs';
 import { resolveArticleStageSkills } from '../../../platform/skills/entry-routing.mjs';
 import { illustrateArticle } from '../application/article-illustration.mjs';
+import { writeArticleImagePlan } from '../application/image-workflow.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import { callDecisionTool, DECISION_TITLE_PLAN_TOOL, decisionToolDefinition, normalizeDecisionTitlePlan } from '../../../platform/llm/decision-tools.mjs';
@@ -251,23 +252,11 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   const count = dailyVisibleChars(final);
   if (count<minChars||count>maxChars) onProgress(`字数警告：早报有 ${count} 个可见字符，不在 ${minChars}–${maxChars} 字区间，可稍后在编辑器手动删减，流程继续`);
   const configuredGate=evaluateConfiguredGates(runtime.config,{factBase:{items:newsItems},output:final,visibleChars:count});
-  let visualPlanPath=null;
+  let visualPlanPath=null, imagePlanPath=null;
   if(!configuredGate.pass){
     quality=mergeConfiguredGateIssues(quality,configuredGate);
     onProgress('配置门禁未通过：保留可编辑早报并标记待审，跳过自动配图');
-  } else {
-    onProgress('早报 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位');
-    const illustration=await illustrateArticle({ workdir,
-      gateway,store,provider,batchId,markdown:final,factBase:JSON.stringify({items:newsItems}),
-      workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
-      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
-      onProgress,
-    });
-    final=illustration.markdown;
-    visualPlanPath=path.join(workdir,'07-visual-plan.json');
-    writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
   }
-
   const finalPath = path.join(workdir, '03-FINAL.md');
   const gatePath = path.join(workdir, '06-quality-gate.json');
   const title = final.match(/^#\s+(.+)$/m)?.[1]?.trim() || `${batch.batch_date} ${radarSource?'热点早报':'大厂早报'}`;
@@ -280,7 +269,23 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   writeFile(titleLintPath, JSON.stringify(finalTitleLint, null, 2));
   store.saveDocument({ batchId, kind: 'daily-draft', title, content: draft, filePath: draftPath, status: 'draft' });
   store.saveDocument({ batchId, kind: 'daily-final', title, content: final, filePath: finalPath, status: quality.pass ? 'finalized' : 'needs_review' });
+  if (quality.pass && configuredGate.pass) {
+    const source = fs.readFileSync(finalPath,'utf8');
+
+    onProgress('早报 7/7 自动配图：先插入 Mermaid/ECharts 图表，再规划手动供图占位');
+    const illustration=await illustrateArticle({ workdir,
+      gateway,store,provider,batchId,markdown:source,factBase:JSON.stringify({items:newsItems}),
+      workspaceRoot,maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens),
+      imageSkillPrompt:loadSkillBundle({workspaceRoot,skillName:'article-image-placeholders'}).prompt,
+      onProgress,
+    });
+
+    visualPlanPath=path.join(workdir,'07-visual-plan.json');
+    writeFile(visualPlanPath,JSON.stringify(illustration.visualPlan,null,2));
+    imagePlanPath=writeArticleImagePlan(workdir,source,illustration.markdown,finalPath);
+  }
   const trace={rootRunId,workflowRunId,stageId:'daily-pipeline'};
+  if(imagePlanPath)artifact(store,batchId,'配图规划文章',path.basename(imagePlanPath),imagePlanPath,trace);
   artifact(store, batchId, '早报事实清单', '01-news-items.json', factPath, trace);
   artifact(store, batchId, '早报初稿', '02-draft.md', draftPath, trace);
   artifact(store, batchId, '标题候选', '02-titles.md', titlePath, trace);

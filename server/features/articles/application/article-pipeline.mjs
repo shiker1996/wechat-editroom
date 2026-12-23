@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ARTICLE_PROMPTS, ARTICLE_PROMPT_VERSION, ARTICLE_LENGTH_ADJUSTMENT_THRESHOLD, planArticleLengthAdjustment, draftSystemPrompt, articleReaderContext, articlePromptManifest, articleChangedPassages } from './article-prompts.mjs';
 import { buildArticleBriefView, articleFactAuthorityView } from './article-pipeline-contract.mjs';
 import { illustrateArticle } from './article-illustration.mjs';
+import { writeArticleImagePlan } from './image-workflow.mjs';
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
 import { normalizeDistributionLane } from '../../../shared/domain/distribution-strategy.mjs';
 import { parseModelJson, completeJsonWithRetry } from '../../../platform/llm/model-json.mjs';
@@ -755,23 +756,9 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   writeFile(paths['03-title-lock.json'], JSON.stringify({ ...titlePlan, stage: 'after-review' }, null, 2));
   recordStage('title-lock', stageSkills['title-generator'], ['07-length-adjusted.md'], ['03-titles.md', '03-title-lock.json', '03-title-lint.json']);
 
-  // Visual work is opt-in and happens after the body lifecycle. Do not run SEO rewrites.
   const visualNeed = parseMaterialBrief(editorial.material_brief).visual_need;
   let visualPlanPath = null;
-  if (!articleGateNeedsEditorialReview(reviewDecision) && visualDecision.policy !== 'off' && visualNeed !== 'off') {
-    onProgress('按已确认的配图需求生成视觉内容');
-    const illustrated = await illustrateArticle({ workdir, gateway, store, ...modelInput, markdown: final, factBase: JSON.stringify(articleFactAuthorityView(factBase)),
-      workspaceRoot, maxOutputTokens: Math.min(8000, providerConfig.maxOutputTokens || 8000), visualPolicy: visualDecision.policy,
-      visualNeed, imageSkillPrompt: stageSkills['article-image-placeholders'].prompt, onProgress });
-    const changes = articleChangedPassages(final, illustrated.markdown);
-    if (changes.before.length || changes.after.length) {
-      const checked = await reviewAndRepair(illustrated.markdown, { changed_passages: changes, instruction: '只核对新增视觉内容及受影响句段的事实和推理。' });
-      final = checked.article;
-      reviewDecision = checked.decision;
-    }
-    visualPlanPath = path.join(workdir, '09-visual-plan.json');
-    writeFile(visualPlanPath, JSON.stringify(illustrated.visualPlan, null, 2));
-  }
+  let imagePlanPath = null;
 
   onProgress('发布前联网复核最终标题与关键事实');
   const finalAudit = await reviewAndRepair(final);
@@ -829,6 +816,17 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   writeFile(paths['09-growth-review.json'], JSON.stringify(growthReview, null, 2));
   store.saveDocument({ batchId, candidateId, kind: 'final', title: finalTitle, content: final, filePath: paths['09-FINAL.md'],
     status: needsEditorialReview ? 'needs_review' : 'finalized', reviewState: needsEditorialReview ? 'needs_review' : 'passed' });
+  if (!needsEditorialReview && visualDecision.policy !== 'off' && visualNeed !== 'off') {
+    onProgress('终稿审核完成，规划独立配图文件');
+    const source = fs.readFileSync(paths['09-FINAL.md'], 'utf8');
+    const illustrated = await illustrateArticle({ workdir, gateway, store, ...modelInput, markdown:source,
+      factBase:JSON.stringify(articleFactAuthorityView(factBase)), workspaceRoot,
+      maxOutputTokens:Math.min(8000,providerConfig.maxOutputTokens || 8000), visualPolicy:visualDecision.policy,
+      visualNeed, imageSkillPrompt:stageSkills['article-image-placeholders'].prompt, onProgress });
+    imagePlanPath=writeArticleImagePlan(workdir,source,illustrated.markdown,paths['09-FINAL.md']);
+    visualPlanPath = path.join(workdir,'09-visual-plan.json');
+    writeFile(visualPlanPath,JSON.stringify(illustrated.visualPlan,null,2));
+  }
   if (stageExecutions.length !== ARTICLE_STAGE_CONTRACT.length) throw new Error('成稿契约未完整执行');
   const outputs = [
     ['技能配置清单', '00-skill-manifest.json', skillManifestPath], ['提示词清单', '00-prompt-manifest.json', promptManifestPath],
@@ -846,6 +844,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
       '00-editorial-playbook.json': '账号创作策略快照',
     })[name], name, file]),
     ...(visualPlanPath ? [['图表规划', '09-visual-plan.json', visualPlanPath]] : []),
+    ...(imagePlanPath ? [['配图规划文章', path.basename(imagePlanPath), imagePlanPath]] : []),
   ];
   activeArtifacts.splice(0, activeArtifacts.length, ...outputs.map(([, name]) => name), '00-stage-executions.json');
   flushStages();

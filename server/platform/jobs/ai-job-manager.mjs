@@ -34,7 +34,7 @@ export class AiJobManager {
     const job = { id:crypto.randomUUID(),batchId,type,candidateId,failureId,provider:provider||this.gateway.config.defaultProvider,requestedProvider:provider||null,snapshotId,skillSelection,stageSelections,
       mode:resolvedMode,status:'queued',progress:'排队等待执行',logs:[],createdAt:new Date().toISOString(),
       runOptions:{ ...(Array.isArray(hotspotIds) ? { hotspotIds } : {}), force, candidateId, documentKind, ...(failureId != null ? { failureId } : {}), ...(resumeFrom ? { resumeFrom } : {}), ...(resolvedMode !== 'standard' ? { mode:resolvedMode } : {}), focus, focuses, ...(source ? { source, sourceEvents, sourceFocus, sourceRange } : {}), ...(type === 'daily' && outputKind === 'social' ? { outputKind: 'social' } : {}), ...(String(styleBrief||'').trim()?{styleBrief:String(styleBrief).trim()}:{}), ...(imageDeliveryMode ? { imageDeliveryMode } : {}), ...(type==='article-image-pipeline'?{replan:Boolean(replan),restartFromStart:Boolean(restartFromStart)}:{}) } };
-    if (type === 'article-image-pipeline') job.runOptions.autoReview = autoReview === true;
+    if (type === 'typeset') job.runOptions.autoReview = autoReview === true;
     const pending = [...this.jobs.values()].find(active =>
       (active.status === 'running' || active.status === 'queued') &&
       active.batchId === batchId && active.type === type && active.provider === job.provider &&

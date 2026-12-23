@@ -118,7 +118,7 @@ async function runArticleImagePipeline(restartFromStart=false) {
   const candidateId=Number(document.getElementById("typeset-candidate")?.value);
   if(!candidateId)throw new Error("请先选择一篇文章候选");
   const provider=document.getElementById("typeset-provider")?.value||state.models?.defaultProvider;
-  const job=await request(`/api/candidates/${candidateId}/images/run`,{method:"POST",body:JSON.stringify({provider,replan:true,restartFromStart,autoReview:true})});
+  const job=await request(`/api/candidates/${candidateId}/images/run`,{method:"POST",body:JSON.stringify({provider,replan:true,restartFromStart})});
   await openProductionJob(job.id);
 }
 

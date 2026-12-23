@@ -13,8 +13,16 @@ function readReport(file) {
   catch { return {}; }
 }
 
+function planDigest(workdir) {
+  const binding = digest(path.join(workdir, 'image-plan-source.json'));
+  if (!binding) return null;
+  return createHash('sha256').update(JSON.stringify([binding,
+    digest(path.join(workdir, '09-FINAL.images.md')), digest(path.join(workdir, '03-FINAL.images.md'))])).digest('hex');
+}
+
 export function deliveryInputs(workdir, contentHash) {
-  return { contentHash, design: digest(path.join(workdir, 'article-design.json')), images: digest(imageManifestFile(workdir)) };
+  return { contentHash, design: digest(path.join(workdir, 'article-design.json')), images: digest(imageManifestFile(workdir)),
+    plan: planDigest(workdir) };
 }
 
 export function recordDelivery(workdir, inputs) {
@@ -36,6 +44,7 @@ export function checkDelivery({ workdir, document, eligible, failure, contentHas
   const layout = !html ? 'missing' : !version.html ? 'unknown'
     : version.html !== html ? 'changed' : !eligible ? 'pending'
     : version.design !== undefined && version.design !== digest(path.join(workdir,'article-design.json')) ? 'stale'
+    : version.plan !== undefined && version.plan !== planDigest(workdir) ? 'stale'
     : version.contentHash !== contentHash || version.images !== digest(imageManifestFile(workdir)) ? 'stale' : 'current';
   return { documentId: document.id, updatedAt: document.updated_at, eligible,
     failure: failure && { message: failure.message, nextAction: failure.nextAction, reasonCode: failure.reasonCode },
