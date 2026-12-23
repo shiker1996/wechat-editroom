@@ -89,41 +89,58 @@ export function reconcileRadarLineage({ db, events = [], now = Date.now() }) {
         || a.prev.eventId.localeCompare(b.prev.eventId));
   };
   const assignments = new Map();
-  const claimedPrevEvents = new Set();
-  // Exact IDs keep their lineage first, including when other events merge in.
-  for (const current of currents) {
+  const claimedCanonical = new Set();
+  const eventIds = new Set(currents.map((current) => current.eventId));
+  if (eventIds.size !== currents.length) throw new Error('当前事件 ID 重复');
+  const reservedCanonical = new Set([
+    ...previous.map((prev) => prev.canonicalId),
+    ...db.prepare('SELECT canonical_id FROM radar_event_identities').all().map((row) => row.canonical_id),
+  ]);
+  const allocate = (eventId) => {
+    let id = eventId, suffix = 0;
+    while (reservedCanonical.has(id) || claimedCanonical.has(id) || (id !== eventId && eventIds.has(id))) {
+      id = `${eventId}~${++suffix}`;
+    }
+    reservedCanonical.add(id);
+    return id;
+  };
+  const assign = (current, assignment) => {
+    assignments.set(current.eventId, assignment);
+    claimedCanonical.add(assignment.canonicalId);
+  };
+  // Old snapshots may already contain duplicate canonical IDs. Prefer the
+  // event whose ID is the canonical ID, then the largest overlap, deterministically.
+  const exact = currents.filter((current) => prevByEvent.has(current.eventId)).sort((a, b) => {
+    const pa = prevByEvent.get(a.eventId), pb = prevByEvent.get(b.eventId);
+    const overlap = (current, prev) => current.itemIds.filter((id) => prev.itemIds.includes(id)).length;
+    return Number(b.eventId === pb.canonicalId) - Number(a.eventId === pa.canonicalId)
+      || overlap(b, pb) - overlap(a, pa) || a.eventId.localeCompare(b.eventId);
+  });
+  for (const current of exact) {
     const prev = prevByEvent.get(current.eventId);
-    if (!prev) continue;
+    if (claimedCanonical.has(prev.canonicalId)) continue;
     const overlaps = overlapsFor(current);
-    assignments.set(current.eventId, { canonicalId: prev.canonicalId, primary: { prev, overlap: prev.itemIds.length }, overlaps, splitFrom: [], mergedFrom: [] });
-    for (const entry of overlaps) claimedPrevEvents.add(entry.prev.eventId);
+    assign(current, { canonicalId: prev.canonicalId, primary: { prev, overlap: prev.itemIds.length }, overlaps, splitFrom: [], mergedFrom: [] });
   }
   // Then process renames/expansions/merges/splits by strongest source overlap.
   const remaining = currents.filter((current) => !assignments.has(current.eventId))
     .map((current) => ({ current, overlaps: overlapsFor(current) }))
     .sort((a, b) => (b.overlaps[0]?.overlap || 0) - (a.overlaps[0]?.overlap || 0) || a.current.eventId.localeCompare(b.current.eventId));
   for (const { current, overlaps } of remaining) {
-    if (!overlaps.length) {
-      assignments.set(current.eventId, { canonicalId: current.eventId, primary: null, overlaps: [], splitFrom: [], mergedFrom: [] });
-      continue;
-    }
-    const primary = overlaps[0];
-    if (!claimedPrevEvents.has(primary.prev.eventId)) {
-      assignments.set(current.eventId, { canonicalId: primary.prev.canonicalId, primary, overlaps, splitFrom: [], mergedFrom: [] });
-      for (const entry of overlaps) claimedPrevEvents.add(entry.prev.eventId);
+    const primary = overlaps.find((entry) => !claimedCanonical.has(entry.prev.canonicalId));
+    if (primary) {
+      assign(current, { canonicalId: primary.prev.canonicalId, primary, overlaps, splitFrom: [], mergedFrom: [] });
     } else {
-      // A previous event split into multiple current events. One child keeps
-      // the canonical identity; the others get new canonical IDs and splitFrom.
-      assignments.set(current.eventId, {
-        canonicalId: current.eventId,
-        primary,
+      // A split child must also avoid IDs reserved by older identities.
+      assign(current, {
+        canonicalId: allocate(current.eventId),
+        primary: overlaps[0] || null,
         overlaps,
-        splitFrom: [primary.prev.canonicalId],
+        splitFrom: [...new Set(overlaps.map((entry) => entry.prev.canonicalId))],
         mergedFrom: [],
       });
     }
   }
-  const chosenCanonical = new Set([...assignments.values()].map((item) => item.canonicalId));
 
   const canonicalByEvent = new Map();
   for (const current of currents) canonicalByEvent.set(current.eventId, assignments.get(current.eventId).canonicalId);
@@ -146,7 +163,7 @@ export function reconcileRadarLineage({ db, events = [], now = Date.now() }) {
       const exactPrev = prevByEvent.get(current.eventId);
       // If another previous event overlaps this current event, it merged in.
       const mergedFrom = [...new Set(assignment.overlaps
-        .filter((entry) => entry.prev.canonicalId !== canonicalId)
+        .filter((entry) => entry.prev.canonicalId !== canonicalId && !claimedCanonical.has(entry.prev.canonicalId))
         .map((entry) => entry.prev.canonicalId))];
       const self = { ...assignment, mergedFrom, splitFrom: [...new Set(assignment.splitFrom || [])] };
       assignments.set(current.eventId, self);
