@@ -5,6 +5,13 @@ import { RESEARCH_STAGES, curatedResearchSteps, researchStageIndex } from '../pu
 
 const log = (...messages) => messages.map((message) => ({ message }));
 
+test('创作总览展示贴文选题及对应入口', () => {
+  const ui = fs.readFileSync(new URL('../public/src/views/batch-drawer.js', import.meta.url), 'utf8');
+  assert.match(ui, /track: "micro_post", label: "贴文", route: "micro-editor"/);
+  assert.match(ui, /track === "micro_post" \? "暂无贴文候选/);
+  assert.match(ui, /titles.length \|\| track === "micro_post"/);
+});
+
 test('研判五阶段使用统一编号和名称，日志解析忽略思考内容', () => {
   assert.deepEqual(RESEARCH_STAGES.map((stage) => `${stage.number} ${stage.label}`), [
     '01 事实研究', '02 主线提炼', '03 创作角度推演', '04 表达形式决策', '05 统一选题推荐',

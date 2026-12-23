@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "micro-post-writing",
+  "name": "微头条创作",
+  "version": "1.0.0",
+  "kind": "stage",
+  "entryPoints": [
+    "micro-post"
+  ],
+  "contentTypes": [
+    "micro_post"
+  ],
+  "inputContract": "verified_micro_post_context",
+  "outputContract": "micro_post_draft",
+  "requiredCapabilities": [],
+  "optionalCapabilities": [],
+  "compatibleApp": ">=0.1.0",
+  "source": {
+    "type": "builtin",
+    "url": ""
+  },
+  "runtimeKind": "stage-skill",
+  "budget": {
+    "maxModelSteps": 2,
+    "timeoutMs": 120000
+  },
+  "gates": []
+}

@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "jianzi-workbench-setup",
   "version": "0.1.0",
-  "description": "从空目录安装见字工作台，并在 Codex 中完成账号画像与采集源初始化。",
+  "description": "从空目录安装见字内容创作工作台，在 Codex 中配置账号画像与采集源，为文章、图文和贴文创作做好准备。",
   "extensions": {
     "com.openai": {
       "onboardingSkill": "./skills/jianzi-project-onboarding/SKILL.md"

@@ -12,8 +12,8 @@ window.__ModuleLoader__.load({
       en: {
         panelTitle: 'Jianzi content workbench',
         eyebrow: 'CONTENT DESK / DSH AGENT',
-        heading: 'From signal to publish-ready',
-        intro: 'Check the Hot radar, pick a stage, and let the DSH Agent drive the Jianzi workflow through its MCP tools. Records stay in Jianzi; this panel only shows key information and prepares task drafts.',
+        heading: 'Articles, social cards and short posts',
+        intro: 'Use the radar and stage cards to prepare article or social card tasks. For short posts, ask the DSH agent to list candidates in chat. You send the task. Jianzi keeps the records locally.',
         tipLabel: 'Before you start',
         tipText: 'Run the Jianzi workbench at http://127.0.0.1:4317. If you have not configured it yet, start with stage 01.',
         statusTitle: 'Workbench status',
@@ -133,8 +133,8 @@ window.__ModuleLoader__.load({
       zh: {
         panelTitle: '见字内容工作台',
         eyebrow: '内容工作台 / DSH AGENT',
-        heading: '从热点到可交付文章',
-        intro: '先看热点雷达，再选择一个阶段，让 DSH Agent 通过见字 MCP 工具推进流程。业务记录仍保存在见字，这里只展示重点信息并准备任务草稿。',
+        heading: '从热点到文章、图文和贴文',
+        intro: '从热点雷达选题，用阶段卡准备文章或图文任务。写贴文时，直接在 DSH 会话中让 Agent 列出贴文候选。任务由你发送，记录保存在本机见字工作台。',
         tipLabel: '开始之前',
         tipText: '先启动见字工作台 http://127.0.0.1:4317。还没配置过，就从 01 准备开始。',
         statusTitle: '工作台状态',

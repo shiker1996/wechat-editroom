@@ -263,7 +263,7 @@
     },
     {
       "id": "articles.breaking-analysis",
-      "version": 1,
+      "version": 2,
       "file": "articles/breaking-analysis.md",
       "purpose": "breaking-event-editorial-analysis",
       "variables": [],

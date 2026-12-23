@@ -55,7 +55,7 @@ export async function createBreakingBatch(event) {
   const invalidUrl = urls.find((value) => { try { new URL(value); return false; } catch { return true; } });
   if (invalidUrl) return toast(`素材链接格式不正确：${invalidUrl}`, "error");
   if (!String(data.get("title") || "").trim()) return toast("请填写突发专题名称", "error");
-  if (!requestedTracks.length) return toast("请至少选择工具图文或社交图文方向");
+  if (!requestedTracks.length) return toast("请至少选择图文或贴文方向");
   if (requestedTracks.includes("tool_cards") && requestedTracks.includes("social_cards")) return toast("工具图文与事件图文只能选择一个方向", "error");
   const submit = form.querySelector("button[type=submit]");
   submit.disabled = true; submit.textContent = "正在建立…";
@@ -255,28 +255,44 @@ export async function openBatch(id, mode) {
   const canBreakingTool = isBreaking && isGitHubRepositoryUrl(materialLinks[0]?.url || batch.hotspots?.[0]?.url || "");
   const curatedHotspots = isCurated ? (batch.hotspots || []) : [];
   const intakeSection = isBreaking
-    ? `<section class="drawer-section breaking-intake-section"><div class="pipeline-heading"><div><span class="kicker">BREAKING INTAKE</span><h3>突发专题素材</h3></div><span class="composite-badge">独立创作记录</span></div><p>该事件不参与每日热点的“核心 8 条 + 黑马 2 条”竞争；研判后按创建时选择的方向进入文章池或图文池。</p><div class="breaking-material-list">${materialLinks.map((item, index) => `<a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer"><b>${String(index + 1).padStart(2, "0")}</b><span>${escapeHtml(item.title || item.url)}</span><em class="material-status ${escapeHtml(item.status || "pending")}">${item.status === "ok" ? "已抓取" : item.status === "error" ? "抓取失败" : "待抓取"}</em></a>`).join("")}</div><details class="breaking-add-material"><summary>补充更多素材链接</summary><textarea id="breaking-more-materials" rows="3" placeholder="每行一个链接"></textarea><button class="outline-button" data-breaking-add-material>添加素材</button></details></section>`
+    ? `<details class="drawer-section record-materials breaking-intake-section"${breakingAnalysis?.analysis ? "" : " open"}><summary>专题素材 <span>${materialLinks.length} 条 · 已抓取 ${materialLinks.filter(item => item.status === "ok").length} 条</span></summary><div class="breaking-material-list">${materialLinks.map((item, index) => `<a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer"><b>${String(index + 1).padStart(2, "0")}</b><span>${escapeHtml(item.title || item.url)}</span><em class="material-status ${escapeHtml(item.status || "pending")}">${item.status === "ok" ? "已抓取" : item.status === "error" ? "抓取失败" : "待抓取"}</em></a>`).join("")}</div><details class="breaking-add-material"><summary>补充更多素材链接</summary><textarea id="breaking-more-materials" rows="3" placeholder="每行一个链接"></textarea><button class="outline-button" data-breaking-add-material>添加素材</button></details></details>`
     : isCurated
       ? workspace
         ? `<details class="drawer-section record-materials" data-section="intake"${preResearch ? " open" : ""}><summary>雷达素材 <span>${curatedHotspots.length} 条</span></summary><div class="curated-material-list">${curatedMaterialGroups(curatedHotspots)}</div></details>`
         : `<section class="drawer-section curated-intake-section" data-section="intake"><div class="pipeline-heading"><div><span class="kicker">RADAR CURATED BATCH</span><h3>创作记录 · 雷达选题</h3></div></div><div class="curated-material-list">${curatedMaterialGroups(curatedHotspots)}</div></section>`
       : `<section class="drawer-section" data-section="intake"><h3>采集今日热点</h3><p>采集范围由“采集源”台账中的启用状态决定，本次将自动执行全部已启用来源：<strong>${escapeHtml(enabledSourceSummary)}</strong>。采集完成后将自动进入语义打标与事件研判。</p><div class="check-row"><label>时间范围 <select id="collect-max-age">${[24, 48, 72, 120, 168].map((hours) => `<option value="${hours}"${(Number(batch.max_age_hours) || 24) === hours ? " selected" : ""}>${hours / 24} 天</option>`).join("")}</select></label></div><div class="drawer-action-row"><button class="primary-button" data-collect ${readyCollectionCapabilities.length ? "" : "disabled"}>${readyCollectionCapabilities.length ? "一键采集并研判" : "请先启用采集源"}</button></div></section>`;
   const analysis = breakingAnalysis?.analysis;
+  const micro = analysis?.micro;
+  const microBlocked = !Number.isFinite(micro?.finalScore);
+  const microReview = !microBlocked && micro.recommendation === "hold";
+  const microReason = !micro || micro.finalScore == null ? "缺少贴文评分，请重新分析。"
+    : micro.dimensions?.evidence < 60 ? `证据分 ${micro.dimensions.evidence}，未达到自动入池要求的 60 分。`
+    : micro.finalScore < 55 ? "贴文总分低于 55 分，建议调整角度后重新分析。"
+    : "缺少可追溯的中高置信度事实，请补充来源后重新分析。";
   const recommendationLabel = { recommend: "建议入池", conditional: "补充材料后可入池", hold: "建议暂缓" };
   const breakingAnalysisSection = isBreaking ? `<section class="drawer-section breaking-analysis-section">
-    <div class="pipeline-heading"><div><span class="kicker">BREAKING ANALYSIS</span><h3>事实基座与双评分</h3></div>${workspace ? "" : `<select id="batch-ai-provider" aria-label="分析模型">${providerOptions(preferred)}</select>`}</div>
-    ${analysis ? `<p class="breaking-summary">${escapeHtml(analysis.eventSummary || "")}</p>
-      <div class="breaking-score-grid">
-        <article><span>ARTICLE FIT</span><strong>${analysis.article.finalScore}</strong><b>${escapeHtml(recommendationLabel[analysis.article.recommendation] || "")}</b><p>${escapeHtml(analysis.article.recommendedType)} · ${escapeHtml(analysis.article.thesis || analysis.article.angle)}</p></article>
-        <article><span>SOCIAL FIT</span><strong>${analysis.social.finalScore}</strong><b>${escapeHtml(recommendationLabel[analysis.social.recommendation] || "")}</b><p>${escapeHtml(analysis.social.recommendedFormat)} · 建议 ${analysis.social.recommendedPages} 页</p></article>
+    <div class="record-results-heading"><h3>${analysis ? "研判结果" : "专题研判"}</h3><p>事实基座与创作评分 · ${materialLinks.length} 条素材</p>${workspace ? "" : `<select id="batch-ai-provider" aria-label="分析模型">${providerOptions(preferred)}</select>`}</div>
+    ${analysis ? `<div class="record-result-grid" id="record-pool-summary">
+      ${[
+        ["文章", analysis.article, [analysis.article.recommendedType, analysis.article.thesis || analysis.article.angle]],
+        ["图文", analysis.social, [analysis.social.recommendedFormat, analysis.social.recommendedPages && "建议 " + analysis.social.recommendedPages + " 页"]],
+        ["贴文", micro, [micro?.angle]]
+      ].map(([label, score, parts]) => `<article class="record-result-card">
+        <div class="record-result-card-head"><h4>${label}选题</h4><strong>${escapeHtml(score?.finalScore ?? "—")}<small> 分</small></strong></div>
+        <b data-fit="${escapeHtml(score?.recommendation || "hold")}">${escapeHtml(recommendationLabel[score?.recommendation] || "请重新分析")}</b>
+        <p>${escapeHtml(parts.filter(Boolean).join(" · ") || "暂无选题角度")}</p>
+        <div class="breaking-pool-link"></div>
+      </article>`).join("")}
       </div>
-      <details class="breaking-fact-details"><summary>查看事实边界与来源审计</summary>
-        <h4>已确认事实</h4><ul>${(analysis.factBase.confirmedFacts || []).map((item) => `<li>${escapeHtml(item.claim)}</li>`).join("") || "<li>暂无可确认事实</li>"}</ul>
+      ${analysis.supplement ? `<p role="status">联网补证 · 新增 ${analysis.supplement.urls.length} 篇正文 · 证据分 ${analysis.supplement.before ?? "—"} → ${micro?.dimensions?.evidence ?? "—"}。${escapeHtml(analysis.supplement.message)}${analysis.supplement.autoRouted ? '，已自动分流。' : ""}</p>` : ""}
+      ${microBlocked || microReview ? `<p role="status">${microReview ? "贴文可手动勾选，入池后需核验。" : "贴文暂缓入池。"}${escapeHtml(microReason)} ${escapeHtml(micro?.risks?.[0] || "")}</p>` : ""}
+      <div class="breaking-route-box"><b>确认分流方向</b><label><input type="checkbox" name="breakingRoute" value="article" ${analysis.requestedTracks?.includes("article") ? "checked" : ""}> 文章</label><label><input type="checkbox" name="breakingRoute" value="tool_cards" ${canBreakingTool ? "" : "disabled"} ${analysis.requestedTracks?.includes("tool_cards") ? "checked" : ""}> 工具图文</label><label><input type="checkbox" name="breakingRoute" value="social_cards" ${analysis.requestedTracks?.includes("social_cards") ? "checked" : ""}> 社交图文</label><label><input type="checkbox" name="breakingRoute" value="micro_post" ${microBlocked ? "disabled" : microReview ? "data-needs-review" : analysis.requestedTracks?.includes("micro_post") ? "checked" : ""}> 贴文 · ${analysis.micro?.finalScore ?? "待核"}</label><button class="ink-button" data-breaking-route>确认分流</button>${workspace ? "" : '<button class="ghost-button" data-breaking-analyze>重新分析</button>'}</div>
+      <details class="breaking-fact-details record-materials"><summary>事实核验与来源 <span>${analysis.factBase.confirmedFacts?.length || 0} 条已确认</span></summary>
+        <p>${escapeHtml(analysis.eventSummary || "")}</p><h4>已确认事实</h4><ul>${(analysis.factBase.confirmedFacts || []).map((item) => `<li>${escapeHtml(item.claim)}</li>`).join("") || "<li>暂无可确认事实</li>"}</ul>
         <h4>尚未核实的主张</h4><ul>${(analysis.factBase.claims || []).map((item) => `<li>${escapeHtml(item.speaker ? item.speaker + "：" + item.claim : item.claim)}</li>`).join("") || "<li>无</li>"}</ul>
         <h4>仍需补充</h4><ul>${[...(analysis.sourceAudit.issues || []), ...(analysis.sourceAudit.neededMaterials || [])].map((item) => `<li>${escapeHtml(item)}</li>`).join("") || "<li>当前没有明确缺口</li>"}</ul>
-      </details>
-      <div class="breaking-route-box"><b>确认进入选题池</b><label><input type="checkbox" name="breakingRoute" value="article" ${analysis.requestedTracks?.includes("article") ? "checked" : ""}> 文章</label><label><input type="checkbox" name="breakingRoute" value="tool_cards" ${canBreakingTool ? "" : "disabled"} ${analysis.requestedTracks?.includes("tool_cards") ? "checked" : ""}> 工具图文</label><label><input type="checkbox" name="breakingRoute" value="social_cards" ${analysis.requestedTracks?.includes("social_cards") ? "checked" : ""}> 社交图文</label><button class="ink-button" data-breaking-route>确认分流</button><button class="ghost-button" data-breaking-analyze>重新分析</button></div>`
-      : `<div class="breaking-analysis-empty"><p>系统将抓取全部素材，区分事实、主张与作者观点，并分别计算文章适配度和事件型图文适配度。</p><button class="ink-button" data-breaking-analyze>抓取素材并生成双评分</button></div>`}
+      </details>`
+      : `<div class="breaking-analysis-empty"><p>系统将抓取全部素材，区分事实、主张与作者观点，并分别计算文章、图文和贴文适配度。</p>${workspace ? "" : '<button class="ink-button" data-breaking-analyze>抓取素材并生成创作评分</button>'}</div>`}
     ${latestAiRun?.status === "failed" ? `<div class="pipeline-error"><b>最近任务失败 · ${escapeHtml(latestAiRun.type)}</b><span>${escapeHtml(latestAiRun.error || latestAiRun.progress)}</span></div>` : ""}
   </section>` : "";
   const curatedPipelineStepsHtml = `<div class="pipeline-steps curated-research-steps">${curatedSteps.map((step) => `<div data-pipeline-step="${step.key}" class="${step.status}"><b>${step.number}</b><span>${escapeHtml(step.label)}<small>${escapeHtml(step.detail)}</small></span></div>`).join("")}</div>`;
@@ -284,7 +300,7 @@ export async function openBatch(id, mode) {
   const pipelineStepsHtml = isCurated ? curatedPipelineStepsHtml : legacyPipelineStepsHtml;
   const regularAiSection = !isBreaking ? `<section class="drawer-section ai-pipeline-section" data-section="ai-pipeline"><div class="pipeline-heading"><div><span class="kicker">AI NEWSROOM FLOW</span><h3>${isCurated ? "全量深研流程" : "打标与事件研判"}</h3></div>${workspace ? "" : `<select id="batch-ai-provider" aria-label="创作记录模型">${providerOptions(preferred)}</select>`}</div>
       ${pipelineStepsHtml}
-      <p>${isCurated ? "按“事实研究 → 主线提炼 → 创作角度推演 → 表达形式决策 → 统一选题推荐”五阶段推进。素材全部来自你选入的雷达选题；优先复用已就绪的雷达标签与事件卡，只为缺少的素材补全，不再做轻量初筛、热度配额或 Top-K 淘汰。" : "打标覆盖全量热点，生成事件语义指纹、地区、风险和预评估证据；研判随后完成全量聚类、核心 8 + 黑马 2、探索脑暴与临时复排。"}</p>
+      <p>${isCurated ? "按“事实研究 → 主线提炼 → 创作角度推演 → 表达形式决策 → 统一选题推荐”五阶段推进。素材全部来自你选入的雷达选题；优先复用已就绪的雷达标签与事件卡，只为缺少的素材补全，不再做轻量初筛、热度配额或 Top-K 淘汰。" : "打标覆盖全量热点，生成事件语义指纹、地区、风险和预评估证据；研判随后完成全量聚类、核心 8 条 + 黑马 2 条的 Top-K 研判与选题生成。"}</p>
       <p class="muted action-hint">${isCurated ? "只有缺少雷达标签/事件卡的素材才补全调用 LLM；全部选入事件都会执行一次联网深研，调用量随选入事件数增加。" : "打标、事件卡与研判均调用 LLM（按所选服务商计费）；研判可能使用联网搜索，会向搜索服务商发送查询词。"}</p>
       ${workspace ? "" : `<div class="pipeline-actions"><div class="pipeline-next"><small>当前下一步</small>${pipelinePrimaryAction}</div></div>`}
       ${isCurated && curatedReuse ? (reuseAll
@@ -318,7 +334,7 @@ export async function openBatch(id, mode) {
     notes: isCurated ? curatedRecordNotes(batch, { part: workspace ? "intent" : "all" }) : "",
     pool: curatedPoolSummary,
     materials: intakeSection,
-    context: workspace && isCurated ? curatedRecordNotes(batch, { part: "context" }) : "",
+    context: isBreaking && batch.note ? `<details class="drawer-section record-materials"><summary>导入说明</summary><p>${escapeHtml(batch.note)}</p></details>` : workspace && isCurated ? curatedRecordNotes(batch, { part: "context" }) : "",
     sources: isCurated ? "" : `<section class="drawer-section"><h3>来源记录</h3>${batch.sources.length ? batch.sources.map((item) => `<div class="source-row ${item.status}"><i></i><div><strong>${escapeHtml(item.source)}</strong><small>${escapeHtml(item.error || item.ended_at || "执行中")}</small></div><b>${item.item_count}</b></div>`).join("") : '<p class="story-meta">尚未运行采集。</p>'}</section>`,
     failures: `${pipelineFailureSection}${breakingAnalysisSection}`,
     process: curatedWorkspace ? curatedProcessSection : regularAiSection,
@@ -328,18 +344,20 @@ export async function openBatch(id, mode) {
   };
   const sectionOrder = curatedWorkspace && preResearch
     ? ["notes", "pool", "failures", "process", "logs", "materials", "context", "artifacts"]
+    : isBreaking
+      ? ["failures", "materials", "context", "logs", "artifacts"]
     : curatedWorkspace
       ? ["notes", "pool", "materials", "context", "failures", "process", "logs", "artifacts"]
       : ["notes", "pool", "materials", "context", "sources", "failures", "process", "regularPool", "artifacts", "logs"];
   const detail = $(workspace ? "#record-detail" : "#batch-detail");
-  detail.innerHTML = `<div class="drawer-inner">
+  detail.innerHTML = `<div class="drawer-inner${isBreaking ? " breaking-record" : ""}">
     <header class="drawer-head ${workspace ? "record-header" : ""}">
-      <div class="record-heading-copy"><span class="kicker">${escapeHtml(batch.batch_date)} · 创作记录</span><h2>${escapeHtml(batchDisplayTitle(batch))}</h2>
-        ${isCurated ? "" : `<p>${escapeHtml((batch.note || "").replace(/创作批次/g, "创作记录"))}</p>`}
+      <div class="record-heading-copy"><span class="kicker">${escapeHtml(batch.batch_date)} · ${isBreaking ? "突发专题" : "创作记录"}</span><h2>${escapeHtml(batchDisplayTitle(batch))}</h2>
+        ${isCurated || isBreaking ? "" : `<p>${escapeHtml((batch.note || "").replace(/创作批次/g, "创作记录"))}</p>`}
         <div class="record-status-line"><span class="record-status-badge">${escapeHtml(statusLabel)}</span><span id="record-current-stage">当前阶段 · ${escapeHtml(currentStageLabel)}</span>
           ${["running", "queued"].includes(latestAiRun?.status) ? `<span role="status">${latestAiRun.status === "queued" ? "任务排队中" : "任务执行中"}</span>` : ""}</div>
       </div>
-      <div class="record-header-actions">${workspace && lifecycle === "active" && (isBreaking || !researchDone || (isCurated && researchDone)) ? `<label class="record-model">研判模型<select id="batch-ai-provider" aria-label="创作记录模型">${providerOptions(preferred)}</select></label>${isBreaking ? '<button class="primary-button" data-breaking-analyze>分析素材</button>' : researchDone ? '<button class="outline-button" data-ai-auto-rerun title="重新执行五阶段深度研判">重新研判</button>' : pipelinePrimaryAction}` : ""}
+      <div class="record-header-actions">${workspace && lifecycle === "active" && (isBreaking || !researchDone || (isCurated && researchDone)) ? `<label class="record-model">研判模型<select id="batch-ai-provider" aria-label="创作记录模型">${providerOptions(preferred)}</select></label>${isBreaking ? `<button class="${analysis ? "outline-button" : "primary-button"}" data-breaking-analyze>${analysis ? "重新研判" : "分析素材"}</button>` : researchDone ? '<button class="outline-button" data-ai-auto-rerun title="重新执行五阶段深度研判">重新研判</button>' : pipelinePrimaryAction}` : ""}
         <div class="batch-lifecycle-actions">${lifecycleActions}</div>
         ${workspace ? "" : '<button class="close-button" data-close-drawer aria-label="关闭创作记录详情">×</button>'}
       </div>
@@ -347,6 +365,10 @@ export async function openBatch(id, mode) {
 
     ${sectionOrder.map((key) => sectionHtml[key]).join("\n    ")}
   </div>`;
+  syncRouteButton(detail);
+  if (isBreaking && latestAiRun?.type === "breaking-analysis" && ["running", "queued"].includes(latestAiRun.status)) {
+    startBreakingAnalysis(latestAiRun.id).catch(error => toast(error.message, "error"));
+  }
   // 轮询刷新会重复调用 openBatch；对话框已打开时不能再次 showModal（会抛 InvalidStateError）
   const drawer = $("#batch-drawer");
   if (!workspace && !drawer.open) drawer.showModal();
@@ -360,28 +382,41 @@ export async function openBatch(id, mode) {
       }
     });
   }
-  if (workspace) {
-    const root = document.getElementById("record-pool-summary");
-    const results = await Promise.allSettled(["article", "social_cards"].map(track =>
+  if (workspace && (!isBreaking || analysis)) {
+    const root = detail.querySelector("#record-pool-summary");
+    const tracks = [
+      { track: "article", label: "文章", route: "overview" },
+      { track: "social_cards", label: "图文", route: "overview/social" },
+      { track: "micro_post", label: "贴文", route: "micro-editor" },
+    ];
+    const results = await Promise.allSettled(tracks.map(({ track }) =>
       request(`/api/batches/${encodeURIComponent(id)}/candidates?track=${track}`)));
     if (!root?.isConnected || state.activeBatchId !== id) return;
-    const labels = ["文章", "图文"];
+    if (isBreaking) {
+      root.querySelectorAll(".breaking-pool-link").forEach((slot, index) => {
+        const { label, route } = tracks[index];
+        const result = results[index];
+        const rows = result.status === "fulfilled" && Array.isArray(result.value) ? result.value : null;
+        slot.innerHTML = rows?.length
+          ? `<button type="button" class="text-button" data-go="${route}">进入${label}${route === "micro-editor" ? "编辑" : "池"} →</button>`
+          : rows ? "尚未入池" : "候选读取失败";
+      });
+      return;
+    }
     if (results.every(result => result.status === "fulfilled" && Array.isArray(result.value) && !result.value.length)) {
       if (!researchDone) {
         root.hidden = true;
         return;
       }
-      root.hidden = false;
-      root.innerHTML = `<div class="record-results-heading"><h3>选题结果</h3></div><p class="record-results-empty">${researchDone ? "本次研判暂无符合入池条件的选题。" : "尚未生成选题。完成深度研判后，文章和图文候选将在这里展示。"}</p>`;
-      return;
     }
     root.hidden = false;
-    root.innerHTML = `<div class="record-results-heading"><h3>选题结果</h3><p>研判后按表达形式进入对应选题池。</p></div><div class="record-result-grid">${results.map((result, index) => {
+    root.innerHTML = `<div class="record-results-heading"><h3>选题结果</h3><p>文章和图文进入选题池，贴文可直接编辑。</p></div><div class="record-result-grid">${results.map((result, index) => {
       const rows = result.status === "fulfilled" && Array.isArray(result.value) ? result.value : null;
+      const { label, route, track } = tracks[index];
       const titles = (rows || []).slice(0, 3).map(row => escapeHtml(row.event_conclusion || row.hotspot_title || row.candidate_id || "未命名候选"));
-      return `<article class="record-result-card"><div class="record-result-card-head"><h4>${labels[index]}选题</h4><span>${rows ? rows.length + " 个候选" : "读取失败"}</span></div>
-        ${titles.length ? `<ul>${titles.map(title => `<li>${title}</li>`).join("")}</ul>` : `<p>${rows ? "暂无候选，研判结果将在此展示。" : "候选读取失败，请刷新页面重试。"}</p>`}
-        ${titles.length ? `<button type="button" class="text-button" data-go="${index ? "overview/social" : "overview"}">进入${labels[index]}池 →</button>` : ""}</article>`;
+      return `<article class="record-result-card"><div class="record-result-card-head"><h4>${label}选题</h4><span>${rows ? rows.length + " 个候选" : "读取失败"}</span></div>
+        ${titles.length ? `<ul>${titles.map(title => `<li>${title}</li>`).join("")}</ul>` : `<p>${rows ? (track === "micro_post" ? "暂无贴文候选。旧记录可重新研判以评估贴文。" : "暂无候选，研判结果将在此展示。") : "候选读取失败，请刷新页面重试。"}</p>`}
+        ${titles.length || track === "micro_post" ? `<button type="button" class="text-button" data-go="${route}">进入${label}${route === "micro-editor" ? "编辑" : "池"} →</button>` : ""}</article>`;
     }).join("")}</div>`;
   }
 }
@@ -540,22 +575,100 @@ export async function startCuratedResearch({ rerun = false, button = null } = {}
   }
 }
 
-export async function startBreakingAnalysis() {
-  const provider = $("#batch-ai-provider")?.value;
-  if (!provider) return toast("请先在运行与配置 → 模型接入中配置服务商");
-  const job = await request(`/api/batches/${encodeURIComponent(state.currentBatch.id)}/ai/breaking-analysis`, { method: "POST", body: JSON.stringify({ provider }) });
-  showJobConsole("突发素材分析任务已入队…");
-  pollJob(job.id);
+export async function startBreakingAnalysis(existingId) {
+  const root = $("#record-detail .breaking-record");
+  const button = root?.querySelector("[data-breaking-analyze]");
+  if (!button || button.disabled) return;
+  const model = root.querySelector("#batch-ai-provider");
+  const provider = model?.value;
+  if (!existingId && !provider) return toast("请先在运行与配置 → 模型接入中配置服务商", "error");
+  const batchId = state.currentBatch.id;
+  const active = () => root.isConnected && state.activeBatchId === batchId && $("#view-dashboard.active");
+  const log = root.querySelector("#job-console");
+  const panel = log.closest("details");
+  const stage = root.querySelector("#record-current-stage");
+  const label = button.textContent;
+  const stageText = stage.textContent;
+  stage.setAttribute("role", "status");
+  button.disabled = true;
+  model.disabled = true;
+  syncRouteButton(root);
+  panel.open = true;
+  button.textContent = existingId ? "研判中…" : "提交中…";
+  stage.textContent = log.textContent = existingId ? "正在读取研判进度…" : "正在提交突发研判任务…";
+  if (!existingId) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  let id = existingId;
+  let finished = false;
+  try {
+    if (!id) {
+      const job = await request(`/api/batches/${encodeURIComponent(batchId)}/ai/breaking-analysis`, { method: "POST", body: JSON.stringify({ provider }) });
+      id = job.id;
+      if (!active()) return;
+      toast("突发研判已入队，执行日志已展开");
+      stage.textContent = log.textContent = "任务已入队，等待研判…";
+    }
+    while (active()) {
+      const job = await request(`/api/jobs/${id}`);
+      if (!active()) return;
+      const queued = job.status === "queued";
+      const pending = queued || job.status === "running";
+      const output = (job.logs || []).map(line => `${formatTime(line.at)}  ${line.message}`).join("\n");
+      button.textContent = queued ? "排队中…" : "研判中…";
+      stage.textContent = queued ? "任务排队中" : root.querySelector(".breaking-route-box") ? "正在研判，当前显示上次结果" : "正在分析素材";
+      log.textContent = output || job.progress || button.textContent;
+      log.scrollTop = log.scrollHeight;
+      if (!pending) {
+        finished = true;
+        const ok = job.status === "completed";
+        const message = ok ? "突发研判完成，已更新评分" : job.status === "cancelled" ? "突发研判已取消" : "研判失败：" + (job.error || "未取得有效结果");
+        const finalLog = [output || job.progress, message].filter(Boolean).join("\n");
+        log.textContent = finalLog;
+        stage.textContent = message;
+        await loadOverview();
+        if (state.activeBatchId !== batchId || !$("#view-dashboard.active")) return;
+        const updated = $("#record-detail .breaking-record #job-console");
+        if (updated) {
+          updated.closest("details").open = panel.open;
+          updated.textContent = finalLog;
+          updated.scrollTop = updated.scrollHeight;
+        }
+        toast(message, ok ? "success" : "error");
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1200));
+    }
+  } catch (error) {
+    const reason = finished ? "刷新研判结果失败" : id ? "进度读取失败，任务可能仍在运行，请刷新查看" : "研判提交失败";
+    if (active()) {
+      stage.textContent = reason;
+      log.textContent += "\n" + reason + "：" + error.message;
+      log.scrollTop = log.scrollHeight;
+    }
+    throw new Error(reason + "：" + error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+    model.disabled = false;
+    if (!active()) stage.textContent = stageText;
+    syncRouteButton(root);
+  }
+}
+
+function syncRouteButton(root) {
+  const button = root?.querySelector("[data-breaking-route]");
+  if (button) button.disabled = !!root.querySelector("[data-breaking-analyze]:disabled") || !root.querySelector("input[name=breakingRoute]:checked:enabled");
 }
 
 export async function confirmBreakingRoute() {
-  const tracks = $$("input[name=breakingRoute]:checked", $("#record-detail")?.querySelector(".drawer-inner") || $("#batch-detail")).map((item) => item.value);
+  const tracks = $$("input[name=breakingRoute]:checked:enabled", $("#record-detail")?.querySelector(".drawer-inner") || $("#batch-detail")).map((item) => item.value);
   if (!tracks.length) return toast("请至少选择一个进入方向");
-  const trackLabel = tracks.map((track) => track === "article" ? "文章池" : "图文池").join("与");
+  const trackLabel = tracks.map((track) => track === "micro_post" ? "贴文编辑" : track === "article" ? "文章池" : "图文池").join("与");
+  const confirmMicroReview = tracks.includes("micro_post") && !!$("#record-detail [data-needs-review]:checked");
+  const notice = confirmMicroReview ? "贴文研判建议暂缓，手动入池将标记为需核验。请在写作前核对原始来源。\n" : "";
   // 分流会把突发专题写入选题池，属于不可逆写入，统一走二次确认
-  if (!await confirmAction(`确认将突发专题写入${trackLabel}？写入后不可撤销。`, { confirmText: "确认分流" })) return;
-  await request(`/api/batches/${encodeURIComponent(state.currentBatch.id)}/breaking-analysis/route`, { method: "POST", body: JSON.stringify({ tracks }) });
-  toast("已按确认方向进入选题池");
+  if (!await confirmAction(`${notice}确认将突发专题写入${trackLabel}？写入后不可撤销。`, { confirmText: "确认分流" })) return;
+  await request(`/api/batches/${encodeURIComponent(state.currentBatch.id)}/breaking-analysis/route`, { method: "POST", body: JSON.stringify({ tracks, confirmMicroReview }) });
+  toast(`分流成功，已进入${trackLabel}`);
   await openBatch(state.currentBatch.id);
 }
 
@@ -620,7 +733,7 @@ export async function pollJob(id) {
         return pollJob(autoJob.id);
       } catch (error) { toast(`采集完成，但自动流程启动失败：${error.message}`, "error"); }
     }
-    const successText = job.type === "breaking-analysis" ? "突发事实基座和双评分已生成，请确认分流" : job.type === "research" || job.type === "auto" ? "事件研判完成，已进入选题总览" : job.type === "collect" ? "采集完成" : job.type === "event-cards" ? "事件卡已生成" : job.type === "article" ? "完整成稿链已完成" : job.type === "typeset" ? "公众号排版 HTML 已完成" : "AI 打标完成";
+    const successText = job.type === "breaking-analysis" ? "素材分析完成，请查看各方向的入池建议" : job.type === "research" || job.type === "auto" ? "事件研判完成，已进入选题总览" : job.type === "collect" ? "采集完成" : job.type === "event-cards" ? "事件卡已生成" : job.type === "article" ? "完整成稿链已完成" : job.type === "typeset" ? "公众号排版 HTML 已完成" : "AI 打标完成";
     toast(job.status === "completed" ? successText : `任务失败：${job.error || "未取得有效结果"}`);
     await loadOverview();
     const finishedResearch=job.status === "completed" && (job.type === "research" || job.type === "auto");
@@ -777,10 +890,12 @@ export function bindBatchDrawer() {
   });
   document.addEventListener("change", (event) => {
     const input = event.target.closest?.('input[name="breakingRoute"]');
-    if (!input?.checked) return;
+    if (!input) return;
+    if (!input.checked) return syncRouteButton(input.closest(".drawer-inner"));
     const other = input.value === "tool_cards" ? "social_cards" : input.value === "social_cards" ? "tool_cards" : "";
     const sibling = other && input.closest(".drawer-inner")?.querySelector(`input[name="breakingRoute"][value="${other}"]`);
     if (sibling) sibling.checked = false;
+    syncRouteButton(input.closest(".drawer-inner"));
   });
   $("#curated-batch-form")?.addEventListener("submit", createCuratedBatch);
   $("#curated-batch-form")?.addEventListener("change", (event) => {

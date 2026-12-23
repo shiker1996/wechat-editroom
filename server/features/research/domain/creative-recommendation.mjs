@@ -69,9 +69,10 @@ export function filterIntentCommentRefs(requested, eventIds = [], comments = [])
   return { ids: accepted.slice(0, 30), rejected: rejected.slice(0, 30) };
 }
 
-export const CREATIVE_EXPRESSION_FORMATS = Object.freeze(['article', 'event_cards', 'tool_cards']);
+export const CREATIVE_EXPRESSION_FORMATS = Object.freeze(['article', 'event_cards', 'tool_cards', 'micro_post']);
 
 const WEIGHTS = {
+  micro_post: { reader_value: .25, evidence: .30, account_fit: .20, timeliness: .15, concise_fit: .10 },
   event_cards: { reader_value: .25, evidence: .30, account_fit: .15, visual_clarity: .30 },
   tool_cards: { reader_value: .20, evidence: .20, account_fit: .15, practical_use: .30, usability: .15 },
 };
@@ -164,7 +165,7 @@ export function buildUnifiedCreativeRecommendations(items) {
     const articleSelected = Object.hasOwn(item, 'articleSelected')
       ? Boolean(item.articleSelected) : Boolean(item.eligible && score !== null);
     return { ...item, score, scoring: scored,
-      recommended: article ? articleSelected : Boolean(item.eligible && score !== null && score >= 60) };
+      recommended: article ? articleSelected : Boolean(item.eligible && score !== null && score >= 60 && (item.format !== 'micro_post' || scored.parts.evidence >= 60)) };
   }).sort((a, b) => Number(b.recommended) - Number(a.recommended) || (b.score ?? -1) - (a.score ?? -1)
     || String(a.id).localeCompare(String(b.id)));
 }

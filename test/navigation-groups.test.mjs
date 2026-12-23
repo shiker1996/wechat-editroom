@@ -12,8 +12,12 @@ test('侧栏按创作任务组织并自动展开当前工作区', () => {
   for (const label of ['工作台', '选题与素材', '文章创作', '图文创作', '发布与复盘', '内容资产']) {
     assert.match(html, new RegExp(label));
   }
-  assert.equal((html.match(/class="nav-group"/g) || []).length, 7);
-  assert.equal((html.match(/class="nav-item/g) || []).length, 22);
+  assert.equal((html.match(/class="nav-group"/g) || []).length, 8);
+  assert.equal((html.match(/class="nav-item/g) || []).length, 23);
+  assert.ok(html.includes('data-view="micro-editor"'));
+  assert.ok(html.includes('id="view-micro-editor"'));
+  assert.ok(!main.includes('"overview/micro": "micro-editor"'));
+  assert.ok(!html.includes("贴文选题池"));
   assert.match(html, /data-view="radar"/);
   const sharedGroup = html.match(/<details class="nav-group" data-nav-group="collection">([\s\S]*?)<\/details>/)?.[1] || "";
   assert.match(sharedGroup, /data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
@@ -97,7 +101,7 @@ test('运行配置页区分服务状态、环境参数与本地恢复', () => {
   assert.doesNotMatch(system,/selectConfigTab\("extensions"\)/);
 });
 
-test('选题总览聚合双池完整功能，独立池页与创作记录事件页下线并保留旧地址回落', () => {
+test('选题总览聚合三池完整功能，独立池页与创作记录事件页下线并保留旧地址回落', () => {
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const main = fs.readFileSync(new URL('../public/src/main.js', import.meta.url), 'utf8');
   const overview = fs.readFileSync(new URL('../public/src/views/topic-overview.js', import.meta.url), 'utf8');
@@ -123,9 +127,11 @@ test('选题总览聚合双池完整功能，独立池页与创作记录事件�
   assert.match(overview, /loadTopicPool\("article"\)[\s\S]*loadTopicPool\("social_cards"\)/);
   assert.match(overview, /setActivePoolTrack\(selectedTrack\)/);
   assert.doesNotMatch(overview, /pool-overview-card|data-pool-summary-count|data-pool-summary-note|pool-overview-cards/, '选题总览不再重复渲染上方双池切换卡片');
-  assert.match(overview, /<nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">[\s\S]*data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*<\/nav>/, '只保留一组文章/图文选题池页签');
+  assert.match(overview, /<nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">[\s\S]*data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*<\/nav>/, '文章、图文与贴文共用一组页签');
   assert.equal((overview.match(/data-pool-tab="article"/g) || []).length, 1, '文章池切换入口只出现一次');
   assert.equal((overview.match(/data-pool-tab="social_cards"/g) || []).length, 1, '图文池切换入口只出现一次');
+  assert.match(overview, /data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*data-pool-tab="micro_post">贴文选题池[\s\S]*class="pool-tabs-note"/);
+  assert.match(overview, /data-pool-panel="micro_post"/);
   assert.match(overview, /data-pool-tab-count="article"/);
   assert.match(overview, /data-pool-tab-count="social_cards"/);
   assert.match(overview, /if \(tab\) tab\.title = data\.note/, '状态摘要与最高分保留在页签悬停提示');

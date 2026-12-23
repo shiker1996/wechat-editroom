@@ -163,8 +163,8 @@ export class Store {
     const safeUrls=[...new Set((urls||[]).map((value)=>String(value||'').trim()).filter(Boolean))];
     if(!safeUrls.length)throw new Error('请至少提供一个素材链接');
     for(const value of safeUrls){let parsed;try{parsed=new URL(value);}catch{throw new Error(`素材链接无效：${value}`);}if(!['http:','https:'].includes(parsed.protocol))throw new Error(`素材链接仅支持 HTTP/HTTPS：${value}`);}
-    const tracks=[...new Set((requestedTracks||[]).filter((value)=>['article','social_cards','tool_cards'].includes(value)))];
-    if(!tracks.length)throw new Error('请至少选择文章或图文方向');
+    const tracks=[...new Set((requestedTracks||[]).filter((value)=>['article','social_cards','tool_cards','micro_post'].includes(value)))];
+    if(!tracks.length)throw new Error('请至少选择文章、图文或贴文方向');
     if(tracks.includes('tool_cards')&&tracks.includes('social_cards'))throw new Error('工具图文与事件图文只能选择一个方向');
     if(tracks.includes('tool_cards')&&!isGitHubRepositoryUrl(safeUrls[0]))throw new Error('工具图文仅适用于以 GitHub 仓库链接开头的项目');
     const batch=this.createBatch({date,title:`突发专题｜${safeTitle}`,note,batchType:'breaking',requestedTracks:tracks});

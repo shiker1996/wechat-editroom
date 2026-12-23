@@ -54,6 +54,12 @@
           <button class="nav-item" aria-label="事件图文" data-view="social-event"><span class="nav-icon" data-icon="事" aria-hidden="true"></span><span class="nav-label">事件图文</span></button>
         </div>
       </details>
+      <details class="nav-group" data-nav-group="micro-production">
+        <summary aria-label="贴文创作"><span class="nav-icon" data-icon="贴" aria-hidden="true"></span><b>贴文创作</b><small>选题 · 写作 · 审稿</small></summary>
+        <div class="nav-group-items">
+          <button class="nav-item" data-view="micro-editor"><span class="nav-icon" data-icon="贴" aria-hidden="true"></span><span class="nav-label">贴文编辑</span></button>
+        </div>
+      </details>
       <details class="nav-group" data-nav-group="publication">
           <summary title="发布与复盘" aria-label="发布与复盘"><span class="nav-icon" data-icon="发" aria-hidden="true"></span><b>发布与复盘</b><small>交付 · 数据 · 反馈</small></summary>
         <div class="nav-group-items">
@@ -119,6 +125,7 @@
       <div id="record-empty" class="panel" hidden><h2>暂无创作记录</h2><p>从热点雷达选择事件，建立创作记录并开始研判。</p><button type="button" class="primary-button" data-go="radar">去热点雷达</button><button type="button" class="outline-button" data-go="batches">管理记录</button></div>
     </section>
 
+    <section class="view" id="view-micro-editor"></section>
     <section class="view" id="view-overview">
       <div id="pool-overview"></div>
     </section>
@@ -1035,11 +1042,11 @@
     <form id="breaking-batch-form">
       <input type="hidden" name="radarLink" value="">
       <div class="modal-head"><div><span class="kicker">BREAKING NEWS FAST LANE</span><h2>新建突发快评 / 图文</h2></div><button type="button" class="close-button" data-close-breaking-dialog aria-label="关闭">×</button></div>
-      <p class="story-meta modal-form-intro">快评、贴文和图文走轻量快评路线：抓取已给素材、生成事实基座与双评分。需要写深度文章，请回到热点雷达把选题「加入创作记录」，走常规创作记录联网深研。</p>
+      <p class="story-meta modal-form-intro">快评、贴文和图文走轻量快评路线：抓取已给素材、生成事实基座与创作评分。需要写深度文章，请回到热点雷达把选题「加入创作记录」，走常规创作记录联网深研。</p>
       <label>事件标题 <span class="required-mark">*</span><input name="title" required placeholder="一句话说明发生了什么"></label>
       <label>素材链接 <span class="required-mark">*</span><textarea name="urls" rows="5" required placeholder="每行一个链接，可同时提供原帖、公告和报道"></textarea></label>
       <label>补充背景或作者观点<textarea name="note" rows="3" placeholder="可留空；这里不会被当作已核实事实"></textarea></label>
-      <fieldset class="breaking-track-choice"><legend>快评与图文方向</legend><label title="GitHub 仓库项目可做工具图文，进入工具图文编辑室前会核验仓库"><input type="checkbox" name="requestedTrack" value="tool_cards" disabled> 工具图文</label><label><input type="checkbox" name="requestedTrack" value="social_cards" checked> 社交图文</label></fieldset>
+      <fieldset class="breaking-track-choice"><legend>快评与图文方向</legend><label title="GitHub 仓库项目可做工具图文，进入工具图文编辑室前会核验仓库"><input type="checkbox" name="requestedTrack" value="tool_cards" disabled> 工具图文</label><label><input type="checkbox" name="requestedTrack" value="social_cards" checked> 社交图文</label><label><input type="checkbox" name="requestedTrack" value="micro_post"> 贴文</label></fieldset>
       <div class="modal-actions"><button type="button" class="ghost-button" data-close-breaking-dialog>取消</button><button type="submit" class="primary-button">建立快评 / 图文</button></div>
     </form>
   </dialog>
@@ -1093,6 +1100,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261222-record-workspace-2"></script>
+  <script type="module" src="/src/main.js?v=20261223-micro-editor-1"></script>
 </body>
 </html>

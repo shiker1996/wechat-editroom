@@ -1,6 +1,6 @@
 // A route belongs to an editorial angle. Repository provenance alone never
 // determines the expression of the other angles supported by the same event.
-export const EXPRESSION_FORMATS = ['article', 'event_cards', 'tool_cards'];
+export const EXPRESSION_FORMATS = ['article', 'event_cards', 'tool_cards', 'micro_post'];
 
 export function repositoryRoot(value) {
   try {

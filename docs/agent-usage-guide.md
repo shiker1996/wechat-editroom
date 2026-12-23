@@ -1,8 +1,8 @@
-# 使用 Codex / WorkBuddy / MCP Agent 安装和操作见字工作台
+# 用 DSH、Codex、WorkBuddy 和其他 MCP Agent 操作见字内容创作工作台
 
 <p align="center"><img src="./agent-guide-banner.svg" alt="让常用的 Agent 通过 MCP 操作见字工作台" width="100%"></p>
 
-用你熟悉的 Agent 操作见字：DSH 用户先安装插件，Codex 和 WorkBuddy 用户按下方步骤连接项目。**内容由当前会话模型生成，账号画像、采集源和内容产物仍保存在本机见字项目中。**
+用你熟悉的 Agent 操作见字：DSH 用户先安装插件，Codex 和 WorkBuddy 用户按下方步骤连接项目。文章、图文和贴文草稿可由当前会话模型创作。账号画像、采集源和草稿保存在本机。热点雷达后台分析、每日早报生成和贴文审稿工具使用工作台模型。
 
 | 你正在使用 | 快速入口 | 需要准备 |
 |---|---|---|
@@ -17,7 +17,7 @@
 > 状态：已实施  
 > 适用于：Codex、WorkBuddy、DeepSeek Harness、Kimi 等可运行本机 MCP `stdio` 服务的 Agent 客户端；Windows 示例使用 PowerShell
 
-本文按客户端分别说明安装和连接方法，并带你配置工作台模型（热点雷达后台分析与每日早报生成需要）、账号画像、采集源，再通过自然语言完成采集、研判、文章、排版、封面和图文流程。
+本文按客户端分别说明安装和连接方法，并带你配置工作台模型（热点雷达后台分析与每日早报生成需要）、账号画像、采集源，再通过自然语言完成采集、研判、文章、排版、封面、图文和贴文流程。
 
 ## 1. 先理解三个组成部分
 
@@ -37,7 +37,7 @@ MCP `instructions` 是宿主可选采用的提示；其他 MCP 客户端可能�
 
 ### DeepSeek Harness 桌面端：在原生面板中使用见字 MCP
 
-官方 DeepSeek Harness 桌面应用（[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)）可安装见字内容工作台插件。插件在 DSH 原生面板展示工作流入口、创作记录与选题、内容日历和产物抽屉；按钮只把任务草稿放入原生会话，用户发送后，DSH Agent 通过插件附带的 `jianzi_*` MCP 工具操作见字本机服务。面板不会嵌入见字网页；写作和内容生成使用当前 DSH 会话模型，但热点雷达后台分析与每日早报生成使用工作台模型，首次使用雷达前需要配置并测试（见下节）。
+官方 DeepSeek Harness 桌面应用（[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)）可安装见字内容工作台插件。插件在 DSH 面板展示热点雷达、六张阶段卡和内容日历。贴文直接在会话中发起，详见第 6.5 节。按钮只把任务草稿放入原生会话，用户发送后，DSH Agent 通过插件附带的 `jianzi_*` MCP 工具操作见字本机服务。面板不会嵌入见字网页；写作和内容生成使用当前 DSH 会话模型，但热点雷达后台分析与每日早报生成使用工作台模型，首次使用雷达前需要配置并测试（见下节）。
 
 操作时，DSH 当前会话需打开见字项目目录，见字工作台服务也需在同一台电脑运行。项目级 Skills 提供具体流程规则；MCP 提供业务读写、健康检查和产物查询。未连接时可从面板准备启动任务；若需从空目录初始化项目，使用「检查环境」流程，Agent 必须先说明并征求克隆确认，不覆盖已有文件，也不会擅自安装 RSSHub。
 
@@ -279,6 +279,15 @@ AI 自动研判可使用 `npm run jianzi -- batch auto --batch <创作记录ID>`
 MCP 调用 `jianzi_independent_article_create` 建立文章候选和事实基座，工具会延迟内部生成；教程模式要求运行环境、至少两个步骤，核心要点至少三条并标明 `【体验】`、`【素材】` 或 `【建议】`。心得经验模式还要求明确核心观点。随后使用文章文档工具保存稿件，并按文章流程审阅、确认后再排版。
 
 同样，自选主题制作教程、清单或观点图文时，调用 `jianzi_custom_social_create` 创建自定义图文候选和事实基座。至少提供三条带来源等级的核心要点；外部 Agent 再读取事实与门禁、制定并锁定故事板、生成视觉 HTML，逐页审计后通过 `jianzi_card_visual_submit` 提交。该路径不要求先有创作记录热点，也不调用见字内部模型。
+
+### 6.5 从贴文候选写一条微头条
+
+> 帮我列出当前创作记录的贴文候选和风险，等我选定后再抓取原文。围绕一个已核实的变化写一条微头条，保存标题、正文和话题标签，回读给我确认。不要自动发布。
+
+1. 在 DSH 原生会话中发送请求，或在已安装项目 Skills 的客户端使用 [jianzi-micro-post](../agent-integrations/skills/jianzi-micro-post/SKILL.md)。调用 `jianzi_doctor` 检查连接。
+2. 用 `jianzi_batch_candidates` 传入 `batchId` 和 `track: "micro_post"`。常规 `jianzi_topic_overview` 只汇总文章与图文。没有贴文候选时，检查「选题总览 → 贴文选题池」，或先从突发专题分流。
+3. 选定候选后，调用 `jianzi_candidate_source_fetch` 和 `jianzi_candidate_get` 核对原文。通过 `jianzi_micro_post_get` 检查已有草稿，确认修改范围后用 `jianzi_micro_post_save` 存稿，再回读。
+4. 仅在用户明确要求时调用 `jianzi_micro_post_review`。它会消耗工作台模型额度，重新保存会重置审稿状态。审稿通过后，在「贴文创作 → 贴文编辑」复制文案，由作者自行发布。
 
 ## 7. 常用 CLI 命令
 
