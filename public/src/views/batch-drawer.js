@@ -86,10 +86,52 @@ function toggleCuratedBatchFields() {
   if (form.elements.date) form.elements.date.required = !addingToExisting;
   if (form.elements.title) form.elements.title.disabled = addingToExisting;
   const submit = form.querySelector('button[type="submit"]');
-  if (submit) submit.textContent = addingToExisting ? "加入创作记录" : "建立创作记录并导入";
+  const eventCount = Number(form.dataset.importEventCount || 0);
+  if (submit) submit.textContent = addingToExisting ? "加入所选记录"
+    : eventCount > 0 ? `建立并导入 ${eventCount} 个事件` : "建立创作记录并导入";
 }
 
-export async function openCuratedBatch({ title = "", summary = "", radarLink = "" } = {}) {
+function renderCuratedSelection(selection, summary) {
+  const box = $("#curated-batch-selection");
+  if (!box) return;
+  if (!selection || typeof selection !== "object") {
+    box.className = "curated-batch-selection is-plain";
+    box.textContent = summary || "已选入的雷达内容将带入创作记录。";
+    return;
+  }
+  const items = Array.isArray(selection.items) ? selection.items.filter(Boolean) : [];
+  const counts = Array.isArray(selection.counts) ? selection.counts.filter((item) => item && item.value != null) : [];
+  box.className = "curated-batch-selection";
+  box.innerHTML = `<div class="curated-selection-head">
+      <div class="curated-selection-heading">
+        <span class="curated-selection-context">${escapeHtml(selection.context || "已选内容")}</span>
+        <strong class="curated-selection-counts">${counts.map((entry, index) => `${index ? '<i aria-hidden="true">·</i>' : ""}<span>${escapeHtml(String(entry.value))} ${escapeHtml(entry.label || "")}</span>`).join("")}</strong>
+      </div>
+      <span class="curated-selection-badge">全部进入深研</span>
+    </div>
+    ${items.length ? `<ol class="curated-selection-list" aria-label="将带入创作记录的内容">${items.map((item, index) => {
+      const meta = [
+        item.category ? `<span class="curated-selection-category">${escapeHtml(item.category)}</span>` : "",
+        item.materials != null ? `<span>${Number(item.materials)} 条素材</span>` : "",
+        item.meta ? `<span>${escapeHtml(item.meta)}</span>` : "",
+      ].filter(Boolean).join("");
+      return `<li>
+          <div class="curated-selection-item-main"><span class="curated-selection-index">${String(index + 1).padStart(2, "0")}</span><span class="curated-selection-title">${escapeHtml(item.title || "未命名内容")}</span></div>
+          ${meta ? `<div class="curated-selection-item-meta">${meta}</div>` : ""}
+        </li>`;
+    }).join("")}</ol>` : ""}
+    ${selection.note ? `<p class="curated-selection-note">${escapeHtml(selection.note)}</p>` : ""}`;
+}
+
+function resetCuratedImpact() {
+  const impact = $("#curated-batch-impact");
+  if (!impact) return;
+  impact.innerHTML = `<strong>导入后会发生什么</strong>
+    <span>系统会自动完成打标、事件卡和逐事件联网深研，再把有依据的角度分入文章、事件图文或工具图文候选。</span>
+    <small>所选事件全部进入深研，不做 Top-K 筛选；图文仍需核验事实，成稿前由你确认路线。</small>`;
+}
+
+export async function openCuratedBatch({ title = "", summary = "", radarLink = "", selection = null } = {}) {
   const dialog = $("#curated-batch-dialog");
   const form = $("#curated-batch-form");
   if (!dialog || !form) return toast("创作记录对话框未加载，请刷新页面", "error");
@@ -97,10 +139,9 @@ export async function openCuratedBatch({ title = "", summary = "", radarLink = "
   form.elements.radarLink.value = typeof radarLink === "string" ? radarLink : JSON.stringify(radarLink);
   form.elements.date.value = localDate();
   form.elements.title.value = title ? `创作记录｜${String(title).replace(/^创作记录｜/, "")}` : "";
-  const selection = $("#curated-batch-selection");
-  if (selection) selection.textContent = summary || "已选入的雷达选题将带入创作记录。";
-  const impact = $("#curated-batch-impact");
-  if (impact) impact.textContent = "系统研判所选事件的主线和读者角度，再将选题分入文章、事件图文或工具图文池。图文仍需核验事实。";
+  renderCuratedSelection(selection, summary);
+  form.dataset.importEventCount = String(Number(selection?.eventCount) > 0 ? Number(selection.eventCount) : 0);
+  resetCuratedImpact();
   const batches = await request("/api/batches?limit=100").catch(() => []);
   const drafts = (Array.isArray(batches) ? batches : []).filter((batch) => batch.batch_type === "regular"
     && batch.curation_mode === "radar"
@@ -111,6 +152,7 @@ export async function openCuratedBatch({ title = "", summary = "", radarLink = "
   form.elements.batchId.value = "";
   toggleCuratedBatchFields();
   if (!dialog.open) dialog.showModal();
+  requestAnimationFrame(() => form.elements.batchId?.focus({ preventScroll: true }));
 }
 
 export async function createCuratedBatch(event) {
@@ -903,7 +945,7 @@ export function bindBatchDrawer() {
       toggleCuratedBatchFields();
       const impact = $("#curated-batch-impact");
       if (impact?.querySelector("button")) {
-        impact.textContent = "导入后可在创作记录中继续研判。";
+        resetCuratedImpact();
       }
     }
   });

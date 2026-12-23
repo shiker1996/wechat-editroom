@@ -1050,19 +1050,35 @@
       <div class="modal-actions"><button type="button" class="ghost-button" data-close-breaking-dialog>取消</button><button type="submit" class="primary-button">建立快评 / 图文</button></div>
     </form>
   </dialog>
-  <dialog id="curated-batch-dialog" class="modal curated-batch-dialog">
+  <dialog id="curated-batch-dialog" class="modal curated-batch-dialog" aria-labelledby="curated-batch-title">
     <form id="curated-batch-form">
       <input type="hidden" name="radarLink" value="">
-      <div class="modal-head"><div><span class="kicker">DEEP RESEARCH RECORD</span><h2>加入创作记录</h2></div><button type="button" class="close-button" data-close-curated-dialog aria-label="关闭">×</button></div>
-      <p class="story-meta modal-form-intro">创作记录走常规创作记录完整研判：打标、事件卡、稳定事件、逐事件联网深研、事件信号与事件间关系。你选入的选题会全部进入深研，不再做 Top-K 筛选；证据与候选资格门禁仍然保留。</p>
-      <div class="curated-batch-selection" id="curated-batch-selection"></div>
-      <label>加入方式<select name="batchId"><option value="">新建创作记录</option></select></label>
-      <div id="curated-new-batch-fields" class="curated-new-batch-fields">
-        <label>创作日期<input name="date" type="date"></label>
-        <label>创作记录名称<input name="title" placeholder="可留空，按首个选题自动命名"></label>
+      <div class="modal-head">
+        <div>
+          <span class="kicker">DEEP RESEARCH RECORD</span>
+          <h2 id="curated-batch-title">加入创作记录</h2>
+          <p class="curated-batch-subtitle">先确认将带入的内容，再选择保存位置和补充创作意图。</p>
+        </div>
+        <button type="button" class="close-button" data-close-curated-dialog aria-label="关闭">×</button>
       </div>
-      <label>补充创作思路（可选）<textarea name="note" rows="2" placeholder="可填写补充评论、关注点或希望展开的角度"></textarea></label>
-      <p class="curated-batch-impact" id="curated-batch-impact"></p>
+      <div class="curated-batch-selection" id="curated-batch-selection" aria-live="polite"></div>
+      <label class="curated-field">加入方式
+        <select name="batchId"><option value="">新建创作记录</option></select>
+        <small class="curated-field-hint">可新建，也可追加到尚未产出候选的雷达创作记录；已有文稿不会被覆盖。</small>
+      </label>
+      <div id="curated-new-batch-fields" class="curated-new-batch-fields">
+        <label class="curated-field">创作记录名称
+          <input name="title" placeholder="可留空，按首个选题自动命名">
+        </label>
+        <label class="curated-field">创作日期
+          <input name="date" type="date">
+        </label>
+      </div>
+      <label class="curated-field">补充创作思路（可选）
+        <textarea name="note" rows="2" placeholder="例如：更关心上手成本、适用边界，或希望重点验证的结论"></textarea>
+        <small class="curated-field-hint">会带入后续研判的所有角度，只表示你的关注点，不会被当作已核实事实。</small>
+      </label>
+      <div class="curated-batch-impact" id="curated-batch-impact" aria-live="polite"></div>
       <div class="modal-actions"><button type="button" class="ghost-button" data-close-curated-dialog>取消</button><button type="submit" class="primary-button">建立创作记录并导入</button></div>
     </form>
   </dialog>

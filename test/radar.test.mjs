@@ -424,7 +424,15 @@ test('推荐/热榜/升温最快和我的关注支持快捷创作',()=>{
   ]) assert.ok(radar.includes(needle), `radar.js 缺少快捷选择实现：${needle}`);
   assert.match(radar,/visible=groupedTimeline\?groupedEvents:data\.items/);
   assert.match(radarCss,/\.radar-quick-pick-actions \{/);
-  assert.match(radarCss,/\.curated-batch-selection \{[\s\S]*?white-space: pre-line/);
+  assert.match(radarCss,/\.curated-batch-selection \{[\s\S]*?border-radius: 10px/,'新弹窗采用结构化带入清单卡片');
+  assert.match(radarCss,/\.curated-selection-list \{/);
+  assert.match(radar,/items:picked\.map\(curatedEventRow\)/,'快捷创作将可核对的事件清单传给弹窗');
+  assert.match(radar,/eventCount:picked\.length/);
+  const drawer=read('../public/src/views/batch-drawer.js');
+  assert.match(drawer,/function renderCuratedSelection/);
+  assert.match(drawer,/class="curated-selection-list"/);
+  assert.match(drawer,/建立并导入 \$\{eventCount\} 个事件/,'主按钮说明会导入多少事件');
+  assert.match(drawer,/function resetCuratedImpact/);
 });
 
 test('事件全景按主体/动作/场合分组提供快捷创作创作记录',()=>{
