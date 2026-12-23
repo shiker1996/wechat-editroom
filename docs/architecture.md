@@ -54,12 +54,12 @@
 
 ![持久化层与 Run Store](./diagrams/platformDetail.png)
 
-> 上图展示持久化层：SQLite、23 Repositories、4 QueryServices，以及 schema v46 的 Run / Step / Event / Checkpoint 存储。
+> 上图展示持久化层：SQLite、20 Repositories、4 QueryServices、统一证据补证使用的 `radar_evidence_snapshots`，以及 schema v61 的 Run / Step / Event / Checkpoint 存储。
 
 ### Store（server/platform/core/）
 
 - `store.mjs` 的 `Store` 类是兼容 facade：负责打开数据库、执行启动迁移、组装 Repository/Query Service/Application Service，并暴露旧公共 API；Store 本身不再直接执行 SQL。
-- 当前迁移 schema 版本为 v46；Run Store 保存 Agent Run、事件、步骤、checkpoint、恢复租约与工具幂等结果。
+- 当前迁移 schema 版本为 v61；Run Store 保存 Agent Run、事件、步骤、checkpoint、恢复租约与工具幂等结果。
 - 迁移是**幂等的 `CREATE TABLE IF NOT EXISTS` + `PRAGMA table_info` 探测补列**（无 `user_version`），只增不破；跨版本验收见 `test/version-compat.test.mjs`。
 - 整库导入与 `foreign_key_check` 由 `DatabaseRestoreService` 承担，生成快照等领域数据由对应 Repository 存取。
 - 同目录：`config.mjs`（部署参数与内置默认值）、`env.mjs`、`workspace-paths.mjs`（`articles/`、`topics/`、`social-cards/` 等产物目录）。模型服务商运行配置由 `extension_settings` 统一持久化；外观主题偏好保存在工作区 `data/appearance-theme.txt`，由浏览器和桌面端共用服务读取与写入。
@@ -121,6 +121,19 @@
 - `server/features/collection/application/` 负责采集源配置、统一采集 Runner、Store 事件落库和静态页面采集助手；这些属于采集业务用例。
 - `server/features/collection/domain/` 负责采集结果质量规则。业务入口统一从 `server/features/collection/index.mjs` 导出。
 
+## 雷达统一证据补证
+
+![雷达统一证据补证 — 阶段流与边界](./diagrams/radarEvidenceFlow.png)
+
+> 上图由 LikeC4 从 `likec4/model.c4` 与 `likec4/views.c4` 的 `radarEvidenceFlow` 视图导出；完整流程契约见 [evidence-readiness.md](./workflows/evidence-readiness.md)。
+
+统一证据补证在热点雷达事件归组之后、标签 / 事件卡 / 价值评估 / 自动研判之前执行，把事件已有链接中的可核验证据汇成事件级快照，供雷达、创作记录和后续模型阶段共用。`Radar.analyze`（`server/features/collection/application/radar.mjs`）在 `judgeRadar` 归组完成后调用 `enrichRadarEvidence`，默认每轮最多 12 个事件（关注事件优先、GitHub 仓库事件其次，再按热度补足）；`runAutoPipeline`（`server/features/batches/application/auto-pipeline.mjs`）在 `config.radarEvidence.enabled` 时先经 `ensureBatchRadarEvidence` 补证或复用快照，再进入打标、事件卡与研判。手动“补充详情”和创作记录缺失快照时的懒回填复用同一 `enrichRadarEvidence` 实现。
+
+- **只抓已有链接**：`radar-evidence.mjs` 只解析事件成员已有的 URL；普通网页经 `web-page` 信息能力（`url-fetch` 插件）抓正文，GitHub 仓库经 `repository` 能力（`repository-inspector` 插件）核验元数据、README、Release 与安装入口。单事件抓取数量、每日预算与失败冷却沿用 `radarEnrich` 配置。
+- **标准化快照**：按 `canonical_id` 将版本、输入摘要、内容指纹、状态（`ready` / `partial` / `needs_evidence`）、仓库事实与来源缺口写入 `radar_evidence_snapshots`（schema v61）。相同输入且状态为 `ready` 时复用快照，非 `ready` 在冷却期内不重复联网；证据摘要与 `repositoryMeta` 随事件进入雷达价值输入、事件卡、创作记录 `hotspots.raw_json`、讨论深研与工具图文候选补位。
+- **不调用模型做联网搜索**：此阶段不调用模型，不生成搜索词，也不调用 `web-search` / `news-search` 能力发现新来源；只做来源解析、抓取、规范化、缓存与证据缺口披露。下游打标、事件卡、价值评估等模型调用只消费受控的证据摘要，不属于补证阶段。
+- **与独立补搜的边界**：“选题证据复核”（`research-pipeline.mjs` → `researchTopicEvidence` / `nativeTopicSearch`）会针对脑暴后仍为 `NO_ANGLE` 且 `needs_evidence` 的候选（每批最多 3 条）使用模型原生联网搜索或 `web-search` 插件兜底，再复审选题角度；突发专题贴文的补证搜索在 `breaking-analysis-pipeline.mjs` 中另有独立实现。两者都不经过统一证据补证。
+
 ## Agent Harness（Agent 运行内核）
 
 ![Agent Harness 内核](./diagrams/harnessDetail.png)
@@ -146,7 +159,7 @@ Agent Harness 改造把运行时概念收敛为四种对象分工：**Skill**（
 - `gates.mjs`：输入 / 输出门禁执行，业务门禁经 `gateHandlers` 注入，门禁失败不写 completed。
 - 现有 `registry.mjs`、`entry-routing.mjs`、`pipeline-runtime.mjs`、`roles.mjs`、`package-manager.mjs` 继续承担技能合并、入口路由、工具白名单与包管理。
 
-持久化中的 Run Store（当前数据库 schema v46，`server/platform/persistence/agent-harness-schema.mjs`）：
+持久化中的 Run Store（当前数据库 schema v61，`server/platform/persistence/agent-harness-schema.mjs`）：
 
 - `agent_runs`（关联 `generation_snapshot_id`）、`agent_run_events`、`agent_steps`
 - `agent_checkpoints`（可恢复状态 + 阶段/预算计数）、`agent_resume_claims`（恢复租约）、`agent_tool_idempotency`（幂等工具结果）

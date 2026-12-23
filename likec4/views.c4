@@ -36,6 +36,10 @@ views {
     style features { color secondary }
     style features.articles { color secondary }
     style features.articles.adapter { color secondary; size sm }
+    style features.collection.radarEvidence { color green; size sm }
+    style features.collection.evidenceBackfill { color green; size sm }
+    style features.research.evidenceReview { color amber; size sm }
+    style persistence.evidenceSnapshots { color indigo; size sm }
     style shared.materialBrief { color green; size sm }
     style sqlite { color indigo; shape storage }
     style plugins { color muted }
@@ -171,7 +175,7 @@ views {
   // ======================================================================
   view platformDetail of persistence {
     title "持久化层与 Run Store"
-    description "SQLite、23 Repositories、4 个 Query Services 与 schema v46 Run/Step/Checkpoint 存储"
+    description "SQLite、20 Repositories、4 个 Query Services、证据快照表与 schema v61 的 Run/Step/Checkpoint 存储"
     include *
     include -> persistence
     include persistence -> sqlite
@@ -180,6 +184,7 @@ views {
     style persistence.database { color primary }
     style persistence.repos { color primary; size sm }
     style persistence.queries { color primary; size sm }
+    style persistence.evidenceSnapshots { color green; size sm }
     style persistence.runStore { color red }
     style harness { color red; opacity 40% }
     style sqlite { color indigo; shape storage }
@@ -196,6 +201,10 @@ views {
     features.batches -> features.collection "启动采集" { technology "定时/手动" }
     features.collection -[async]-> externalSources "抓取 RSS / Reddit / GitHub"
     features.batches -> jobs.aiJobManager "提交批次 AI Job"
+    jobs.aiJobManager -> features.collection.evidenceBackfill "统一证据补证（enabled 时，打标前）"
+    features.collection.evidenceBackfill -> features.collection.radarEvidence "复用 enrichRadarEvidence"
+    features.collection.radarEvidence -> externalSources "只抓事件已有 URL / GitHub 元数据（不搜索新来源）"
+    features.collection.radarEvidence -> persistence.evidenceSnapshots "写统一证据快照（ready / partial / needs_evidence）"
     jobs.aiJobManager -> features.research "打标 / 事件卡 / 研判"
     features.research -[sync]-> harness.facade "阶段技能（stage-skill）"
     features.batches -> features.articles "触发成稿"
@@ -220,8 +229,42 @@ views {
     style harness.facade { color red; size sm }
     style persistence.runStore { color red; size sm }
     style jobs.aiJobManager { color primary; size sm }
+    style features.collection.radarEvidence { color green; size sm }
+    style features.collection.evidenceBackfill { color green; size sm }
+    style persistence.evidenceSnapshots { color indigo; size sm }
     style shared { color secondary; opacity 60% }
     style externalSources { color green }
+  }
+
+  // ======================================================================
+  // View 8: 统一证据补证（雷达）— 阶段流与模型搜索边界
+  // ======================================================================
+  dynamic view radarEvidenceFlow {
+    variant sequence
+    title "雷达统一证据补证 — 阶段流与边界"
+    description "归组后、标签 / 事件卡 / 价值评估与自动研判之前：只抓事件已有 URL，不调用模型、不搜索新来源。独立分支中的选题证据复核才使用模型联网搜索。"
+    jobs.aiJobManager -> features.collection.evidenceBackfill "自动研判：打标 / 事件卡前，enabled 时" { technology "ensureBatchRadarEvidence" }
+    features.collection.evidenceBackfill -> features.collection.radarEvidence "缺失快照时复用同一补证实现"
+    features.collection.radarEvidence -> tools.registry "web-page / repository 能力槽位"
+    tools.registry -> externalSources "只读取事件已附 URL 与 GitHub 元数据"
+    externalSources -> tools.registry "正文 / README / 仓库元数据"
+    tools.registry -> features.collection.radarEvidence "规范化来源事实"
+    features.collection.radarEvidence -> persistence.evidenceSnapshots "写 radar-evidence-v1 快照与来源 gaps" { technology "canonical_id · 输入摘要 · 内容指纹" }
+    persistence.evidenceSnapshots -> features.collection.radarEvidence "ready / partial / needs_evidence"
+    persistence.evidenceSnapshots -> features.research "同一快照随事件供下游只读消费（标签 / 事件卡 / 价值评估 / 研判）"
+    features.research.evidenceReview -> llm.gateway "独立分支：脑暴后 NO_ANGLE 且 needs_evidence（最多 3 条）；nativeTopicSearch 模型原生 web_search，非统一补证"
+    features.research.evidenceReview -> tools.registry "web-search 插件兜底"
+
+    style features.collection { color secondary }
+    style features.collection.radarEvidence { color green }
+    style features.collection.evidenceBackfill { color green }
+    style tools.registry { color primary }
+    style externalSources { color green; opacity 70% }
+    style persistence.evidenceSnapshots { color indigo }
+    style features.research { color secondary }
+    style features.research.evidenceReview { color amber }
+    style llm.gateway { color primary }
+    style jobs.aiJobManager { color primary; size sm }
   }
 
   // ======================================================================

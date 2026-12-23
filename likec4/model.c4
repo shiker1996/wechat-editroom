@@ -117,12 +117,15 @@ model {
   persistence = container "持久化层" {
     #core
     description "SQLite 连接、迁移、按领域拆分的数据仓储与跨领域只读 Query Service"
-    database = component "database.mjs" { description "SQLite 连接管理（WAL 模式）" }
-    repos = component "23 Repositories" { description "每个领域实体一个 Repository" }
+    database = component "database.mjs" { description "SQLite 连接管理（WAL 模式，当前 schema v61）" }
+    repos = component "20 Repositories" { description "每个领域实体一个 Repository" }
     queries = component "4 QueryServices" { description "Workbench / Batch / Candidate / Event Resolution 读取模型" }
-    runStore = component "Run Store (schema v46)" {
+    evidenceSnapshots = component "证据快照表 (radar_evidence_snapshots)" {
+      description "schema v61：按 canonical_id 保存 radar-evidence-v1 快照（指纹、状态、仓库事实、gaps）；雷达、价值输入、创作记录与下游共用"
+    }
+    runStore = component "Run Store" {
       #harness
-      description "agent_runs / agent_run_events / agent_steps / agent_checkpoints / agent_resume_claims / agent_tool_idempotency"
+      description "schema v61：agent_runs / agent_run_events / agent_steps / agent_checkpoints / agent_resume_claims / agent_tool_idempotency"
     }
   }
 
@@ -141,11 +144,23 @@ model {
     description "确定性 Workflow + 薄 Agent Adapter，领域门禁留在业务层"
     collection = container "信息采集" {
       #feature
-      description "RSS / Reddit / GitHub / 网页采集"
+      description "RSS / Reddit / GitHub / 网页采集；热点雷达归组、统一证据补证与价值评估"
+      radarEvidence = component "统一证据补证 (radar-evidence.mjs)" {
+        #feature
+        description "enrichRadarEvidence：归组后、标签/事件卡/价值评估之前，对事件已有 URL 抓正文并核验 GitHub 仓库元数据与 README，写入事件级快照。默认每轮最多 12 个事件、每事件最多 2 条链接；不调用模型，不生成搜索词或发现新来源"
+      }
+      evidenceBackfill = component "创作记录证据懒回填 (radar-evidence-batch.mjs)" {
+        #feature
+        description "ensureBatchRadarEvidence：已有创作记录缺失快照时，按已保存成员 URL 复用同一补证实现，并把同一证据摘要与 repositoryMeta 写回 hotspots.raw_json"
+      }
     }
     research = container "热点研究" {
       #feature
       description "AI 打标、事件聚类、热度排序、专家研判；研判素材 verified_research_materials + material_readiness 路由"
+      evidenceReview = component "选题证据复核（独立补搜）" {
+        #feature
+        description "researchTopicEvidence / nativeTopicSearch：仅对脑暴后仍为 NO_ANGLE 且 needs_evidence 的最多 3 条候选，调用模型原生 web_search 或 web-search 插件补搜来源并复审；不属于统一证据补证"
+      }
     }
     articles = container "稿件生产" {
       #feature
@@ -208,7 +223,7 @@ model {
   // ============ Storage ============
   sqlite = storage "SQLite 数据库" {
     #core
-    description "data/workbench.db (WAL)，当前 schema v46；仓储与迁移由平台持久化层管理"
+    description "data/workbench.db (WAL)，当前 schema v61；仓储、证据快照表与迁移由平台持久化层管理"
   }
   workspaceData = storage "工作区运行数据" {
     #core
@@ -318,6 +333,17 @@ model {
 
   // 采集外部源
   features.collection -[async]-> externalSources "抓取 RSS / Reddit / GitHub"
+
+  // 统一证据补证（雷达）：只抓事件已有链接，不调用模型、不发现新来源
+  features.collection.radarEvidence -[async]-> externalSources "读取事件已附 URL 正文 / GitHub 元数据（不搜索新来源）"
+  features.collection.radarEvidence -[sync]-> tools.registry "web-page / repository 能力槽位"
+  features.collection.radarEvidence -[data]-> persistence.evidenceSnapshots "写 radar-evidence-v1 证据快照"
+  features.collection.evidenceBackfill -[data]-> persistence.evidenceSnapshots "读同一快照（缺失时懒回填）"
+  features.collection.evidenceBackfill -[data]-> persistence.repos "回填 hotspots.raw_json 证据摘要"
+
+  // 独立的选题证据复核：该分支使用模型联网搜索，不属于统一补证
+  features.research.evidenceReview -[async]-> llm.gateway "模型原生 web_search（独立于统一补证）"
+  features.research.evidenceReview -> tools.registry "web-search 插件兜底"
 
   // 共享层
   features.articles -> shared.rendering "排版 / 预览"
