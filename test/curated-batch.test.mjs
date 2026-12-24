@@ -19,7 +19,7 @@ function saveRadarItem(radar, index) {
     title: `某公司发布桌面助手 ${index}`,
     url: `https://example.org/radar-${index}`,
     summary: `第 ${index} 条雷达摘要`,
-    publishedAt: new Date(Date.now() - 3 * 86400000).toISOString(),
+    publishedAt: '2026-12-19T12:00:00.000Z',
   }]);
 }
 

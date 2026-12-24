@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "id": "weibo-hot-collector",
+  "name": "微博热搜博文",
+  "version": "1.0.0",
+  "kind": "collector",
+  "entry": "./adapter.mjs",
+  "riskLevel": "network-read",
+  "capabilities": [
+    "cap_collect_weibo_hot"
+  ],
+  "description": "读取微博热搜榜，按热搜词串行获取对应微博博文。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hotTopicLimit": {
+        "type": "integer",
+        "title": "每轮热搜词数",
+        "description": "每轮最多取排名靠前的几个热搜词搜索博文。",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 5
+      },
+      "postsPerTopic": {
+        "type": "integer",
+        "title": "每词博文数",
+        "description": "每个热搜词最多保留的有效博文数。",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 3
+      },
+      "limit": {
+        "type": "integer",
+        "title": "单轮最多博文",
+        "description": "一轮采集最多返回的博文总数。",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 15
+      },
+      "intervalMs": {
+        "type": "integer",
+        "title": "关键词请求间隔（毫秒）",
+        "description": "每请求一个关键词前等待的毫秒数；过小会增加微博限流风险。",
+        "minimum": 3000,
+        "maximum": 20000,
+        "default": 6000
+      },
+      "cooldownMinutes": {
+        "type": "integer",
+        "title": "同词冷却（分钟）",
+        "description": "同一个热搜词在一次请求后多久内不再重复查询。",
+        "minimum": 5,
+        "maximum": 1440,
+        "default": 30
+      },
+      "maxAgeHours": {
+        "type": "integer",
+        "title": "博文时效（小时）",
+        "description": "只保留最近多少小时内发布的博文。",
+        "minimum": 1,
+        "maximum": 8760,
+        "default": 168
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "items"
+    ],
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "runtime": {
+    "timeoutMs": 300000,
+    "concurrency": "parallel"
+  },
+  "collector": {
+    "sourceTypes": [
+      "weibo-hot"
+    ],
+    "sourceConfigSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hotTopicLimit": {
+          "type": "integer",
+          "title": "每轮热搜词数",
+          "description": "每轮最多取排名靠前的几个热搜词搜索博文。",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 5
+        },
+        "postsPerTopic": {
+          "type": "integer",
+          "title": "每词博文数",
+          "description": "每个热搜词最多保留的有效博文数。",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 3
+        },
+        "limit": {
+          "type": "integer",
+          "title": "单轮最多博文",
+          "description": "一轮采集最多返回的博文总数。",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 15
+        },
+        "intervalMs": {
+          "type": "integer",
+          "title": "关键词请求间隔（毫秒）",
+          "description": "每请求一个关键词前等待的毫秒数；过小会增加微博限流风险。",
+          "minimum": 3000,
+          "maximum": 20000,
+          "default": 6000
+        },
+        "cooldownMinutes": {
+          "type": "integer",
+          "title": "同词冷却（分钟）",
+          "description": "同一个热搜词在一次请求后多久内不再重复查询。",
+          "minimum": 5,
+          "maximum": 1440,
+          "default": 30
+        },
+        "maxAgeHours": {
+          "type": "integer",
+          "title": "博文时效（小时）",
+          "description": "只保留最近多少小时内发布的博文。",
+          "minimum": 1,
+          "maximum": 8760,
+          "default": 168
+        }
+      }
+    }
+  }
+}

@@ -218,6 +218,16 @@
       "riskLevel": "network-read"
     },
     {
+      "id": "weibo-hot-collector",
+      "name": "微博热搜博文",
+      "version": "1.0.0",
+      "kind": "collector",
+      "capabilities": [
+        "cap_collect_weibo_hot"
+      ],
+      "riskLevel": "network-read"
+    },
+    {
       "id": "x-search-collector",
       "name": "X 搜索 / 趋势",
       "version": "2.0.0",

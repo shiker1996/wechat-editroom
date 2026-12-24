@@ -32,6 +32,7 @@ const GUIDANCE = Object.freeze({
   cap_collect_direct: { url: 'RSS 或 Atom 订阅地址。' },
   cap_collect_rsshub: { route: 'RSSHub 路由，例如 /某平台/某账号。' },
   cap_collect_twitter: { route: 'X 账号对应的 RSSHub 路由。' },
+  cap_collect_weibo_hot: { hotTopicLimit: '每轮最多取几个热搜词。', postsPerTopic: '每个热搜词最多保留几篇博文。', limit: '单轮最多返回的博文总数。', intervalMs: '关键词请求间隔（毫秒），建议不低于 6000。', cooldownMinutes: '同一热搜词的冷却分钟数。', maxAgeHours: '只保留最近多少小时发布的博文。' },
   cap_collect_reddit: { subreddit: 'Reddit 分区名，不含 r/ 前缀。', sort: '排序方式：hot、new 或 top。', limit: '最多采集的帖子数。' },
   cap_collect_paper: { windowDays: '只采集最近多少天发表或收录的论文。', limit: '最多返回的论文数。' },
   cap_collect_github: { createdWithinDays: '只看最近多少天创建的项目。', minStars: '项目最低 Star 数。', limit: '最多返回的项目数。' },

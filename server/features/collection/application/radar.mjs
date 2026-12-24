@@ -39,7 +39,7 @@ function defaultRole(source={}) {
   const key=String(source.source_key||source.key||'');
   const type=String(source.source_type||source.type||'');
   if(key==='radar:hn'||key==='radar:hn-front'||key.startsWith('reddit:')||key.startsWith('x:')||
-    source.plugin_id==='reddit-collector'||source.plugin_id==='x-search-collector'||type==='x'||type==='twitter'||type==='reddit')return 'heat';
+    source.plugin_id==='reddit-collector'||source.plugin_id==='x-search-collector'||source.plugin_id==='weibo-hot-collector'||type==='x'||type==='twitter'||type==='reddit'||type==='weibo-hot')return 'heat';
   if(key.startsWith('wechat:')||source.plugin_id==='wechat-account-collector'||type==='wechat')return 'opinion';
   if(source.plugin_id==='feed-collector'||source.plugin_id==='rsshub-collector')return /^direct:https?:\/\/(?:www\.)?hnrss\.org(?:\/|$)/i.test(key)?'heat':'fact';
   return 'mixed';

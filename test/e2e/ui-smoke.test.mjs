@@ -141,7 +141,18 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
   await page.waitForSelector("#mobile-rail-toggle", { visible: true });
   await page.click("#mobile-rail-toggle");
   await page.waitForFunction(() => document.body.classList.contains("mobile-rail-open"));
+  await page.waitForFunction(() => {
+    const rail = document.querySelector(".rail");
+    const summary = rail?.querySelector('summary[title="工作台"]');
+    if (!rail || !summary) return false;
+    const railRect = rail.getBoundingClientRect();
+    const summaryRect = summary.getBoundingClientRect();
+    return railRect.left >= -0.5
+      && summaryRect.width > 0
+      && document.elementFromPoint(summaryRect.left + 12, summaryRect.top + summaryRect.height / 2)?.closest("summary") === summary;
+  });
   await page.click('summary[title="工作台"]');
+  await page.waitForSelector('[data-view="dashboard"]', { visible: true });
   await page.click('[data-view="dashboard"]');
   await page.waitForFunction(() => !document.body.classList.contains("mobile-rail-open"));
   await page.waitForFunction(() => ["#record-workspace", "#record-empty"].some(selector => { const node = document.querySelector(selector); return node && !node.hidden; }));

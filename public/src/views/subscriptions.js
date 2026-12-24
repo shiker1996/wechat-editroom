@@ -8,9 +8,9 @@ let radarSources = [];
 let radarLoadError = "";
 
 const LEGACY_KINDS = new Set(["direct", "twitter", "rsshub", "github"]);
-const CREATABLE_PLUGINS = new Set(["reddit-collector", "feed-collector", "rsshub-collector", "x-search-collector", "tech-twitter-collector", "wechat-account-collector", "paper-radar-collector", "declarative-web-page", "browser-web-page"]);
-const LABELS = { "github-ai": "GITHUB AI", direct: "DIRECT", twitter: "X / TWITTER", x: "X / SOCIAL", wechat: "WECHAT", rsshub: "RSSHUB", github: "GITHUB", reddit: "REDDIT", paper: "PAPERS" };
-const TYPE_LABELS = { "github-ai": "GitHub AI 兴趣发现", direct: "直连 RSS / Atom", twitter: "X（RSSHub）", x: "X 精选 / 搜索 / 趋势", wechat: "微信公众号", rsshub: "RSSHub", reddit: "Reddit", github: "GitHub", paper: "学术论文" , "web-page": "静态网页", "browser-page": "动态网页" };
+const CREATABLE_PLUGINS = new Set(["reddit-collector", "feed-collector", "rsshub-collector", "x-search-collector", "tech-twitter-collector", "wechat-account-collector", "weibo-hot-collector", "paper-radar-collector", "declarative-web-page", "browser-web-page"]);
+const LABELS = { "github-ai": "GITHUB AI", direct: "DIRECT", twitter: "X / TWITTER", x: "X / SOCIAL", wechat: "WECHAT", "weibo-hot": "WEIBO HOT", rsshub: "RSSHUB", github: "GITHUB", reddit: "REDDIT", paper: "PAPERS" };
+const TYPE_LABELS = { "github-ai": "GitHub AI 兴趣发现", direct: "直连 RSS / Atom", twitter: "X（RSSHub）", x: "X 精选 / 搜索 / 趋势", wechat: "微信公众号", "weibo-hot": "微博热搜博文", rsshub: "RSSHub", reddit: "Reddit", github: "GitHub", paper: "学术论文" , "web-page": "静态网页", "browser-page": "动态网页" };
 const WEB_PLUGINS = new Set(["declarative-web-page", "browser-web-page"]);
 const BASIC_WEB_FIELDS = new Set(["url", "itemSelector", "titleSelector", "linkSelector"]);
 const FIELD_HELP = {
@@ -28,6 +28,8 @@ const FIELD_HELP = {
   clickSelector: ["采集前需要点击一次的元素，例如“加载更多”", "button.load-more"], typeSelector: ["采集前需要填写的输入框；多数页面无需配置", "input[type=search]"],
   typeValue: ["输入框中填写的固定内容，不要填写密码", "AI"], waitMilliseconds: ["点击或输入后额外等待时间，单位毫秒", "1000"],
   loginSelector: ["登录页特有元素；匹配时会报告需要登录", "form[action*=login]"],
+  hotTopicLimit: ["每轮取排名靠前的几个热搜词搜索博文", "5"], postsPerTopic: ["每个热搜词最多保留几篇博文", "3"],
+  intervalMs: ["每个关键词请求前等待的毫秒数，建议保持 6000 以上", "6000"], cooldownMinutes: ["同一热搜词在该时间内不重复查询", "30"],
 };
 const WEB_GUIDANCE = {
   "declarative-web-page": ["静态网页采集", "适合在网页源码中直接包含文章列表的页面。若测试为 0 条，但浏览器里能看到内容，请改用动态网页采集。"],
@@ -69,6 +71,7 @@ function currentPluginId() {
   if (kind === "reddit") return "reddit-collector";
   if (kind === "x-search") return "x-search-collector";
   if (kind === "wechat-account") return "wechat-account-collector";
+  if (kind === "weibo-hot") return "weibo-hot-collector";
   if (kind === "more") return $("#subscription-plugin").value;
   return null;
 }
@@ -128,12 +131,12 @@ async function assistStaticSource(button) {
 }
 function updateComposer() {
   const kind = $("#subscription-kind").value;
-  const dynamic = kind === "more" || kind === "reddit" || kind === "x-search" || kind === "wechat-account";
+  const dynamic = kind === "more" || kind === "reddit" || kind === "x-search" || kind === "wechat-account" || kind === "weibo-hot";
   $("#subscription-plugin-wrap").hidden = kind !== "more";
   $("#subscription-value-label").hidden = dynamic;
   $("#subscription-value").disabled = dynamic;
   $("#subscription-value").required = !dynamic;
-  $("#subscription-label-wrap").hidden = kind === "twitter" || kind === "rsshub" || kind === "x-search" || kind === "wechat-account";
+  $("#subscription-label-wrap").hidden = kind === "twitter" || kind === "rsshub" || kind === "x-search" || kind === "wechat-account" || kind === "weibo-hot";
   if (!dynamic) {
     const input = $("#subscription-value");
     const settings = kind === "twitter" ? ["X 用户名", "text", "@OpenAI 或 OpenAI"] : kind === "rsshub" ? ["RSSHub 路由", "text", "/twitter/user/OpenAI"] : ["订阅地址", "url", "https://example.com/feed.xml"];
