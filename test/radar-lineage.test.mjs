@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Store } from '../server/platform/core/store.mjs';
 import { reconcileRadarLineage, readRadarCanonicalMap, readRadarEvolution, currentLineageIdentities } from '../server/features/collection/application/radar-lineage.mjs';
 import { attachRadarCatalog } from '../server/features/collection/application/radar-catalog.mjs';
+import { attachRadarEvidence } from '../server/features/collection/application/radar-evidence.mjs';
 
 function setup(t) {
   const store = new Store(':memory:');
@@ -116,4 +117,34 @@ test('拆分时新事件 ID 与已被继承的身份相同也不能复用该身�
   assert.equal(new Set(result.canonicalByEvent.values()).size, 2);
   const again = reconcileRadarLineage({ db, events, now: 4000 });
   assert.deepEqual(Object.fromEntries(again.canonicalByEvent), Object.fromEntries(result.canonicalByEvent));
+});
+
+test('离开分析快照的旧单素材不能冒领另一事件继承的数字 canonical 卡片和证据', (t) => {
+  const { db } = setup(t);
+  // 真实场景：item 4031 的稳定身份先属于 LazyIDE；合并再拆分后，
+  // canonical 4031 被 Fowler 事件继承，而 item 4031 本身退出分析快照，
+  // 仍作为未分组素材出现在列表里。
+  reconcileRadarLineage({ db, events: [
+    { id: '4031', title: 'LazyIDE', itemIds: ['4031'] },
+    { id: '4139', title: 'Fowler', itemIds: ['4139'] },
+  ], now: 1000 });
+  reconcileRadarLineage({ db, events: [{ id: 'radar-g', title: '合并事件', itemIds: ['4031', '4139'] }], now: 2000 });
+  reconcileRadarLineage({ db, events: [{ id: '4139', title: 'Fowler', itemIds: ['4139'] }], now: 3000 });
+  assert.equal(readRadarCanonicalMap(db).get('4139'), '4031');
+  const now = Date.now();
+  db.prepare(`INSERT INTO radar_event_cards(event_id,fingerprint,card_json,status,error,generated_at,updated_at) VALUES(?,?,?,?,?,?,?)`)
+    .run('4031', 'card-fp', JSON.stringify({ conclusion: 'Fowler 事件卡', revision: 4 }), 'ready', '', now, now);
+  db.prepare(`INSERT INTO radar_evidence_snapshots(canonical_id,event_id,status,snapshot_json,updated_at) VALUES(?,?,?,?,?)`)
+    .run('4031', '4139', 'ready', '{}', now);
+  const events = [{ id: 4031, title: 'LazyIDE' }, { id: '4139', title: 'Fowler' }];
+  const attached = attachRadarCatalog(db, events);
+  const lazy = attached.events.find((event) => event.id === 4031);
+  const fowler = attached.events.find((event) => event.id === '4139');
+  assert.equal(lazy.catalogId, 'radar-item:4031');
+  assert.equal(lazy.eventCard, null);
+  assert.equal(fowler.catalogId, '4031');
+  assert.equal(fowler.eventCard.conclusion, 'Fowler 事件卡');
+  const legacy = attachRadarEvidence(db, events);
+  assert.equal(legacy.find((event) => event.id === 4031).catalogId, 'radar-item:4031');
+  assert.equal(legacy.find((event) => event.id === '4139').catalogId, '4031');
 });
