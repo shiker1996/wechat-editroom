@@ -231,7 +231,7 @@ curl.exe -X POST http://127.0.0.1:4317/api/system/backup/restore ^
 → 突发任务
 
 ### GET /api/batches/:id
-单创作记录详情（含热点列表、来源记录、产物、AI 运行状态）
+单创作记录详情（含热点列表、来源记录、产物、AI 运行状态）；有研判产物的记录附带只读 `research_flow`：`summary` 汇总事件/候选/已评分/入池数量，`events[]` 按事件关联每个候选的主线（`kind`、`origin`）、表达形式、证据复核、评分与最终入池结果及拒绝原因。该字段只读取已落盘产物并返回精简摘要，不包含评分原始分项或模型调用原文。
 → 每日创作记录（抽屉面板）
 
 ### PATCH /api/batches/:id

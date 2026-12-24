@@ -214,4 +214,3 @@ export function buildBatchSelectionTrace({ batch, workdir, hotspots = [], articl
   });
   return items;
 }
-

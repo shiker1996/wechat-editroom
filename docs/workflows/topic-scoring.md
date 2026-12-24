@@ -27,21 +27,23 @@
 | 深研与选题资格门禁 | 入池事件、初筛问题、事件事实卡、研判素材与信号 | 逐事件聚焦最重要的 1–2 条事件内发现和最多 1–2 条事件间关系，保持原有来源与证据边界；阶段 3 再校验近期触发事实和可回答性，无有效依据的候选不进入脑暴 | server/features/research/application/research-pipeline.mjs |
 | 脑暴与综合 | 研判依据、候选卡 | 生成 H/B 原始子项；综合阶段可校正 raw readerStakeScore 和饱和扣分 | skills/hotspot-brainstorm/SKILL.md；skills/hotspot-synthesis/SKILL.md；server/features/research/application/research/editorial-exploration.mjs |
 | 最终评分 | H/B/P/T/J/S/D、chinaRelevance、materialStrategy、materialFit 与账号公式配置 | resolveScoring 解析和校验 `scoring.formula`；computeFinalScore 对所有候选统一计算 A、DOM、M、C、F 并排序。未分类或缺少 M 时 M 取中性 50；T 缺失时 F 为 null；DOM 缺失时对其余有效分项归一化 | server/shared/domain/topic-scoring.mjs；server/features/research/application/research-pipeline.mjs |
-| 候选筛选和产物 | 评分卡、文章资格字段、读者入口 | 通过文章资格、读者入口评分及标题锚点门禁的候选排序；标题锚点允许有足够连续片段和字符对重合的简写，预选和最终选池共用规则；全部落选时按实际拒绝原因提示。写入 topics-ranked.md 和 topic-scoring-candidates.json，记录公式版本 | server/features/research/application/research-pipeline.mjs；server/features/research/domain/topic-candidate-generation.mjs |
+| 候选筛选和产物 | 评分卡、文章资格字段、读者入口 | 通过文章资格、读者入口评分（≥12/20）与读者入口四字段完整性的候选排序；标题词面锚点不参与选题选池，候选标题的打磨与合规留给文章创作阶段；全部落选时按实际拒绝原因提示。写入 topics-ranked.md 和 topic-scoring-candidates.json，记录公式版本 | server/features/research/application/research-pipeline.mjs；server/features/research/domain/topic-candidate-generation.mjs |
 
 ## 文章与图文赛道及阶段轨迹
 
 - 工作台内部研判优先使用当前模型的原生联网搜索，失败或无结果时尝试搜索插件。需收到实际搜索调用记录，搜索结果仍须成功读取正文并重新判断角度。外部 Agent 分阶段路径使用配置的搜索插件，失败后保留待补证。搜索或正文读取不可用时记录失败原因。
 
-- 脑暴返回 `NO_ANGLE` 时，系统将候选及证据缺口写入 `sources/topic-evidence-review.json`。默认标为待补证，明确返回 `REJECTED` 且有来源引用时记录为淘汰。两类均不进入正式评分。轨迹接口展示复核原因；补证后需重新研判。摘要来源可支持范围明确的角度，核心事实仍需来源支持。常规创作记录对最多 3 条待补证候选搜索，最多读取 2 篇来源正文，再执行一次脑暴。失败或仍缺证据时保留待补证，补证记录及来源写入 `topic-evidence-review.json`；重放只复用已取得来源的补证结果，失败或空结果会在重试时重新搜索。插件搜索和正文读取使用工作台配置的能力槽位，突发专题跳过自动补证。
+- 脑暴返回 `NO_ANGLE` 时，系统将候选及证据缺口写入 `sources/topic-evidence-review.json`。默认标为待补证，明确返回 `REJECTED` 且有来源引用时记录为淘汰。两类均不进入正式评分。轨迹接口展示复核原因；无可评分候选时，任务失败信息直接列出复核状态及各候选的 `missingEvidence`，并保留产物路径供查看完整 `reason` 与 `evidenceBoundary`；补证后需重新研判。摘要来源可支持范围明确的角度，核心事实仍需来源支持。常规创作记录对最多 3 条待补证候选搜索，最多读取 2 篇来源正文，再执行一次脑暴。失败或仍缺证据时保留待补证，补证记录及来源写入 `topic-evidence-review.json`；重放只复用已取得来源的补证结果，失败或空结果会在重试时重新搜索。插件搜索和正文读取使用工作台配置的能力槽位，突发专题跳过自动补证。
 
 - 文章和图文候选按各自赛道判断入池；`GET /api/batches/:id/ranking` 的 `inPool` / `eliminationReason` 只表示文章赛道，`GET /api/batches/:id/social-ranking` 的 `inPool` 只表示图文赛道。两个列表均附 `inPoolByTrack` 和 `selection` 状态摘要。
 - 纯 GitHub 项目默认保留在图文赛道。只有采集/项目元数据明确标记 `materialStrategy=direct_practical` 的项目，才可在图文池之外最多 3 个进入讨论深研范围与文章候选预选；进入候选不代表自动入文章池，仍执行新近触发事实、可回答性、研判依据、文章资格和最终选池门禁。其他项目不改变原分流。
 - `GET /api/batches/:id/selection-trace?track=all|article|social_cards&hotspotId=<id>` 将热点与事件、预选、深研覆盖、评分榜单和持久化候选产物关联，返回每个阶段的状态与原因。`not_reached` 表示前置条件未满足或阶段未运行，`not_selected` 表示执行过筛选但未入选；最终接口显示赛道自己的入池状态与最后可归因原因。
+  - 主线提炼分两层：每个选中事件都有一条单事件主线（模型缺失或无效时，以事件卡结论、已确认事实和未核实边界生成 `origin=event_baseline` 的保底主线），多事件主线仅在完成单事件主线后独立生成，并按 `relation_ids` 的端点与连通性单独校验。多事件主线无效只淘汰它自己，不得连带删除任何事件的单事件主线或候选。候选优先挂显式且有效的主线；声明为空、失效或不匹配时回退到所属事件的单事件主线。
   - 组合候选的持久化成员热点会逐一关联到候选，因此成员热点的轨迹会显示已入池。若评分产物声明入选、却未匹配到持久化候选，最终阶段标记为 `unreported`（界面显示“待核对”），避免把评分记录误报为实际入池。
 - 当前轨迹从创作记录已持久化产物重建，不新增数据库列或迁移。产物缺失时会明确显示未运行/未记录，不能据此推断为已筛选淘汰。
 - 常规深研由前 40 个合格事件的轻量选题机会初筛驱动，不设置固定国内/海外名额；海外事件仍需 chinaRelevance≥4。初筛根据账号画像评估账号读者相关度，允许生活、家庭、工作、学习和兴趣等场景。要求相关度与读者影响至少 4/5、场景具体度至少 3/5、来源依据和具体读者影响；新输入还需近期事实和可回答问题。候选先按模型主题归并；主题标签不同或缺失时，再按同分类事件的关键词与维度归并，避免同一事实换名绕过预算。同类事实、初筛不足、深研预算和初筛缺失分别记录，供轨迹展示。模型原生联网及原文核验的事实门禁保留；突发专题继续使用原有范围。阶段 3 重试仅复用当前版本快照，旧版本重新研判。
 - `reader-impact-screening.json` 保存初筛问题、事实与主题；`topk-research-scope.json` 保存范围及逐事件初筛决策；`token-budget-report.json` 同时记录初筛调用量和可用的模型 Token 用量。
+- 创作总览的「研判过程」展示只读的「逐事件研判流转」：`GET /api/batches/:id` 从当前产物生成精简 `research_flow`（不重算、不写库、不恢复已丢弃的原始候选），把事件、候选、主线、表达形式、证据复核、评分和入池结果按行关联；缺失产物或进行中的阶段显示为待处理，证据复核候选直接显示其 `missingEvidence`。
 - 内部与外部 Agent 分阶段路径共用讨论深研与评分 pipeline，因此适用同一分流与轨迹；外部 Agent 直接提交评分不运行这套阶段 pipeline，其最终候选状态可显示，但没有发生的上游阶段会标记为未执行。
 
 实现入口：`server/features/research/application/batch-selection-trace.mjs`、`server/features/research/domain/discussion-research.mjs`、`server/features/research/application/research-pipeline.mjs`、`server/platform/http/routes/batch-routes.mjs`、`scripts/agent-integration/tools.mjs`。
