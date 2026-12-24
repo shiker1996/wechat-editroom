@@ -130,6 +130,10 @@ export function stageForPurpose(purpose) {
   return PURPOSE_STAGE_RULES.find(([pattern]) => pattern.test(key))?.[1] || '';
 }
 
+function isModelDisabledValue(value) {
+  return value === 'deterministic' || value === 'none';
+}
+
 function ancestors(stage) {
   const value = String(stage || '').trim();
   if (!value) return [];
@@ -138,9 +142,16 @@ function ancestors(stage) {
 }
 
 function configuredValue(stageModels, stage) {
-  for (const key of ancestors(stage)) {
+  const normalizedStage = String(stage || '').trim();
+  for (const key of ancestors(normalizedStage)) {
     const value = stageModels?.[key];
-    if (typeof value === 'string' && value.trim()) return { key, value: value.trim() };
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const normalizedValue = value.trim();
+    // deterministic / none 只表示这一个确切阶段不调用模型，不向未配置的子阶段继承。
+    // 否则 typeset 的 deterministic 会命中 typeset.design / typeset.html-llm ，
+    // 让选择「继承任务默认模型」的子阶段直接失败，而不是回退到任务模型。
+    if (key !== normalizedStage && isModelDisabledValue(normalizedValue)) continue;
+    return { key, value: normalizedValue };
   }
   return null;
 }
@@ -187,7 +198,7 @@ export function resolveStageModelProvider({ stage = '', purpose = '', stageModel
   const effectiveStage = String(stage || '').trim() || stageForPurpose(purpose);
   const configured = configuredValue(stageModels, effectiveStage);
   if (!configured) return { stage: effectiveStage, provider: fallbackProvider || '', configured: false, disabled: false };
-  if (configured.value === 'deterministic' || configured.value === 'none') {
+  if (isModelDisabledValue(configured.value)) {
     return { stage: effectiveStage, provider: '', configured: true, disabled: true, source: configured.key };
   }
   if (!providers[configured.value]) {
