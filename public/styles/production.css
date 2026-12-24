@@ -830,6 +830,7 @@
 .research-flow-event-head small { color: var(--muted); font: 10px/1.45 Consolas, monospace; overflow-wrap: anywhere; }
 .research-flow-lanes { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .research-flow-lane { display: grid; grid-template-columns: minmax(0, 1.25fr) 16px minmax(0, 1fr) 16px minmax(0, 1.15fr) 16px minmax(0, 1.15fr); align-items: stretch; min-width: 0; }
+.research-flow-lane.is-empty { display: block; }
 .research-flow-arrow { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; opacity: .65; }
 .research-flow-node { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding: 8px 9px; border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: 7px; background: var(--surface); font-size: 11px; line-height: 1.45; }
 .research-flow-node-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .02em; }
