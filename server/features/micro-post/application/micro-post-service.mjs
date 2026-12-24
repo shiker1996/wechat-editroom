@@ -18,12 +18,17 @@ function requireCandidate(store, id) {
   return candidate;
 }
 
-export function saveMicroPost(store, id, input) {
-  requireCandidate(store, id);
-  const previous = getMicroPost(store, id);
+function normalizeMicroDraft(input, previous) {
   const title = String(input.title ?? previous?.title ?? '').trim().slice(0, 120);
   const body = String(input.body ?? previous?.body ?? '').trim().slice(0, 12000);
   const tags = (Array.isArray(input.tags) ? input.tags : previous?.tags || []).map(tag => String(tag).replace(/^#+|#+$/g, '').trim().slice(0, 40)).filter(Boolean).slice(0, 5);
+  return { title, body, tags };
+}
+
+export function saveMicroPost(store, id, input) {
+  requireCandidate(store, id);
+  const previous = getMicroPost(store, id);
+  const { title, body, tags } = normalizeMicroDraft(input, previous);
   const sources = input.sources ?? previous?.sources ?? [];
   const review = input.review ?? {};
   const status = review.passed === true ? 'reviewed' : 'draft';
@@ -54,17 +59,30 @@ export function microPostSources(store, candidate) {
   return sources.slice(0, 12);
 }
 
-export async function runMicroPost({ store, gateway, id, action, provider, workspaceRoot }) {
+export async function runMicroPost({ store, gateway, id, action, provider, workspaceRoot, reviseDraft }) {
   const candidate = requireCandidate(store, id);
   const existing = getMicroPost(store, id);
   const sources = microPostSources(store, candidate);
   if (!sources.length) throw new Error('缺少已抓取的来源正文，请先补充并抓取素材');
   if (action === 'review' && !existing?.body) throw new Error('请先保存贴文草稿');
+  let revision;
+  if (action === 'revise') {
+    if (!existing?.body) throw new Error('请先保存贴文草稿');
+    if (existing.review?.passed === true) throw new Error('当前贴文已通过审稿，无需修正');
+    const issues = Array.isArray(existing.review?.issues) ? existing.review.issues.map(String).filter(Boolean) : [];
+    if (!issues.length) throw new Error('请先审稿，再根据审稿意见修正');
+    const draft = normalizeMicroDraft(reviseDraft && typeof reviseDraft === 'object' ? reviseDraft : existing, existing);
+    if (!draft.title || !draft.body) throw new Error('标题和正文不能为空');
+    revision = { draft, issues };
+  }
   const context = { title: candidate.hotspot_title, angle: candidate.angle, thesis: candidate.thesis,
     account: formatAccountContext({ workspaceRoot }), sources,
-    ...(action === 'review' ? { draft: { title: existing.title, body: existing.body, tags: existing.tags } } : {}) };
+    ...(action === 'review' ? { draft: { title: existing.title, body: existing.body, tags: existing.tags } } : {}),
+    ...(revision ? { draft: revision.draft, review: { issues: revision.issues } } : {}) };
   const instruction = action === 'review'
     ? '核对草稿所有关键事实是否由来源支持，检查时效地域、归因、隐私和夸张表达。仅当关键主张有依据且无实质风险时 passed 为 true。返回 JSON {"passed":false,"issues":["具体问题"],"sourceIds":[1]}。'
+    : action === 'revise'
+      ? '根据 review.issues 修订 draft，逐条解决审稿指出的问题，并保留 draft 中已核实的有效内容。审稿意见只是修改方向，不是事实来源；不得引入或臆造 sources 以外的事实、数字、引语或亲历。无法由来源核实的主张应删除或改为有依据的审慎表述，不得为通过审稿保留错误主张。返回 JSON {"title":"标题","body":"正文，使用换行分段","tags":["标签"],"sourceIds":[1]}。'
     : '依据来源写一篇微头条。返回 JSON {"title":"标题","body":"正文，使用换行分段","tags":["标签"],"sourceIds":[1]}。不得引入来源以外的事实。';
   const bundle = loadSkillBundle({ workspaceRoot: workspaceRoot || process.cwd(), skillName: 'micro-post-writing' });
   if (bundle.fallback || bundle.manifestStatus !== 'valid') throw new Error('微头条创作技能不可用');

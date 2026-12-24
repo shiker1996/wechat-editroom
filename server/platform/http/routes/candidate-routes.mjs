@@ -158,7 +158,7 @@ export async function handleCandidateRoutes({ request, response, pathname, searc
   batchWorkdir, articleWorkdir, socialCardWorkdir, writeUtf8, candidateRepositoryUrl, candidateEventGroups, attachEventConclusions,
   evaluateCustomCardGate }) {
   const microMatch = pathname.match(/^\/api\/candidates\/(\d+)\/micro-post$/);
-  const microActionMatch = pathname.match(/^\/api\/candidates\/(\d+)\/micro-post\/(generate|review)$/);
+  const microActionMatch = pathname.match(/^\/api\/candidates\/(\d+)\/micro-post\/(generate|review|revise)$/);
   if (microMatch || microActionMatch) {
     const id = Number((microMatch || microActionMatch)[1]), action = microActionMatch?.[2];
     const candidate = store.getCandidate(id);
@@ -171,7 +171,8 @@ export async function handleCandidateRoutes({ request, response, pathname, searc
       }
       if (request.method === 'POST' && microActionMatch) {
         const input = await body(request);
-        const result = await runMicroPost({ store, gateway: models, id, action, provider: input.provider, workspaceRoot: root });
+        const result = await runMicroPost({ store, gateway: models, id, action, provider: input.provider, workspaceRoot: root,
+          ...(action === 'revise' ? { reviseDraft: input } : {}) });
         return respond(json, response, 200, result);
       }
       return respond(json, response, 405, { error: '不支持的请求方法' });

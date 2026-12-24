@@ -96,7 +96,43 @@ test('成稿与审稿共用已抓取来源，修改后审稿失效', async () =>
     assert.equal(draft.status, 'draft');
     const reviewed = await runMicroPost({ store: f.store, gateway, id: candidate.id, action: 'review', workspaceRoot: f.root });
     assert.equal(reviewed.status, 'reviewed');
+    await assert.rejects(() => runMicroPost({ store: f.store, gateway, id: candidate.id, action: 'revise', workspaceRoot: f.root }), /已通过审稿，无需修正/);
     assert.equal(saveMicroPost(f.store, candidate.id, { body: '修改正文' }).status, 'draft');
+  } finally { f.close(); }
+});
+
+test('文案修正使用失败审稿意见和当前草稿，保存后仍需重新审稿', async () => {
+  const f = fixture();
+  try {
+    const batch = f.store.createBreakingBatch({ date: '2026-12-23', title: '提醒', urls: ['https://example.org/a'], requestedTracks: ['micro_post'] });
+    f.store.saveBreakingAnalysis(batch.id, { sourceAudit: { issues: [] }, article: { risks: [] }, social: {},
+      micro: { finalScore: 80, recommendation: 'recommend', angle: '办理提醒' } });
+    const { candidate } = routeBreakingAnalysis({ store: f.store, batchId: batch.id, tracks: ['micro_post'] });
+    f.store.saveHotspotMaterialResult(batch.hotspots[0].materials[0].id, { status: 'ok', content: '公告说明办理时间为周一。', title: '公告' });
+    const calls = [];
+    const gateway = { complete: async ({ purpose, messages }) => {
+      calls.push({ purpose, messages });
+      if (purpose === 'micro-post-review') return { content: JSON.stringify({ passed: false, issues: ['标题把办理时间写成了确定事实'], sourceIds: [1] }) };
+      if (purpose === 'micro-post-revise') return { content: JSON.stringify({ title: '办理提醒', body: '公告说明办理时间为周一。', tags: ['办事'], sourceIds: [1] }) };
+      return { content: JSON.stringify({ title: '办理提醒', body: '请留意办理时间。', tags: ['办事'], sourceIds: [1] }) };
+    }};
+    await runMicroPost({ store: f.store, gateway, id: candidate.id, action: 'generate', workspaceRoot: f.root });
+    const reviewed = await runMicroPost({ store: f.store, gateway, id: candidate.id, action: 'review', workspaceRoot: f.root });
+    assert.equal(reviewed.status, 'draft');
+    assert.deepEqual(reviewed.review.issues, ['标题把办理时间写成了确定事实']);
+    const revised = await runMicroPost({ store: f.store, gateway, id: candidate.id, action: 'revise', workspaceRoot: f.root,
+      reviseDraft: { title: '办理提醒', body: '当前草稿正文。', tags: ['办事'] } });
+    assert.equal(revised.status, 'draft');
+    assert.equal(revised.review.passed, undefined);
+    assert.equal(revised.body, '公告说明办理时间为周一。');
+    assert.equal(revised.review.issues, undefined);
+    const reviseCall = calls.find(call => call.purpose === 'micro-post-revise');
+    assert.ok(reviseCall, '修正阶段应调用模型');
+    const revisePrompt = reviseCall.messages.map(message => message.content).join('\n');
+    assert.match(revisePrompt, /标题把办理时间写成了确定事实/);
+    assert.match(revisePrompt, /当前草稿正文/);
+    assert.match(revisePrompt, /公告说明办理时间为周一/);
+    await assert.rejects(() => runMicroPost({ store: f.store, gateway, id: candidate.id, action: 'revise', workspaceRoot: f.root }), /请先审稿/);
   } finally { f.close(); }
 });
 
@@ -185,4 +221,7 @@ test('贴文复制不触发全局 data-copy 空值写入', () => {
   assert.match(editor, /data-micro-copy>复制文案/);
   assert.doesNotMatch(editor, /\bdata-copy\b/);
   assert.match(editor, /field\.select\(\)/);
+  assert.match(editor, /data-revise[^>]*>文案修正/);
+  assert.match(editor, /url \+ "\/revise"/);
+  assert.match(editor, /phase\("重新审稿"\)/);
 });

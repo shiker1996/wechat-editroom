@@ -55,6 +55,7 @@ export default async function loadMicroEditor() {
       if (!current()) return;
       dirty = false;
       const sources = (post?.sources || []).filter(item => /^https?:\/\//i.test(item.url || ""));
+      const canRevise = post?.status !== "reviewed" && (post?.review?.issues || []).length > 0;
       content.innerHTML = `<form class="micro-form">
         <div class="panel micro-writing"><div class="micro-actions"><h2>贴文草稿</h2><button type="button" class="outline-button" data-generate>生成草稿</button></div>
         <label>标题<input name="title" value="${escapeHtml(post?.title || "")}" maxlength="120"></label>
@@ -64,8 +65,8 @@ export default async function loadMicroEditor() {
         <aside class="panel micro-review"><h3>审稿与交付</h3>
         <p role="status">${post?.status === "reviewed" ? "审稿通过" : "待审稿"}</p>
         ${(post?.review?.issues || []).map(issue => `<p>${escapeHtml(issue)}</p>`).join("")}
-        <div class="micro-actions"><button type="button" class="outline-button" data-review>审稿</button><button type="button" class="primary-button" data-micro-copy>复制文案</button></div>
-        <p>修改后需重新审稿，通过后可复制。</p>
+        <div class="micro-actions"><button type="button" class="outline-button" data-review>审稿</button><button type="button" class="outline-button" data-revise title="根据本次审稿意见自动改写草稿，并重新审稿" ${canRevise ? "" : "hidden"}>文案修正</button><button type="button" class="primary-button" data-micro-copy>复制文案</button></div>
+        <p>${canRevise ? "可按审稿意见自动修正文案，修正后会重新审稿。" : "修改后需重新审稿，通过后可复制。"}</p>
         <hr><div class="micro-actions"><h3>参考来源</h3><button type="button" class="outline-button" data-fetch>抓取来源</button></div>
         ${sources.map(source => `<a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title || source.url)}</a>`).join("") || "<p>生成草稿后显示引用来源。</p>"}
         </aside></form>`;
@@ -107,8 +108,13 @@ export default async function loadMicroEditor() {
           if (refresh) render();
           toast(message);
         } catch (error) {
-          status.textContent = post !== before ? "已保存，待审稿" : dirty ? "有未保存的修改" : previous;
-          const message = feedback.querySelector("strong").textContent.slice(2) + "失败：" + error.message;
+          const message = (feedback.querySelector("strong").textContent || "操作").replace(/^正在/, "") + "失败：" + error.message;
+          if (post !== before && current()) {
+            render();
+            toast(message, "error");
+            return;
+          }
+          status.textContent = dirty ? "有未保存的修改" : previous;
           feedback.setAttribute("role", "alert");
           feedback.textContent = message + "。可再次点击「" + original + "」重试。";
           if (current()) toast(message, "error");
@@ -138,7 +144,18 @@ export default async function loadMicroEditor() {
           dirty = false;
           phase("审稿");
           post = await request(url + "/review", { method: "POST", body: "{}" });
-          return post.review?.passed ? "审稿通过" : "审稿发现问题，请修改";
+          return post.review?.passed ? "审稿通过" : "审稿发现问题，可点击「文案修正」按意见改写或手动修改";
+        });
+      };
+      const revise = form.querySelector("[data-revise]");
+      if (revise) revise.onclick = () => {
+        if (!canRevise) return toast("请先在审稿未通过后查看问题清单", "error");
+        run("[data-revise]", "文案修正", async phase => {
+          phase("按审稿意见修正");
+          post = await request(url + "/revise", { method: "POST", body: JSON.stringify(values()) });
+          phase("重新审稿");
+          post = await request(url + "/review", { method: "POST", body: "{}" });
+          return post.review?.passed ? "文案已修正并通过审稿，可复制文案" : "文案已按审稿意见修正，仍有问题，请查看新的审稿意见";
         });
       };
       form.querySelector("[data-micro-copy]").onclick = async () => {
