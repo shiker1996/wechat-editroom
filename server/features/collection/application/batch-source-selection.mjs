@@ -7,13 +7,14 @@ export const BATCH_SOURCE_GROUPS = Object.freeze([
   Object.freeze({ id: 'wechat', label: '微信公众号', sourceTypes: Object.freeze(['wechat']) }),
   Object.freeze({ id: 'github', label: 'GitHub', sourceTypes: Object.freeze(['github']) }),
   Object.freeze({ id: 'github-ai', label: 'GitHub AI 兴趣发现', sourceTypes: Object.freeze(['github-ai']) }),
+  Object.freeze({ id: 'weibo-hot', label: '微博热搜', sourceTypes: Object.freeze(['weibo-hot']) }),
 ]);
 
 function sourceBelongsToGroup(source, group) {
   if (group.id === 'rsshub') {
     // Keep the compatibility bucket for existing custom/direct collectors,
     // but do not hide dedicated X/WeChat collectors inside RSSHub.
-    return !['reddit', 'github', 'github-ai', 'x', 'wechat', 'paper'].includes(source.source_type);
+    return !['reddit', 'github', 'github-ai', 'x', 'wechat', 'paper', 'weibo-hot'].includes(source.source_type);
   }
   return group.sourceTypes.includes(source.source_type);
 }
@@ -22,7 +23,7 @@ export function describeBatchSourceGroups(sources = [], options = {}) {
   const enabled = sources.filter((source) => source?.enabled !== false && source?.dismissed !== true);
   return BATCH_SOURCE_GROUPS.map((group) => {
     const matching = enabled.filter((source) => sourceBelongsToGroup(source, group));
-    const runtimeBlocked = group.id === 'rsshub' && options.rsshubReady === false && matching.length > 0;
+    const runtimeBlocked = (group.id === 'rsshub' || group.id === 'weibo-hot') && options.rsshubReady === false && matching.length > 0;
     return {
       id: group.id,
       label: group.label,

@@ -34,6 +34,13 @@
 - 来源行默认折叠设置，展开可查看下次采集、最近结果和自适应统计。内置 HN 与外部推送来源也显示在列表中，推送来源不支持主动抓取。
 - 单源刷新或后台调度将新增素材写入雷达并进入自动归组与评估队列。用户在雷达选定事件后可创建创作记录。详见[热点雷达](radar.md)。
 
+## 微博热搜博文补全
+
+- 内置采集插件 `weibo-hot-collector`（`plugins/weibo-hot/`）由“采集源 → 微博热搜博文”创建，按来源配置取热搜词并串行请求本机 RSSHub 的关键词路由，最终仍返回标准博文 `items`，不另建热点或候选表。
+- 每轮只取前 N 个热搜词、每词最多保留 K 篇、总条数有上限；关键词有跨任务冷却，同词在冷却内跳过。请求前按 `intervalMs` 串行等待。
+- 鉴权失效、限流或冷却错误会立即停止本轮并写入全局冷却；已有部分结果时保留已取回的条目。状态位于 `data/plugin-runtime/weibo-hot-collector/state.json`，不写入数据库。微博博文是用户公开表述，继续由既有研究和事实门禁处理。
+- 相关实现：`plugins/weibo-hot/collector.mjs`、`plugins/weibo-hot/adapter.mjs`、`plugins/weibo-hot/manifest.json`、`server/features/collection/application/source-service.mjs`、`server/features/collection/application/batch-source-selection.mjs`、`server/features/collection/application/collection-job-manager.mjs`。
+
 ## 失败处理与数据记录
 
 - 单个来源失败不阻断同创作记录其他来源；失败通过来源运行记录和 `pipeline_failures` 保留。
@@ -51,7 +58,7 @@
 ## 产物与验证
 
 - 产物：`collection_sources`、`subscription_runs`、`pipeline_failures` 与创作记录候选。
-- 相关测试：`test/feed.test.mjs`、`test/rsshub.test.mjs`、`test/github-api.test.mjs`、`test/github-discovery.test.mjs`、`test/collector-contracts.test.mjs`、`test/collection-run-trace.test.mjs`、`test/subscriptions.test.mjs`。
+- 相关测试：`test/feed.test.mjs`、`test/rsshub.test.mjs`、`test/github-api.test.mjs`、`test/github-discovery.test.mjs`、`test/weibo-hot.test.mjs`、`test/collector-contracts.test.mjs`、`test/collection-run-trace.test.mjs`、`test/subscriptions.test.mjs`。
 
 ## 变更触点
 

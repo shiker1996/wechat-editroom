@@ -19,6 +19,7 @@ test('全部内置插件可作为不携带其他源码的第三方包独立校�
   assert.equal(packages.length,pluginDirectories.length);
   assert.ok(packages.some(({manifest})=>manifest.id==='wechat-account-collector'));
   assert.ok(packages.some(({manifest})=>manifest.id==='x-search-collector'));
+  assert.ok(packages.some(({manifest})=>manifest.id==='weibo-hot-collector'));
   for(const item of packages){
     const files=fs.readdirSync(item.directory);
     assert.equal(files.includes('manifest.json'),true);

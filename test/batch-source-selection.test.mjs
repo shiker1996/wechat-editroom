@@ -16,6 +16,7 @@ test('批次采集能力只把已启用的来源类型标记为可执行', () =>
     ['wechat', false, 0],
     ['github', false, 0],
     ['github-ai', false, 0],
+    ['weibo-hot', false, 0],
   ]);
 });
 
@@ -53,4 +54,18 @@ test('RSSHub 未安装时不会把已有 RSSHub 来源放进批次', () => {
   ], { rsshubReady: false, rsshubReason: '尚未安装 RSSHub' });
   assert.deepEqual(result.selected, []);
   assert.equal(result.available.find((item) => item.id === 'rsshub')?.reason, '尚未安装 RSSHub');
+});
+
+test('微博热搜博文来源进入独立批次组，并同样依赖 RSSHub', () => {
+  const sources = [
+    { source_type: 'rsshub', enabled: true },
+    { source_type: 'weibo-hot', enabled: true },
+  ];
+  const result = selectBatchSourceGroups(['rsshub', 'weibo-hot'], sources);
+  assert.deepEqual(result.selected, ['rsshub', 'weibo-hot']);
+  assert.equal(result.available.find((item) => item.id === 'rsshub')?.enabledSourceCount, 1);
+  assert.equal(result.available.find((item) => item.id === 'weibo-hot')?.enabledSourceCount, 1);
+  const blocked = selectBatchSourceGroups(['weibo-hot'], sources, { rsshubReady: false, rsshubReason: 'RSSHub 不可用' });
+  assert.deepEqual(blocked.selected, []);
+  assert.equal(blocked.available.find((item) => item.id === 'weibo-hot')?.reason, 'RSSHub 不可用');
 });
