@@ -3,12 +3,13 @@ import { request } from "../core/http.js";
 import { streamChat } from "../core/stream-chat.js";
 import { escapeHtml, toast, providerOptions, confirmAction } from "../core/ui.js";
 import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
-import { candidateMode, cardBlockEditorHtml, cardBlockTypeOptions, isCustomOutput, isEventOutput, isStructuredCardBlockType, socialFactsHtml, socialScoreView } from "./social-editor-model.js";
+import { candidateMode, cardBlockEditorHtml, cardBlockTypeOptions, isCustomOutput, isEventOutput, isStructuredCardBlockType, repositoryVerificationLoadingHtml, socialFactsHtml, socialRepositoryLinkItems, socialScoreView } from "./social-editor-model.js";
 import { createSocialDeliveryView } from "../core/social-delivery-view.js";
 
 let selectedId = null;
 let delivery=null;let deliveryIndex=0;let proofTab='copy';
 const socialDeliveryView=createSocialDeliveryView({root:document.getElementById('social-delivery'),toast});
+let currentRepositoryLinks=[];
 let selectedContentType='repository';
 let selectedChannelMode='wechat';
 let selectedCompositionMode='smart';
@@ -82,7 +83,7 @@ function syncStoryboardActionLabels() {
   const generate=document.getElementById('analyze-card-editorial');
   if(inspect){
     inspect.hidden=selectedContentType!=='repository';
-    inspect.textContent='分析仓库';
+    syncRepositoryInspectLabel();
   }
   if(generate){
     generate.disabled=false;
@@ -233,7 +234,75 @@ function renderGate(gate) {
 }
 
 function renderFacts(facts,eventAnalysis) {
-  document.getElementById("repository-facts").innerHTML=socialFactsHtml({contentType:selectedContentType,channelMode:selectedChannelMode,facts,eventAnalysis});
+  document.getElementById("repository-facts").innerHTML=socialFactsHtml({contentType:selectedContentType,channelMode:selectedChannelMode,facts,eventAnalysis,repositoryLinks:selectedContentType==='repository'?currentRepositoryLinks:[]});
+}
+
+function renderRepositoryLinks(data) {
+  const container=document.getElementById("social-repository-links");
+  if(!container)return;
+  const items=socialRepositoryLinkItems({candidate:data.candidate,facts:data.facts,contentType:selectedContentType});
+  currentRepositoryLinks=items;
+  const aggregated=items.length>1;
+  container.className=`social-repository-links ${aggregated?'is-aggregate':'is-single'}`;
+  container.replaceChildren();
+  if(!items.length){
+    const empty=document.createElement("span");
+    empty.className="social-repository-empty";
+    empty.textContent=selectedContentType==='event'?'尚无事件来源':selectedContentType==='custom'?'自定义图文 · 无外部来源':'尚无仓库地址';
+    container.append(empty);
+    syncRepositoryInspectLabel();
+    return;
+  }
+  if(aggregated){
+    const count=document.createElement("span");
+    count.className="social-repository-count";
+    count.textContent=`多仓库聚合 · ${items.length} 个 GitHub 仓库`;
+    container.append(count);
+  }
+  const list=document.createElement("div");
+  list.className="social-repository-link-list";
+  for(const item of items){
+    const link=document.createElement("a");
+    link.href=item.url;link.target="_blank";link.rel="noreferrer";
+    link.title=item.url;
+    if(aggregated){
+      const label=String(item.label||'').replace(/^https?:\/\/github\.com\//i,'');
+      const separator=label.indexOf('/');
+      if(separator>0){
+        const owner=document.createElement("span");owner.className="social-repository-link-owner";owner.textContent=`${label.slice(0,separator)}/`;
+        const group=document.createElement("span");group.className="social-repository-link-name";
+        const repo=document.createElement("span");repo.className="social-repository-link-repo";repo.textContent=label.slice(separator+1);
+        const arrow=document.createElement("span");arrow.className="social-repository-link-arrow";arrow.setAttribute("aria-hidden","true");arrow.textContent="↗";
+        group.append(repo,arrow);link.append(owner,group);
+      }else{
+        const group=document.createElement("span");group.className="social-repository-link-name";group.textContent=label;
+        const arrow=document.createElement("span");arrow.className="social-repository-link-arrow";arrow.setAttribute("aria-hidden","true");arrow.textContent="↗";
+        group.append(arrow);link.append(group);
+      }
+      link.setAttribute("aria-label",`${item.label}，在新窗口打开 GitHub 仓库`);
+    }else{link.textContent=item.label;}
+    list.append(link);
+  }
+  container.append(list);
+  syncRepositoryInspectLabel();
+}
+
+function syncRepositoryInspectLabel({busy=false}={}) {
+  const inspect=document.getElementById("inspect-repository");
+  if(!inspect)return;
+  const count=currentRepositoryLinks.length;
+  const aggregated=selectedContentType==='repository'&&count>1;
+  if(busy){inspect.textContent=aggregated?`正在核验 ${count} 个仓库…`:'正在分析 README…';return;}
+  inspect.textContent=aggregated?`核验 ${count} 个仓库`:'分析仓库';
+}
+
+function syncRepositoryFactsDescription(){
+  const description=document.getElementById("social-facts-description");
+  if(!description)return;
+  const count=currentRepositoryLinks.length;
+  description.textContent=selectedContentType==='repository'&&count>1
+    ?`已收集 ${count} 个仓库的简介、能力、许可与版本；分别核验后再规划故事板。`
+    :'先确认事实和素材边界，再让 AI 规划页面。';
 }
 
 function renderScore(score) {
@@ -309,16 +378,17 @@ export async function openSocialEditor(id) {
   selectedCompositionMode=data.editorial?.composition_mode||'template';
   document.getElementById("social-editor-empty").hidden=true; document.getElementById("social-editor-fields").hidden=false;
   document.getElementById("social-editor-code").textContent=data.candidate.candidate_id; document.getElementById("social-editor-title").textContent=data.candidate.hotspot_title;
-  const link=document.getElementById("social-repository-link"); const url=data.candidate.url||data.facts?.source_url||''; link.href=url;link.textContent=url||(selectedContentType==='event'?'尚无事件来源':selectedContentType==='custom'?'自定义图文 · 无外部来源':'尚无仓库地址');
+  renderRepositoryLinks(data);
   document.querySelectorAll(".social-editor-candidate").forEach((item)=>item.classList.toggle("active",Number(item.dataset.socialCandidate)===selectedId));
   document.querySelector('.social-editor-candidate.active')?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'});updateSocialTabControls();
   document.getElementById('social-facts-kicker').textContent=selectedContentType==='event'?'EVENT FACT BASE':selectedContentType==='custom'?'CUSTOM FACT BASE':'REPOSITORY FACTS';
   document.getElementById('social-facts-title').textContent=selectedContentType==='event'?'事件事实基座':selectedContentType==='custom'?`自定义事实基座（${selectedChannelMode==='xiaohongshu'?'小红书':'公众号'}）`:'仓库事实基座';
+  syncRepositoryFactsDescription();
   const channelPicker=document.getElementById('social-channel')?.closest('label');
   const factsActions=document.getElementById('social-facts-title')?.closest('.workspace-head')?.querySelector(':scope>div:last-child');
   if(channelPicker&&factsActions&&!factsActions.contains(channelPicker))factsActions.prepend(channelPicker);
   const inspect=document.getElementById('inspect-repository'),reanalyze=document.getElementById('analyze-card-editorial');
-  inspect.textContent='分析仓库';
+  syncRepositoryInspectLabel();
   reanalyze.textContent=data.editorial?.card_plan_json?.length?'重新生成故事板':'生成故事板';
   reanalyze.hidden=false;
   renderFacts(data.facts,data.eventAnalysis);renderScore(data.score);currentFactIndex=data.factIndex||null;currentContentPlanAdjustments=data.contentPlanAdjustments||null;currentLayoutReportPages=Array.isArray(data.layoutReport?.pages)?data.layoutReport.pages:[];renderCardPlan(data.editorial?.card_plan_json,data.layoutDecisions,currentLayoutReportPages,null,null);renderStoryboardStructureState(data.structureState);renderGate(data.gate);await loadVisualParadigms(selectedId);
@@ -376,17 +446,20 @@ function renderStoryboardLoading(message){
 async function inspectRepository(){
   if(!selectedId||selectedContentType!=='repository')return;
   const candidateId=selectedId;const inspectButton=document.getElementById('inspect-repository');const analyzeButton=document.getElementById('analyze-card-editorial');
-  const factsPanel=document.getElementById('repository-facts');const original=inspectButton.textContent;
-  inspectButton.disabled=true;analyzeButton.disabled=true;inspectButton.textContent='正在分析 README…';
-  if(factsPanel)factsPanel.innerHTML='<div class="storyboard-loading" role="status">正在分析仓库并刷新事实基座…</div>';
+  const factsPanel=document.getElementById('repository-facts');
+  const links=currentRepositoryLinks.map((item)=>({...item}));
+  const aggregated=links.length>1;
+  inspectButton.disabled=true;analyzeButton.disabled=true;syncRepositoryInspectLabel({busy:true});
+  if(factsPanel)factsPanel.innerHTML=aggregated?repositoryVerificationLoadingHtml(links):'<div class="storyboard-loading" role="status">正在分析仓库并刷新事实基座…</div>';
   try{
     const data=await request(`/api/candidates/${candidateId}/repository/inspect`,{method:'POST',body:'{}'});
     if(candidateId===selectedId){
       renderFacts(data.facts);renderScore(data.score);renderGate(data.gate);
-      toast('仓库事实已更新，请点击“生成故事板”');
+      if(aggregated)toast(`${links.length} 个仓库的事实已分别核验，请点击“生成故事板”`);
+      else toast('仓库事实已更新，请点击“生成故事板”');
     }
   }catch(error){toast(error.message,'error');}
-  finally{inspectButton.disabled=false;analyzeButton.disabled=false;inspectButton.textContent=original;syncStoryboardActionLabels();}
+  finally{inspectButton.disabled=false;analyzeButton.disabled=false;syncRepositoryInspectLabel();syncStoryboardActionLabels();}
 }
 
 async function runStoryboard(){
@@ -879,27 +952,39 @@ function bindRepositorySocialForm(){
   const hint=document.getElementById('repository-social-hint');
   const submit=document.getElementById('repository-social-submit');
   if(!toggle||!panel||!input||!hint||!submit)return;
-  const DEFAULT_HINT='粘贴 GitHub 仓库地址，核验与故事板流程与自动候选一致';
+  const DEFAULT_HINT='粘贴一个或多个 GitHub 仓库地址；核验与故事板流程与自动候选一致';
   let channel='wechat';
   const parseRepo=(value)=>{
     try{
       const url=new URL(String(value||'').trim());
       if(url.hostname.toLowerCase()!=='github.com')return null;
-      const [owner,repo]=url.pathname.split('/').filter(Boolean);
+      const parts=url.pathname.split('/').filter(Boolean);
+      if(parts.length!==2)return null;
+      const [owner,repo]=parts;
       if(!owner||!repo)return null;
       return `${owner}/${repo.replace(/\.git$/i,'')}`;
     }catch{return null;}
   };
+  const splitRepos=(value)=>String(value||'').trim().split(/[\s,，;；、]+/u).filter(Boolean);
+  const parseRepos=(value)=>{
+    const repos=splitRepos(value).map(parseRepo);
+    return { repos, unique:[...new Set(repos.filter(Boolean))], valid:repos.length>0&&repos.every(Boolean)&&new Set(repos).size===repos.length };
+  };
   const validate=()=>{
     const raw=input.value.trim();
-    const repo=parseRepo(raw);
-    input.classList.toggle('invalid',Boolean(raw)&&!repo);
-    submit.disabled=!repo;
+    const { repos, unique, valid }=parseRepos(raw);
+    input.classList.toggle('invalid',Boolean(raw)&&!valid);
+    submit.disabled=!valid;
     hint.className='repository-quickadd-hint';
     if(!raw)hint.textContent=DEFAULT_HINT;
-    else if(repo){hint.textContent=`✓ 将添加仓库 ${repo}`;hint.classList.add('ok');}
-    else{hint.textContent='地址格式应为 https://github.com/owner/repo';hint.classList.add('error');}
-    return repo;
+    else if(valid){
+      hint.textContent=unique.length>1?`✓ 将聚合 ${unique.length} 个仓库：${unique.join(' · ')}`:`✓ 将添加仓库 ${unique[0]}`;
+      hint.classList.add('ok');
+    }else if(repos.some((repo)=>!repo)){
+      hint.textContent='地址格式应为 https://github.com/owner/repo；多个仓库用逗号或空格分隔';
+      hint.classList.add('error');
+    }else{hint.textContent='请去掉重复的仓库地址';hint.classList.add('error');}
+    return valid?unique:null;
   };
   const close=()=>{panel.hidden=true;input.value='';validate();toggle.focus();};
   toggle.addEventListener('click',()=>{
@@ -921,7 +1006,7 @@ function bindRepositorySocialForm(){
   submit.addEventListener('click',async()=>{
     const batch=state.batches.find((item)=>item.id===state.activeBatchId);
     if(!batch){toast('请先选择记录');return;}
-    const repo=validate();if(!repo)return;
+    const repos=validate();if(!repos)return;
     submit.disabled=true;submit.textContent='正在添加…';
     try{
       const data=await request(`/api/batches/${encodeURIComponent(batch.id)}/repository-candidates`,{method:'POST',body:JSON.stringify({url:input.value.trim(),channel})});
@@ -933,7 +1018,7 @@ function bindRepositorySocialForm(){
       hint.textContent=error.message;hint.className='repository-quickadd-hint error';
       toast(error.message, "error");
     }
-    finally{submit.disabled=!parseRepo(input.value.trim());submit.textContent='添加';}
+    finally{submit.disabled=!validate();submit.textContent='添加';}
   });
 }
 bindRepositorySocialForm();

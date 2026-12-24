@@ -1,10 +1,16 @@
+import { candidateRepositoryUrls, repositoryFactsList } from './repository-facts.mjs';
+
 export function evaluateCardGate(candidate, factSheet, editorial) {
-  const fact=factSheet?.data||factSheet||{}; const checks=[
-    {key:'repository',label:'仓库地址已确认',ok:Boolean(fact.sourceUrl)},
-    {key:'capabilities',label:'核心能力有来源支持',ok:(fact.coreCapabilities||[]).length>0},
-    {key:'installation',label:'安装入口已核验或限制已说明',ok:(fact.installation||[]).length>0||Boolean(editorial?.must_disclose?.trim())},
-    {key:'license',label:'LICENSE 已确认或明确标记未知',ok:Boolean(fact.license?.type)},
-    {key:'maturity',label:'项目成熟度已确认',ok:Boolean(fact.maturity)},
+  const fact=factSheet?.data||factSheet||{};
+  const repositories=repositoryFactsList(fact);
+  const expectedUrls=candidateRepositoryUrls(candidate);
+  const inspectedUrls=new Set(repositories.map((item)=>String(item.sourceUrl||'').trim()).filter(Boolean));
+  const checks=[
+    {key:'repository',label:'仓库地址已确认',ok:repositories.length>0&&repositories.every((item)=>Boolean(item.sourceUrl))&&(expectedUrls.length===0||expectedUrls.every((url)=>inspectedUrls.has(url)))},
+    {key:'capabilities',label:'核心能力有来源支持',ok:repositories.length>0&&repositories.every((item)=>Array.isArray(item.coreCapabilities)&&item.coreCapabilities.length>0)},
+    {key:'installation',label:'安装入口已核验或限制已说明',ok:(repositories.length>0&&repositories.every((item)=>Array.isArray(item.installation)&&item.installation.length>0))||Boolean(editorial?.must_disclose?.trim())},
+    {key:'license',label:'LICENSE 已确认或明确标记未知',ok:repositories.length>0&&repositories.every((item)=>Boolean(item.license?.type))},
+    {key:'maturity',label:'项目成熟度已确认',ok:repositories.length>0&&repositories.every((item)=>Boolean(item.maturity))},
     {key:'boundaries',label:'权限、网络和限制边界已说明',ok:Boolean(editorial?.must_disclose?.trim())},
     {key:'claims',label:'禁止表达已填写',ok:Boolean(editorial?.forbidden_claims?.trim())},
     {key:'pages',label:'可规划至少 4 页卡片',ok:Number(editorial?.recommended_pages||0)>=4},

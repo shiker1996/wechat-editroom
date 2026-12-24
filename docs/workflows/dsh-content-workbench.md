@@ -52,7 +52,7 @@ DSH Agent 可通过只读 MCP 工具 `jianzi_calendar_list` 查询 `/api/calenda
 
 MCP 工具定义与执行器以 `scripts/agent-integration/tools.mjs` 和 `scripts/agent-integration/client.mjs` 为源；插件打包前由 `agent-integrations/dsh-workbench/build.mjs` 复制到 `shared/`。当前路径使用 DSH 官方 `uiWorkspace` 与 Client Slots，不依赖 `desktopWorkbenches`，客户端插件也不会直接请求见字 API。
 
-仓库型工具图文使用 `jianzi_candidate_repository_inspect` 调用既有 `POST /api/candidates/:id/repository/inspect`；服务端从候选解析仓库地址，核验并保存仓库事实基座和清单产物。该调用必须发生在故事板生成/更新前。事件型图文使用事件事实卡，自定义图文使用自定义事实基座，不执行仓库核验。
+仓库型工具图文使用 `jianzi_candidate_repository_inspect` 调用既有 `POST /api/candidates/:id/repository/inspect`；服务端从候选的主 URL、关联 hotspot/material/source 解析所有唯一 GitHub 仓库根地址，逐一核验后聚合保存为一份仓库事实基座（`data.repositories[]`、`repositoryCount`、`sourceUrls`）及清单产物；任一仓库核验失败则整次刷新失败，不用部分结果通过门禁。故事板与配套文案必须看到全部已核验仓库，门禁要求所有候选仓库均已覆盖且各自具备能力、许可、成熟度与安装入口或已披露的安装限制。该调用必须发生在故事板生成/更新前。手动“添加仓库图文”可粘贴多个 GitHub 仓库地址（逗号、空格或分号分隔）创建聚合候选。事件型图文使用事件事实卡，自定义图文使用自定义事实基座，不执行仓库核验。
 
 ## 打包与交付
 

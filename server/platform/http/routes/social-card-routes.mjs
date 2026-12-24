@@ -1,6 +1,7 @@
 import { editorialPlan, visualBrief } from '../../../features/social-cards/application/social-visual-editorial.mjs';
 import { bindGenerationSnapshot, bindPipelineHarnessGateway, createRequestHarnessGateway, prepareSkillRun, resolveSkillToolPolicy } from '../../skills/pipeline-runtime.mjs';
 import { SOCIAL_CARD_BEAUTIFY_HTML, SOCIAL_CARD_BEAUTIFY_OUTPUT, aiVisualPageCountPolicy, auditSocialCardHtmlFit, reviewSocialDelivery, repairCss, buildSocialCardFactEnvelope, buildSocialCardStoryboardSystemPrompt, enrichEventAnalysis, eventGroupsForCandidate, socialStoryboardSkillForMaterialType, toLegacySocialCardPromptInput, validateAiVisualScreenshotSet, validateSocialCardCopy } from '../../../features/social-cards/index.mjs';
+import { candidateRepositoryUrls, inspectCandidateRepositories, repositoryReadmesMarkdown } from '../../../features/social-cards/index.mjs';
 import { listSocialCardStageSkillSlots, resolveSocialCardStageSkills } from '../../skills/entry-routing.mjs';
 import { requestGitHubJson } from '../../plugin-sdk/github-client.mjs';
 import { pipeFile } from '../route-helpers.mjs';
@@ -266,7 +267,7 @@ export async function handleSocialCardRoutes(context) {
       const file=path.join(workspace.dir,'repository-fact-sheet.json');
       if (fs.existsSync(file)) {
         const fact=JSON.parse(fs.readFileSync(file,'utf8'));
-        material=fact.readme?.markdown || '';
+        material=repositoryReadmesMarkdown(fact);
       } else {
         const file=path.join(workspace.dir,'fact-sheet.md');
         if (fs.existsSync(file)) material=fs.readFileSync(file,'utf8');
@@ -550,10 +551,11 @@ export async function handleSocialCardRoutes(context) {
     if(!candidate)return json(response,404,{error:'候选不存在'});
     if(eventBackedContentType(socialContentType(candidate)))return json(response,409,{error:'事件图文使用事件事实基座，不执行仓库核验'});
     if(socialContentType(candidate)==='custom')return json(response,409,{error:'自定义图文使用自定义事实基座，不执行仓库核验'});
-    const sourceUrl=candidateRepositoryUrl(candidate); if(!sourceUrl)return json(response,409,{error:'该候选没有可核验的 GitHub 仓库地址'});
+    const sourceUrls=candidateRepositoryUrls(candidate); if(!sourceUrls.length)return json(response,409,{error:'该候选没有可核验的 GitHub 仓库地址'});
     try {
       const toolPolicy=await resolveSkillToolPolicy({workspaceRoot:root,skillId:'xiaohongshu-article-generator'});
-      const fact=await inspectRepository(sourceUrl,{requestGitHubJson,workspaceRoot:root,cacheDir:path.join(root,'data','github-cache'),toolContext:{store,batchId:candidate.batch_id,candidateId:candidate.id,skillId:'xiaohongshu-article-generator',allowedCapabilities:toolPolicy.allowedCapabilities}}); const saved=store.saveRepositoryFactSheet(candidate.id,{repository:fact.repository,sourceUrl:fact.sourceUrl,status:'ok',data:fact,checkedAt:fact.stars.checkedAt});
+      const fact=await inspectCandidateRepositories({candidate,inspectRepository,options:{requestGitHubJson,workspaceRoot:root,cacheDir:path.join(root,'data','github-cache'),toolContext:{store,batchId:candidate.batch_id,candidateId:candidate.id,skillId:'xiaohongshu-article-generator',allowedCapabilities:toolPolicy.allowedCapabilities}}});
+      const saved=store.saveRepositoryFactSheet(candidate.id,{repository:fact.repository,sourceUrl:fact.sourceUrl||sourceUrls[0],status:'ok',data:fact,checkedAt:fact.checkedAt||fact.stars?.checkedAt||new Date().toISOString()});
       const score=store.getSocialScore(candidate.id);
       const batch=store.getBatch(candidate.batch_id); const dir=socialCardWorkdir(batch,candidate); const jsonPath=path.join(dir,'repository-fact-sheet.json'); const mdPath=path.join(dir,'fact-sheet.md');
       const jsonFile=writeUtf8(jsonPath,JSON.stringify(fact,null,2)); const mdFile=writeUtf8(mdPath,repositoryFactMarkdown(fact));
@@ -561,7 +563,7 @@ export async function handleSocialCardRoutes(context) {
       store.upsertArtifact({batchId:batch.id,kind:'图文事实清单',name:path.basename(mdPath),path:mdPath,...mdFile});
       const editorial=store.getCardEditorial(candidate.id); return json(response,200,{facts:saved,score,gate:evaluateCardGate(candidate,saved,editorial)});
     } catch(error) {
-      store.saveRepositoryFactSheet(candidate.id,{sourceUrl,status:'failed',data:{},error:error.message,checkedAt:new Date().toISOString()});
+      store.saveRepositoryFactSheet(candidate.id,{sourceUrl:sourceUrls[0]||'',status:'failed',data:{},error:error.message,checkedAt:new Date().toISOString()});
       return json(response,502,{error:`仓库核验失败：${error.message}`});
     }
   }

@@ -180,8 +180,8 @@ test('迁移后的故事板提示词保持六种入口和渠道组合的语义�
     custom:'custom-card-storyboard',
   };
   const snapshots={
-    'repository/wechat':'70ae96a2cb8d2d16caa98407fee22a214ddebd236068939a591fa49c227e77ce',
-    'repository/xiaohongshu':'01f7005928f81255add4fb69219e96f01ce13e98fda2a4bbfcb59f22dffe9c6b',
+    'repository/wechat':'cf765b9124348a2344e0a9b8c731434f80910ee85e4200f8b1d9786c739a064e',
+    'repository/xiaohongshu':'a03e649aaca8245a5c2f74bd4135d6d217c2150a90dd7d7d1710b654b647d520',
     'event/wechat':'fc1742075e09bdaec184ba1e6c9890ee199ee6a459df04f58301d887d8ea313a',
     'event/xiaohongshu':'f0c405ad0f21744e3fcbd379e96fdf2ac1e404dea94bd9bc634aa12c403b112a',
     'custom/wechat':'f03e003da3c8da68eb462c8a854772589316a2590a477aa8098f38fdb2363a34',
