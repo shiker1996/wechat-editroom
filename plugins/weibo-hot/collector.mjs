@@ -76,13 +76,57 @@ function decodeEntities(value) {
         });
 }
 
+function tagNameOf(content) {
+    let index = 0;
+    while (index < content.length && (content[index] === '/' || /\s/.test(content[index]))) index += 1;
+    const start = index;
+    while (index < content.length && /[A-Za-z0-9]/.test(content[index])) index += 1;
+    return content.slice(start, index).toLowerCase();
+}
+
+function afterBlockEnd(input, start, name) {
+    const lower = input.toLowerCase();
+    const token = `</${name}`;
+    let from = start;
+    while (from < input.length) {
+        const at = lower.indexOf(token, from);
+        if (at < 0) return input.length;
+        let cursor = at + token.length;
+        while (cursor < input.length && /\s/.test(input[cursor])) cursor += 1;
+        if (input[cursor] === '>') return cursor + 1;
+        from = at + token.length;
+    }
+    return input.length;
+}
+
+function stripHtml(value) {
+    const input = String(value ?? '');
+    const blockClosers = new Set(['p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+    let output = '';
+    let index = 0;
+    while (index < input.length) {
+        const tagStart = input.indexOf('<', index);
+        if (tagStart < 0) return `${output}${input.slice(index)}`;
+        output += input.slice(index, tagStart);
+        const tagEnd = input.indexOf('>', tagStart + 1);
+        if (tagEnd < 0) return `${output}${input.slice(tagStart)}`;
+        const content = input.slice(tagStart + 1, tagEnd).trim();
+        const name = tagNameOf(content);
+        if (!content.startsWith('/') && (name === 'script' || name === 'style')) {
+            output += ' ';
+            index = afterBlockEnd(input, tagEnd + 1, name);
+            continue;
+        }
+        if (name === 'br') output += '\n';
+        else if (content.startsWith('/') && blockClosers.has(name)) output += '\n';
+        else output += ' ';
+        index = tagEnd + 1;
+    }
+    return output;
+}
+
 function plainText(value) {
-    return decodeEntities(String(value ?? '')
-        .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
-        .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
-        .replace(/<[^>]+>/g, ' '))
+    return decodeEntities(stripHtml(String(value ?? '')))
         .replace(/[ \t\f\v]+/g, ' ')
         .replace(/ *\n */g, '\n')
         .replace(/\n{3,}/g, '\n\n')

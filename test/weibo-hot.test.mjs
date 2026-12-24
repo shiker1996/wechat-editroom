@@ -104,7 +104,7 @@ test('微博热搜配置和关键词清洗会使用安全默认值', () => {
 
 test('按热搜词串行取博文，并限制每词数量、总数量和去重', async (t) => {
     const { stateFile } = tempState(t);
-    const a = post('AAA', '作者甲: 第一条 #热搜一#', '<p>第一条 <b>正文</b> &amp; 更多</p>', '作者甲');
+    const a = post('AAA', '作者甲: 第一条 #热搜一#', '<p>第一条 <b>正文</b> &amp; 更多</p><script>bad()</script><style>.x{}</style>', '作者甲');
     const b = post('BBB', '作者乙: 第二条 #热搜一#', '第二条正文', '作者乙');
     const c = post('CCC', '作者丙: 第三条 #热搜二#', '第三条正文', '作者丙');
     const d = post('DDD', '第四条', '不应入选', '作者丁');
