@@ -831,7 +831,7 @@
 .research-flow-lanes { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .research-flow-lane { display: grid; grid-template-columns: minmax(0, 1.25fr) 16px minmax(0, 1fr) 16px minmax(0, 1.15fr) 16px minmax(0, 1.15fr); align-items: stretch; min-width: 0; }
 .research-flow-arrow { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; opacity: .65; }
-.research-flow-node { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding: 8px 9px; border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 7px; background: var(--surface); font-size: 11px; line-height: 1.45; }
+.research-flow-node { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding: 8px 9px; border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: 7px; background: var(--surface); font-size: 11px; line-height: 1.45; }
 .research-flow-node-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .02em; }
 .research-flow-node b { font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .research-flow-node small { display: block; color: var(--muted); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -841,7 +841,7 @@
 .research-flow-node.is-baseline { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 7%, var(--surface)); }
 .research-flow-node.is-out { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 7%, var(--surface)); }
 .research-flow-node.is-blocked, .research-flow-node.is-missing { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 10%, var(--surface)); }
-.research-flow-node.is-pending { border-left-color: var(--muted); background: var(--surface-subtle); opacity: .84; }
+.research-flow-node.is-pending { border-left-color: var(--line-strong); background: var(--surface-subtle); opacity: .84; }
 .research-flow-empty { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 46px; padding: 9px 12px; border: 1px dashed var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 11px; line-height: 1.5; }
 .research-flow-empty b { color: var(--ink); font-size: 12px; }
 .research-flow-foot { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
