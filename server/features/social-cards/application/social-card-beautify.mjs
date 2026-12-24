@@ -19,6 +19,7 @@ import { generateSocialCardDesignScheme } from './social-card-design-scheme.mjs'
 import { auditSocialCardHtmlGroup } from './social-card-visual-audit.mjs';
 import { contentTypeForSocialRoute, socialStoryboardClassForMaterialType } from '../domain/social-routing.mjs';
 import { resolveSocialCardParadigmSelection } from '../../../shared/domain/social-card-visual-paradigms.mjs';
+import { repositoryReadmesMarkdown } from '../domain/repository-facts.mjs';
 
 
 export const SOCIAL_CARD_BEAUTIFY_HTML = 'ai-beautified.html';
@@ -734,7 +735,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   const aiVisualPlan = buildAiVisualCardPlan(sourcePlan);
   const rawFacts = fs.readFileSync(path.join(workdir,factFile),'utf8');
   let material = rawFacts;
-  try { const facts = JSON.parse(rawFacts); material = facts.readme?.markdown || facts.readme || rawFacts; } catch { /* Markdown fact sheet */ }
+  try { const facts = JSON.parse(rawFacts); material = repositoryReadmesMarkdown(facts) || facts.readme?.markdown || facts.readme || rawFacts; } catch { /* Markdown fact sheet */ }
   aiVisualPlan.readingPlan = editorialPlan(editorialPages,typeof material === 'string' ? material : JSON.stringify(material));
   writeFile(aiVisualPlanPath, JSON.stringify(aiVisualPlan, null, 2));
   const htmlPath = path.join(workdir, SOCIAL_CARD_BEAUTIFY_HTML);

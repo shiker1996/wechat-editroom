@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildSocialCardTemplateCapabilityPrompt } from '../rendering/social-card-template-resolver.mjs';
 import { SOCIAL_CARD_RENDERER_BLOCK_TYPES } from '../rendering/social-card-template-registry.mjs';
+import { repositoryFactsPromptPayload } from '../domain/repository-facts.mjs';
 
 export const SOCIAL_CARD_STORYBOARD_CONTRACTS = Object.freeze({
   factBase:'social_card_fact_base',
@@ -39,7 +40,9 @@ export function buildSocialCardFactEnvelope({
   const channel=channelMode==='xiaohongshu'?'xiaohongshu':'wechat';
   const payload=normalizedType==='event'
     ? { ...(eventAnalysis?.factBase || {}), eventSummary:eventAnalysis?.eventSummary || '', sources:eventAnalysis?.sources || [], sourceAudit:eventAnalysis?.sourceAudit || {}, ...(facts || {}) }
-    : facts;
+    : normalizedType==='repository'
+      ? repositoryFactsPromptPayload(facts)
+      : facts;
   return {
     schemaVersion:1,
     contract:SOCIAL_CARD_STORYBOARD_CONTRACTS.factBase,

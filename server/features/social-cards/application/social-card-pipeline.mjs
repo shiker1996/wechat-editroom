@@ -32,6 +32,7 @@ import { socialCardPageBudget, socialCardPageBudgetMessage } from '../rendering/
 import { acceptSoftDensityOnlyLayoutReport, adaptiveContentPageIndexes, buildSocialCardPlannerFactScope, buildSocialCardPlannerPageScope, layoutAuditPageSummary, softDensityPageIndexes, templateAuditFailurePayload, validateSocialCardDelivery } from '../rendering/social-card-pipeline-contracts.mjs';
 import { contentTypeForSocialRoute, socialStoryboardClassForMaterialType, socialStoryboardSkillForMaterialType } from '../domain/social-routing.mjs';
 import { formatSocialCardCopyArtifact, generateSocialCardCopy } from './social-card-copy.mjs';
+import { repositoryFactsPromptPayload } from '../domain/repository-facts.mjs';
 // 交付门禁继续报告“配套文案话题标签不足”，实现已下沉到渲染契约模块。
 import { summarizeSocialTemplateRun, summarizeSocialCardPageRoles } from '../rendering/social-card-template-metrics.mjs';
 import { cleanCardPlanJson, renderStoryboardHtml } from '../rendering/presentation.mjs';
@@ -304,7 +305,11 @@ export async function runSocialCardPipeline({ gateway, store, batchId, candidate
   if (!fs.existsSync(factPath)) throw new Error(contentType==='event'?'事件事实清单不存在，请重新执行事件研判':'fact-sheet.md 不存在，请重新核验仓库');
   record('facts', 'fixed-program', factPath);
 
-  const factPayload = contentType==='event' ? eventAnalysisRecord.analysis : facts?.data || {};
+  const factPayload = contentType==='event'
+    ? eventAnalysisRecord.analysis
+    : contentType==='repository'
+      ? repositoryFactsPromptPayload(facts?.data || {})
+      : facts?.data || {};
   const factIndex = buildSocialCardFactIndex(factPayload, { contentType });
   const rawCardPlan = sanitizeCardPlan(JSON.parse(editorial.card_plan_json || '[]'));
   const factBindingSanitized = sanitizeSocialCardPlanFactBindings(rawCardPlan, factIndex);
@@ -463,7 +468,7 @@ export async function runSocialCardPipeline({ gateway, store, batchId, candidate
   const copy = copyResult.copy;
   const publishTitle = copyResult.publishTitle;
   if (!publishTitle) throw new Error('配套文案缺少公众号发布标题，请重新生成文案');
-  const configuredGate=evaluateConfiguredGates(skillRuntime.config,{factBase:contentType==='event'?eventAnalysisRecord.analysis:facts?.data||{},output:copy});
+  const configuredGate=evaluateConfiguredGates(skillRuntime.config,{factBase:contentType==='event'?eventAnalysisRecord.analysis:factPayload||{},output:copy});
   if(!configuredGate.pass)throw new Error(`图文配置门禁未通过：${configuredGate.issues.map((item)=>item.message).join('；')}`);
 
   onProgress('图文 2.5/6：按技能布局契约组装逐页 HTML');

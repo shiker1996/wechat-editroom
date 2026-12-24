@@ -1,4 +1,22 @@
-import { parseRepositoryUrl } from '../../../platform/integrations/repository-url.mjs';
+import { parseRepositoryRootUrl } from '../domain/repository-facts.mjs';
+
+function parseRepositoryList(url, urls) {
+  const raw = [
+    ...(Array.isArray(urls) ? urls : []),
+    ...(Array.isArray(url) ? url : [url]),
+  ].flatMap((value) => String(value ?? '').split(/[\s,，;；、]+/u)).map((value) => value.trim()).filter(Boolean);
+  if (!raw.length) throw new Error('请输入有效的 GitHub 仓库地址（https://github.com/owner/repo）');
+  const repositories = [];
+  const seen = new Set();
+  for (const value of raw) {
+    const parsed = parseRepositoryRootUrl(value);
+    if (!parsed) throw new Error('请输入有效的 GitHub 仓库地址（https://github.com/owner/repo）');
+    if (seen.has(parsed.sourceUrl)) continue;
+    seen.add(parsed.sourceUrl);
+    repositories.push(parsed);
+  }
+  return repositories;
+}
 
 export function isRepositoryHotspot(hotspot) {
   try {
@@ -25,15 +43,15 @@ export function addRepositoryCandidatesForHotspots({ store, batchId, hotspotIds 
 
 // 手动添加仓库图文候选：仓库 URL → 手工热点 → social_cards 候选（工具图文通道）。
 // 与管线自动产生的仓库候选同构，后续「仓库核验 → 故事板 → 生成」流程完全复用。
-export function createRepositoryCandidate({ store, batchId, url, channel }) {
-  const parsed = parseRepositoryUrl(url);
-  if (!parsed) throw new Error('请输入有效的 GitHub 仓库地址（https://github.com/owner/repo）');
+export function createRepositoryCandidate({ store, batchId, url, urls, channel }) {
+  const parsedList = parseRepositoryList(url, urls);
+  const label = parsedList.map((item) => item.repository).join(' + ');
   const outputMode = String(channel || '').trim() === 'xiaohongshu' ? 'xiaohongshu-tool-cards' : 'wechat-tool-cards';
   const hotspot = store.addManualHotspot(batchId, {
-    title: parsed.repository,
-    url: parsed.sourceUrl,
-    materialUrls: [parsed.sourceUrl],
-    notes: '手动添加仓库',
+    title: label,
+    url: parsedList[0].sourceUrl,
+    materialUrls: parsedList.map((item) => item.sourceUrl),
+    notes: parsedList.length > 1 ? `手动添加仓库聚合（${parsedList.length} 个）` : '手动添加仓库',
     researchEligible: false,
   });
   if (!hotspot) throw new Error('手工热点创建失败');
@@ -41,8 +59,8 @@ export function createRepositoryCandidate({ store, batchId, url, channel }) {
   const candidate = store.listCandidates(batchId, 'social_cards').find((item) => Number(item.hotspot_id) === Number(hotspot.id));
   if (!candidate) throw new Error('仓库图文候选创建失败');
   store.updateCandidate(candidate.id, {
-    angle: parsed.repository,
-    thesis: parsed.repository,
+    angle: label,
+    thesis: label,
     material_type: 'repository',
     editorial_category: '开源项目与开发者生态',
   });

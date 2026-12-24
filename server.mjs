@@ -24,7 +24,7 @@ import { fetchCandidateSource } from './server/platform/integrations/source-fetc
 import { getImageWorkspace, saveImageMetadata, saveLocalImage, uploadImageToCdn,
   planImagePlaceholders, imageManifestFile } from './server/features/articles/index.mjs';
 import { inspectRepositoryViaRegistry as inspectRepository, repositoryFactMarkdown } from './server/platform/integrations/repository-inspector.mjs';
-import { createSocialTemplateMetricsRepository, evaluateCardGate, evaluateEventCardGate, evaluateCustomCardGate, eventGroupsForCandidate, resolveEventAnalysis } from './server/features/social-cards/index.mjs';
+import { candidateRepositoryUrl, createSocialTemplateMetricsRepository, evaluateCardGate, evaluateEventCardGate, evaluateCustomCardGate, eventGroupsForCandidate, resolveEventAnalysis } from './server/features/social-cards/index.mjs';
 import { loadSkillBundle, setSkillConfigurationResolver } from './server/platform/llm/skill-runtime.mjs';
 import { createZip } from './server/platform/artifacts/zip-bundle.mjs';
 import { batchArticlesDir, batchTopicsDir, candidateArticleDir, candidateSocialCardDir } from './server/platform/core/workspace-paths.mjs';
@@ -318,11 +318,6 @@ function socialCardWorkdir(batch, candidate) {
 }
 
 function socialCardFiles(batch,candidate){const dir=socialCardWorkdir(batch,candidate);const names=['fact-sheet.md','repository-fact-sheet.json','card-plan.json','copy.txt','my-design.html','ai-beautified.html','layout-report.json','delivery-report.json','ai-beautify-report.json','social-card-skill-manifest.json','social-card-stage-executions.json'];const files=names.filter((name)=>fs.existsSync(path.join(dir,name))).map((name)=>({name,path:path.join(dir,name)}));for(const [folder,prefix] of [['output','output/'],['ai-beautified-output','ai-beautified-output/']]){const output=path.join(dir,folder);if(fs.existsSync(output))for(const name of fs.readdirSync(output).filter((name)=>name.toLowerCase().endsWith('.png')).sort())files.push({name:`${prefix}${name}`,path:path.join(output,name)});}return {dir,files};}
-
-function candidateRepositoryUrl(candidate) {
-  if (/^https:\/\/github\.com\//i.test(candidate.url||'')) return candidate.url;
-  return (candidate.hotspots||[]).find((item)=>/^https:\/\/github\.com\//i.test(item.url||''))?.url||'';
-}
 
 function socialContentType(candidate) {
   const materialType = String(candidate?.material_type || '').trim();

@@ -40,6 +40,8 @@ Pipeline 每次运行只把候选专属资料放入 `render_request.workspace.fi
 | `social-design-scheme.json` | 本篇内容判断、逐项视觉元素选择、视觉方向、配色、字阶、构图节奏和逐页安排 |
 | `copy.txt` | 已生成的配套发布文案，只读参考，不在视觉阶段重写 |
 
+若 `repository-fact-sheet.json` 是含 `repositories[]` 的多仓库聚合事实，必须逐一核对每个仓库的名称、能力、命令和边界，不能只围绕第一个仓库作图，也不能把 A 仓库的能力或许可标到 B 仓库名下；故事板已确认的聚合叙事和来源归属保持不变。
+
 本技能随 Prompt 注入、但不属于 `workspace.files` 的参考只有：
 
 | 内置参考 | 唯一职责 |

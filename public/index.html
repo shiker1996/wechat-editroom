@@ -307,14 +307,14 @@
       <div id="repository-social-panel" class="repository-quickadd" hidden>
         <span class="kicker">REPOSITORY</span>
         <div class="repository-quickadd-row">
-          <input id="repository-social-url" type="url" placeholder="https://github.com/owner/repo" aria-label="GitHub 仓库地址" autocomplete="off" spellcheck="false">
+          <input id="repository-social-url" type="text" placeholder="https://github.com/owner/repo（多个用逗号或空格分隔）" aria-label="GitHub 仓库地址，可输入多个" autocomplete="off" spellcheck="false">
           <div class="repository-channel-segment" role="group" aria-label="发布渠道">
             <button type="button" data-channel="wechat" class="active">公众号</button><button type="button" data-channel="xiaohongshu">小红书</button>
           </div>
           <button type="button" class="primary-button" id="repository-social-submit" disabled>添加</button>
           <button type="button" class="repository-quickadd-close" id="repository-social-cancel" aria-label="关闭">×</button>
         </div>
-        <p class="repository-quickadd-hint" id="repository-social-hint">粘贴 GitHub 仓库地址，核验与故事板流程与自动候选一致</p>
+        <p class="repository-quickadd-hint" id="repository-social-hint">粘贴一个或多个 GitHub 仓库地址；核验与故事板流程与自动候选一致</p>
       </div>
       <div id="custom-social-panel" class="repository-facts-panel custom-social-panel" hidden>
         <div class="workspace-head"><div><span class="kicker">CUSTOM CONTENT</span><h3>创建自定义图文（教程 / 清单 / 观点）</h3></div></div>
@@ -356,9 +356,9 @@
           <div id="social-editor-empty" class="empty-state">当前创作记录没有对应图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a></div>
           <div id="social-editor-fields" class="social-studio-workspace" hidden>
             <div class="similar-hint" id="similar-social-cards" hidden></div>
-            <header class="social-editor-title social-project-hero"><div class="social-project-index"><span id="social-editor-code" class="kicker"></span><small>当前图文项目</small></div><div class="social-project-copy"><h3 id="social-editor-title"></h3><a id="social-repository-link" target="_blank" rel="noreferrer"></a></div><ol class="social-flow-indicator" aria-label="图文创作流程"><li><b>01</b><span>核对事实</span></li><li><b>02</b><span>规划故事板</span></li><li><b>03</b><span>生成与交付</span></li></ol></header>
+            <header class="social-editor-title social-project-hero"><div class="social-project-index"><span id="social-editor-code" class="kicker"></span><small>当前图文项目</small></div><div class="social-project-copy"><h3 id="social-editor-title"></h3><div id="social-repository-links" class="social-repository-links" aria-label="关联 GitHub 仓库"></div></div><ol class="social-flow-indicator" aria-label="图文创作流程"><li><b>01</b><span>核对事实</span></li><li><b>02</b><span>规划故事板</span></li><li><b>03</b><span>生成与交付</span></li></ol></header>
             <div class="social-foundation-grid">
-              <section class="repository-facts-panel social-stage-panel social-facts-stage"><div class="social-stage-head"><span class="social-stage-number">01</span><div><span class="kicker" id="social-facts-kicker">REPOSITORY FACTS</span><h3 id="social-facts-title">仓库事实基座</h3><p>先确认事实和素材边界，再让 AI 规划页面。</p></div><div class="social-stage-actions"><button type="button" class="outline-button" id="inspect-repository">分析仓库</button></div></div><div id="repository-facts" class="repository-facts"></div></section>
+              <section class="repository-facts-panel social-stage-panel social-facts-stage"><div class="social-stage-head"><span class="social-stage-number">01</span><div><span class="kicker" id="social-facts-kicker">REPOSITORY FACTS</span><h3 id="social-facts-title">仓库事实基座</h3><p id="social-facts-description">先确认事实和素材边界，再让 AI 规划页面。</p></div><div class="social-stage-actions"><button type="button" class="outline-button" id="inspect-repository">分析仓库</button></div></div><div id="repository-facts" class="repository-facts"></div></section>
               <section class="social-score-panel social-stage-panel"><div class="social-score-hero"><span class="kicker">SOCIAL FIT</span><strong id="social-fit-score">—</strong><small>图文适配度</small></div><div id="social-score-parts"></div></section>
             </div>
             <section class="repository-facts-panel social-stage-panel social-storyboard-stage">
