@@ -748,11 +748,11 @@
         <div class="collector-management-note"><span>这里只处理工具运行；安装、卸载和首次授权统一放在扩展工作室。</span><button type="button" class="text-button" data-go-extension-studio>前往扩展工作室 →</button></div>
         <div class="runtime-commandbar"><div><b>对话 Agent 运行概览</b><small>查看编辑室、自主写作和自定义图文的运行成功率、耗时及关联工具调用。</small></div><button type="button" class="outline-button" id="load-agent-run-history">查看运行历史</button></div>
         <section class="tool-execution-panel" id="agent-run-history-panel" hidden><div class="skill-config-section-head"><div><b>对话 Agent 执行历史</b><small>同一次 Agent run 与工具调用按运行 ID 关联；不展示参数正文或凭据。</small></div><button type="button" class="text-button" id="agent-run-history-close">关闭</button></div><div class="runtime-path-strip" id="agent-run-summary"></div><div class="runtime-model-list" id="agent-run-history-list"></div></section>
-        <div class="tool-runtime-section-head"><span>INFORMATION TOOLS</span><b>信息工具</b><small>启用、优先级、依赖检查、配置与执行历史</small></div>
+        <div class="tool-runtime-section-head"><span>INFORMATION TOOLS</span><b id="runtime-tools-heading">信息工具</b><small>启用、优先级、依赖检查、配置与执行历史</small></div>
         <div class="runtime-model-list" id="tool-capability-list"></div>
         <section class="tool-execution-panel" id="tool-execution-panel" hidden><div class="skill-config-section-head"><div><b id="tool-execution-title">执行历史</b><small>仅记录参数名，不保存输入正文或密钥</small></div><button type="button" class="text-button" id="tool-execution-close">关闭</button></div><div class="runtime-model-list" id="tool-execution-list"></div></section>
         <section class="extension-config-panel" id="tool-extension-config-panel" hidden><div class="skill-config-section-head"><div><b id="tool-extension-config-title">扩展配置</b><small>字段由插件 Manifest 动态声明；秘密值不会回显。</small></div><button type="button" class="text-button" data-extension-config-close>关闭</button></div><form id="tool-extension-config-form" class="extension-dynamic-form"></form></section>
-        <div class="tool-runtime-section-head collector-runtime-head"><span>COLLECTION TOOLS</span><b>采集工具</b><small>与信息工具使用相同的运行管理方式</small></div>
+        <div class="tool-runtime-section-head collector-runtime-head"><span>COLLECTION TOOLS</span><b id="collector-tools-heading">采集工具</b><small>与信息工具使用相同的运行管理方式</small></div>
         <div id="collector-runtime-list" class="runtime-model-list"></div>
         <section class="capability-impact-panel" id="capability-impact-panel" hidden><div class="skill-config-section-head"><div><b id="capability-impact-title">影响范围</b><small>只读分析，不会修改工具状态</small></div><button type="button" class="text-button" id="capability-impact-close">关闭</button></div><div id="capability-impact-content"></div></section>
       </section>
@@ -835,10 +835,11 @@
             <button type="button" data-consumer-type="skill" aria-pressed="false">技能 <span id="consumer-skill-count">—</span></button>
             <button type="button" data-consumer-type="feature" aria-pressed="false">流水线 <span id="consumer-feature-count">—</span></button>
             <button type="button" data-consumer-type="source" aria-pressed="false">采集源 <span id="consumer-source-count">—</span></button>
-            <button type="button" data-consumer-type="all" aria-pressed="false">全部</button>
+            <button type="button" data-consumer-type="all" aria-pressed="false">全部 <span id="consumer-all-count">—</span></button>
           </div>
           <label class="consumer-status-filter"><span>状态</span><select id="consumer-access-status"><option value="all">全部状态</option><option value="attention">需要处理</option><option value="ready">全部可用</option></select></label>
         </div>
+        <p class="fine-print" id="consumer-scope-note" hidden></p>
         <div class="consumer-access-list" id="consumer-access-list"><div class="kv-empty">正在读取消费者登记…</div></div>
       </section>
       <div class="skill-management-layout" data-capability-section="skills">

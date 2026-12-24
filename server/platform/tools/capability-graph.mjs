@@ -8,6 +8,20 @@ const capabilityNodeId=(id)=>`capability:${id}`;
 const consumerNodeId=(type,id)=>`consumer:${type}:${id}`;
 const implementationNodeId=(type,id)=>`implementation:${type}:${id}`;
 
+function collectionCapabilityFor(source, collectors) {
+  const sourceType=String(source.source_type||source.sourceType||'');
+  const expected=`cap_collect_${sourceType.replace(/[^A-Za-z0-9_]/g,'_')}`;
+  const byPlugin=collectors.find((collector)=>collector.id===source.plugin_id);
+  const candidates=byPlugin?.capabilities||[];
+  if(candidates.includes(expected))return expected;
+  const matching=collectors.filter((collector)=>(collector.collector?.sourceTypes||[]).includes(sourceType)).flatMap((collector)=>collector.capabilities||[]);
+  const uniqueMatching=unique(matching);
+  if(uniqueMatching.includes(expected))return expected;
+  if(candidates.length===1&&(byPlugin.collector?.sourceTypes||[]).includes(sourceType))return candidates[0];
+  if(uniqueMatching.length===1)return uniqueMatching[0];
+  return expected;
+}
+
 function capabilityStatus(implementations,consumers){
   const ready=implementations.filter((item)=>item.available);
   if(!consumers.length)return 'unused';
@@ -104,7 +118,7 @@ export function buildCapabilityGraph({root,tools=[],collectors=[],collectionSour
     ]});
   }
   for(const feature of features)consumers.push({...feature,enabled:true,dependencies:(feature.dependencies||[]).map((item)=>({...item,source:item.source||`${feature.type||'feature'}-manifest`}))});
-  for(const source of collectionSources.filter((item)=>item.enabled!==false))consumers.push({id:String(source.id),name:source.label||source.source_key,type:'collection-source',enabled:true,dependencies:[{capability:`cap_collect_${String(source.source_type||'').replace(/[^A-Za-z0-9_]/g,'_')}`,requirement:'required',failurePolicy:'block',source:'collection-source'}]});
+  for(const source of collectionSources.filter((item)=>item.enabled!==false))consumers.push({id:String(source.id),name:source.label||source.source_key,type:'collection-source',enabled:true,dependencies:[{capability:collectionCapabilityFor(source,collectors),requirement:'required',failurePolicy:'block',source:'collection-source'}]});
   for(const tool of tools){const state=tool.configuration?configurationState('tool',tool.id,tool):{configured:true};for(const capability of tool.capabilities||[])implementations.push({id:tool.id,name:tool.name||tool.id,type:'tool',capability,version:tool.version||'',enabled:tool.enabled!==false,configured:state.configured!==false,available:tool.enabled!==false&&state.configured!==false,priority:Number(tool.priority)||0,riskLevel:tool.riskLevel||'read-only'});}
   for(const collector of collectors){const state=collector.configuration?configurationState('collector',collector.id,collector):{configured:true};for(const capability of collector.capabilities||[])implementations.push({id:collector.id,name:collector.name||collector.id,type:'collector',capability,version:collector.version||'',enabled:collector.enabled!==false,configured:state.configured!==false,available:collector.available!==false&&collector.enabled!==false&&state.configured!==false,priority:Number(collector.priority)||0,riskLevel:collector.riskLevel||'network-read'});}
   const capabilityIds=unique([...Object.keys(catalog.capabilities),...consumers.flatMap((item)=>item.dependencies.map((edge)=>edge.capability)),...implementations.map((item)=>item.capability)]).sort();
@@ -122,7 +136,7 @@ export function buildCapabilityGraph({root,tools=[],collectors=[],collectionSour
     const state=stateByRelation.get(`${consumerEntry.consumerId}::${capability.id}`);
     if(state)Object.assign(consumerEntry,{adapterStatus:state.adapterStatus,skillAllowed:state.skillAllowed,available:state.available,consumerStatus:state.status,reasons:state.reasons,warnings:state.warnings});
   }
-  return {schemaVersion:1,aggregationOrder:['catalog','consumers','implementations','routes'],summary:{consumers:consumers.length,capabilities:capabilities.length,implementations:unique(implementations.map((item)=>`${item.type}:${item.id}`)).length,ready:capabilities.filter((item)=>item.status==='ready').length,degraded:capabilities.filter((item)=>item.status==='degraded').length,blocked:capabilities.filter((item)=>item.status==='blocked').length,unregistered:capabilities.filter((item)=>!item.registered).length,consumerRelations:{total:consumerStates.length,available:consumerStates.filter((item)=>item.available).length,degraded:consumerStates.filter((item)=>item.status==='degraded').length,blocked:consumerStates.filter((item)=>!item.available).length}},capabilities,consumers,consumerStates,implementations,nodes,edges};
+  return {schemaVersion:1,aggregationOrder:['catalog','consumers','implementations','routes'],summary:{consumers:consumers.length,capabilities:capabilities.length,implementations:unique(implementations.map((item)=>`${item.type}:${item.id}`)).length,ready:capabilities.filter((item)=>item.status==='ready').length,degraded:capabilities.filter((item)=>item.status==='degraded').length,blocked:capabilities.filter((item)=>item.status==='blocked').length,unused:capabilities.filter((item)=>item.status==='unused').length,unregistered:capabilities.filter((item)=>!item.registered).length,consumerRelations:{total:consumerStates.length,available:consumerStates.filter((item)=>item.available).length,degraded:consumerStates.filter((item)=>item.status==='degraded').length,blocked:consumerStates.filter((item)=>!item.available).length}},capabilities,consumers,consumerStates,implementations,nodes,edges};
 }
 
 export function analyzeImplementationImpact(graph,{type,id}){

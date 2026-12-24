@@ -48,8 +48,8 @@
 
 ## 能力依赖图（只读）
 
-- `GET /api/system/capability-graph`：返回技能、编码功能、采集源、能力和实现组成的统一依赖图，以及各能力的 `ready / degraded / blocked / unused` 状态；`consumerStates` 给出每条消费者—能力关系的可用性、原因码（`CONSUMER_NOT_DECLARED` / `ADAPTER_MISSING` / `ADAPTER_DEGRADED` / `SKILL_NOT_ALLOWED` / `NO_ENABLED_IMPLEMENTATION` / `IMPLEMENTATION_UNHEALTHY`）与候选实现。
-- `GET /api/system/capability-consumers`：返回全部消费者的清单及可用/降级/阻断关系统计（Agent / 技能 / 流水线功能三类；页面按类型分组，Agent 归属的运行时技能不单列）；feature 消费者携带 `purpose` 用途说明。
+- `GET /api/system/capability-graph`：返回技能、编码功能、采集源、能力和实现组成的统一依赖图，以及各能力的 `ready / degraded / blocked / unused` 状态；`summary` 汇总消费者、能力、按插件去重的实现，以及 `ready / degraded / blocked / unused / unregistered` 数量；`consumerStates` 给出每条消费者—能力关系的可用性、原因码（`CONSUMER_NOT_DECLARED` / `ADAPTER_MISSING` / `ADAPTER_DEGRADED` / `SKILL_NOT_ALLOWED` / `NO_ENABLED_IMPLEMENTATION` / `IMPLEMENTATION_UNHEALTHY`）与候选实现。
+- `GET /api/system/capability-consumers`：返回全部消费者的清单及可用/降级/阻断关系统计（Agent / 技能 / 流水线功能 / 采集源四类；页面按类型分组，Agent 归属的运行时技能不单列，未声明能力依赖的技能不产生消费关系）；feature 消费者携带 `purpose` 用途说明。
 - `GET /api/system/capability-consumers/:consumerId`：返回单个消费者的完整能力链路（声明、适配、技能授权、实现状态、不可用原因、已知缺口），只读且不含本地路径、allowedRoots 或凭据。技能消费者的 `runtimeSkillIds` 视为其自身，`skillAuthorizations` 返回自身的授权描述（editable/locked/whitelist/version）；feature 消费者的 `skillAuthorizations` 恒为空数组（无授权开关），详情顶层携带 `purpose` 用途说明，各行携带 `requirement`/`failurePolicy`/`triggerPolicy`/`resultPolicy`。
 - `GET /api/system/conversation-agent-runs?limit=100`：返回三类对话 Agent 的统一运行历史、关联工具调用，以及按入口和能力聚合的成功率、失败数和平均耗时；`estimatedCost` 在供应商未提供可审计费用时为 `null`。
 - `GET /api/system/conversation-agent-runs/:runId/trace?afterSequence=0&limit=500`：只读返回单次 Agent Run 的运行快照、持久化事件、步骤、模型调用、工具调用、Tool Audit、最近 checkpoint 和是否可恢复；Run、Model Audit、Tool Call 与 Tool Audit 共享 `rootRunId/workflowRunId/stageId` 关联字段，`afterSequence` 用于增量读取事件。
