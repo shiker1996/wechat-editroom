@@ -65,21 +65,15 @@ function selectPool(track, { focus = false } = {}) {
 }
 
 function poolShell(batch) {
-  const lifecycle = ({ active: "进行中", completed: "已完成", archived: "已归档" })[batch.lifecycle_status] || "当前创作记录";
-  return `<div class="pool-heading">
-    <div>
-      <span class="kicker">${esc(batch.batch_date || "")} · ${esc(lifecycle)}</span>
-      <h2>${esc(batch.title || batch.id)}</h2>
-      <p class="pool-heading-note">同一创作记录的文章、图文与贴文候选在这里统一评审。用下方页签切换候选、评分与预选意见（页签悬停可看状态摘要与最高分）；需要新增或调整入池范围时，请从热点雷达或创作管理重新研判。</p>
-    </div>
-    <div class="pool-heading-actions"><button type="button" class="ghost-button" data-pool-refresh>刷新选题</button></div>
+  return `<div class="pool-toolbar">
+    <nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">
+      <button type="button" role="tab" id="pool-tab-article" aria-controls="pool-panel-article" aria-selected="true" data-pool-tab="article">文章选题池<span data-pool-tab-count="article">—</span></button>
+      <button type="button" role="tab" id="pool-tab-social_cards" aria-controls="pool-panel-social_cards" aria-selected="false" tabindex="-1" data-pool-tab="social_cards">图文选题池<span data-pool-tab-count="social_cards">—</span></button>
+      <button type="button" role="tab" id="pool-tab-micro_post" aria-controls="pool-panel-micro_post" aria-selected="false" tabindex="-1" data-pool-tab="micro_post">贴文选题池<span data-pool-tab-count="micro_post">—</span></button>
+      <span class="pool-tabs-note">各池独立评审</span>
+    </nav>
+    <button type="button" class="ghost-button pool-refresh" data-pool-refresh>刷新选题</button>
   </div>
-  <nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">
-    <button type="button" role="tab" id="pool-tab-article" aria-controls="pool-panel-article" aria-selected="true" data-pool-tab="article">文章选题池<span data-pool-tab-count="article">—</span></button>
-    <button type="button" role="tab" id="pool-tab-social_cards" aria-controls="pool-panel-social_cards" aria-selected="false" tabindex="-1" data-pool-tab="social_cards">图文选题池<span data-pool-tab-count="social_cards">—</span></button>
-    <button type="button" role="tab" id="pool-tab-micro_post" aria-controls="pool-panel-micro_post" aria-selected="false" tabindex="-1" data-pool-tab="micro_post">贴文选题池<span data-pool-tab-count="micro_post">—</span></button>
-    <span class="pool-tabs-note">各池独立评审</span>
-  </nav>
   <section class="candidate-board pool-board" id="pool-panel-article" role="tabpanel" aria-labelledby="pool-tab-article" data-pool-panel="article">
     <div class="workspace-head"><div><span class="kicker">ARTICLE SHORTLIST</span><h3>文章候选</h3></div><span class="panel-count" id="candidate-count">0 条</span></div>
     <div class="scope-tabs" id="article-type-tabs" aria-label="文章类型筛选"><button type="button" class="active" data-article-type="all">全部</button><button type="button" data-article-type="hotspot">热点事件</button><button type="button" data-article-type="independent">自主写作</button></div>
@@ -156,7 +150,7 @@ export default async function loadTopicOverview() {
   const root = document.getElementById("pool-overview");
   if (!root) return;
   if (!batch) {
-    root.innerHTML = `<div class="pool-heading"><div><span class="kicker">TOPIC OVERVIEW</span><h2>选题汇总</h2><p class="pool-heading-note">文章、图文与贴文选题池聚合在这里；选择记录后即可查看、研判和进入创作。</p></div></div><div class="empty-state">还没有选择记录。<button class="text-button" data-go="batches">打开创作管理 →</button></div>`;
+    root.innerHTML = `<div class="empty-state">还没有选择记录。<button class="text-button" data-go="batches">打开全部记录 →</button></div>`;
     return;
   }
   selectedTrack = hashTrack();

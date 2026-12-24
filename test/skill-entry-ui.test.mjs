@@ -197,13 +197,14 @@ test('所有页面不再提供全局新建记录入口，创作记录统一从�
   assert.match(radar,/data-curated-event/);
 });
 
-test('热点雷达是默认首页，创作总览保留为次级继续入口',()=>{
+test('热点雷达是默认首页，三主模块与记录工作壳保留原有继续入口',()=>{
   const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const main=fs.readFileSync(new URL('../public/src/main.js',import.meta.url),'utf8');
   const radar=fs.readFileSync(new URL('../public/src/views/radar.js',import.meta.url),'utf8');
   const desktop=fs.readFileSync(new URL('../desktop/main.mjs',import.meta.url),'utf8');
-  assert.match(html,/<button class="nav-item active" aria-label="热点雷达" data-view="radar" aria-current="page">/,'侧栏默认选中热点雷达');
-  assert.ok(html.indexOf('data-view="radar"')<html.indexOf('data-view="dashboard"'),'导航顺序热点雷达在创作总览之前');
+  assert.match(html,/<button class="module-nav-item active" type="button" data-module-target="radar" data-route="radar" aria-current="page">/,'侧栏默认选中热点雷达');
+  assert.ok(html.indexOf('data-module-target="radar"')<html.indexOf('data-module-target="records"'),'导航顺序热点雷达在创作记录之前');
+  assert.ok(html.indexOf('data-module-target="records"')<html.indexOf('data-module-target="artifacts"'),'创作记录排在产物管理之前');
   assert.match(html,/<h1 id="page-title">热点雷达<\/h1>/,'初始页面标题为热点雷达');
   assert.match(html,/<section class="view active" id="view-radar"/,'初始激活视图为热点雷达');
   assert.match(html,/<section class="view" id="view-dashboard">/,'创作总览保留但不再是初始激活视图');

@@ -466,7 +466,6 @@ test('热点档案只归档采集来源热点，不混入每日早报与创作�
   assert.match(repo,/b\.batch_type<>'daily'/,'热点档案排除每日早报容器');
   assert.match(repo,/h\.source_group NOT IN \('manual','radar-curated'\)/,'热点档案排除手动补入与创作选题导入');
   assert.match(hotspots,/共 \$\{total\} 条采集热点/);
-  assert.match(html,/只归档采集来源的热点素材，不包含每日早报与创作选题导入/);
   assert.match(html,/id="batch-result-count"/);
 });
 

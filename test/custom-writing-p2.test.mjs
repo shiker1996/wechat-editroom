@@ -5,6 +5,7 @@ import fs from 'node:fs';
 
 const server=fs.readFileSync(new URL('../server/platform/http/routes/candidate-routes.mjs',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const shell=fs.readFileSync(new URL('../public/src/views/record-shell.js',import.meta.url),'utf8');
 const tutorial=fs.readFileSync(new URL('../public/src/views/tutorial.js',import.meta.url),'utf8');
 const materialInbox=fs.readFileSync(new URL('../public/src/views/material-inbox.js',import.meta.url),'utf8');
 const editorial=fs.readFileSync(new URL('../public/src/views/editorial.js',import.meta.url),'utf8');
@@ -38,14 +39,14 @@ test('热点事件创作由服务端过滤自主写作候选',()=>{
   assert.match(server,/kind === 'hotspot'/);
 });
 
-test('导航收口到聚合选题总览并保留文章类型筛选',()=>{
+test('导航收口到三主模块，雷达页签覆盖早报与素材并保留选题池文章类型筛选',()=>{
   assert.doesNotMatch(html,/data-view="topics"/);
   assert.doesNotMatch(html,/data-view="social-topics"/);
-  assert.match(html,/data-view="overview"[^>]*>[\s\S]*?nav-label">选题总览/);
-  assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作/);
-  assert.match(html,/data-view="material-inbox"[^>]*>[\s\S]*?nav-label">素材箱/);
-  assert.match(html,/data-view="editorial"[^>]*>[\s\S]*?nav-label">热点文章创作[\s\S]*data-view="tutorial"[^>]*>[\s\S]*?nav-label">自主写作/);
-  assert.match(html,/data-view="overview"[^>]*>[\s\S]*?nav-label">选题总览[\s\S]*data-view="daily"[^>]*>[\s\S]*?nav-label">每日早报[\s\S]*data-view="calendar"/);
+  assert.match(html,/data-module-target="radar"/);
+  assert.match(shell,/\["daily", "每日早报"\][\s\S]*?\["material-inbox", "素材箱"\][\s\S]*?\["hotspots", "热点档案"\]/,'早报、素材与热点档案归入雷达模块页签');
+  assert.match(shell,/TAB_LABEL = \{ overview: "总览", topics: "选题池"/,'选题总览在记录工作壳中作为选题池页签保留');
+  assert.match(shell,/editorial: \{ tab: "article", mode: "hotspot" \}/);
+  assert.match(shell,/tutorial: \{ tab: "article", mode: "self" \}/);
   assert.match(topicOverview,/data-article-type="hotspot">热点事件/);
   assert.match(topicOverview,/data-article-type="independent">自主写作/);
 });
