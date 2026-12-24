@@ -13,7 +13,7 @@ import { evaluateRadarEvents, eventEvidenceDigest, generateRadarTopics, RADAR_RE
 import { editorialCategoriesFor } from '../../research/domain/editorial-categories.mjs';
 import { collectDetails, initDetails, radarEnrichOptions, sourceKind } from './radar-detail.mjs';
 import { generateRadarEventCards, attachRadarCatalog, radarDimensionFacets, radarDimensionGroups, radarEventCategory, refreshRadarCatalog, RADAR_CATALOG_CARD_LIMIT, RADAR_CATALOG_PRIORITY_LIMIT, RADAR_CATALOG_TAG_LIMIT } from './radar-catalog.mjs';
-import { readRadarCanonicalMap } from './radar-lineage.mjs';
+import { readRadarCanonicalMap, radarCatalogId } from './radar-lineage.mjs';
 import { attachRadarEvidence, enrichRadarEvidence, publicEvidenceSummary, radarEvidenceOptions, readRadarEvidenceSnapshot, selectRadarEvidenceTargets } from './radar-evidence.mjs';
 
 import { currentJudgment, judgeRadar } from './radar-judgment.mjs';
@@ -288,7 +288,7 @@ export class Radar {
           const stats=await collectDetails({db:this.db,event,now,root:this.root,fetcher:this.detailFetcher,busy:()=>this.batchBusy(),inFlight,
             options:limits,sourceFetch,toolContext,rssContentMinChars});
           results.push({eventId:String(event.id),...stats});
-          event.catalogId=canonical.get(String(event.id))||String(event.id);
+          event.catalogId=radarCatalogId(canonical,event.id);
           target.set(event.catalogId,event);
         }
       };
@@ -333,7 +333,7 @@ export class Radar {
       if(modelConfig){
         try{
           const canonicalByEvent=readRadarCanonicalMap(this.db);
-          const decorated=this._decorateEvents(this._allEvents(at).events,{now:at}).map(event=>({...event,catalogId:canonicalByEvent.get(String(event.id))||String(event.id)}));
+          const decorated=this._decorateEvents(this._allEvents(at).events,{now:at}).map(event=>({...event,catalogId:radarCatalogId(canonicalByEvent,event.id)}));
           // 事件卡在“最近 50 个”之外优先覆盖推荐/热榜头部与已关注事件，
           // 保证前三个事件列表首屏都有可读摘要；每轮仍受 cardLimit 总量约束。
           const byRecommend=[...decorated].filter(event=>event.value&&!event.valueStale)
@@ -1021,7 +1021,7 @@ export class Radar {
     const readFacts=this.db.prepare('SELECT facts FROM radar_facts WHERE item_id=?');
     for(const block of blocks.values()){
       if(!block.itemIds.length)continue;
-      const canonical=canonicalByEvent.get(String(block.eventId))||String(block.eventId);
+      const canonical=radarCatalogId(canonicalByEvent,block.eventId);
       const tagRow=readTag.get(canonical),cardRow=readCard.get(canonical);
       const snapshot=readRadarEvidenceSnapshot(this.db,canonical);
       const evidence=snapshot?publicEvidenceSummary(snapshot):null;

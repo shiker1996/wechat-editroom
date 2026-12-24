@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fetchUrlContent } from '../../../platform/integrations/source-fetcher.mjs';
 import { inspectRepositoryViaRegistry } from '../../../platform/integrations/repository-inspector.mjs';
 import { collectDetails, radarEnrichOptions, sourceKind } from './radar-detail.mjs';
-import { readRadarCanonicalMap } from './radar-lineage.mjs';
+import { readRadarCanonicalMap, radarCatalogId } from './radar-lineage.mjs';
 
 export const RADAR_EVIDENCE_VERSION = 'radar-evidence-v1';
 export const RADAR_EVIDENCE_DEFAULTS = Object.freeze({
@@ -218,7 +218,7 @@ export function readRadarEvidenceSnapshot(db, canonicalId) {
 }
 
 function resolveCanonical(event, canonical) {
-  return String(event?.catalogId || canonical.get(String(event?.id)) || event?.id || '');
+  return String(event?.catalogId || radarCatalogId(canonical, event?.id));
 }
 
 export function attachRadarEvidence(db, events = []) {

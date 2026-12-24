@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { editorialCategoriesFor, editorialCategoryConfigFor } from '../../research/domain/editorial-categories.mjs';
 import { generateEventCards } from '../../research/application/research/event-card-stage.mjs';
 import { ask, initCache } from './radar-facts.mjs';
-import { readRadarCanonicalMap } from './radar-lineage.mjs';
+import { readRadarCanonicalMap, radarCatalogId } from './radar-lineage.mjs';
 
 export const RADAR_CATALOG_TAG_VERSION = 'radar-event-tags-v3';
 export const RADAR_CATALOG_CARD_VERSION = 'radar-event-cards-v3';
@@ -608,7 +608,7 @@ export function attachRadarCatalog(db, events = []) {
   const canonicalByEvent = readRadarCanonicalMap(db);
   const withCatalogIds = events.map((event) => ({
     ...event,
-    catalogId: canonicalByEvent.get(String(event.id)) || String(event.id),
+    catalogId: radarCatalogId(canonicalByEvent, event.id),
   }));
   const catalog = readRadarCatalog(db, withCatalogIds.map((event) => event.catalogId));
   return {
