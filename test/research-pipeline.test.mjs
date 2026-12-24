@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { readerEntryAnchorPresent } from '../server/features/research/domain/topic-candidate-generation.mjs';
+import { selectTopicCandidates } from '../server/features/research/domain/topic-candidate-generation.mjs';
 import { evidenceReviewForCard } from '../server/features/research/application/research-pipeline.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -101,7 +101,7 @@ test('补证缓存只复用已取得来源的结果，空结果会在重试时�
   assert.deepEqual(reusableEvidenceSupplements(null, 'same'), []);
 });
 
-test('最终文章选池接受同一热点的简写标题，并报告实际淘汰原因', () => {
+test('最终文章选池不再按标题锚点淘汰已通过评分的候选', () => {
   const candidates = [
     ['元旦火车票开售遇低温暴雪预警：买得到票是否走得成？', '元旦假期首日火车票今天开售'],
     ['个人养老金1.2万额度年底清零：是钱作废还是优惠过期？', '个人养老金1.2万额度将清零'],
@@ -114,10 +114,34 @@ test('最终文章选池接受同一热点的简写标题，并报告实际淘�
       target_reader: '相关读者', click_reason: '近期变化', reader_payoff: '明确影响',
     } },
   }));
-  assert.deepEqual(candidates.map((card) => readerEntryAnchorPresent(card.source)), [true, true, false, false]);
   const selection = selectFinalArticleTopics(candidates);
-  assert.deepEqual(selection.selected.map((card) => card.candidateId), ['C0', 'C1']);
-  assert.equal(finalSelectionFailureMessage(selection.all.slice(2)), '没有候选通过最终文章选池：标题与声明的热点锚点匹配不足（2 条）');
+  assert.deepEqual(selection.selected.map((card) => card.candidateId), ['C0', 'C1', 'C2', 'C3']);
+  assert.ok(selection.all.every((card) => !card.selection_rejection_reasons.includes('reader_title_anchor_missing')));
+  const legacy = selectTopicCandidates(candidates.map((card) => ({
+    candidate_id: card.candidateId, event_ids: card.source.event_ids,
+    topic_candidate: card.source.topic_candidate, title: card.source.title,
+  })));
+  assert.deepEqual(legacy.selected.map((card) => card.candidate_id), ['C0', 'C1', 'C2', 'C3']);
+});
+
+test('最终文章选池仍按读者入口评分与字段完整性淘汰', () => {
+  const candidate = {
+    candidateId: 'C-low', scoreStatus: 'ready', f: 70,
+    source: { title: '候选标题', event_ids: ['E1'], articleEligible: true, topic_candidate: {
+      candidate_title: '候选标题', title_hook: '完全不同的钩子', reader_entry_score: 11,
+      target_reader: '相关读者', click_reason: '近期变化', reader_payoff: '明确影响',
+    } },
+  };
+  const lowSelection = selectFinalArticleTopics([candidate], { backupLimit: 0 });
+  assert.equal(lowSelection.selected.length, 0);
+  assert.deepEqual(lowSelection.all[0].selection_rejection_reasons, ['reader_entry_below_threshold']);
+  assert.equal(finalSelectionFailureMessage(lowSelection.all), '没有候选通过最终文章选池：读者入口评分低于门槛（1 条）');
+  const incomplete = structuredClone(candidate);
+  incomplete.candidateId = 'C-incomplete';
+  incomplete.source.topic_candidate.reader_entry_score = 16;
+  incomplete.source.topic_candidate.target_reader = '';
+  const incompleteSelection = selectFinalArticleTopics([incomplete], { backupLimit: 0 });
+  assert.deepEqual(incompleteSelection.all[0].selection_rejection_reasons, ['reader_entry_incomplete']);
   assert.equal(finalSelectionFailureMessage([{ scoreStatus: 'needs_source_data' }]), '没有候选通过最终文章选池：评分所需来源数据不足（1 条）');
 });
 

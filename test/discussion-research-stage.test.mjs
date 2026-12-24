@@ -510,6 +510,78 @@ test('阶段3记录聚合候选与未覆盖事件，不强行生成低质量选�
   ]);
 });
 
+test('主线两层隔离：多事件主线关系失效不连带丢弃单事件候选', async () => {
+  const events = [event('E1', 1), event('E2', 2), event('E3', 3)];
+  const base = buildDiscussionResearch({
+    events, topK: 3,
+    eventHeatRanking: { items: events.map((item) => ({ eventId: item.event_id, rank: item.eventHeatRank, t: item.t, eventValue: item.t, state: 'new_event' })) },
+  });
+  const date = new Date().toISOString().slice(0, 10);
+  const candidate = (eventId, hotspotId, title) => ({
+    candidate_title: title, event_ids: [eventId], mainline_id: '',
+    core_question: '这个事件发生了什么具体变化？', angle: '从事件本身的事实变化切入', thesis_seed: '具体变化值得解释',
+    timeliness_status: 'current', freshness_date: date, freshness_basis: '事件卡记录近期触发事实',
+    freshness_source_ids: [`hotspot:${hotspotId}`], answerability_status: 'answerable', answerability_basis: '事件事实可回答问题',
+  });
+  let mainlineMessages = '';
+  const gateway = {
+    config: { providers: { fake: { maxOutputTokens: 20000 } } },
+    complete: async (request) => {
+      if (request.stageId === 'discussion-research.mainline') {
+        mainlineMessages = JSON.stringify(request.messages);
+        return { content: JSON.stringify({
+          single_event_mainlines: [{ event_ids: ['E2'], relation_ids: [], claim: 'E2 单事件主线', evidence_basis: 'E2 事件事实' }],
+          multi_event_mainlines: [{ event_ids: ['E1', 'E2'], relation_ids: ['MR-ONLY-E1'], claim: '错误组合主线', evidence_basis: '把 E2 并入 E1' }],
+        }) };
+      }
+      if (request.stageId === 'discussion-research.topic_generation') {
+        return { content: JSON.stringify({
+          topic_candidates: [
+            { ...candidate('E1', 1, 'E1 的事件变化'), mainline_id: '' },
+            { ...candidate('E2', 2, 'E2 的事件变化'), mainline_id: 'ML-999' },
+          ],
+          event_coverage: [
+            { event_id: 'E1', status: 'covered', candidate_indexes: [1] },
+            { event_id: 'E2', status: 'covered', candidate_indexes: [2] },
+            { event_id: 'E3', status: 'uncovered', candidate_indexes: [], reason: '没有可回答的新角度' },
+          ],
+        }) };
+      }
+      if (request.stageId === 'discussion-research.expression_decision') {
+        return { content: JSON.stringify({ decisions: [
+          { candidate_id: 'MR-T-001', expression_format: 'article', format_reason: '适合文章' },
+          { candidate_id: 'MR-T-002', expression_format: 'article', format_reason: '适合文章' },
+        ] }) };
+      }
+      throw new Error(`unexpected stage ${request.stageId}`);
+    },
+  };
+  const result = await generateDiscussionResearchTopics({
+    gateway, events, baseReport: base, provider: 'fake', workspaceRoot: process.cwd(),
+    relations: [{ relation_id: 'MR-ONLY-E1', relation_kind: 'trend', status: 'model_reported', event_ids: ['E1'], relationship_statement: '只覆盖 E1' }],
+    researchReports: events.map((item) => ({ event_id: item.event_id, report_markdown: `报告 ${item.event_id}` })),
+  });
+  assert.match(mainlineMessages, /single_event_mainlines/);
+  assert.match(mainlineMessages, /multi_event_mainlines/);
+  const mainlines = result.topicInput.mainlines;
+  assert.equal(mainlines.filter((line) => line.kind === 'multi_event').length, 0);
+  const singles = new Map(mainlines.filter((line) => line.kind === 'single_event').map((line) => [line.event_ids[0], line]));
+  assert.equal(singles.size, 3);
+  assert.equal(singles.get('E2').origin, 'model');
+  assert.equal(singles.get('E1').origin, 'event_baseline');
+  assert.equal(singles.get('E3').origin, 'event_baseline');
+  assert.equal(singles.get('E1').claim, '事件卡结论 E1');
+  assert.match(singles.get('E1').evidence_basis, /已确认事实 E1/);
+  assert.equal(result.topics.length, 2);
+  const lineById = new Map(mainlines.map((line) => [line.mainline_id, line]));
+  for (const topic of result.topics) {
+    const line = lineById.get(topic.mainline_id);
+    assert.equal(line.kind, 'single_event');
+    assert.deepEqual(line.event_ids, topic.event_ids);
+    assert.deepEqual(topic.mainline_event_ids, topic.event_ids);
+  }
+});
+
 test('阶段3允许跨事件主线的子集角度，覆盖补生成保留主线并校验批注引用', async () => {
   const events = [event('E1', 1), event('E2', 2)];
   const base = baseReport(events);

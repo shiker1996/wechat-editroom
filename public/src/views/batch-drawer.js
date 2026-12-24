@@ -5,6 +5,7 @@ import { escapeHtml, toast, providerOptions, confirmAction, formatTime } from ".
 import loadOverview, { stages, renderBatchSwitcher, localDate, batchDisplayTitle } from "./dashboard.js";
 import { curatedMaterialGroups, curatedRecordNotes } from "./curated-materials.js";
 import { curatedResearchSteps } from "../core/research-flow.js";
+import { renderResearchFlowHtml } from "../core/research-flow-view.js";
 
 function isGitHubRepositoryUrl(value) {
   try {
@@ -362,9 +363,10 @@ export async function openBatch(id, mode) {
   const regularPoolSummary = workspace && !isCurated
     ? '<section class="drawer-section" id="record-pool-summary"><h3>选题池</h3><p>正在读取候选…</p></section>'
     : "";
+  const researchFlowHtml = workspace ? `<div class="research-flow-host" data-research-flow>${renderResearchFlowHtml(batch.research_flow)}</div>` : "";
   const curatedProcessSection = curatedWorkspace
-    ? `<details class="drawer-section record-process" data-section="ai-pipeline"${preResearch ? " open" : ""}><summary>研判过程 <span id="record-process-state">${escapeHtml(curatedProcessSummary)}</span></summary>${regularAiSection}</details>`
-    : regularAiSection;
+    ? `<details class="drawer-section record-process" data-section="ai-pipeline"${preResearch ? " open" : ""}><summary>研判过程 <span id="record-process-state">${escapeHtml(curatedProcessSummary)}</span></summary>${regularAiSection}${researchFlowHtml}</details>`
+    : `${regularAiSection}${researchFlowHtml}`;
   const artifactsSection = `<section class="drawer-section"><h3>本批产物</h3><p>${batch.artifacts.length} 份已索引产物 · ${batch.hotspots.length} 条热点</p>
       ${batch.artifacts.filter(item=>["creative-expression-decisions.json","creative-recommendations.json"].includes(item.name)).map(item=>`<a href="/api/artifacts/${encodeURIComponent(item.id)}/preview" target="_blank" rel="noopener">${item.name==="creative-expression-decisions.json"?"查看表达形式决策":"查看统一选题推荐与分流理由"}</a>`).join("")}
     </section>`;
@@ -526,6 +528,10 @@ async function refreshPipelineSteps(job) {
   if (!batchId || !document.querySelector(".pipeline-steps")) return;
   const batch = await request(`/api/batches/${encodeURIComponent(batchId)}`);
   state.currentBatch = batch;
+  if (String(state.activeBatchId) === String(batchId)) {
+    const flowHost = document.querySelector("#record-detail [data-research-flow]");
+    if (flowHost) flowHost.innerHTML = renderResearchFlowHtml(batch.research_flow);
+  }
   const ai = batch.ai_status || { tagged: 0, total: batch.hotspots.length, latestResearch: null };
   const cards = batch.event_cards || { count: 0, total: 0 };
   const isCurated = batch.curation_mode === "radar";

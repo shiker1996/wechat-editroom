@@ -4,16 +4,23 @@ const clean = (value, limit = 500) => String(value ?? '').trim().slice(0, limit)
 export function normalizeMainlines(raw, events = [], relations = []) {
   const allowed = new Set(events.map(event => String(event.event_id)));
   const relationById = new Map(relations.map(relation => [String(relation.relation_id), relation]));
+  const usesSeparatedShape = Array.isArray(raw?.single_event_mainlines) || Array.isArray(raw?.multi_event_mainlines);
+  const source = usesSeparatedShape
+    ? [...list(raw?.single_event_mainlines), ...list(raw?.multi_event_mainlines)]
+    : list(raw?.mainlines);
   const result = [];
-  for (const item of list(raw?.mainlines)) {
+  const singleEventIds = new Set();
+  for (const item of source) {
     const ids = [...new Set(list(item.event_ids).map(String))];
     if (!ids.length || ids.some(id => !allowed.has(id)) || !clean(item.claim) || !clean(item.evidence_basis)) continue;
+    const multiEvent = ids.length > 1;
+    if (!multiEvent && singleEventIds.has(ids[0])) continue;
     const relationIds = [...new Set(list(item.relation_ids).map(String))];
-    if (ids.length > 1 && (!relationIds.length || relationIds.some(id => {
+    if (multiEvent && (!relationIds.length || relationIds.some(id => {
       const members = list(relationById.get(id)?.event_ids).map(String);
       return members.filter(event => ids.includes(event)).length < 2;
     }))) continue;
-    if (ids.length > 1) {
+    if (multiEvent) {
       const reached = new Set([ids[0]]);
       for (let i = 0; i < ids.length; i++) for (const id of relationIds) {
         const members = list(relationById.get(id)?.event_ids).map(String).filter(event => ids.includes(event));
@@ -21,9 +28,45 @@ export function normalizeMainlines(raw, events = [], relations = []) {
       }
       if (reached.size !== ids.length) continue;
     }
-    result.push({ mainline_id: `ML-${String(result.length + 1).padStart(3, '0')}`, event_ids: ids,
-      relation_ids: relationIds.filter(id => relationById.has(id)), claim: clean(item.claim),
+    result.push({ mainline_id: `ML-${String(result.length + 1).padStart(3, '0')}`,
+      kind: multiEvent ? 'multi_event' : 'single_event', origin: 'model', event_ids: ids,
+      relation_ids: multiEvent ? relationIds.filter(id => relationById.has(id)) : [], claim: clean(item.claim),
       evidence_basis: clean(item.evidence_basis, 1000), uncertainty: clean(item.uncertainty) });
+    if (!multiEvent) singleEventIds.add(ids[0]);
+  }
+  return result;
+}
+
+// Every selected event keeps an independent single-event baseline. A failed
+// multi-event combination must never leave its events without a usable mainline.
+export function ensureSingleEventMainlines(mainlines = [], events = []) {
+  const result = [...list(mainlines)];
+  const singles = new Set(result.filter(line => list(line.event_ids).length === 1).map(line => String(line.event_ids[0])));
+  const usedIds = new Set(result.map(line => String(line.mainline_id)));
+  let serial = Math.max(0, ...result.map(line => {
+    const match = /^ML-(\d+)$/.exec(String(line.mainline_id || ''));
+    return match ? Number(match[1]) : 0;
+  }));
+  const nextId = () => {
+    let id;
+    do { serial += 1; id = `ML-${String(serial).padStart(3, '0')}`; } while (usedIds.has(id));
+    usedIds.add(id);
+    return id;
+  };
+  for (const event of list(events)) {
+    const eventId = String(event?.event_id || '');
+    if (!eventId || singles.has(eventId)) continue;
+    const card = event?.event_card || event?.card || {};
+    const facts = list(card.confirmed_facts).map(item => clean(item, 300)).filter(Boolean);
+    const claim = clean(card.conclusion || event?.representative_title || event?.title || eventId, 500);
+    const evidenceBasis = clean(
+      facts.slice(0, 4).join('；') || list(event?.sources).map(item => clean(item?.summary, 500)).find(Boolean) || claim,
+      1000,
+    );
+    const uncertainty = clean(list(card.unverified).map(item => clean(item, 240)).filter(Boolean).join('；'), 500);
+    result.push({ mainline_id: nextId(), kind: 'single_event', origin: 'event_baseline', event_ids: [eventId],
+      relation_ids: [], claim, evidence_basis: evidenceBasis, uncertainty });
+    singles.add(eventId);
   }
   return result;
 }
@@ -41,6 +84,7 @@ export function attachMainlines(topics, mainlines) {
     if (!matches.length) return [];
     const explicit = byId.get(topic.mainline_id);
     let line = explicit && matches.includes(explicit) ? explicit : null;
+    if (!line && ids.length === 1) line = matches.find(item => list(item.event_ids).length === 1 && String(item.event_ids[0]) === ids[0]) || null;
     if (!line) {
       const shortestLength = Math.min(...matches.map(item => list(item.event_ids).length));
       const shortest = matches.filter(item => list(item.event_ids).length === shortestLength);

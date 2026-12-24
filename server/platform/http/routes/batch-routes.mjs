@@ -8,6 +8,7 @@ import { getBatchDeleteImpact, deleteBatchPermanently } from '../../../features/
 import { buildEventResolutionOperationsMetrics, readEventResolutionReview } from '../../../features/research/index.mjs';
 import { buildTopicScoreOperationsMetrics } from '../../../features/research/index.mjs';
 import { buildBatchSelectionTrace } from '../../../features/research/application/batch-selection-trace.mjs';
+import { buildResearchFlowOverview } from '../../../features/research/application/research-flow-overview.mjs';
 import { displayItemsForTopicGroups } from '../../../features/research/index.mjs';
 import { selectBatchSourceGroups } from '../../../features/collection/application/batch-source-selection.mjs';
 import { inspectRsshubEnvironment } from '../../integrations/rsshub-installer.mjs';
@@ -184,6 +185,7 @@ export async function handleBatchRoutes({ request, response, pathname, searchPar
       batch.pipeline_status = buildStatus({ hotspotCount: batch.ai_status.total, tagged: batch.ai_status.tagged,
         total: batch.ai_status.total, cardsCount: batch.event_cards.count, cardsTotal: batch.event_cards.total,
         latestResearch: batch.ai_status.latestResearch, failures: batch.pipeline_failures });
+      try { batch.research_flow = buildResearchFlowOverview(batchWorkdir(batch)); } catch { batch.research_flow = null; }
     }
     return respond(json, response, batch ? 200 : 404, batch ?? { error: '批次不存在' });
   }

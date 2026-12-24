@@ -14,7 +14,7 @@ import { loadShadowHistory } from './event-resolution-shadow-service.mjs';
 import { buildEventHeatRanking } from '../domain/event-heat-ranking.mjs';
 import { loadPreviousEventHeatItems } from './event-heat-ranking-service.mjs';
 import { DISCUSSION_RESEARCH_SCHEMA_VERSION, DISCUSSION_RESEARCH_TOP_K, DISCUSSION_RESEARCH_SCREEN_LIMIT, DISCUSSION_RESEARCH_READER_RECALL_LIMIT, buildDiscussionResearch, discussionResearchMarkdown, resolveDiscussionResearchTopK } from '../domain/discussion-research.mjs';
-import { buildTopicCandidates, selectTopicCandidates, topicCandidatesMarkdown, readerEntryAnchorPresent } from '../domain/topic-candidate-generation.mjs';
+import { buildTopicCandidates, selectTopicCandidates, topicCandidatesMarkdown } from '../domain/topic-candidate-generation.mjs';
 import { humanFinalRejection } from './batch-selection-trace.mjs';
 import { researchTopicEvidence, candidateWithSupplement, nativeTopicSearch } from './research/topic-evidence-research.mjs';
 import { editorialCategoriesFor, isRepositoryEvent, normalizeEditorialCategory } from '../domain/editorial-categories.mjs';
@@ -678,11 +678,36 @@ export function finalSelectionFailureMessage(items) {
   return `没有候选通过最终文章选池${details ? `：${details}` : ''}`;
 }
 
+export function evidenceReviewFailureMessage(evidenceReviews = []) {
+  const reviews = Array.isArray(evidenceReviews) ? evidenceReviews : [];
+  const statusCounts = reviews.reduce((counts, review) => {
+    const status = review?.status === 'rejected' ? 'rejected' : review?.status === 'needs_evidence' ? 'needs_evidence' : 'other';
+    counts[status] = (counts[status] || 0) + 1;
+    return counts;
+  }, {});
+  const statusSummary = [
+    statusCounts.needs_evidence ? `待补证 ${statusCounts.needs_evidence} 条` : '',
+    statusCounts.rejected ? `复核淘汰 ${statusCounts.rejected} 条` : '',
+    statusCounts.other ? `其他 ${statusCounts.other} 条` : '',
+  ].filter(Boolean).join('、');
+  const details = reviews.slice(0, 3).map((review, index) => {
+    const candidate = String(review?.candidateId || review?.candidate_id || `候选 ${index + 1}`);
+    const title = String(review?.title || '').trim();
+    const rawGaps = Array.isArray(review?.missingEvidence) ? review.missingEvidence : [review?.missingEvidence];
+    const gaps = rawGaps.map((value) => String(value ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join('；');
+    const gapText = !gaps ? '未记录具体缺口' : gaps.length > 280 ? `${gaps.slice(0, 279)}…` : gaps;
+    return `${candidate}${title ? `《${title}》` : ''} missingEvidence：${gapText}`;
+  });
+  const omitted = reviews.length - Math.min(reviews.length, 3);
+  const more = omitted > 0 ? `；另有 ${omitted} 条见 topic-evidence-review.json` : '';
+  return `暂无可正式评分候选，${reviews.length} 条已记录证据复核原因${statusSummary ? `（${statusSummary}）` : ''}${details.length ? `：${details.join('；')}` : ''}${more} 完整 reason、evidenceBoundary 与 missingEvidence 见 topic-evidence-review.json`;
+}
+
 // Article and social candidates have separate qualification gates. A valid
 // social pool can complete research even when no article passes its gate.
 export function assertResearchPoolResults({ hasBrainstormInputs, scored, draftable, socialPool, microPool = [], evidenceReviews }) {
   if (!hasBrainstormInputs || socialPool.length || microPool.length) return;
-  if (!scored.length) throw new Error(`暂无可正式评分候选，${evidenceReviews.length} 条已记录证据复核原因，请查看 topic-evidence-review.json`);
+  if (!scored.length) throw new Error(evidenceReviewFailureMessage(evidenceReviews));
   if (!draftable.length) throw new Error(finalSelectionFailureMessage(scored));
 }
 
@@ -691,8 +716,7 @@ export function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2
   const eligible = [...scored].filter((item) => item.scoreStatus === 'ready' && Number.isFinite(item.f)
     && item.f >= 0 && item.source?.articleEligible !== false
     && Number(item.source?.topic_candidate?.reader_entry_score || 0) >= 12
-    && ['target_reader', 'click_reason', 'title_hook', 'reader_payoff'].every((field) => String(item.source?.topic_candidate?.[field] || '').trim())
-    && readerEntryAnchorPresent(item.source))
+    && ['target_reader', 'click_reason', 'title_hook', 'reader_payoff'].every((field) => String(item.source?.topic_candidate?.[field] || '').trim()))
     .sort((a, b) => b.f - a.f || String(a.candidateId).localeCompare(String(b.candidateId)));
   const selected = [];
   const used = new Set();
@@ -733,7 +757,6 @@ export function selectFinalArticleTopics(scored, { coreLimit = 8, blackLimit = 2
       if (item.source?.articleEligible === false) reasons.push('article_route_blocked');
       if (Number(topic.reader_entry_score || 0) < 12) reasons.push('reader_entry_below_threshold');
       if (!['target_reader', 'click_reason', 'title_hook', 'reader_payoff'].every((field) => String(topic[field] || '').trim())) reasons.push('reader_entry_incomplete');
-      if (String(topic.title_hook || '').trim() && !readerEntryAnchorPresent(item.source)) reasons.push('reader_title_anchor_missing');
       if (!reasons.length) reasons.push('final_quota_or_event_already_assigned');
     }
     return { ...item, source: { ...item.source, poolRole: role }, selection_rejection_reasons: reasons };

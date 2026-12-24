@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../server/platform/core/store.mjs';
 import { createCandidateSelectionService } from '../server/features/research/application/store-service-factory.mjs';
-import { assertResearchPoolResults } from '../server/features/research/application/research-pipeline.mjs';
+import { assertResearchPoolResults, evidenceReviewFailureMessage } from '../server/features/research/application/research-pipeline.mjs';
 import { classifyContentRoute } from '../server/features/research/domain/content-routing.mjs';
 import { selectSocialCandidates, selectSocialPool } from '../server/features/research/domain/social-scoring.mjs';
 
@@ -50,4 +50,21 @@ test('两池均无合格结果时保留文章失败原因', () => {
   assert.doesNotThrow(() => assertResearchPoolResults({
     hasBrainstormInputs: true, scored: [], draftable: [], socialPool: [{}], evidenceReviews: [],
   }));
+});
+
+test('无可评分候选时失败信息直接列出 missingEvidence 与复核状态', () => {
+  const evidenceReviews = [
+    { candidateId: 'C001', title: '候选一', status: 'needs_evidence', missingEvidence: '  核对\n原始公告  ', reason: '核心事实待核实' },
+    { candidateId: 'C002', title: '候选二', status: 'rejected', missingEvidence: ['补充受众影响证据', '确认政策适用对象'], reason: '证据不足' },
+    { candidateId: 'C003', title: '', status: 'needs_evidence', missingEvidence: '' },
+  ];
+  const message = evidenceReviewFailureMessage(evidenceReviews);
+  assert.match(message, /^暂无可正式评分候选，3 条已记录证据复核原因（待补证 2 条、复核淘汰 1 条）/);
+  assert.match(message, /C001《候选一》 missingEvidence：核对 原始公告/);
+  assert.match(message, /C002《候选二》 missingEvidence：补充受众影响证据；确认政策适用对象/);
+  assert.match(message, /C003 missingEvidence：未记录具体缺口/);
+  assert.match(message, /topic-evidence-review\.json$/);
+  assert.throws(() => assertResearchPoolResults({
+    hasBrainstormInputs: true, scored: [], draftable: [], socialPool: [], evidenceReviews,
+  }), (error) => error.message === message);
 });

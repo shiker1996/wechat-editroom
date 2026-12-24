@@ -1917,6 +1917,49 @@ body.rail-collapsed .rail-foot { border-top:0; }
 .micro-content { min-width:0; }
 .micro-writing { min-width:0; }
 
+/* 创作总览：逐事件研判流转（只读，来自当前记录产物） */
+.research-flow-host:empty { display: none; }
+.research-flow-overview { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-subtle); }
+.research-flow-overview-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.research-flow-overview-head > div:first-child { display: flex; flex-direction: column; gap: 3px; }
+.research-flow-overview-head b { font-size: 15px; }
+.research-flow-overview-head small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.research-flow-totals { display: flex; flex-wrap: wrap; gap: 6px; }
+.research-flow-totals span { padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; white-space: nowrap; }
+.research-flow-totals b { color: var(--ink); font-size: 12px; }
+.research-flow-events { display: flex; flex-direction: column; gap: 10px; }
+.research-flow-event { display: grid; grid-template-columns: minmax(130px, 180px) minmax(0, 1fr); gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.research-flow-event:first-child { border-top: 0; padding-top: 0; }
+.research-flow-event-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.research-flow-event-head b { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.research-flow-event-head small { color: var(--muted); font: 10px/1.45 Consolas, monospace; overflow-wrap: anywhere; }
+.research-flow-lanes { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.research-flow-lane { display: grid; grid-template-columns: minmax(0, 1.25fr) 16px minmax(0, 1fr) 16px minmax(0, 1.15fr) 16px minmax(0, 1.15fr); align-items: stretch; min-width: 0; }
+.research-flow-arrow { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; opacity: .65; }
+.research-flow-node { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding: 8px 9px; border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 7px; background: var(--surface); font-size: 11px; line-height: 1.45; }
+.research-flow-node-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .02em; }
+.research-flow-node b { font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.research-flow-node small { display: block; color: var(--muted); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.research-flow-node-id { font-family: Consolas, "Microsoft YaHei", monospace; letter-spacing: .01em; }
+.research-flow-node.is-candidate { border-left-color: var(--blue); background: var(--blue-soft); }
+.research-flow-node.is-good, .research-flow-node.is-selected { border-left-color: var(--success); background: var(--success-soft); }
+.research-flow-node.is-baseline { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 7%, var(--surface)); }
+.research-flow-node.is-out { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 7%, var(--surface)); }
+.research-flow-node.is-blocked, .research-flow-node.is-missing { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 10%, var(--surface)); }
+.research-flow-node.is-pending { border-left-color: var(--muted); background: var(--surface-subtle); opacity: .84; }
+.research-flow-empty { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 46px; padding: 9px 12px; border: 1px dashed var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 11px; line-height: 1.5; }
+.research-flow-empty b { color: var(--ink); font-size: 12px; }
+.research-flow-foot { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+@media (max-width: 900px) {
+  .research-flow-event { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .research-flow-event-head { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 7px; }
+}
+@media (max-width: 680px) {
+  .research-flow-overview { padding: 12px; }
+  .research-flow-lane { grid-template-columns: minmax(0, 1fr); }
+  .research-flow-arrow { height: 16px; transform: rotate(90deg); }
+}
+
 /*
  * Desktop office surface.
  * Keep this as a final common-layer override so the route-specific editorial

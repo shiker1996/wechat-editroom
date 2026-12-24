@@ -4,6 +4,7 @@ import {
   applyExpressionDecisions,
   attachMainlines,
   buildUnifiedCreativeRecommendations,
+  ensureSingleEventMainlines,
   filterIntentCommentRefs,
   normalizeMainlines,
   scoreCreativeAngle,
@@ -34,6 +35,41 @@ test('多事件主线必须由已知关系连接，角度可覆盖主线内事�
     { mainline_id: 'ML-001', event_ids: ['A', 'B'], claim: '宽主线一' },
     { mainline_id: 'ML-002', event_ids: ['A', 'C'], claim: '宽主线二' },
   ]).length, 0, '没有显式主线且多个同范围候选时不能随便挂靠');
+});
+
+test('单事件基线与多事件组合分离，失效主线只让候选回退所属事件的单事件主线', () => {
+  const events = [
+    { event_id: 'A', event_card: { conclusion: 'A 结论', confirmed_facts: ['A 已确认事实'], unverified: ['A 待核实'] } },
+    { event_id: 'B', event_card: { conclusion: 'B 结论', confirmed_facts: ['B 已确认事实'] } },
+    { event_id: 'C', representative_title: 'C 事件标题' },
+  ];
+  const relations = [{ relation_id: 'R', event_ids: ['A', 'B'] }];
+  const normalized = normalizeMainlines({ single_event_mainlines: [
+    { event_ids: ['A'], relation_ids: [], claim: 'A 单事件判断', evidence_basis: 'A 事实' },
+    { event_ids: ['A'], claim: '重复的 A 主线', evidence_basis: '重复' },
+    { event_ids: ['B'], claim: '缺少依据的主线' },
+  ], multi_event_mainlines: [
+    { event_ids: ['A', 'B'], relation_ids: ['R'], claim: '有效组合判断', evidence_basis: 'A 与 B 的关系' },
+    { event_ids: ['A', 'C'], relation_ids: ['R'], claim: '错误组合', evidence_basis: 'R 未连接 C' },
+  ] }, events, relations);
+  assert.deepEqual(normalized.map((line) => [line.mainline_id, line.kind, line.event_ids, line.origin]), [
+    ['ML-001', 'single_event', ['A'], 'model'],
+    ['ML-002', 'multi_event', ['A', 'B'], 'model'],
+  ]);
+  const lines = ensureSingleEventMainlines(normalized, events);
+  const singles = new Map(lines.filter((line) => line.kind === 'single_event').map((line) => [line.event_ids[0], line]));
+  assert.equal(singles.size, 3);
+  assert.equal(singles.get('A').origin, 'model');
+  assert.equal(singles.get('B').origin, 'event_baseline');
+  assert.equal(singles.get('B').claim, 'B 结论');
+  assert.equal(singles.get('B').evidence_basis, 'B 已确认事实');
+  assert.equal(singles.get('B').uncertainty, '');
+  assert.equal(singles.get('C').claim, 'C 事件标题');
+  assert.equal(singles.get('C').evidence_basis, 'C 事件标题');
+  assert.deepEqual(singles.get('C').relation_ids, []);
+  assert.equal(attachMainlines([{ event_ids: ['A'], mainline_id: 'ML-999' }], lines)[0].mainline_id, singles.get('A').mainline_id);
+  assert.equal(attachMainlines([{ event_ids: ['B'] }], lines)[0].mainline_id, singles.get('B').mainline_id);
+  assert.equal(attachMainlines([{ event_ids: ['A'], mainline_id: 'ML-002' }], lines)[0].mainline_id, 'ML-002');
 });
 
 test('图文按形式计算分项，文章沿用原 F 与入选结果，不套用图文自评分或 60 分线', () => {
