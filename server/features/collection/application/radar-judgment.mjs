@@ -2,7 +2,10 @@ import {ask,digest,extractionPrompt,extract,initCache,inputOf} from './radar-fac
 import {arbitration,candidates,conflict,decide} from './radar-relations.mjs';
 import {reconcileRadarLineage} from './radar-lineage.mjs';
 
-const version='cluster-review-v2';
+// v4: Chinese function-word bigrams and the generic word "coding" no longer
+// create relation candidates. Bump so a snapshot built from those weak
+// candidates is re-judged.
+const version='cluster-review-v4';
 export function currentJudgment(db){
   const row=db.prepare('SELECT * FROM radar_judgment WHERE id=1').get();
   return row?{...row,groups:JSON.parse(row.groups_json)}:null;

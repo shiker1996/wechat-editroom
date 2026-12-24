@@ -34,6 +34,23 @@ export function readRadarCanonicalMap(db) {
     .map((row) => [String(row.event_id), String(row.canonical_id)]));
 }
 
+/**
+ * Catalog key for a current event. Only events in the latest lineage snapshot
+ * have a canonical identity. A leftover item id still uses itself as fallback,
+ * except when another event's canonical id is that same value: then it gets a
+ * namespaced key so it can never read the other event's card or evidence (for
+ * example item 4031 vs the canonical "4031" inherited by another event after
+ * the old owner left the analyzed snapshot).
+ */
+export function radarCatalogId(canonicalByEvent, eventId) {
+  const key = String(eventId ?? '');
+  const canonical = canonicalByEvent instanceof Map ? canonicalByEvent.get(key) : canonicalByEvent?.[key];
+  if (canonical) return String(canonical);
+  const values = canonicalByEvent instanceof Map ? canonicalByEvent.values() : Object.values(canonicalByEvent || {});
+  for (const value of values) if (String(value) === key) return `radar-item:${key}`;
+  return key;
+}
+
 export function readRadarEvolution(db, canonicalId, limit = 20) {
   initLineage(db);
   return db.prepare('SELECT id,canonical_id AS canonicalId,event_id AS eventId,action,detail_json AS detailJson,created_at AS createdAt FROM radar_event_evolution WHERE canonical_id=? ORDER BY id DESC LIMIT ?')
