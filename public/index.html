@@ -635,7 +635,7 @@
       <div class="section-intro"><div><span class="kicker">PROOF & TYPESET</span></div><p>只把真正生成的 article.ai.html 当作公众号排版结果；编辑器即时预览不会冒充门禁通过的正式 HTML。</p></div>
       <div class="typeset-toolbar">
         <select id="typeset-candidate" aria-label="待排版文章"></select>
-        <select id="typeset-provider" aria-label="排版设计模型"></select>
+        <select id="typeset-provider" aria-label="排版设计模型" title="默认跟随阶段模型路由：视觉设计用 Fast 档，HTML 初稿用 Balanced 档；也可以在这里指定本次排版的模型"></select>
         <button class="outline-button" id="run-local-typeset">生成 / 更新排版 HTML</button>
         <small class="muted action-hint">默认按 CDN 配置自动选择排版模式；未配置 CDN 时仅本地生成并输出图片占位符，图片上传 CDN 属于外部写入。</small>
         <button class="primary-button" id="copy-typeset-html" disabled>复制公众号富文本</button>

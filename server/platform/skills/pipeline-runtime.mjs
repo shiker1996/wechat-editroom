@@ -138,7 +138,7 @@ export async function resolveSkillToolPolicy({ workspaceRoot, skillId, snapshot 
   };
 }
 
-export async function prepareSkillRun({ gateway, store, batchId, candidateId = null, purpose, bundles, provider, snapshotId = null, selection = null }) {
+export async function prepareSkillRun({ gateway, store, batchId, candidateId = null, purpose, bundles, provider, snapshotId = null, selection = null, stageModelOverrides = null }) {
   const historical=snapshotId?store.getGenerationSnapshot?.(snapshotId):null;
   if(snapshotId&&!historical)throw new Error('指定的 generation snapshot 不存在');
   if(historical&&(historical.batch_id!==batchId||(historical.candidate_row_id??null)!==(candidateId??null)))throw new Error('generation snapshot 不属于当前任务');
@@ -197,7 +197,7 @@ export async function prepareSkillRun({ gateway, store, batchId, candidateId = n
   }
   const stageModels = historical
     ? (historical.snapshot?.stageModels || {})
-    : (gateway.stageModelConfig?.() || {});
+    : { ...(gateway.stageModelConfig?.() || {}), ...(stageModelOverrides || {}) };
   const stageModelsResolved = historical?.snapshot?.stageModelsResolved
     || resolveStageModelsSnapshot({ stageModels, providers: gateway.config?.providers || {} });
   const snapshot=historical?{...historical.snapshot,stageModels:{...stageModels},stageModelsResolved:{...stageModelsResolved},reusedFromSnapshotId:historical.id,createdAt:new Date().toISOString()}:createGenerationSnapshot({

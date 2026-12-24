@@ -96,6 +96,21 @@ test('deterministic 阶段显式阻止模型调用', () => {
   assert.equal(resolved.disabled, true);
 });
 
+test('deterministic 父阶段不阻断未配置子阶段继承任务模型', () => {
+  const gateway = makeGateway(stageModelsFromProfiles({ fast:'fast', deterministic:'deterministic' }));
+  assert.equal(gateway.resolveForInput({ provider:'base', purpose:'typeset-html' }).providerName, 'base');
+  assert.equal(gateway.resolveForInput({ provider:'base', purpose:'magazine-design' }).providerName, 'fast');
+  assert.throws(() => gateway.resolveForInput({ provider:'base', stage:'typeset', purpose:'typeset-html' }), /不调用模型/);
+});
+
+test('历史快照里的 deterministic 父阶段不阻断未配置子阶段继承任务模型', () => {
+  const snapshot = { snapshot:{ modelProvider:'base', stageModels:{ typeset:'deterministic' },
+    stageModelsResolved:{ typeset:{ provider:'', model:'', disabled:true } } } };
+  const gateway = makeGateway({}, snapshot);
+  assert.equal(gateway.resolveForInput({ provider:'base', purpose:'typeset-html', generationSnapshotId:'snapshot-1' }).providerName, 'base');
+  assert.throws(() => gateway.resolveForInput({ provider:'base', stage:'typeset', generationSnapshotId:'snapshot-1' }), /不调用模型/);
+});
+
 test('阶段模型路由优先使用历史快照，避免重试时读取新配置', () => {
   const snapshot = { snapshot:{ modelProvider:'base', stageModels:{ tagging:'quality' }, stageModelsResolved:{ tagging:{ provider:'fast', model:'fast-model', disabled:false } } } };
   const gateway = makeGateway({ tagging:'quality' }, snapshot);

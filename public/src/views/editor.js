@@ -1078,7 +1078,8 @@ async function runTypeset(imageDeliveryMode = "auto") {
   const daily=candidateValue==="daily";
   const candidateId = Number(candidateValue);
   if (!candidateId&&!daily) return toast("请先选择一篇终稿");
-  const provider = document.getElementById("typeset-provider")?.value || state.models?.defaultProvider;
+  // 未选具体模型时传 null，让本次排版按「阶段模型路由」的 Fast / Balanced 档执行。
+  const provider = document.getElementById("typeset-provider")?.value || null;
   try {
     const result = await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/ai/typeset`, {
       method: "POST", body: JSON.stringify({ provider, candidateId:daily?null:candidateId, documentKind:daily?"daily-final":null, imageDeliveryMode, autoReview:true }),
