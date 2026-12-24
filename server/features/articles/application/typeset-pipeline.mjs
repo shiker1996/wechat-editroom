@@ -96,7 +96,14 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   if(!eligibility.eligible){const error=new Error(eligibility.failure.message);error.failure=eligibility.failure;throw error;}
   const finalDocument=eligibility.document;
   const skills = loadTypesetSkills(skillsWorkspaceRoot);
-  const typesetRuntime=await prepareSkillRun({gateway,store,batchId,candidateId,purpose:'typeset',bundles:Object.values(skills),provider,snapshotId});
+  // 编辑器／预览页「排版设计模型」是本次排版的明确选择：作为本次快照的阶段覆盖，
+  // 优先于全局阶段档位；未指定模型或复用历史快照时继续按阶段模型路由。
+  const selectedProvider = !snapshotId && provider && gateway.config?.providers?.[provider] ? provider : null;
+  const stageModelOverrides = selectedProvider ? {
+    'typeset.design': selectedProvider,
+    ...(draftMode === 'llm' ? { 'typeset.html-llm': selectedProvider } : {}),
+  } : null;
+  const typesetRuntime=await prepareSkillRun({gateway,store,batchId,candidateId,purpose:'typeset',bundles:Object.values(skills),provider,snapshotId,stageModelOverrides});
   gateway=bindGenerationSnapshot(gateway,typesetRuntime.snapshotId);
   provider=typesetRuntime.provider;
   const stages = [];

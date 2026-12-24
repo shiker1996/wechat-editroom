@@ -366,7 +366,11 @@ async function loadProductionPreview() {
     select.disabled = !ready.length;
   }
   const prov = document.getElementById("typeset-provider");
-  if (prov) prov.innerHTML = providerOptions(state.models?.defaultProvider || "");
+  if (prov) {
+    const previous = prov.value;
+    prov.innerHTML = `<option value="">跟随阶段模型路由</option>${providerOptions("")}`;
+    if (previous && [...prov.options].some((option) => option.value === previous)) prov.value = previous;
+  }
   const statusEl = document.getElementById("typeset-status");
   if (statusEl && !ready.length) statusEl.innerHTML = '还没有终稿（09-FINAL.md），请先到 <a href="#editor">文章编辑器</a> 保存终稿。';
   const btn = document.getElementById("run-local-typeset");

@@ -207,7 +207,12 @@ export class ModelGateway {
     for (const key of ancestorsFor(effectiveStage)) {
       const frozen = historicalResolved[key];
       if (!frozen) continue;
-      if (frozen.disabled) throw Object.assign(new Error(`阶段 ${key} 已配置为不调用模型`), { code: 'STAGE_MODEL_DISABLED', stage: key });
+      if (frozen.disabled) {
+        // deterministic / none 是精确阶段设置，不向未配置的子阶段继承。
+        // 子阶段没有自己的快照条目时继续走下面的任务默认模型回退。
+        if (key !== effectiveStage) continue;
+        throw Object.assign(new Error(`阶段 ${key} 已配置为不调用模型`), { code: 'STAGE_MODEL_DISABLED', stage: key });
+      }
       const resolvedProvider = this.resolve(frozen.provider);
       if (frozen.model && resolvedProvider.provider.model !== frozen.model) {
         throw new Error(`历史阶段模型版本不可用：${frozen.provider}/${frozen.model}`);

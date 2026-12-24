@@ -204,6 +204,38 @@ test('draftMode llm 保留模型初稿路径并走浏览器内联化', async (t)
   assert.match(modelRequests.find((item) => item.purpose === 'typeset-html').messages[0].content, /## SKILL: wechat-md-to-draft/);
 });
 
+test('排版页选择的模型写入本次快照并覆盖阶段路由的设计阶段', async (t) => {
+  const { root, store, gateway } = createTypesetFixture(t);
+  gateway.config = { defaultProvider:'fake', providers:{
+    fake:{ model:'fake-model' }, fast:{ model:'fast-model' }, alt:{ model:'alt-model' },
+  } };
+  gateway.stageModelConfig = () => ({ typeset:'deterministic', 'typeset.design':'fast', 'typeset.html-llm':'fast' });
+  let saved = null;
+  store.saveGenerationSnapshot = ({ snapshot }) => { saved = snapshot; return { id:77 }; };
+  await runTypesetPipeline({ gateway, store, batchId:'batch-1', candidateId:1, provider:'alt',
+    workspaceRoot:root, skillsWorkspaceRoot:process.cwd(), draftMode:'deterministic' });
+  assert.equal(saved.modelProvider, 'alt');
+  assert.equal(saved.stageModels['typeset.design'], 'alt');
+  assert.deepEqual(saved.stageModelsResolved['typeset.design'], { provider:'alt', model:'alt-model', disabled:false });
+  assert.equal(saved.stageModels['typeset.html-llm'], 'fast', '未使用模型初稿时保留原阶段路由');
+});
+
+test('排版页选择的模型覆盖 HTML 初稿阶段的模型路由', async (t) => {
+  if (skipBrowser(t)) return;
+  const { root, store, gateway } = createTypesetFixture(t);
+  gateway.config = { defaultProvider:'fake', providers:{
+    fake:{ model:'fake-model' }, fast:{ model:'fast-model' }, alt:{ model:'alt-model' },
+  } };
+  gateway.stageModelConfig = () => ({ typeset:'deterministic', 'typeset.design':'fast', 'typeset.html-llm':'fast' });
+  let saved = null;
+  store.saveGenerationSnapshot = ({ snapshot }) => { saved = snapshot; return { id:78 }; };
+  await runTypesetPipeline({ gateway, store, batchId:'batch-1', candidateId:1, provider:'alt',
+    workspaceRoot:root, skillsWorkspaceRoot:process.cwd(), draftMode:'llm' });
+  assert.equal(saved.stageModels['typeset.design'], 'alt');
+  assert.equal(saved.stageModels['typeset.html-llm'], 'alt');
+  assert.deepEqual(saved.stageModelsResolved['typeset.html-llm'], { provider:'alt', model:'alt-model', disabled:false });
+});
+
 test('排版初稿门禁识别中文弯引号属性，不误伤正文中文引号', () => {
   const malformed = '<img src=“https://img.example/a.png” alt=“展示“模型优先”关系” style=“width:100%”>';
   assert.equal(htmlHasMalformedAttributes(malformed), true);
