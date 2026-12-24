@@ -189,6 +189,28 @@ test('阶段 3 停用前展示影响并携带影响版本执行',()=>{
   assert.match(skills,/!item\.remainingImplementations\.length\?'将不可用'/);
 });
 
+test('能力编排台明确展示完整口径、全部消费者数量和采集能力标记',()=>{
+  assert.match(skills,/graphData\.summary\.unused\s*\?\?/);
+  assert.match(skills,/项能力 · .*未使用/);
+  assert.match(skills,/item\.id\.startsWith\('cap_collect_'\)\?'采集能力':'工具能力'/);
+  assert.match(skills,/consumer-all-count/);
+  assert.match(skills,/consumer-scope-note/);
+  assert.match(skills,/runtime-tools-heading/);
+  assert.match(skills,/collector-tools-heading/);
+  assert.match(html,/id="consumer-all-count"/);
+  assert.match(html,/id="consumer-scope-note"/);
+  assert.match(html,/id="runtime-tools-heading"/);
+  assert.match(html,/id="collector-tools-heading"/);
+});
+
+test('采集工具启停与优先级更新携带管理员确认，缺失确认返回403',()=>{
+  const server=fs.readFileSync(new URL('../server.mjs',import.meta.url),'utf8');
+  const routes=fs.readFileSync(new URL('../server/platform/http/routes/system-routes.mjs',import.meta.url),'utf8');
+  assert.match(skills,/updateCollectorTool[\s\S]{0,500}confirmation:\s*"plugin-admin"/);
+  assert.match(routes,/error\.code='ADMIN_CONFIRMATION_REQUIRED'/);
+  assert.match(server,/error\?\.code==='ADMIN_CONFIRMATION_REQUIRED'\)json\(response, 403/);
+});
+
 test('阶段 5 执行历史展示候选尝试和兜底来源',()=>{assert.match(skills,/item\.attempt/);assert.match(skills,/item\.fallback_from/);assert.match(skills,/兜底/);});
 
 test('技能与工具页面提供 Manifest 驱动的动态扩展配置表单',()=>{

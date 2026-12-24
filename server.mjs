@@ -517,6 +517,7 @@ const server = http.createServer(async (request, response) => {
     }
   } catch (error) {
     if(response.headersSent){if(!response.writableEnded)response.end();}
+    else if(error?.code==='ADMIN_CONFIRMATION_REQUIRED')json(response, 403, { code: error.code, error: error.message });
     else { console.error(error); json(response, 500, { code: 'INTERNAL_ERROR', error: '服务器处理请求失败' }); }
   }
 });

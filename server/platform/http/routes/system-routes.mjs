@@ -79,7 +79,11 @@ function skillsUsingCapabilities(root, capabilities) {
 }
 
 function requirePluginAdmin(request){
-  if(!request.localSecurity?.consume(request,'plugin-admin'))throw new Error('缺少有效的本地管理员操作确认');
+  if(!request.localSecurity?.consume(request,'plugin-admin')){
+    const error=new Error('缺少有效的本地管理员操作确认');
+    error.code='ADMIN_CONFIRMATION_REQUIRED';
+    throw error;
+  }
 }
 
 function validIngestToken(request, config) {
