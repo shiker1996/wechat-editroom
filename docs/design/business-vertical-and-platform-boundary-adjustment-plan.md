@@ -271,6 +271,7 @@ platform/persistence/repositories/
 
 - 已完成 research/domain 基础设施第一批清理：事件热榜历史文件、事件影子历史、讨论研判上下文和项目读者价值模型调用均已移入 `features/research/application`；research/domain 当前架构扫描为零违规；
 - 已完成 `account-context` 第二批清理：默认值、字段规范和纯格式化位于 `shared/domain/account-context-model.mjs`，缓存、路径解析和 JSON 读写位于 `platform/application/account-context-service.mjs`，旧 shared 路径保留纯模型兼容入口；账号配置格式和缓存行为保持不变；
+后续清理已移除无调用的 `shared/domain/account-context.mjs` 转发入口。当前代码直接使用领域模型和应用服务。
 - 第二批验证通过：账号与安全上下文定向测试、架构测试通过；当时全量测试 `1777/1777`、E2E `8/8`，边界报告扫描 `0` 违规；
 - 已完成 Store 装配第三批清理：研究垂直通过 `createCandidateSelectionService` 提供候选服务工厂，启动装配通过 `configureStoreServices` 注入，`platform/core/store.mjs` 不再依赖 `platform/application` 或 research；Store 方法名和候选写入行为保持不变；
 - 第三批定向验证通过：Store、重构契约和架构测试 `74/74`，全量测试 `1779/1779`、E2E `8/8`，边界报告扫描 `0` 违规；
