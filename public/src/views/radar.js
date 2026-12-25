@@ -700,7 +700,7 @@ export default async function renderRadar(externalRoute){
   const quickAvailable=visible.some(event=>event?.items?.length)||page>0;
   root.innerHTML=`
     <header class="radar-hero">
-      <div class="radar-hero-copy"><span class="kicker">SIGNAL DESK / 发现台</span>
+      <div class="radar-hero-copy">
         <h2>先看值不值得写，再决定写什么。</h2>
         <p>持续收素材，按事件聚在一起；热度和创作价值分开看，最后只把想写的那一个带进创作。</p>
       </div>
@@ -726,13 +726,13 @@ export default async function renderRadar(externalRoute){
     </div>
     ${quickPickable&&quickAvailable?`<div class="radar-quick-pick" role="group" aria-label="快捷选择榜单事件创建创作记录">
       <span class="radar-quick-pick-copy"><b>快捷创作</b><small>按当前列表顺序选择前几个事件，包含各自全部素材</small></span>
-      <span class="radar-quick-pick-actions">${[5,10,15].map(count=>`<button type="button" class="ghost-button" data-quick-curated="${count}">前 ${count} 个事件</button>`).join("")}</span>
+      <details class="radar-quick-menu"><summary>选择批量范围</summary><span class="radar-quick-pick-actions">${[5,10,15].map(count=>`<button type="button" class="ghost-button" data-quick-curated="${count}">前 ${count} 个事件</button>`).join("")}</span></details>
     </div>`:""}
     ${activityNotice()}
     ${legacy?'<p class="radar-legacy-note">当前服务仍是旧版本：新推荐、关注和角色评分暂不可用，页面先按单条素材展示。重启或更新后会使用服务端归组。</p>':""}
     ${grouped?`<details class="radar-context-details" ${contextOpen?"open":""}>
       <summary class="radar-context-summary">
-        <span class="radar-context-summary-title"><span class="kicker">LIST NOTES</span><b>列表口径与统计</b></span>
+        <span class="radar-context-summary-title"><b>列表口径与统计</b></span>
         <span class="radar-context-summary-meta"><span>${mode==="recommend"?`${data.recommendedCount??data.total??0} 个值得推荐 · ${data.valueCount??0} 个已有创作价值`:`${data.valueCount??0} 个事件已有创作价值`}${data.totalValueCandidates?` · ${data.totalValueCandidates} 个候选`:""}</span><small>${data.judged?`上次归组 ${time(data.judged)} · ${data.analyzed||0} 条参与`:"尚未进行语义归组"}</small></span>
         <span class="radar-context-toggle"><span class="radar-context-pulse" aria-hidden="true"></span><span data-context-toggle-copy>${contextOpen?"收起":"展开说明"}</span><i aria-hidden="true">⌄</i></span>
       </summary>

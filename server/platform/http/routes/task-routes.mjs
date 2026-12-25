@@ -14,10 +14,20 @@ import { tagsOf } from '../../../features/research/domain/hotspot-clustering.mjs
 import { computeFinalScore, TOPIC_SCORING_FORMULA_VERSION } from '../../../shared/domain/topic-scoring.mjs';
 import { normalizeDailyRange, radarEventView, radarNewsItem, radarDailyFocus, ensureDailyReportBatch, latestDailyReportBatch, listDailyBriefBatches, dailyJobView, shanghaiDate } from '../../../features/articles/application/radar-daily.mjs';
 import { readDailySocialManifest } from '../../../features/articles/application/daily-social-pipeline.mjs';
+import { ensureBatchRadarEvidence } from '../../../features/collection/application/radar-evidence-batch.mjs';
 
 export async function handleTaskRoutes({ request, response, pathname, searchParams, store, body, json, aiJobs, jobs, models, root, config, radar,
   batchWorkdir, batchMaxAgeHours }) {
   const workspaceRoot = config?.workspaceRoot || root || process.cwd();
+  // Historical collection batches remain readable. New research runs use radar handoff.
+  const legacyRun = pathname.match(/^\/api\/batches\/([^/]+)\/ai\/(tag|research|auto|event-cards)$/);
+  if (legacyRun && request.method === 'POST') {
+    const batch = store.getBatch(decodeURIComponent(legacyRun[1]));
+    if (batch && batch.batch_type === 'regular' && batch.curation_mode !== 'radar' && batch.hotspots?.length) {
+      return respond(json, response, 410, { code: 'LEGACY_BATCH_FLOW_RETIRED',
+        error: '旧采集批次已停止生成研判。请从热点雷达选择事件建立创作记录，历史产物仍可查看。' });
+    }
+  }
   const externalStageMatch = pathname.match(/^\/api\/batches\/([^/]+)\/external\/research-stage\/(prepare|submit)$/);
   if (externalStageMatch && request.method === 'POST') {
     const batchId = decodeURIComponent(externalStageMatch[1]);
@@ -29,6 +39,14 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
       return respond(json, response, 400, { error: '提交阶段结果须提供 taskId 和 output' });
     }
     try {
+      // Freeze evidence before the first task is issued. Later submissions reuse the ledger.
+      if (externalStageMatch[2] === 'prepare' && batch.curation_mode === 'radar'
+        && config?.radarEvidence?.enabled) {
+        const ledgerPath = path.join(batchWorkdir(batch), 'sources', 'external-research-stage-results.json');
+        if (input.reset === true || !fs.existsSync(ledgerPath)) {
+          await ensureBatchRadarEvidence({ store, config, batchId, now: Date.now(), root: workspaceRoot });
+        }
+      }
       const result = await advanceExternalResearch({ store, batchId, workspaceRoot: config.workspaceRoot,
         maxAgeHours: batchMaxAgeHours(batch), ...(externalStageMatch[2] === 'submit'
           ? { taskId: input.taskId, output: input.output } : { reset: input.reset === true }) });

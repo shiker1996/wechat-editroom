@@ -46,3 +46,9 @@ MCP 宿主是否将初始化 `instructions` 提供给模型由宿主决定。Cod
 - Codex/WorkBuddy Skills 源与副本：`agent-integrations/skills/`、`.agents/skills/`、`.codebuddy/skills/`；来源、复制、指纹检查和同步入口：`scripts/agent-integration/install.mjs`、`scripts/agent-integration/skill-copies.mjs`、`scripts/agent-integration/tools.mjs`。
 - 使用说明：`docs/agent-usage-guide.md`。
 - 相邻业务工具契约：`docs/workflows/content-feedback-adjustments.md`；本变更不修改其状态流转。
+
+## 旧入口与模型调用边界
+
+- 有素材的旧 regular 采集记录调用批次打标、事件卡、研判或自动流程时返回 410 和 `LEGACY_BATCH_FLOW_RETIRED`。历史读取、雷达记录与突发记录保留。
+- 启用统一补证时，雷达记录的外部研判在首次 prepare 或显式 reset 前执行 `ensureBatchRadarEvidence`。后续提交复用已冻结任务输入。
+- MCP 的文章生成、内部排版和封面生成要求显式传入 `useWorkbenchModel: true`。该参数表达 Agent 对用户选择的声明，服务端无法验证对话授权。

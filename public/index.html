@@ -616,6 +616,11 @@
 
       <div class="batch-ledger-controls">
         <label class="search-field"><span>⌕</span><input id="batch-search" type="search" placeholder="搜索记录标题或值班备注"></label>
+        <div class="batch-date-filter">
+          <label>开始日期 <input type="date" id="batch-date-from"></label>
+          <label>结束日期 <input type="date" id="batch-date-to"></label>
+          <button type="button" class="ghost-button" id="batch-date-clear">清除日期</button>
+        </div>
         <div class="scope-tabs workspace-tablist" id="batch-lifecycle-filter" role="tablist" aria-label="记录状态筛选">
           <button type="button" class="active" data-batch-filter="all" role="tab" aria-selected="true">全部</button>
           <button type="button" data-batch-filter="active" role="tab" aria-selected="false">进行中</button>
@@ -927,14 +932,21 @@
 
     <section class="view" id="view-calendar">
 
+      <div class="calendar-toolbar">
+      <div class="calendar-view-switch" role="group" aria-label="日历展示方式">
+        <button type="button" class="ghost-button" data-cal-view="grid" aria-pressed="true">月历</button>
+        <button type="button" class="ghost-button" data-cal-view="list" aria-pressed="false">时间线</button>
+      </div>
       <div class="calendar-controls">
         <button class="ghost-button" data-cal-month-prev>‹ 上月</button>
         <span class="calendar-month-label" id="cal-month-label"></span>
         <button class="ghost-button" data-cal-month-next>下月 ›</button>
         <span class="muted" id="cal-count"></span>
-        <button class="ghost-button" id="cal-today-btn">今天</button>
+        <button type="button" class="ghost-button" id="cal-today-btn" title="切回本月并定位今天">回到今天</button>
+      </div>
       </div>
       <div class="calendar-scroll"><div class="calendar-grid" id="cal-grid"></div></div>
+      <div id="cal-list" hidden></div>
     </section>
     <section class="view" id="view-logs">
 

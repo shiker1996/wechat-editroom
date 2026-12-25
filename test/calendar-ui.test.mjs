@@ -8,8 +8,15 @@ const calendar=fs.readFileSync(new URL('../public/src/views/calendar.js',import.
 const materialInbox=fs.readFileSync(new URL('../public/src/views/material-inbox.js',import.meta.url),'utf8');
 const index=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 
+test('时间线日期倒序并支持定位今天',()=>{
+  assert.match(calendar,/\.sort\(\(\[a\], \[b\]\) => Number\(b\) - Number\(a\)\)/);
+  assert.match(calendar,/dayMap\[now\.getDate\(\)\] \|\|= \[\]/);
+  assert.match(calendar,/scrollIntoView\(\{ block: "nearest", inline: "nearest" \}\)/);
+  assert.match(index,/id="cal-today-btn"[^>]*>回到今天<\/button>/);
+});
+
 test('内容日历标题按钮可收缩并在自身显示省略号',()=>{
-  assert.match(calendar,/class="inline-button" \$\{action\}>\$\{escapeHtml\(t\)\}<\/button>/);
+  assert.match(calendar,/class="inline-button" title="\$\{escapeHtml\(t\)\}" \$\{action\}>\$\{escapeHtml\(t\)\}<\/button>/);
   assert.match(styles,/\.wechat-weekly-head span:not\(:first-child\),\.wechat-week-row span:not\(:first-child\)\{[^}]*text-align:right/);
   assert.match(calendar,/openArtifactPreview\("\/api\/documents\/" \+ calArticle\.dataset\.calArticle \+ "\/content", \{\s*originalUrl:/);
   assert.match(styles,/\.cal-article \{[^}]*display:flex[^}]*overflow:hidden/);

@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { loadSkillBundle, resolveSkillFile, selectSkillPromptReferences } from '../../../platform/llm/skill-runtime.mjs';
 import { evaluateCardGate, evaluateEventCardGate, evaluateCustomCardGate } from '../domain/social-card-gate.mjs';
 import { customFactMarkdown } from './custom-fact-service.mjs';
+import { repositoryFactMarkdown } from '../../../platform/integrations/repository-inspector.mjs';
 import { candidateSocialCardDir } from '../../../platform/core/workspace-paths.mjs';
 import { enrichEventAnalysis, eventGroupsForCandidate, resolveEventAnalysis } from '../../research/index.mjs';
 import { bindGenerationSnapshot, bindPipelineHarnessGateway, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
@@ -301,6 +302,12 @@ export async function runSocialCardPipeline({ gateway, store, batchId, candidate
   if(contentType==='custom'){
     if(facts?.data?.kind!=='custom')throw new Error('自定义事实基座不存在，请重新创建自定义图文');
     writeFile(factPath,customFactMarkdown(facts.data));
+    writeFile(path.join(workdir,'custom-fact-sheet.json'),JSON.stringify(facts.data,null,2));
+  }
+  if(contentType==='repository'){
+    if(facts?.status!=='ok'||!facts.data)throw new Error('仓库事实基座不存在，请先核验仓库');
+    writeFile(factPath,repositoryFactMarkdown(facts.data));
+    writeFile(path.join(workdir,'repository-fact-sheet.json'),JSON.stringify(facts.data,null,2));
   }
   if (!fs.existsSync(factPath)) throw new Error(contentType==='event'?'事件事实清单不存在，请重新执行事件研判':'fact-sheet.md 不存在，请重新核验仓库');
   record('facts', 'fixed-program', factPath);

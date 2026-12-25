@@ -55,3 +55,7 @@
 - 内部审稿规则：`skills/article-reviewer/SKILL.md`、`prompts/articles/review.md`。
 - MCP schema/路由：`scripts/agent-integration/tools.mjs`、`server/platform/http/routes/media-routes.mjs`。
 - 本地审计与口径：`server/features/articles/application/external-article-local-audit.mjs`、`server/features/articles/application/article-pipeline-contract.mjs`。
+
+## 补证与模型选择
+
+雷达记录在启用 `radarEvidence.enabled` 时，外部研判首次领取任务前复用内部批次补证服务。后续提交使用研判账本中的任务输入。内部模型生成工具需显式选择 `useWorkbenchModel: true`，外部写作、排版和封面提交继续使用对应提交工具。见 [流程续接契约](./external-agent-next-steps.md)。

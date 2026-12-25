@@ -13,6 +13,31 @@ import { readerDiscussionSource } from '../../articles/application/public-reader
 export function eventGroupsForCandidate({ store, workspaceRoot, candidate, contentLimit = 2000, defaultMaxAgeHours = 24 }) {
   const batch = store.getBatch(candidate.batch_id);
   if (!batch) return [];
+  // Breaking records collect material directly and do not create stable-event
+  // clusters. Their fetched material rows are the source of the breaking analysis.
+  if (batch.batch_type === 'breaking') {
+    const hotspot = batch.hotspots.find(item => Number(item.id) === Number(candidate.hotspot_id));
+    if (!hotspot) return [];
+    const materials = typeof store.listHotspotMaterials === 'function' ? store.listHotspotMaterials(hotspot.id) : [];
+    const sources = materials.map((item, index) => ({
+      id: hotspot.id,
+      source_id: item.id ? `material:${item.id}` : `breaking:${hotspot.id}:${index}`,
+      title: item.title || hotspot.title,
+      url: item.final_url || item.url || '',
+      source: item.source_name || item.source || '突发素材',
+      time: item.published_at || hotspot.published_at || '',
+      representative: index === 0,
+      sourceDoc: { ...item, content: String(item.content || item.description || '').slice(0, contentLimit) },
+    }));
+    const supplied = typeof store.listCandidateSources === 'function' ? store.listCandidateSources(candidate.id) : [];
+    for (const item of supplied) {
+      if (sources.some(source => source.url === (item.final_url || item.url))) continue;
+      sources.push({ id: 0, source_id: `candidate:${item.url}`, title: item.title || item.url,
+        url: item.final_url || item.url, source: '用户补充', time: item.published_at || '',
+        sourceDoc: { ...item, content: String(item.content || item.description || '').slice(0, contentLimit) } });
+    }
+    return sources.length ? [{ event_id: `breaking:${batch.id}`, title: hotspot.title, card: null, hotspots: sources }] : [];
+  }
   const maxAgeHours = Number(batch?.max_age_hours) || defaultMaxAgeHours;
   const eligible = batch.hotspots.filter(isResearchEligibleHotspot).filter((item) => isFreshForBatch(item, batch.batch_date, maxAgeHours));
   const cardFile = path.join(batchTopicsDir(workspaceRoot, batch), 'sources', 'event-cards.json');
