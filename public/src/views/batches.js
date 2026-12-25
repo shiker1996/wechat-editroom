@@ -53,10 +53,10 @@ function renderBatchRow(batch) {
       ? (batch.user_creative_intent || (batch.selection_context ? "已导入选题，未填写补充创作思路" : batch.note || "暂无补充创作思路"))
       : (batch.note || "暂无值班备注");
   const openAttr = daily
-    ? `data-daily-record="${escapeHtml(batch.id)}" role="button" tabindex="0" aria-label="查看每日早报：${escapeHtml(recordTitle(batch))}"`
+    ? `data-daily-record="${escapeHtml(batch.id)}" role="button" tabindex="0" aria-label="查看每日早报总览：${escapeHtml(recordTitle(batch))}"`
     : `data-batch="${escapeHtml(batch.id)}"`;
   const action = daily
-    ? `<button type="button" class="text-button ledger-overview-link" data-daily-record="${escapeHtml(batch.id)}">查看每日早报 →</button>`
+    ? `<button type="button" class="text-button ledger-overview-link" data-daily-record="${escapeHtml(batch.id)}">查看早报总览 →</button>`
     : `<button type="button" class="text-button ledger-overview-link" data-batch-overview="${escapeHtml(batch.id)}">打开创作记录 →</button>`;
   const lifecycleAction = renderLifecycleAction(batch) || `<span class="ledger-action-placeholder" aria-hidden="true">—</span>`;
   return `<article class="ledger-row${daily ? " ledger-daily" : ""}" ${openAttr}>

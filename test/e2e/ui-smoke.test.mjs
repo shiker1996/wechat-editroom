@@ -94,7 +94,7 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
 
   // 工作台启动后会按固定间隔轮询任务状态，因此不能用 networkidle0 作为首屏完成条件。
   await page.goto(`${url}/#dashboard`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.getElementById("page-title")?.textContent === "创作记录");
+  await page.waitForFunction(() => document.getElementById("page-title")?.textContent === "创作中心");
 
   await page.click('.module-nav-item[data-module-target="radar"]');
   await page.waitForFunction(() => document.querySelector("#view-radar.view.active") !== null);
@@ -113,7 +113,7 @@ test("浏览器 UI Smoke：首屏可进入素材入箱并快速保存素材", as
     error.message += `; browser state: ${JSON.stringify(state)}; page errors: ${pageErrors.map((item) => item.message).join(" | ")}`;
     throw error;
   }
-  assert.equal(await page.$eval("#page-title", (node) => node.textContent), "热点雷达");
+  assert.equal(await page.$eval("#page-title", (node) => node.textContent), "素材中心");
   assert.equal(await page.$eval('.module-nav-item[data-module-target="radar"]', (node) => node.classList.contains("active")), true);
   assert.equal(await page.$eval('#module-tabs [data-go="material-inbox"]', (node) => node.getAttribute("aria-selected")), "true");
   await page.waitForFunction(() => document.getElementById("view-material-inbox")?.classList.contains("active"));

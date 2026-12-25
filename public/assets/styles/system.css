@@ -246,10 +246,6 @@ body.chat-immersive .tutorial-writing-workspace { animation: none; transform: no
 }
 
 /* Independent writing — make the blank state quiet and the writing action dominant */
-.custom-writing-projects{margin-bottom:14px;padding:16px 18px}
-.custom-writing-projects .workspace-head{margin-bottom:0}
-.custom-writing-project-list{margin-top:10px}
-.custom-writing-project-list>.empty-state{min-height:72px;padding:18px;border:1px dashed var(--system-custom-writing-project-list-empty-state-border);background:var(--surface-subtle);font-size:11px}
 .tutorial-form{gap:14px;padding:20px}
 .tutorial-form>.creation-steps{margin:-20px -20px 0}
 .writing-mode-section{gap:20px;padding:15px 0 2px}
@@ -265,8 +261,6 @@ body.chat-immersive .tutorial-writing-workspace { animation: none; transform: no
 .tutorial-actions{align-items:center;gap:10px;padding-top:2px;border-top:1px solid var(--line)}
 .tutorial-actions>.primary-button{margin-top:0}
 @media(max-width:760px){
-  .custom-writing-projects{padding:14px}
-  .custom-writing-project-list>.empty-state{min-height:54px;padding:14px}
   .tutorial-form{gap:12px;padding:16px}
   .tutorial-form>.creation-steps{margin:-16px -16px 0}
   .tutorial-actions{align-items:stretch;padding-top:12px}

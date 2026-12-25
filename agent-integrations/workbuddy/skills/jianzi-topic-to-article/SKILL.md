@@ -1,9 +1,9 @@
 ---
 name: jianzi-topic-to-article
-description: 使用见字工作台完成热点采集、选题研判、文章简报和成稿。适用于用户要求找热点、筛选选题、写公众号文章或从采集到成稿完整处理。
+description: 使用见字热点雷达完成选题研判、文章简报和成稿。适用于用户要求找热点、筛选选题、写公众号文章或从采集到成稿完整处理。
 ---
 
-# 采集、研判与文章成稿
+# 热点雷达、研判与文章成稿
 
 开始业务流程前先调用 `jianzi_doctor`。若返回 `WORKBENCH_VERSION_MISMATCH`，停止业务工具调用，在目标项目根目录执行 `git pull`，按升级说明更新依赖并重新构建，重启工作台和 MCP 连接后再调用 doctor。若工作台未连接，调用 `jianzi_workbench_start`，等待其返回 ready 且项目指纹匹配后再继续；DSH/npm 包需传本机项目绝对路径 `projectRoot` 或配置 `JIANZI_PROJECT_ROOT`。启动失败、指纹不匹配或超时后停止业务操作并报告诊断，不要重复启动。
 
@@ -19,30 +19,30 @@ description: 使用见字工作台完成热点采集、选题研判、文章简�
 - 开始写初稿前先读取该参考文件；审稿时逐项执行其中的结尾回收、关注理由、留言引导和真实性检查。不得只照搬基础写作提示而跳过增长承接规范。
 - 结尾不强制添加 CTA。若添加转化段，最多两句话，关注理由要具体；留言问题须与文章自然相关、具体可答。正文收益已经成立时允许自然收束，不为了互动或广告指标硬加引导。
 
-## 从热点雷达开始
+## 从热点雷达开始（唯一选题来源）
 
-用户要求基于雷达事件创作时，先用 `jianzi_radar_items` 查询并确认事件，再用 `jianzi_radar_curated_create` 传入事件、选题或素材 ID。取得创作记录 ID 后继续下方外部研判和文章流程，跳过新建采集批次及批次采集。雷达已保存的事实卡可用于核对来源，创作记录仍需完成自身研判阶段。
+旧采集批次流程已下线：不再创建“今日热点采集批次”，也不存在批次采集、批次自动研判或批次排名入口。对外部 Agent 来说，热点雷达是唯一选题与素材入口，热点创作记录统一从雷达交接产生。
 
 ## 工作流
 
-1. 调用 `jianzi_batches_list` 复用用户指定的批次；没有合适批次时先创建 `jianzi_batch_create`。
-2. 调用 `jianzi_batch_collect` 启动采集，再用 `jianzi_job_wait` 等待完成。报告失败来源，不要把部分成功说成完整采集。
-3. 外部 Agent 路径：先调用 `jianzi_account_profile` 获取真实账号画像，再调用 `jianzi_batch_hotspots` 读取原始热点与项目发现元数据，按项目 `hotspot-tagging` Skill 执行打标；分批调用 `jianzi_batch_tags_submit` 保存标签。然后调用 `jianzi_batch_events` 获取稳定事件组，逐事件综合原文形成事件事实卡，每次最多 200 张调用 `jianzi_batch_event_cards_submit`；根据返回的 `remaining` 继续提交，直到全部覆盖。随后调用 `jianzi_research_stage_prepare` 领取原研判 pipeline 的第一项模型任务，严格按返回的 `messages`、`jsonMode`、`tools` 完成该任务，用 `jianzi_research_stage_submit` 提交 `taskId` 和原始输出。返回 `pending` 就继续执行下一项，返回 `completed` 才读取文章与图文榜单。JSON 阶段提交对象，单事件报告阶段提交 Markdown 字符串；不得用自己另算的 H/B/J 分替代 pipeline 的评分与入池逻辑。
-   - 打标必须遵循 `hotspot-tagging` Skill，只处理 `researchEligible: true` 的热点：分类使用账号配置，事件要素写入 `eventParts.who/what`（系统据此生成 `eventKey`）；分数上限 conflict/audience=20、informationGain/emotion=15、timeliness/impact/sourceReliability=10。风险只标记不擅自删除热点。
-   - 文章与图文分别选题：原 pipeline 会保存文章候选与图文预选；文章读取 `jianzi_batch_ranking`，图文读取 `jianzi_batch_social_ranking`。排名接口的 `inPool` 只对应当前接口的赛道，`score` 是热点初筛分，不是文章 F 分。需要解释未入池时调用 `jianzi_batch_selection_trace` 查看两条赛道的逐阶段状态、未执行阶段和具体原因，再把文章 F 与图文 G_social、各自入池理由交给用户审阅。不要用文章 F 分替代图文 G_social，也不要对同一批次再调用旧的 `jianzi_batch_research_submit` 重复计算。
-   - 若用户明确选择见字内部 AI 自动研判，才调用 `jianzi_batch_auto_research`。
-   - 用户给定自主写作主题、教程或心得经验，而不是要求从热点池选题时，创建或复用批次后调用 `jianzi_independent_article_create`。教程需提供环境、至少两个步骤和三条带来源等级的要点；该工具只创建候选与事实基座，不启动见字内部模型。它已建立自主写作候选与锁定简报，不再执行热点候选的原文抓取、编辑判断和锁题步骤；若用户提供素材 URL，创建时会抓取并写入事实基座。外部 Agent 据事实基座写作并保存文章。
-4. 对已加入候选池的选题，**必须先调用 `jianzi_candidate_source_fetch`** 抓取并保存关联原文，再读取 `jianzi_candidate_get` 获取来源、事实和现有编辑决策；读取 `jianzi_account_profile` 了解受众与账号定位。不能用外部网页搜索代替这次项目内抓取，也不能仅因候选摘要已有内容就跳过。抓取失败时，先向用户报告工具结果和证据边界；只有用户明确同意基于现有材料继续，才可继续编辑判断和写作，并在文章中标明未核验内容。
-5. 先输出选题理由、事实与未知项、切入角度和风险。保存编辑决策时调用 `jianzi_candidate_editorial_update`。锁题 `jianzi_candidate_lock` 会触发门禁；若未就绪，按错误补齐事实或研判，不绕过门禁。
-6. 写作前调用 `jianzi_settings_summary` 读取 `articleLength.minVisibleChars` 和 `maxVisibleChars`，把它们作为本次正文的可见字数范围；用户明确指定的范围优先。**开始写初稿前先读取并遵循 `references/growth-conversion-contract.md`，审稿时也按该契约检查结尾和转化承接。**锁题通过后，读取候选的锁定简报和事实材料，先写正文并暂用草拟标题。基础写作提示与项目内保持一致：`请根据写作类型、运行时提供的账号创作策略（account_strategy）、锁定简报和事实材料，写一篇事实准确、观点清晰、有传播力的公众号文章，格式为 Markdown。` 根据材料自然组织文章结构，并遵守“面向主要受众、先事实后评论”规则：受众优先级、读者利益与表达边界以运行时账号 Playbook（editorialPlaybook）和锁定简报为准，不预设具体职业或固定受众；可以用问题或冲突开头，但在展开核心评论前尽早讲清事件事实、来源和必要边界，再说明推理。读者收益可以是理解、判断或影响，不默认给行动建议；只有主要受众确有具体选择且材料充分时才提建议。
+1. 找热点、选题：调用 `jianzi_radar_items`（默认 recommend，可按 hot / rising / events / following / latest 查询，按 `more` 翻页），阅读事件卡、事实、来源与不确定性；需要每日早报范围时用 `jianzi_daily_get`。详细用法按 `jianzi-radar-discovery` Skill。
+2. 用户确认事件、选题或素材后，调用 `jianzi_radar_curated_create`，传 `eventIds`、`topicIds` 或 `itemIds`。该工具会创建（或复用到）创作记录并导入选中素材；保存返回的 `batchId` 与工作台入口。不要调用旧采集工具，也不要用普通 `jianzi_batch_create` 造“今日热点批次”。
+3. 之后只在该创作记录内完成外部研判。先调用 `jianzi_account_profile`，再调用 `jianzi_batch_hotspots` 读取当前记录已交接的素材（雷达素材优先复用已有标签与事件卡）。只为缺少标签的素材按项目 `hotspot-tagging` Skill 打标，用 `jianzi_batch_tags_submit` 分批提交；调用 `jianzi_batch_events` 获取稳定事件组，为缺少事件卡的稳定事件生成事实卡并调用 `jianzi_batch_event_cards_submit`，直到返回的 `remaining` 为 0。不要重跑采集，也不要用旧的批次排名/自动研判工具。
+   - 打标必须遵循 `hotspot-tagging` Skill，只处理 `researchEligible: true` 的素材：分类使用账号配置，事件要素写入 `eventParts.who/what`（系统据此生成 `eventKey`）；分数上限 conflict/audience=20、informationGain/emotion=15、timeliness/impact/sourceReliability=10。雷达已保存的标签/事件卡直接复用，不重复打分；风险只标记不擅自删除素材。
+4. 标签与事件卡齐备后，调用 `jianzi_research_stage_prepare` 领取当前研判 pipeline 的第一项模型任务，严格按返回的 `messages`、`jsonMode`、`tools` 完成并调用 `jianzi_research_stage_submit` 提交 `taskId` 与原始输出。返回 `pending` 就继续下一项，直到 `completed`。JSON 阶段提交对象，单事件报告阶段提交 Markdown 字符串；不得用自己另算的 H/B/J 分替代 pipeline 评分与入池逻辑。此过程通常不需要工作台模型；只有用户明确要求见字内部 AI 自动研判时，才由用户在工作台发起。
+5. `completed` 后使用 `jianzi_topic_overview` 读取该创作记录的文章 / 图文 / 贴文三池候选，再用 `jianzi_batch_candidates` 与 `jianzi_candidate_get` 核对具体候选、来源、F 与 G_social 评分及入池理由。把文章 F 与图文 G_social、各自入池理由交给用户审阅；不要用文章 F 分替代 G_social，也不要使用已下线的批次排名/阶段轨迹工具。
+6. 用户给定自主写作主题、教程或心得经验、而不是要求从热点池选题时：优先复用用户指定的现有创作记录（`jianzi_batches_list`）；确实没有记录且用户明确要新建时，才可用 `jianzi_batch_create` 建一条空白记录（它不采集来源、不运行旧研判流程），然后调用 `jianzi_independent_article_create`。教程需提供环境、至少两个步骤和三条带来源等级的要点；该工具只创建候选与事实基座，不启动见字内部模型。它已建立自主写作候选与锁定简报，不再执行热点候选的原文抓取、编辑判断和锁题步骤；若用户提供素材 URL，创建时会抓取并写入事实基座。外部 Agent 据事实基座写作并保存文章。
+7. 对已加入候选池的选题，**必须先调用 `jianzi_candidate_source_fetch`** 抓取并保存关联原文，再读取 `jianzi_candidate_get` 获取来源、事实和现有编辑决策；读取 `jianzi_account_profile` 了解受众与账号定位。不能用外部网页搜索代替这次项目内抓取，也不能仅因候选摘要已有内容就跳过。抓取失败时，先向用户报告工具结果和证据边界；只有用户明确同意基于现有材料继续，才可继续编辑判断和写作，并在文章中标明未核验内容。
+8. 先输出选题理由、事实与未知项、切入角度和风险。保存编辑决策时调用 `jianzi_candidate_editorial_update`。锁题 `jianzi_candidate_lock` 会触发门禁；若未就绪，按错误补齐事实或研判，不绕过门禁。
+9. 写作前调用 `jianzi_settings_summary` 读取 `articleLength.minVisibleChars` 和 `maxVisibleChars`，把它们作为本次正文的可见字数范围；用户明确指定的范围优先。**开始写初稿前先读取并遵循 `references/growth-conversion-contract.md`，审稿时也按该契约检查结尾和转化承接。**锁题通过后，读取候选的锁定简报和事实材料，先写正文并暂用草拟标题。基础写作提示与项目内保持一致：`请根据写作类型、运行时提供的账号创作策略（account_strategy）、锁定简报和事实材料，写一篇事实准确、观点清晰、有传播力的公众号文章，格式为 Markdown。` 根据材料自然组织文章结构，并遵守“面向主要受众、先事实后评论”规则：受众优先级、读者利益与表达边界以运行时账号 Playbook（editorialPlaybook）和锁定简报为准，不预设具体职业或固定受众；可以用问题或冲突开头，但在展开核心评论前尽早讲清事件事实、来源和必要边界，再说明推理。读者收益可以是理解、判断或影响，不默认给行动建议；只有主要受众确有具体选择且材料充分时才提建议。
    - 完成草稿后，必须联网核验影响标题、核心结论和读者行动的关键事实、数字、引语与来源归属；引用只能使用本次实际查阅且读者可访问的来源。无法找到直接证据时标为待核实并说明原因，不得按记忆补造来源。
    - 完成事实核验后，按项目 `article-reviewer` 标准审稿：检查简报兑现、事实与归因、论证、标题承诺、表达和明确发布风险；另外检查核心评论前是否已给读者必要事实背景，以及评论和建议是否优先服务主要受众；每项问题引用文章原文和已核实依据，给出最小修改。保留成立的作者观点；只有关键事实前提被已核实事实直接反驳或证伪时才弱化观点。对实质问题做定点修订并复审，最多两轮；仍有实质问题或材料缺口时，明确告知用户，不把它写成已通过审稿。
    - 调整前后正文可见字数。超出配置范围时，按目标范围扩写或压缩，最多两轮；保留已核实事实和论证，避免灌水或删掉关键依据。若调整了内容，再核验受影响句段。调用 `jianzi_article_local_audit` 时传入 `{min,max}` 作为 `articleLength`，让结构/字数/标题提醒采用相同范围；它不替代事实核验或审稿。若两轮后仍超范围，向用户说明实际字数与目标范围。
    - 审稿和必要的字数调整完成后，按项目 `title-generator` 与 `prompts/articles/title.md` 的同一规则，并依据 `jianzi_account_profile` 返回的 `editorialPlaybook.titleStrategy`（字段缺失时使用默认标题策略，不继承其他账号画像或样本）生成 6–10 个不同写法的候选并选定一个最终标题：主旨透明、自然包含 1–2 个核心搜索词，不超过账号 `titleStrategy.maxChars` 且严格少于 25 字（按标题可见字符计数）。候选应覆盖适合当前素材的不同标题类型（实用型、场景型、反常识型、观点型、事件型、数据型、故事型、提问型、对比型、清单型），为每个候选记录 pattern、signals、reason 与 evidence_basis；优先类型和可用信号按账号 Playbook 取，不强制四类信号齐全。用近期已发标题检查高度相似候选，避免自我重复。不得用无感数字或空泛冲突标签凑点击，不得夸大正文或使用标题党表达。涉及法律后果、劳动权益或福利资格时核对适用辖区的法律或官方原始材料；证据只支持来源说法时明确归因。最终标题必须由正文和事实材料兑现，将其写入文章唯一 H1；将候选和理由保存在本次写作记录中，不要求随文章正文输出。
    - 写作、审稿和必要的长度调整完成后调用 `jianzi_article_document_save` 保存为 `draft`，再用 `jianzi_article_documents` 回读确认已落库。**编辑判断获用户确认，只代表可以开始写作，不代表用户确认了尚未生成的文章终稿。**保存草稿后明确告知仍是待审稿，并等待用户审阅；用户确认文章内容后，才以 `final` 保存。只有用户明确要求见字内部 AI 成稿时，才调用 `jianzi_article_generate`。
    - 保存 final 后读取文稿 ID。排版前调用 `jianzi_article_review_issues`，向用户展示当前终稿及审核建议。仅在用户明确确认当前版本和全部建议后，使用返回的 contentHash 和问题指纹调用 `jianzi_article_review_confirm`。标题门禁失败时先修改并重新确认。配图规划仅写入图位注释且审核状态仍为 passed 或 confirmed 时，沿用有效审核继续排版。正文变更或审核失效时才重新确认。
-7. 用户确认文章终稿并要求配图时，先用 `jianzi_article_documents` 读回 `final`，先按 `jianzi-typeset-cover` 调用 `jianzi_article_visual_design` 读取或提交视觉方案，再按该技能的配图流程规划、生成并检查图片。不得对草稿提前配图。配图需要以终稿为锚点，配图完成后再进入排版。
-8. 用户要求排版或封面时，先确认 `final` 已读回；若只有 `draft`，说明工作台需要终稿、当前没有排版/封面产物，并请用户先审阅确认。终稿后的顺序为配图（如要求）→ 排版 → 封面；若用户只要求其中部分阶段，则按请求执行且保留这个先后关系。
+10. 用户确认文章终稿并要求配图时，先用 `jianzi_article_documents` 读回 `final`，先按 `jianzi-typeset-cover` 调用 `jianzi_article_visual_design` 读取或提交视觉方案，再按该技能的配图流程规划、生成并检查图片。不得对草稿提前配图。配图需要以终稿为锚点，配图完成后再进入排版。
+11. 用户要求排版或封面时，先确认 `final` 已读回；若只有 `draft`，说明工作台需要终稿、当前没有排版/封面产物，并请用户先审阅确认。终稿后的顺序为配图（如要求）→ 排版 → 封面；若用户只要求其中部分阶段，则按请求执行且保留这个先后关系。
 
 ## 面向读者的正文边界
 
@@ -61,6 +61,6 @@ description: 使用见字工作台完成热点采集、选题研判、文章简�
 
 - Agent 可以自行做选题比较与编辑判断，不需要把 Codex/WorkBuddy 模型凭据写入见字。
 - 外部成稿后可调用 `jianzi_article_local_audit` 检查结构、默认字数范围、标题风险及可能泄露内部流程的措辞；仍需单独完成事实核验、审稿和用户确认，字数配置以用户选定的写作要求为准。
-- `jianzi_batch_auto_research`、`jianzi_article_generate` 会调用工作台已配置的模型；外部 Agent 写作后通过 `jianzi_article_document_save` 保存，不需要见字内部模型。
+- `jianzi_article_generate` 等内部生成工具会调用工作台已配置的模型；外部 Agent 写作后通过 `jianzi_article_document_save` 保存，不需要见字内部模型。
 - 不虚构来源、事实或作者经历；无法核验的内容应保留为待核实问题。
 - 不自动发布到公众号。最终选择和发布由用户完成。

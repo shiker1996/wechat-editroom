@@ -4,6 +4,7 @@ import { poll } from "../core/poll.js";
 import { JOB_POLL_INTERVAL_MS } from "../core/constants.js";
 import { escapeHtml, toast, providerOptions, withLoading, confirmAction } from "../core/ui.js";
 import { state } from "../core/state.js";
+import { articleTopicTitle, getArticleTopicId, setArticleTopicId } from "../core/article-topic.js";
 
 let bound = false;
 let coverPoller = null;
@@ -12,7 +13,11 @@ let coverExists = false;
 function bindCover() {
   if (bound) return;
   bound = true;
-  $("#cover-candidate").addEventListener("change", () => loadCoverState().catch((error) => toast(error.message, "error")));
+  $("#cover-candidate").addEventListener("change", () => {
+    const id = currentCandidateId();
+    if (id && id !== "daily" && state.activeBatchId) setArticleTopicId(state.activeBatchId, Number(id), { silent: true });
+    loadCoverState().catch((error) => toast(error.message, "error"));
+  });
   $("#generate-cover").addEventListener("click", (event) => withLoading(event.currentTarget, "正在生成…", () => generateCover().catch((error) => {
     $("#cover-status").textContent = `生成失败：${error.message}`;
     toast(error.message, "error");
@@ -50,26 +55,43 @@ async function loadCandidates() {
   const batch = state.batches.find((b) => b.id === state.activeBatchId);
   const select = $("#cover-candidate");
   if (!batch) { select.innerHTML = '<option value="">暂无记录</option>'; select.disabled = true; return; }
-  const [candidates, documents] = await Promise.all([
+  const [candidates, documents, hotspotCandidates] = await Promise.all([
     request(`/api/batches/${encodeURIComponent(batch.id)}/candidates`),
     request(`/api/batches/${encodeURIComponent(batch.id)}/documents`),
+    request(`/api/batches/${encodeURIComponent(batch.id)}/candidates?kind=hotspot`),
   ]);
   const finalIds = new Set(documents.filter((d) => d.kind === "final").map((d) => d.candidate_row_id));
   const ready = candidates.filter((c) => finalIds.has(c.id));
   // 早报与排版页同一约定：创作记录级 daily-final 文档拼成伪候选 daily（参考 editor.js/preview.js）
   const dailyFinal = documents.find((d) => d.kind === "daily-final" && d.candidate_row_id == null);
   if (dailyFinal) ready.unshift({ id: "daily", candidate_id: "早报", hotspot_title: dailyFinal.title || "每日早报", category: "每日早报", daily: true });
+  const storedId = getArticleTopicId(batch.id);
+  const storedCandidate = candidates.find((c) => Number(c.id) === Number(storedId)) || null;
+  const storedHotspot = hotspotCandidates.find((c) => Number(c.id) === Number(storedId)) || null;
+  const selectedHotspot = storedHotspot || ((!storedId || !storedCandidate) && hotspotCandidates.length ? hotspotCandidates[0] : null);
+  // 自主写作文章也通过当前选题切换；没有热点编辑室，但同样有编辑器、排版、封面三个阶段。
+  const selectedStored = selectedHotspot || (storedCandidate && !storedHotspot ? storedCandidate : null);
+  const topicMode = Boolean(selectedStored);
+  if (selectedStored) setArticleTopicId(batch.id, selectedStored.id, { silent: true });
+  const readyIds = new Set(ready.filter((c) => c.id !== "daily").map((c) => Number(c.id)));
+  const pendingTopic = selectedStored && !readyIds.has(Number(selectedStored.id)) ? selectedStored : null;
+  state.coverPendingTopic = pendingTopic;
   const preferredId = state.coverCandidateId;
   const preferred = ready.find((c) => String(c.id) === String(preferredId)) || (preferredId ? null : ready[0]) || null;
-  if (preferredId && !preferred) toast("该文章没有可生成封面的终稿，请先在成稿链产出 09-FINAL.md");
+  if (preferredId && !preferred && !topicMode) toast("该文章没有可生成封面的终稿，请先在成稿链产出 09-FINAL.md");
   state.coverCandidateId = null;
-  select.innerHTML = ready.length
-    ? ready.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title)}</option>`).join("")
+  const hotspotIds = new Set(hotspotCandidates.map((c) => Number(c.id)));
+  const topicRows = [...hotspotCandidates, ...candidates.filter((c) => !hotspotIds.has(Number(c.id)))];
+  const optionRows = topicMode ? topicRows : ready;
+  select.innerHTML = optionRows.length
+    ? optionRows.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title || articleTopicTitle(item))}${topicMode && !readyIds.has(Number(item.id)) ? "（待终稿）" : ""}</option>`).join("")
     : '<option value="">缺少成稿终稿，请先完成成稿链</option>';
-  select.value = preferred ? String(preferred.id) : "";
-  select.disabled = !ready.length;
-  $("#generate-cover").disabled = !ready.length;
-  state.coverCandidates = ready;
+  select.value = selectedStored ? String(selectedStored.id) : (preferred ? String(preferred.id) : "");
+  select.disabled = !optionRows.length;
+  $("#generate-cover").disabled = selectedStored ? !readyIds.has(Number(selectedStored.id)) : !ready.length;
+  state.coverCandidates = topicMode
+    ? topicRows.map((item) => ({ ...item, hotspot_title: item.hotspot_title || articleTopicTitle(item), pendingFinal: !readyIds.has(Number(item.id)) }))
+    : ready;
 }
 
 function renderArticleInfo() {
@@ -91,6 +113,17 @@ async function loadCoverState() {
   const id = currentCandidateId();
   const img = $("#cover-image"), empty = $("#cover-empty"), download = $("#download-cover");
   if (!id) { img.hidden = true; empty.hidden = false; download.hidden = true; renderAiStatus({ exists: false }); return; }
+  const pendingTopic = state.coverPendingTopic;
+  if (pendingTopic && String(pendingTopic.id) === String(id)) {
+    coverExists = false;
+    img.hidden = true; download.hidden = true; renderAiStatus({ exists: false });
+    empty.hidden = false;
+    empty.innerHTML = `<b>${escapeHtml(pendingTopic.candidate_id || "")} · ${escapeHtml(pendingTopic.hotspot_title || pendingTopic.title || "")}</b><br>该选题尚未生成终稿，不能生成封面。<br><a class="primary-button" href="#editor">去文章编辑器</a>`;
+    $("#cover-status").textContent = "当前选题尚未完成终稿，请先保存终稿后再生成封面。";
+    return;
+  }
+  coverExists = false;
+  if (empty) empty.innerHTML = '当前文章尚未生成封面图<br><small>点击上方“生成封面图”</small>';
   const status = await request(coverApi(id));
   coverExists = status.exists;
   renderAiStatus(status);

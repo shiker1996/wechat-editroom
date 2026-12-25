@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { executeJianziTool, findJianziTool, JIANZI_TOOLS } from '../scripts/agent-integration/tools.mjs';
@@ -23,6 +24,22 @@ test('雷达工具与 DSH 工具目录一致', () => {
   for (const name of ['jianzi_radar_items','jianzi_radar_sources','jianzi_radar_curated_create','jianzi_daily_get','jianzi_daily_generate']) assert.ok(findJianziTool(name));
   assert.equal(findJianziTool('jianzi_radar_items').readOnlyHint, true);
   assert.equal(findJianziTool('jianzi_daily_generate').openWorldHint, true);
+});
+
+test('旧采集批次、批次排名与旧外部评分提交工具已下线，主写作 Skill 指向热点雷达', () => {
+  const removed = [
+    'jianzi_batch_collect', 'jianzi_batch_auto_research', 'jianzi_batch_ranking',
+    'jianzi_batch_social_ranking', 'jianzi_batch_selection_trace',
+    'jianzi_batch_research_submit', 'jianzi_batch_research_get',
+  ];
+  for (const name of removed) assert.equal(findJianziTool(name), undefined, `${name} 不应再暴露给外部 Agent`);
+  for (const name of ['jianzi_radar_items', 'jianzi_radar_curated_create', 'jianzi_topic_overview', 'jianzi_research_stage_prepare']) assert.ok(findJianziTool(name));
+  for (const file of ['agent-integrations/skills/jianzi-topic-to-article/SKILL.md', 'agent-integrations/skills/jianzi-radar-discovery/SKILL.md']) {
+    const text = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    for (const name of removed) assert.ok(!text.includes(name), `${file} 不应再引导调用已下线的 ${name}`);
+    assert.match(text, /热点雷达/);
+  }
+  assert.match(fs.readFileSync(new URL('../agent-integrations/skills/jianzi-topic-to-article/SKILL.md', import.meta.url), 'utf8'), /热点雷达是唯一选题与素材入口/);
 });
 
 test('雷达分页和早报范围映射到现有接口', async () => {

@@ -1,4 +1,4 @@
-import { $, $$ } from "../core/dom.js";
+import { $ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { poll } from "../core/poll.js";
 import { streamChat } from "../core/stream-chat.js";
@@ -10,6 +10,7 @@ import { distributionLane, distributionLaneClass, readerStakeText } from "../cor
 import { renderMarkdown } from "../core/markdown.js";
 import { evaluateEditorialReadiness } from "../core/editorial-readiness.js";
 import { breakingResearchHtml } from "../core/breaking-research-view.js";
+import { getArticleTopicId, setArticleTopicGuard, setArticleTopicId } from "../core/article-topic.js";
 
 const editorialStatusLabels = {
   DISCUSS: "讨论中", WRITE_NOW: "可成稿", TEST_FIRST: "待实践验证", RESEARCH_FIRST: "待补事实",
@@ -24,6 +25,9 @@ let editorialResumeFrom = "";
 function bindEditorial() {
   if (bound) return;
   bound = true;
+  setArticleTopicGuard("editorial", async () => editorialDirty
+    ? await confirmAction("当前候选的决策底稿有未保存的修改，切换后将丢失。仍要切换吗？", { confirmText: "放弃修改并切换" })
+    : true);
   const form = document.getElementById("editorial-form");
   form.addEventListener("submit", (event) => saveEditorial(event).catch((error) => toast(error.message, "error")));
   form.addEventListener("input", () => { editorialDirty = true; renderEditorialReadiness(); });
@@ -51,6 +55,23 @@ function bindEditorial() {
     if (state.editorialCandidate) updateEditorialPrepareGate(state.editorialCandidate);
   });
   document.getElementById("start-editorial-production").addEventListener("click", (event) => withLoading(event.currentTarget, "正在发布任务…", () => startEditorialProduction().catch((error) => toast(error.message, "error"))));
+  const candidateSelect = document.getElementById("editorial-candidate-select");
+  candidateSelect?.addEventListener("change", async (event) => {
+    const nextId = Number(event.target.value);
+    const currentId = Number(document.getElementById("editorial-form")?.elements.candidateId?.value);
+    if (!nextId || nextId === currentId) return;
+    // 切换候选前保护未保存的决策底稿手改内容
+    if (editorialDirty && !await confirmAction("当前候选的决策底稿有未保存的修改，切换后将丢失。仍要切换吗？", { confirmText: "放弃修改并切换" })) {
+      event.target.value = currentId ? String(currentId) : "";
+      return;
+    }
+    try {
+      await openEditorial(nextId);
+    } catch (error) {
+      toast(error.message, "error");
+      if (currentId) event.target.value = String(currentId);
+    }
+  });
   document.addEventListener("click", async (event) => {
     const openTarget = event.target.closest("[data-editorial-open]");
     if (openTarget) {
@@ -63,14 +84,6 @@ function bindEditorial() {
         requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "start" }));
       }
       return;
-    }
-    const editCandidate = event.target.closest("[data-edit-candidate]");
-    if (editCandidate) {
-      const nextId = Number(editCandidate.dataset.editCandidate);
-      const currentId = Number(document.getElementById("editorial-form")?.elements.candidateId?.value);
-      // 切换候选前保护未保存的决策底稿手改内容
-      if (editorialDirty && nextId !== currentId && !await confirmAction("当前候选的决策底稿有未保存的修改，切换后将丢失。仍要切换吗？", { confirmText: "放弃修改并切换" })) return;
-      openEditorial(nextId).catch((error) => toast(error.message, "error"));
     }
   });
 }
@@ -85,7 +98,6 @@ function updateEditorialSkillSummary(){
 
 async function loadEditorialRoom(selectedId) {
   setupEditorialGateNavigation();
-  setupCandidateTabNavigation();
   const loading = document.getElementById("editorial-loading");
   const empty = document.getElementById("editorial-empty");
   const fields = document.getElementById("editorial-fields");
@@ -111,21 +123,30 @@ async function loadEditorialRoom(selectedId) {
     }
     throw error;
   }
-  const sidebar = document.getElementById("editorial-candidates");
-  if (!sidebar) return;
   // 编辑室与选题池保持一致：所有已生成候选都可进入编辑，不按 F 再做页面隐藏。
   const visibleCandidates = state.candidates;
-  sidebar.innerHTML = visibleCandidates.length
-      ? visibleCandidates.map((item) => {
-        // 与选题池口径一致：综合候选展示组标题，单热点候选优先展示事件摘要
-        const label = !item.composite && item.event_conclusion ? item.event_conclusion : item.hotspot_title;
-        const lane=distributionLane(item.distribution_lane);
-        return `<button class="editorial-candidate ${Number(selectedId) === item.id ? "active" : ""}" data-edit-candidate="${item.id}"><b>${escapeHtml(item.candidate_id)} · ${escapeHtml(statusLabel(item.brief_status || "DISCUSS"))}</b><span class="editorial-candidate-lane distribution-lane-${distributionLaneClass(lane)}">${escapeHtml(lane)}</span><span class="editorial-candidate-title">${escapeHtml(label)}</span></button>`;
-      }).join("")
-    : '<div class="empty-state">选题池为空</div>';
-  requestAnimationFrame(updateCandidateTabControls);
+  // 主路由以 default(view) 调用本模块时会传入视图名 "editorial"，不能把它当作候选 ID；
+  // 只有数字参数才是一次显式指定的选题，否则使用共享的当前选题。
+  const explicitId = Number(selectedId);
+  const topicId = Number.isFinite(explicitId) && explicitId > 0 ? explicitId : Number(getArticleTopicId(batch.id));
+  const requested = visibleCandidates.find((item) => Number(item.id) === topicId) || visibleCandidates[0];
+  if (requested) setArticleTopicId(batch.id, requested.id, { silent: true });
+  const picker = document.getElementById("editorial-candidate-picker");
+  const select = document.getElementById("editorial-candidate-select");
+  const count = document.getElementById("editorial-candidate-count");
+  if (picker) picker.hidden = !visibleCandidates.length;
+  if (select) {
+    select.innerHTML = visibleCandidates.map((item) => {
+      // 与选题池口径一致：综合候选展示组标题，单热点候选优先展示事件摘要
+      const label = !item.composite && item.event_conclusion ? item.event_conclusion : item.hotspot_title;
+      return `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(statusLabel(item.brief_status || "DISCUSS"))} · ${escapeHtml(label)}</option>`;
+    }).join("");
+    select.disabled = !visibleCandidates.length;
+    if (requested) select.value = String(requested.id);
+    select.title = select.selectedOptions?.[0]?.textContent || "";
+  }
+  if (count) count.textContent = visibleCandidates.length ? `共 ${visibleCandidates.length} 个选题` : "";
   if (visibleCandidates.length) {
-    const requested = visibleCandidates.find((item) => Number(item.id) === Number(selectedId));
     await openEditorial(requested?.id || visibleCandidates[0].id);
     if (loading) loading.hidden = true;
   }
@@ -135,32 +156,6 @@ async function loadEditorialRoom(selectedId) {
     if (empty) empty.hidden = false;
     if (fields) fields.hidden = true;
   }
-}
-
-function updateCandidateTabControls() {
-  const sidebar = document.getElementById("editorial-candidates");
-  const previous = document.getElementById("candidate-tabs-previous");
-  const next = document.getElementById("candidate-tabs-next");
-  if (!sidebar || !previous || !next) return;
-  const maxScroll = Math.max(0, sidebar.scrollWidth - sidebar.clientWidth);
-  previous.disabled = sidebar.scrollLeft <= 1;
-  next.disabled = sidebar.scrollLeft >= maxScroll - 1;
-}
-
-function setupCandidateTabNavigation() {
-  const sidebar = document.getElementById("editorial-candidates");
-  const strip = sidebar?.closest(".candidate-tab-strip");
-  if (!sidebar || !strip || strip.dataset.navigationBound === "true") return;
-  strip.dataset.navigationBound = "true";
-  strip.addEventListener("click", (event) => {
-    const arrow = event.target.closest(".candidate-tab-arrow");
-    if (!arrow) return;
-    const direction = arrow.classList.contains("previous") ? -1 : 1;
-    sidebar.scrollBy({ left: direction * Math.max(220, sidebar.clientWidth * 0.72), behavior: "smooth" });
-  });
-  sidebar.addEventListener("scroll", updateCandidateTabControls, { passive: true });
-  window.addEventListener("resize", updateCandidateTabControls, { passive: true });
-  updateCandidateTabControls();
 }
 
 function setupEditorialGateNavigation() {
@@ -280,18 +275,16 @@ async function openEditorial(id) {
   await ensureModelOptions();
   const candidate = await request(`/api/candidates/${id}`);
   state.editorialCandidate = candidate;
+  if (state.activeBatchId) setArticleTopicId(state.activeBatchId, candidate.id, { silent: true });
   await Promise.all([
     loadStageSkillControls(document.getElementById("editorial-stage-skills"), `/api/candidates/${id}/stage-skills`),
   ]);
   updateEditorialSkillSummary();
-  let activeCandidateTab = null;
-  $$(".editorial-candidate").forEach((item) => {
-    const active = Number(item.dataset.editCandidate) === Number(id);
-    item.classList.toggle("active", active);
-    if (active) activeCandidateTab = item;
-  });
-  activeCandidateTab?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
-  requestAnimationFrame(updateCandidateTabControls);
+  const candidateSelect = document.getElementById("editorial-candidate-select");
+  if (candidateSelect) {
+    if (candidateSelect.value !== String(id)) candidateSelect.value = String(id);
+    candidateSelect.title = candidateSelect.selectedOptions?.[0]?.textContent || "";
+  }
   const empty = document.getElementById("editorial-empty");
   const loading = document.getElementById("editorial-loading");
   const fields = document.getElementById("editorial-fields");
@@ -730,6 +723,7 @@ async function startEditorialProduction() {
         toast(job.status === "completed" ? "完整成稿链已完成" : `任务失败：${job.error || "未取得有效结果"}`, job.status === "completed" ? "success" : "error");
         if (job.status === "completed") {
           document.getElementById("production-job-dialog")?.close();
+          setArticleTopicId(state.activeBatchId, candidateId, { silent: true });
           window.go?.("editor").then(() => window.loadWritingDeskForCandidate?.(candidateId));
         }
         return true;

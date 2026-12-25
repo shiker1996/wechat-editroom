@@ -33,9 +33,9 @@ function writeFile(filePath, content) {
   return fs.statSync(filePath);
 }
 
-function addArtifact(store, batchId, kind, name, filePath, trace = {}) {
+function addArtifactBase(store, batchId, kind, name, filePath, trace = {}) {
   const stat = fs.statSync(filePath);
-  store.upsertArtifact({ batchId, kind, name, path: filePath, size: stat.size, modifiedAt: stat.mtime.toISOString(), rootRunId: trace.rootRunId ?? null, workflowRunId: trace.workflowRunId ?? null, stageId: trace.stageId ?? null });
+  store.upsertArtifact({ batchId, kind, name, path: filePath, size: stat.size, modifiedAt: stat.mtime.toISOString(), candidateId: trace.candidateId ?? null, track: trace.track ?? '', rootRunId: trace.rootRunId ?? null, workflowRunId: trace.workflowRunId ?? null, stageId: trace.stageId ?? null });
 }
 
 
@@ -91,6 +91,9 @@ export async function runTypesetPipeline({ gateway, store, batchId, candidateId,
   if ((!daily&&(!candidate||candidate.batch_id!==batchId))||(daily&&candidate)) throw new Error('待排版文稿不存在或不属于当前批次');
   const batch = store.getBatch(batchId);
   const workdir = daily?path.join(batchArticlesDir(workspaceRoot,batch),'daily'):candidateArticleDir(workspaceRoot, batch, candidate);
+  // 排版产生的派生产物（排版 HTML / 图片就绪文章 / HTML 初稿等）必须归属于当前候选，
+  // 否则同一创作记录有多个文章候选时，交付包会按 batch 混在一起。每日早报文章是记录级产物，不绑定候选。
+  const addArtifact = (targetStore, targetBatchId, kind, name, filePath, trace = {}) => addArtifactBase(targetStore, targetBatchId, kind, name, filePath, { ...trace, candidateId: daily ? null : candidateId, track: 'article' });
   const finalPath = daily?path.join(workdir,'03-FINAL.md'):path.join(workdir, '09-FINAL.md');
   const eligibility=evaluateTypesetEligibility({store,batchId,candidateId:daily?null:candidateId,documentKind:daily?'daily-final':'final',workspaceRoot});
   if(!eligibility.eligible){const error=new Error(eligibility.failure.message);error.failure=eligibility.failure;throw error;}

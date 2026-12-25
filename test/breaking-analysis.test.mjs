@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../server/platform/core/store.mjs';
 import { mapBreakingArticleScore, normalizeScore, routeBreakingAnalysis } from '../server/features/articles/llm/breaking-analysis-pipeline.mjs';
+import { renderBreakingCardActionHtml, renderBreakingFlowHtml } from '../public/src/core/breaking-flow-view.js';
 
 function createStore(){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'breaking-analysis-'));
@@ -80,8 +81,8 @@ test('确认分流后文章和事件图文使用各自评分',()=>{
 
 test('突发批次页面提供分析和人工确认分流',()=>{
   const ui=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
-  assert.match(ui,/事实基座与创作评分/);
-  assert.ok(ui.includes('["failures", "materials", "context", "logs", "artifacts"]'));
+  assert.match(ui,/事实核验与来源/);
+  assert.ok(ui.includes('["failures", "facts", "materials", "context", "process", "logs", "artifacts"]'));
   assert.ok(ui.includes('class="breaking-pool-link"'));
   assert.ok(ui.includes('isCurated || isBreaking ? ""'));
   const styles=fs.readFileSync(new URL('../public/styles/production.css',import.meta.url),'utf8');
@@ -92,13 +93,116 @@ test('突发批次页面提供分析和人工确认分流',()=>{
   assert.match(ui,/error\.status !== 404/, '尚未生成分析是正常首开状态，不应弹出加载失败提示');
 });
 
+test('突发记录总览沿用创作记录的选题结果卡，并展示入池候选与分流方向',()=>{
+  const ui=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
+  const styles=fs.readFileSync(new URL('../public/styles/production.css',import.meta.url),'utf8');
+  assert.match(ui,/class="record-results-heading breaking-results-heading"><h3>选题结果<\/h3><p>三个方向独立评分，确认后进入对应工作台。/);
+  assert.match(ui,/class="record-result-card breaking-result-card" data-breaking-direction="\$\{track\}"/);
+  assert.match(ui,/class="breaking-score"/);
+  assert.match(ui,/data-breaking-route-box hidden/);
+  assert.match(ui,/data-breaking-route-title/);
+  assert.match(ui,/data-breaking-summary-toggle/);
+  assert.match(ui,/class="breaking-route-actions"/);
+  for (const selector of ['.breaking-record .breaking-results-heading','.breaking-record .breaking-score','.breaking-record .breaking-fit','.breaking-record .breaking-candidate-titles','.breaking-record .breaking-card-route','.breaking-record .breaking-enter-button','.breaking-record .breaking-route-box[hidden]','.breaking-record .breaking-route-summary','.breaking-record .breaking-route-actions']) {
+    assert.ok(styles.includes(selector), `缺少样式 ${selector}`);
+  }
+  const analysis={eventTitle:'工具专题',requestedTracks:[],article:{recommendedType:'快评',finalScore:50,recommendation:'hold'},social:{recommendedFormat:'拆解',finalScore:60,recommendation:'conditional'},micro:{angle:'贴文角度',finalScore:62,recommendation:'conditional',dimensions:{evidence:70}}};
+  const inPool=renderBreakingCardActionHtml({track:'social_cards',rows:[{candidate_id:'C001',hotspot_title:'测试专题',output_mode:'wechat-tool-cards'}],analysis,canBreakingTool:true});
+  assert.match(inPool,/已入池 · 1 个候选/);
+  assert.match(inPool,/class="outline-button breaking-enter-button" data-go="overview\/social">进入图文池 →/);
+  const article=renderBreakingCardActionHtml({track:'article',rows:[],analysis,canBreakingTool:true});
+  assert.match(article,/name="breakingRoute" value="article"/);
+  assert.match(article,/纳入文章分流/);
+  assert.match(article,/建议暂缓 · 可手动确认/);
+  const toolSocial=renderBreakingCardActionHtml({track:'social_cards',rows:[],analysis,canBreakingTool:true});
+  assert.match(toolSocial,/value="tool_cards"/);
+  assert.match(toolSocial,/value="social_cards"/);
+  assert.match(toolSocial,/纳入图文分流/);
+  const eventOnly=renderBreakingCardActionHtml({track:'social_cards',rows:[],analysis,canBreakingTool:false});
+  assert.match(eventOnly,/value="social_cards"/);
+  assert.doesNotMatch(eventOnly,/value="tool_cards"/);
+  const microReview=renderBreakingCardActionHtml({track:'micro_post',rows:[],analysis:{...analysis,micro:{angle:'贴文角度',finalScore:62,recommendation:'hold',dimensions:{evidence:70}}},canBreakingTool:false});
+  assert.match(microReview,/value="micro_post".*data-needs-review/);
+  const microBlocked=renderBreakingCardActionHtml({track:'micro_post',rows:[],analysis:{...analysis,micro:{angle:'贴文角度',finalScore:null}},canBreakingTool:false});
+  assert.match(microBlocked,/value="micro_post" disabled/);
+  const pending=renderBreakingCardActionHtml({track:'article',rows:[],analysis:{...analysis,requestedTracks:['article']},canBreakingTool:false});
+  assert.match(pending,/已确认分流 · 文章/);
+});
+
+test('突发记录展开区结构化展示事实核验、专题素材与导入说明',()=>{
+  const ui=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
+  const styles=fs.readFileSync(new URL('../public/styles/production.css',import.meta.url),'utf8');
+  assert.ok(ui.includes('function breakingMaterialsHtml'));
+  assert.ok(ui.includes('function breakingNoteHtml'));
+  assert.match(ui,/breakingMaterialsHtml\(batch\.hotspots\)/);
+  assert.match(ui,/breakingNoteHtml\(batch\.note\)/);
+  assert.match(ui,/class="breaking-material-item"/);
+  assert.match(ui,/class="breaking-material-copy"><strong>/);
+  assert.match(ui,/class="breaking-add-material-body"/);
+  assert.match(ui,/class="breaking-fact-summary"><b>事件摘要<\/b>/);
+  assert.match(ui,/class="breaking-fact-grid"/);
+  assert.match(ui,/class="breaking-fact-gaps"/);
+  assert.match(ui,/来源风险与缺口/);
+  assert.match(ui,/建议补充材料/);
+  assert.match(ui,/class="breaking-note-event"/);
+  assert.match(ui,/class="breaking-note-sources"/);
+  assert.match(ui,/导入说明 <span>系统生成<\/span>/);
+  for (const selector of ['.drawer-inner.breaking-record .breaking-fact-grid','.drawer-inner.breaking-record .breaking-fact-block','.drawer-inner.breaking-record .breaking-material-item','.drawer-inner.breaking-record .material-status','.drawer-inner.breaking-record .breaking-note-event','.drawer-inner.breaking-record .breaking-note-sources']) {
+    assert.ok(styles.includes(selector), `缺少样式 ${selector}`);
+  }
+});
+
+test('突发记录展示独立的研判过程与三方向研判流转，不套用常规五阶段',()=>{
+  const ui=fs.readFileSync(new URL('../public/src/views/batch-drawer.js',import.meta.url),'utf8');
+  const styles=fs.readFileSync(new URL('../public/styles/production.css',import.meta.url),'utf8');
+  assert.match(ui,/import \{ renderBreakingCardActionHtml, renderBreakingFlowHtml \} from "\.\.\/core\/breaking-flow-view\.js"/);
+  assert.match(ui,/const breakingProcessSection = isBreaking/);
+  assert.match(ui,/BREAKING FLOW/);
+  assert.match(ui,/突发专项研判独立于常规五阶段/);
+  for (const key of ['collect','facts','score','route']) assert.ok(ui.includes(`data-pipeline-step="${key}"`), `缺少突发步骤 ${key}`);
+  assert.match(ui,/data-breaking-flow/);
+  assert.match(ui,/renderBreakingFlowHtml\(\{ analysis, candidates: rowsByTrack \}\)/);
+  assert.ok(ui.includes('["failures", "facts", "materials", "context", "process", "logs", "artifacts"]'));
+  for (const selector of ['.breaking-process-card','.breaking-process-steps','.breaking-flow-overview .research-flow-lane']) {
+    assert.ok(styles.includes(selector), `缺少样式 ${selector}`);
+  }
+  const analysis={
+    eventTitle:'测试专题', requestedTracks:['tool_cards'],
+    article:{recommendedType:'技术快评', thesis:'文章判断', finalScore:50, baseScore:60, penalty:10, recommendation:'hold'},
+    social:{recommendedFormat:'证据拆解', recommendedPages:6, reasons:['卡片理由'], finalScore:60, baseScore:76, penalty:16, recommendation:'conditional'},
+    micro:{angle:'贴文角度', finalScore:77.8, recommendation:'recommend', dimensions:{evidence:62}},
+  };
+  const html=renderBreakingFlowHtml({ analysis, candidates:{ article:[], social_cards:[{id:1,candidate_id:'C001',hotspot_title:'测试专题',output_mode:'wechat-tool-cards'}], micro_post:[] } });
+  assert.match(html,/aria-label="专题研判流转"/);
+  assert.match(html,/1<\/b> 个专题/);
+  assert.match(html,/1<\/b> 条候选/);
+  assert.match(html,/3<\/b> 个方向已评分/);
+  assert.match(html,/1<\/b> 条入池/);
+  assert.match(html,/文章 · 独立评分/);
+  assert.match(html,/图文 · 独立评分/);
+  assert.match(html,/贴文 · 独立评分/);
+  assert.match(html,/工具图文 → 图文池/);
+  assert.match(html,/已入池 · 1 条候选/);
+  assert.match(html,/class="research-flow-node is-selected research-flow-node-link" data-go="overview\/social"/);
+  assert.match(html,/class="research-flow-node is-hold"/);
+  assert.match(html,/class="research-flow-node is-conditional"/);
+  assert.match(html,/class="research-flow-node is-good"/);
+  assert.match(html,/未选择该方向/);
+  assert.match(html,/尚未入池/);
+  assert.match(html,/测试专题/);
+  assert.doesNotMatch(html,/事实研究|主线提炼|统一选题推荐|未挂主线/);
+  const unreadable=renderBreakingFlowHtml({ analysis, candidates:{ article:[], social_cards:[], micro_post:null } });
+  assert.match(unreadable,/候选读取失败/);
+  assert.equal(renderBreakingFlowHtml({ analysis:null }), '');
+});
+
 test('选题池为突发候选保留独立 H/B/P/S/D/F 展示，不误套常规 v4 字段',()=>{
   const topics=fs.readFileSync(new URL('../public/src/views/topics.js',import.meta.url),'utf8');
   const overview=fs.readFileSync(new URL('../public/src/views/topic-overview.js',import.meta.url),'utf8');
   assert.match(topics,/breaking_score/);
   assert.match(topics,/breaking-score-strip/);
   assert.match(topics,/突发双评分[\s\S]*H×60%[\s\S]*B×25%[\s\S]*P×15%[\s\S]*不套用常规 T\/J\/A\/C\/F 公式/);
-  assert.match(overview,/突发专题文章池不套用此公式/);
+  assert.doesNotMatch(overview,/class="score-guide"|评分怎么看？/, '评分说明块已移除，突发双评分的口径说明保留在候选卡内');
 });
 
 test('GitHub 项目可分流到工具图文，并写入仓库类型与工具故事板模式',()=>{

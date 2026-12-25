@@ -19,16 +19,16 @@
     </div>
     <nav id="nav" class="module-nav" aria-label="工作台一级导航">
       <button class="module-nav-item active" type="button" data-module-target="radar" data-route="radar" aria-current="page">
-        <span class="nav-icon" data-icon="雷" aria-hidden="true"></span>
-        <span class="module-nav-copy"><b>热点雷达</b><small>线索 · 每日早报 · 素材</small></span>
+        <span class="nav-icon" data-icon="素" aria-hidden="true"></span>
+        <span class="module-nav-copy"><b>素材中心</b><small>线索 · 每日早报 · 素材</small></span>
       </button>
       <button class="module-nav-item" type="button" data-module-target="records" data-route="dashboard">
         <span class="nav-icon" data-icon="创" aria-hidden="true"></span>
-        <span class="module-nav-copy"><b>创作记录</b><small>一条记录，一个工作壳</small></span>
+        <span class="module-nav-copy"><b>创作中心</b><small>一条记录，一个工作壳</small></span>
       </button>
       <button class="module-nav-item" type="button" data-module-target="artifacts" data-route="artifacts">
-        <span class="nav-icon" data-icon="产" aria-hidden="true"></span>
-        <span class="module-nav-copy"><b>产物管理</b><small>跨记录交付包</small></span>
+        <span class="nav-icon" data-icon="发" aria-hidden="true"></span>
+        <span class="module-nav-copy"><b>发布中心</b><small>交付物 · 发布 · 复盘</small></span>
       </button>
     </nav>
     <div class="module-rail-utility">
@@ -46,7 +46,7 @@
   <main class="shell" id="main-content" tabindex="-1">
     <header class="topbar">
       <button type="button" class="mobile-rail-toggle" id="mobile-rail-toggle" aria-label="打开导航菜单" aria-controls="nav" aria-expanded="false"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
-      <div class="topbar-heading"><div><span class="eyebrow">编辑工作台</span><h1 id="page-title">热点雷达</h1><span class="desktop-context" id="desktop-context"><i></i><span id="desktop-context-label">本机工作区</span></span></div></div>
+      <div class="topbar-heading"><div><span class="eyebrow">编辑工作台</span><h1 id="page-title">素材中心</h1><span class="desktop-context" id="desktop-context"><i></i><span id="desktop-context-label">本机工作区</span></span></div></div>
       <div class="top-actions">
         <select id="batch-switcher" class="batch-switcher" aria-label="当前创作记录"><option value="">选择记录</option></select>
         <time id="clock"></time>
@@ -84,13 +84,10 @@
 
     <section class="view" id="view-daily">
 
-      <div class="daily-archive-bar">
-        <label class="daily-archive-select"><span class="kicker">ARCHIVE</span><b>往期早报</b><select id="daily-archive-select" aria-label="选择往期早报"></select></label>
-        <span class="daily-archive-count" id="daily-archive-count"></span>
-        <button type="button" class="text-button" id="daily-archive-latest" hidden>返回最新早报</button>
+      <div class="daily-head">
+        <div class="creation-steps" id="daily-creation-steps" aria-label="每日早报生成步骤"><span class="active" data-step="1"><b>01</b>选择时间范围与事件</span><span data-step="2"><b>02</b>确认并生成</span></div>
+        <button type="button" class="text-button" id="daily-open-results" hidden>早报总览（创作中心）→</button>
       </div>
-      <div class="daily-archive-banner" id="daily-archive-banner" hidden></div>
-      <div class="creation-steps" id="daily-creation-steps" aria-label="每日早报生成步骤"><span class="active" data-step="1"><b>01</b>选择时间范围与事件</span><span data-step="2"><b>02</b>确认并生成</span><span data-step="3"><b>03</b>查看早报结果</span></div>
       <div id="daily-job-history" class="daily-job-history" aria-live="polite"></div>
       <div class="daily-layout">
         <section class="panel daily-picker-panel daily-stage-panel" data-daily-stage-panel="1">
@@ -117,24 +114,11 @@
           <div class="daily-stage-actions"><button type="button" class="outline-button" id="daily-back-selection">← 返回调整</button><button type="button" class="primary-button daily-generate-button" id="generate-daily" disabled>确认并生成早报文章 →</button></div>
           <div id="daily-job-status" class="daily-job-status"></div>
         </section>
-        <div class="daily-result-tabs workspace-tablist" id="daily-result-tabs" data-daily-stage-panel="3" hidden><span>查看结果</span><button type="button" data-daily-result-kind="article">早报文章</button><button type="button" data-daily-result-kind="social">早报图文</button></div>
-        <section id="daily-result" class="panel daily-result daily-stage-panel" data-daily-stage-panel="3" hidden>
-          <div class="workspace-head"><div><span class="kicker">MORNING BRIEF DRAFT</span><h3 id="daily-result-title">早报终稿</h3><small>第 3 步 · 草稿已保存，可继续精修或直接排版</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-revise-selection">← 调整事件选择</button><button type="button" class="outline-button" id="copy-daily-result">复制 Markdown</button><button type="button" class="primary-button" id="daily-open-editor">到文章编辑器 →</button></div></div>
-          <pre id="daily-result-content"></pre>
-        </section>
-        <section id="daily-social-result" class="panel daily-social-result daily-stage-panel" data-daily-stage-panel="3" hidden>
-          <div class="workspace-head"><div><span class="kicker">MORNING BRIEF CARDS</span><h3 id="daily-social-title">早报图文</h3><small id="daily-social-subtitle">第 3 步 · 复用工具图文 / 事件图文的图文成片交付</small></div><div class="editorial-actions"><button type="button" class="text-button" id="daily-social-revise">← 调整事件选择</button><button type="button" class="outline-button" id="daily-social-editor">在图文编辑器中打开</button></div></div>
-          <div id="daily-social-delivery-host" class="daily-social-delivery-host"><div class="empty-state">正在载入早报图文交付…</div></div>
-        </section>
       </div>
     </section>
 
     <section class="view" id="view-tutorial">
 
-      <section class="panel custom-writing-projects">
-        <div class="workspace-head"><div><span class="kicker">CURRENT RECORD</span><h3>当前创作记录自主文章</h3><small>继续查看、重试或编辑已经创建的文章，不必重复新建。</small></div><span class="panel-count" id="custom-writing-project-count">0 篇</span></div>
-        <div id="custom-writing-project-list" class="custom-writing-project-list" aria-live="polite" aria-busy="true"><div class="empty-state">正在读取当前创作记录自主文章…</div></div>
-      </section>
       <form id="tutorial-form" class="panel tutorial-form">
         <div class="creation-steps" id="tutorial-creation-steps" aria-label="自主写作步骤"><span class="active" data-step="1"><b>01</b>选择文章类型</span><span data-step="2"><b>02</b>与 AI 补齐素材</span><span data-step="3"><b>03</b>复核并生成</span></div>
         <section class="writing-mode-section">
@@ -191,8 +175,7 @@
 
     <section class="view" id="view-material-inbox">
 
-      <div class="view-action-row"><button type="button" class="primary-button" data-open-quick-material>＋ 快速记一条</button></div>
-      <section class="panel material-list-panel"><div class="panel-head"><div><span class="kicker">RAW MATERIALS</span><h3>素材箱</h3><small>筛选、整理素材，选入自主写作或自定义图文</small></div><div class="material-filters"><input id="material-search" type="search" aria-label="搜索素材" placeholder="搜索标题、正文或标签"><select id="material-status-filter" aria-label="素材状态"><option value="">全部状态</option><option value="inbox">待整理</option><option value="developing">整理中</option><option value="planned">已计划</option><option value="archived">归档</option></select><select id="material-sort-filter" aria-label="素材排序"><option value="latest">最近更新</option><option value="feedback">复盘优先</option></select><span class="panel-count" id="material-count"></span></div></div><div class="material-selection-toolbar" id="material-selection-toolbar" hidden><span id="material-selection-count">已选 0 条素材</span><small>进入自主写作后，素材正文会作为【素材】事实带入，仍可在表单和对话中补充、删改。</small><button type="button" class="primary-button" data-material-write-selected>用选中素材写作 →</button><button type="button" class="outline-button" data-material-social-selected>用选中素材做图文 →</button></div><div id="material-list" class="material-list"></div></section>
+      <section class="panel material-list-panel"><div class="panel-head"><div><span class="kicker">RAW MATERIALS</span><h3>素材箱</h3><small>筛选、整理素材，选入自主写作或自定义图文</small></div><div class="material-head-tools"><div class="material-filters"><input id="material-search" type="search" aria-label="搜索素材" placeholder="搜索标题、正文或标签"><select id="material-status-filter" aria-label="素材状态"><option value="">全部状态</option><option value="inbox">待整理</option><option value="developing">整理中</option><option value="planned">已计划</option><option value="archived">归档</option></select><select id="material-sort-filter" aria-label="素材排序"><option value="latest">最近更新</option><option value="feedback">复盘优先</option></select><span class="panel-count" id="material-count"></span></div><button type="button" class="primary-button material-quick-add" data-open-quick-material>＋ 快速记一条</button></div></div><div class="material-selection-toolbar" id="material-selection-toolbar" hidden><span id="material-selection-count">已选 0 条素材</span><small>进入自主写作后，素材正文会作为【素材】事实带入，仍可在表单和对话中补充、删改。</small><button type="button" class="primary-button" data-material-write-selected>用选中素材写作 →</button><button type="button" class="outline-button" data-material-social-selected>用选中素材做图文 →</button></div><div id="material-list" class="material-list"></div></section>
 
         <details class="panel column-panel creator-columns"><summary>主动写作栏目管理</summary>
           <div class="panel-head"><div><span class="kicker">WRITING COLUMNS</span><h3>主动写作栏目</h3><small>栏目配置独立保存，不修改账号定位文件</small></div><button class="ghost-button" type="button" id="toggle-column-form">＋ 添加栏目</button></div>
@@ -253,7 +236,6 @@
 
     <section class="view" id="view-social-editor">
 
-      <div class="view-action-row"><button type="button" class="outline-button" id="create-repository-social" hidden>添加仓库图文</button><button type="button" class="outline-button" id="create-custom-social" hidden>创建自定义图文</button></div>
       <div id="repository-social-panel" class="repository-quickadd" hidden>
         <span class="kicker">REPOSITORY</span>
         <div class="repository-quickadd-row">
@@ -297,10 +279,9 @@
         <div class="editorial-actions"><button type="button" class="primary-button" id="custom-social-submit">创建并进入图文编辑室</button><button type="button" class="text-button" id="custom-social-cancel">取消</button></div>
       </div>
       <div class="social-editor-layout">
-        <div class="candidate-tab-strip social-candidate-tab-strip">
-          <button type="button" class="candidate-tab-arrow previous" id="social-tabs-previous" aria-label="向左查看更多图文候选">‹</button>
-          <nav id="social-editor-candidates" class="social-editor-candidates" aria-label="图文候选题"></nav>
-          <button type="button" class="candidate-tab-arrow next" id="social-tabs-next" aria-label="向右查看更多图文候选">›</button>
+        <div class="candidate-picker" id="social-candidate-picker" hidden>
+          <label class="workspace-picker"><span>当前图文</span><select class="workspace-select" id="social-candidate-select" aria-label="切换图文候选"></select></label>
+          <span class="candidate-picker-count" id="social-candidate-count"></span>
         </div>
         <div id="social-editor-form" class="social-editor-form">
           <div id="social-editor-empty" class="empty-state">当前创作记录没有对应图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a></div>
@@ -432,10 +413,9 @@
     <section class="view" id="view-editorial">
 
       <div class="editorial-layout">
-        <div class="candidate-tab-strip">
-          <button type="button" class="candidate-tab-arrow previous" id="candidate-tabs-previous" aria-label="向左查看更多候选题">‹</button>
-          <nav class="candidate-sidebar" id="editorial-candidates" aria-label="编辑候选题"></nav>
-          <button type="button" class="candidate-tab-arrow next" id="candidate-tabs-next" aria-label="向右查看更多候选题">›</button>
+        <div class="candidate-picker" id="editorial-candidate-picker" hidden>
+          <label class="workspace-picker"><span>当前选题</span><select class="workspace-select" id="editorial-candidate-select" aria-label="切换文章选题"></select></label>
+          <span class="candidate-picker-count" id="editorial-candidate-count"></span>
         </div>
         <form class="editorial-form" id="editorial-form">
           <div id="editorial-loading" class="editorial-loading" role="status">正在读取文章候选与编辑决策…</div>
@@ -522,6 +502,7 @@
 
     <section class="view" id="view-editor">
 
+      <div id="editor-topic-notice" class="editor-topic-notice" role="status" hidden></div>
       <div class="writing-toolbar">
         <div class="document-identity"><select id="writing-candidate" aria-label="文章候选"></select><input id="article-title" placeholder="文章标题"></div>
         <div class="document-state"><div class="document-kind" role="radiogroup" aria-label="文稿阶段"><label class="kind-toggle"><input type="radio" name="doc-kind" value="draft" checked><span>草稿</span></label><label class="kind-toggle"><input type="radio" name="doc-kind" value="final"><span>终稿</span></label></div><span id="char-count">0 / 1,500</span><span id="document-save-state" class="document-save-state saved" role="status" aria-live="polite">已保存</span></div>
@@ -1055,7 +1036,7 @@
   <dialog id="preflight-dialog" class="modal preflight-dialog"><div class="preflight-dialog-body"><div class="modal-head"><div><span class="kicker">PUBLISH READINESS</span><h2>生产进度与交付检查</h2></div><button type="button" class="close-button" data-close-preflight aria-label="关闭">×</button></div><div class="preflight-hero"><b id="preflight-title">正在检查当前文稿</b><span id="preflight-summary" role="status"></span></div><div id="preflight-list" class="preflight-list"></div><p class="fine-print">建议项不影响排版。修改正文后需重新审核，已有图片和封面会保留。交付前请预览图片和链接。</p><div class="modal-actions"><button type="button" class="outline-button" id="preflight-confirm-review" hidden>确认建议，允许发布</button><button type="button" class="ghost-button" data-close-preflight>稍后处理</button><button type="button" class="ink-button" id="preflight-primary">查看待处理项</button></div></div></dialog>
   <dialog id="quality-dialog" class="modal quality-dialog"><div class="quality-dialog-body"><div class="modal-head"><div><span class="kicker">QUALITY REVIEW</span><h2>文稿质量检查</h2></div><button type="button" class="close-button" data-close-quality aria-label="关闭">×</button></div><p id="quality-summary" class="quality-summary"></p><div id="quality-issue-list" class="quality-issue-list"></div><div class="modal-actions"><button type="button" class="ink-button" data-close-quality>完成检查</button></div></div></dialog>
   <dialog id="first-run-dialog" class="modal first-run-dialog"><div class="first-run-shell"><aside class="first-run-rail"><div class="first-run-brand"><span class="run-mark">字</span><div><b>见字工作台</b><small>FIRST RUN GUIDE</small></div></div><p class="first-run-rail-intro">用几分钟完成本机配置，然后交付第一篇文章和第一组图文。</p><div id="first-run-steps" class="first-run-steps"></div><div class="first-run-rail-foot"><span>本地优先</span><span>可随时重开</span></div></aside><section class="first-run-content"><div class="first-run-head"><div><span class="kicker">WELCOME TO JIANZI</span><h2>第一次使用，从这里开始</h2></div><button type="button" class="close-button" data-first-run-later aria-label="稍后处理">×</button></div><div id="first-run-body" class="first-run-body"></div><div class="first-run-foot"><button type="button" class="ghost-button" data-first-run-later>稍后处理</button><div><button type="button" class="outline-button" data-first-run-back hidden>上一步</button><button type="button" class="primary-button" id="first-run-next" data-first-run-next>下一步</button></div></div></section></div></dialog>
-  <dialog id="desktop-shortcuts-dialog" class="modal desktop-shortcuts-dialog"><div class="desktop-shortcuts-body"><div class="modal-head"><div><span class="kicker">DESKTOP WORKFLOW</span><h2>桌面快捷操作</h2><p class="modal-form-intro">常用动作可以直接通过键盘或窗口菜单完成；创作记录统一从热点雷达创建。</p></div><button type="button" class="close-button" data-close-shortcuts aria-label="关闭快捷键说明">×</button></div><div class="shortcut-list"><div><span>热点雷达（首页）</span><kbd>Ctrl</kbd><b>＋</b><kbd>1</kbd></div><div><span>创作管理</span><kbd>Ctrl</kbd><b>＋</b><kbd>2</kbd></div><div><span>采集源</span><kbd>Ctrl</kbd><b>＋</b><kbd>3</kbd></div><div><span>文章编辑器</span><kbd>Ctrl</kbd><b>＋</b><kbd>4</kbd></div><div><span>快速记素材</span><kbd>Ctrl</kbd><b>＋</b><kbd>Shift</kbd><b>＋</b><kbd>M</kbd></div><div><span>收起 / 展开侧栏</span><kbd>Ctrl</kbd><b>＋</b><kbd>B</kbd></div><div><span>显示本说明</span><kbd>Ctrl</kbd><b>＋</b><kbd>/</kbd></div></div></div></dialog>
+  <dialog id="desktop-shortcuts-dialog" class="modal desktop-shortcuts-dialog"><div class="desktop-shortcuts-body"><div class="modal-head"><div><span class="kicker">DESKTOP WORKFLOW</span><h2>桌面快捷操作</h2><p class="modal-form-intro">常用动作可以直接通过键盘或窗口菜单完成；创作记录统一从热点雷达创建。</p></div><button type="button" class="close-button" data-close-shortcuts aria-label="关闭快捷键说明">×</button></div><div class="shortcut-list"><div><span>素材中心（首页）</span><kbd>Ctrl</kbd><b>＋</b><kbd>1</kbd></div><div><span>创作管理</span><kbd>Ctrl</kbd><b>＋</b><kbd>2</kbd></div><div><span>采集源</span><kbd>Ctrl</kbd><b>＋</b><kbd>3</kbd></div><div><span>文章编辑器</span><kbd>Ctrl</kbd><b>＋</b><kbd>4</kbd></div><div><span>快速记素材</span><kbd>Ctrl</kbd><b>＋</b><kbd>Shift</kbd><b>＋</b><kbd>M</kbd></div><div><span>收起 / 展开侧栏</span><kbd>Ctrl</kbd><b>＋</b><kbd>B</kbd></div><div><span>显示本说明</span><kbd>Ctrl</kbd><b>＋</b><kbd>/</kbd></div></div></div></dialog>
   <dialog id="command-palette-dialog" class="modal command-palette-dialog" aria-labelledby="command-palette-title"><div class="command-palette-body"><div class="command-palette-head"><div><span class="kicker">COMMAND PALETTE</span><h2 id="command-palette-title">跳转或执行操作</h2></div><kbd>Esc</kbd></div><input id="command-palette-input" class="command-palette-input" type="search" autocomplete="off" placeholder="搜索工作区、操作或快捷键…" aria-label="搜索命令"><div id="command-palette-list" class="command-palette-list" role="listbox" aria-label="可用命令"></div><p class="command-palette-hint"><span><kbd>↑</kbd><kbd>↓</kbd>选择</span><span><kbd>Enter</kbd>执行</span><span><kbd>Esc</kbd>关闭</span></p></div></dialog>
   <div class="adjustment-code-popover" id="feedback-adjustment-code-dialog" role="dialog" aria-hidden="true" hidden>
     <div class="adjustment-code-popover-head"><div><span class="material-mark">EDIT DRAFT LINE</span><strong id="feedback-adjustment-code-title">编辑草案代码行</strong></div><button type="button" class="ghost-button" data-feedback-adjustment-editor-close aria-label="关闭">✕</button></div>

@@ -20,7 +20,7 @@ test('旧雷达记录拆分用户思路与自动追加的事件说明', () => {
   assert.deepEqual(curatedNoteParts(batch), { intent, context });
   const html = curatedRecordNotes(batch);
   assert.match(html, /补充创作思路/);
-  assert.match(html, /导入说明（系统生成）/);
+  assert.match(html, /导入说明 <span>系统生成<\/span>/);
   assert.doesNotMatch(html, /旧记录备注/);
   assert.deepEqual(curatedNoteParts({ curation_mode: 'radar', note: context }), { intent: '', context });
 });
@@ -31,9 +31,9 @@ test('记录级用户思路、系统导入说明与旧备注分区展示并转�
   assert.match(html, /data-curated-intent/);
   assert.match(html, /data-curated-selection-context/);
   assert.match(html, /补充创作思路<\/h3>/);
-  assert.match(html, /导入说明（系统生成）<\/summary>/);
+  assert.match(html, /导入说明 <span>系统生成<\/span><\/summary>/);
   assert.match(html, /重点分析成本\n&lt;补充&gt;/);
-  assert.match(html, /选题：工具发布\n&lt;事件&gt;/);
+  assert.match(html, /class="curated-note-field"><span class="curated-note-label">选题<\/span><p>工具发布\n&lt;事件&gt;<\/p>/);
   assert.doesNotMatch(html, /<补充>|<事件>/);
   assert.ok(html.indexOf('data-curated-intent') < html.indexOf('data-curated-selection-context'));
   const legacy = curatedRecordNotes({ curation_mode: 'radar', note: '旧混合备注\n<说明>' });

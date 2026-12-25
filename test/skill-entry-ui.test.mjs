@@ -57,8 +57,8 @@ test('每日早报展示最近生成记录，失败可重试、执行中可续�
   // 前端渲染记录、失败重试、执行中续接轮询
   assert.match(daily,/function renderJobs\(\)/);
   assert.match(daily,/data-daily-retry/);
-  assert.match(daily,/find\(\(job\)=>job\.status==="running"\|\|job\.status==="queued"\)/);
-  assert.match(daily,/catch\(error\)\{dailyGenerating=false;setDailyStage\(2\);await refreshJobs\(\);throw error;\}/);
+  assert.match(daily,/find\(\(job\) => job\.status === "running" \|\| job\.status === "queued"\)/);
+  assert.match(daily,/dailyGenerating = false;\s*\n\s*setDailyStage\(2\);\s*\n\s*await refreshJobs\(\);\s*\n\s*throw error;/);
   // 失败任务的关注方向回读由 ai-job-concurrency.test.mjs 验证。
   assert.match(daily,/job\?\.focuses/);
 });
@@ -69,11 +69,11 @@ test('每日早报从热点雷达时间范围取事件，不再依赖批次选�
   assert.match(html,/data-daily-range="24h"/);
   assert.match(html,/id="daily-range-from"/);
   assert.match(html,/id="daily-range-to"/);
-  assert.match(html,/id="daily-open-editor"/);
+  assert.match(html,/id="daily-open-results"/);
   assert.doesNotMatch(html,/data-daily-dimension/);
   assert.match(daily,/requestDaily/);
   assert.match(daily,/\/api\/daily/);
-  assert.match(daily,/eventIds:selected\.map/);
+  assert.match(daily,/eventIds:\s*selected\.map/);
   assert.match(routes,/pathname === '\/api\/daily'/);
   assert.match(routes,/radar\.eventsForRange\(range\.from, range\.to, \{ now \}\)/);
   assert.match(routes,/source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range/);
@@ -85,19 +85,20 @@ test('每日早报第二步支持文章与图文二选一，图文结果独立�
   assert.match(html,/name="daily-output-kind" value="article" checked/);
   assert.match(html,/name="daily-output-kind" value="social"/);
   assert.match(html,/id="daily-social-note"/);
-  assert.match(html,/id="daily-social-result"/);
-  assert.match(html,/id="daily-social-delivery-host"/);
-  assert.doesNotMatch(html,/id="daily-social-grid"/);
-  assert.doesNotMatch(html,/id="daily-social-copy"/);
-  assert.match(html,/id="daily-social-editor"/);
-  assert.match(daily,/const stageSkills=kind==="article"\?selectedStageSkills/);
-  assert.match(daily,/outputKind:kind/);
-  assert.match(daily,/renderSocial\(hasSocial\?social:null\)/);
-  assert.match(daily,/renderLatest\(dailyData\.documents\|\|\[\],dailyData\.social\|\|null\)/);
-  assert.match(daily,/import \{ createSocialDeliveryView, socialDeliveryMarkup \} from "\.\.\/core\/social-delivery-view\.js"/);
-  assert.match(daily,/socialDeliveryView\.load\(social\.candidateId/);
+  // 结果页迁到创作中心早报总览：素材中心只负责选择和生成。
+  assert.doesNotMatch(html,/id="daily-social-result"|id="daily-social-delivery-host"|id="daily-social-editor"/);
+  const overview=fs.readFileSync(new URL('../public/src/views/daily-overview.js',import.meta.url),'utf8');
+  assert.match(overview,/export function dailyOverviewMarkup\(data, batch = null\)/);
+  assert.match(overview,/早报图文/);
+  assert.match(overview,/daily-overview-cover/);
+  assert.match(overview,/data-daily-overview-action="social"/);
+  assert.match(overview,/window\.openSocialEditor\?\.\(candidateId\)/);
+  assert.match(daily,/const stageSkills = kind === "article" \? selectedStageSkills/);
+  assert.match(daily,/outputKind:\s*kind/);
+  assert.doesNotMatch(daily,/createSocialDeliveryView|renderLatest\(|renderSocial\(/,'早报结果展示已迁到创作中心总览与图文编辑器');
   assert.doesNotMatch(daily,/daily-social-grid|daily-social-copy|data-copy-daily-social/);
-  assert.match(daily,/openDailySocialEditor/);
+  assert.match(daily,/已进入创作中心早报总览/);
+  assert.match(daily,/await window\.go\(`dashboard\/record\/\$\{encodeURIComponent\(batchId\)\}`\)/);
   assert.match(routes,/const outputKind = input\.outputKind === 'social' \? 'social' : 'article'/);
   assert.match(routes,/outputKind,/);
   assert.match(routes,/readDailySocialManifest\(workspaceRoot, reportBatch\)/);
@@ -147,26 +148,23 @@ test('图文成片的浅色/深色配色沿用工具图文的主题覆盖，早�
   assert.match(shared,/data-sd="gallery-image"/);
 });
 
-test('每日早报提供往期归档，可回看新版雷达早报与历史批次旧版早报',()=>{
+test('往期早报在创作中心与普通记录一样按时间选择查看，早报总览展示文章、图文与历史生成记录',()=>{
   const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
   const daily=fs.readFileSync(new URL('../public/src/views/daily.js',import.meta.url),'utf8');
-  const css=fs.readFileSync(new URL('../public/styles/editor-themes.css',import.meta.url),'utf8');
-  assert.match(html,/id="daily-archive-select"[^>]*aria-label="选择往期早报"/);
-  assert.match(html,/id="daily-archive-latest"[^>]*hidden/);
-  assert.match(html,/id="daily-archive-banner"[^>]*hidden/);
-  assert.match(daily,/function renderArchive\(\)/);
-  assert.match(daily,/let archiveBatchId=options\.batchId\|\|""/);
-  assert.match(daily,/if\(!archiveBatchId&&state\.pendingDailyBatchId\)archiveBatchId=state\.pendingDailyBatchId/);
-  assert.match(daily,/requestDaily\(range,\{batchId:archiveBatchId\}\)/);
-  assert.match(daily,/dailyData\?\.archive\?\.isPast/);
-  assert.match(daily,/history\.filter\(\(item\)=>item\.source===group\.source\)/,'归档按新版雷达/历史批次分组');
-  assert.match(daily,/daily-archive-select"\)\.addEventListener\("change"/);
-  assert.match(daily,/daily-archive-latest"\)\.addEventListener\("click",\(\)=>loadDaily\(null\)\)/);
-  assert.match(daily,/batch_type:batch\.batchType\|\|"daily"/,'旧批次打开编辑器时保留真实批次类型');
-  assert.match(daily,/requestDaily\(currentRange,\{batchId:selectedArchiveBatchId\}\)/,'归档视图刷新任务历史不得跳回最新早报');
-  assert.match(css,/\.daily-archive-bar\{/);
-  assert.match(css,/\.daily-archive-banner\[hidden\]\{display:none\}/);
-  assert.match(css,/\.daily-archive-select select\{/);
+  const shell=fs.readFileSync(new URL('../public/src/views/record-shell.js',import.meta.url),'utf8');
+  const dashboard=fs.readFileSync(new URL('../public/src/views/dashboard.js',import.meta.url),'utf8');
+  const overview=fs.readFileSync(new URL('../public/src/views/daily-overview.js',import.meta.url),'utf8');
+  assert.doesNotMatch(html,/id="daily-archive-select"|id="daily-archive-toggle"|id="daily-archive-banner"/,'生成页不再维护独立归档选择器');
+  assert.doesNotMatch(daily,/renderArchive|archiveBatchId|selectedArchiveBatchId/);
+  assert.match(daily,/function syncResultsLink\(\)/);
+  assert.match(daily,/requestDaily\(range = null\)/);
+  assert.match(shell,/function selectableBatches\(\)/);
+  assert.match(shell,/request\("\/api\/batches\?limit=500&includeDaily=1"\)/);
+  assert.match(shell,/const nextRecord = recordFor\(nextId\);\s*\n\s*if \(nextRecord\?\.batch_type === "daily"\)/);
+  assert.match(dashboard,/await renderDailyOverview\(selected\)/);
+  assert.match(overview,/历史生成记录/);
+  assert.match(overview,/早报图文/);
+  assert.match(overview,/早报文章/);
 });
 
 test('所有页面不再提供全局新建记录入口，创作记录统一从热点雷达创建',()=>{
@@ -205,7 +203,7 @@ test('热点雷达是默认首页，三主模块与记录工作壳保留原有�
   assert.match(html,/<button class="module-nav-item active" type="button" data-module-target="radar" data-route="radar" aria-current="page">/,'侧栏默认选中热点雷达');
   assert.ok(html.indexOf('data-module-target="radar"')<html.indexOf('data-module-target="records"'),'导航顺序热点雷达在创作记录之前');
   assert.ok(html.indexOf('data-module-target="records"')<html.indexOf('data-module-target="artifacts"'),'创作记录排在产物管理之前');
-  assert.match(html,/<h1 id="page-title">热点雷达<\/h1>/,'初始页面标题为热点雷达');
+  assert.match(html,/<h1 id="page-title">素材中心<\/h1>/,'初始页面标题为素材中心');
   assert.match(html,/<section class="view active" id="view-radar"/,'初始激活视图为热点雷达');
   assert.match(html,/<section class="view" id="view-dashboard">/,'创作总览保留但不再是初始激活视图');
   assert.match(main,/const current = view === "models" \? "logs" : \(view in titles \? route : "radar"\)/,'无 hash / 未知路由回落热点雷达');
@@ -217,7 +215,7 @@ test('热点雷达是默认首页，三主模块与记录工作壳保留原有�
   assert.match(radar,/const currentBatch=state\.overview\?\.latest\|\|null/);
   assert.match(radar,/data-continue-batch="\$\{esc\(currentBatch\.id\)\}"/,'雷达工具栏提供继续当前批次入口');
   assert.match(radar,/if\(d\.continueBatch\)\{[\s\S]*?await openBatch\(d\.continueBatch\)/, '继续当前批次可打开批次抽屉');
-  assert.match(html,/热点雷达（首页）[\s\S]*Ctrl[\s\S]*1/,'快捷键说明同步首页为热点雷达');
+  assert.match(html,/素材中心（首页）[\s\S]*Ctrl[\s\S]*1/,'快捷键说明同步首页为素材中心');
 });
 
 test('autonomous writing uses the same creation configuration interaction as hotspot articles',()=>{

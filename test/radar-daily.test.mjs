@@ -176,13 +176,13 @@ test('新版早报批次进入 batch-switcher，历史早报仍挂在原批次�
   assert.match(dashboard,/const type=batch\.batch_type==="daily"\?"每日早报":"创作记录"/,'每个选项带创作记录类型前缀');
   assert.match(dashboard,/ordered\.map\(batch => \{/);
   assert.match(dashboard,/escapeHtml\(type\)/);
-  assert.match(main,/selected\?\.batch_type === "daily" && \["dashboard", "overview"\]\.includes\(current\)/);
-  assert.match(main,/state\.pendingDailyBatchId = value;\s*await go\("daily"\)/,'从创作总览/选题总览选择早报批次进入每日早报');
+  assert.doesNotMatch(main,/pendingDailyBatchId/,'每日早报不再需要生成页的待打开期次状态');
+  assert.doesNotMatch(main,/selected\?\.batch_type === "daily"/,'批次切换器不再把早报单独带去生成页');
   assert.match(main,/state\.activeBatchId = value;\s*await go\(current === "dashboard" && value \? `dashboard\/record\/\$\{encodeURIComponent\(value\)\}`/,'创作总览切换批次进入对应记录工作区');
   assert.match(main,/current==="overview" && location\.hash\.startsWith\("#overview\/"\)/,'选题总览保留当前子页');
-  assert.match(daily,/state\.pendingDailyBatchId/);
-  assert.match(daily,/requestDaily\(range,\{batchId:archiveBatchId\}\)/);
-  assert.match(stateFile,/pendingDailyBatchId: ""/);
+  assert.doesNotMatch(daily,/pendingDailyBatchId|archiveBatchId/,'早报结果统一在创作中心，生成页不再消费归档期次');
+  assert.match(daily,/requestDaily\(range = null\)/);
+  assert.doesNotMatch(stateFile,/pendingDailyBatchId/);
   assert.match(batches,/const all = \[\.\.\.state\.batches\]\.sort/,'创作管理合并展示含每日早报的全量创作记录');
   assert.match(batches,/recordTime\(b\) - recordTime\(a\)/,'创作管理按时间倒序');
   assert.match(batches,/data-daily-record=/,'每日早报在创作管理中可进入每日早报页');

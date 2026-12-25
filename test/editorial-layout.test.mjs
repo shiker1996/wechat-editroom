@@ -12,6 +12,7 @@ const topicsSource = fs.readFileSync(path.join(root, "public/src/views/topics.js
 const streamSource = fs.readFileSync(path.join(root, "public/src/core/stream-chat.js"), "utf8");
 const agentEventsSource = fs.readFileSync(path.join(root, "public/src/core/agent-events.js"), "utf8");
 const styles = readStyles(root);
+const officeStyles = fs.readFileSync(path.join(root, "public/styles/office-desktop.css"), "utf8");
 
 test("编辑室以对话和成稿门禁为主视图，详细决策字段默认折叠", () => {
   assert.match(html, /class="editorial-focus-grid"[\s\S]*class="editorial-chat"[\s\S]*id="editorial-production-gate"/);
@@ -86,18 +87,21 @@ test("流式对话在布局完成后补滚外层与思考过程内层，避免�
   assert.match(styles, /\.editorial-message\.failed \.stream-error/);
 });
 
-test("候选题以横向顶部 Tab 栏展示", () => {
-  assert.match(html, /class="candidate-tab-arrow previous"[\s\S]*<nav class="candidate-sidebar" id="editorial-candidates" aria-label="编辑候选题"><\/nav>[\s\S]*class="candidate-tab-arrow next"/);
+test("文章候选题使用统一的下拉选择器切换", () => {
+  assert.match(html, /id="editorial-candidate-picker"[\s\S]*?id="editorial-candidate-select" aria-label="切换文章选题"/);
+  assert.doesNotMatch(html, /id="editorial-candidates"|id="candidate-tabs-previous"|id="candidate-tabs-next"/);
   assert.match(styles, /\.editorial-layout\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
-  assert.match(styles, /\.candidate-sidebar\s*\{[^}]*display:flex[^}]*overflow-x:auto/);
-  assert.match(styles, /\.editorial-candidate\s*\{[^}]*flex:0 0 clamp/);
+  assert.match(officeStyles, /\.workspace-select\s*\{/);
+  assert.match(officeStyles, /\.candidate-picker\s*\{/);
 });
 
-test("候选题 Tab 使用两端箭头平滑滚动并隐藏原生滚动条", () => {
-  assert.match(styles, /\.candidate-tab-strip \.candidate-sidebar::\-webkit-scrollbar\s*\{\s*display:none/);
-  assert.match(source, /sidebar\.scrollBy\(\{[^}]*behavior:\s*"smooth"/);
-  assert.match(source, /previous\.disabled = sidebar\.scrollLeft <= 1/);
-  assert.match(source, /next\.disabled = sidebar\.scrollLeft >= maxScroll - 1/);
+test("文章候选下拉保留编号、状态与标题，并在未保存时确认切换", () => {
+  assert.match(source, /select\.innerHTML = visibleCandidates\.map/);
+  assert.match(source, /\$\{escapeHtml\(item\.candidate_id\)\} · \$\{escapeHtml\(statusLabel\(item\.brief_status \|\| "DISCUSS"\)\)\} · \$\{escapeHtml\(label\)\}/);
+  assert.match(source, /candidateSelect\?\.addEventListener\("change"/);
+  assert.match(source, /await openEditorial\(nextId\)/);
+  assert.match(source, /if \(editorialDirty && !await confirmAction/);
+  assert.doesNotMatch(source, /setupCandidateTabNavigation|updateCandidateTabControls/);
 });
 
 test("编辑室区分加载和空池状态，并展示全部文章候选", () => {

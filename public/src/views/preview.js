@@ -8,6 +8,7 @@ import { layoutText } from "./delivery-model.js";
 import { pollJob } from "./batch-drawer.js";
 import { runTypeset } from "./editor.js";
 import { findDocxImageItem } from "./docx-image-resolver.js";
+import { articleTopicTitle, getArticleTopicId, setArticleTopicId } from "../core/article-topic.js";
 
 let bound = false;
 function bindPreview() {
@@ -15,12 +16,14 @@ function bindPreview() {
   bound = true;
   document.getElementById("typeset-candidate").addEventListener("change", (event) => {
     const id = event.target.value;
+    if (id && id !== "daily" && state.activeBatchId) setArticleTopicId(state.activeBatchId, Number(id), { silent: true });
     renderProductionCandidate(id);
     loadImageWorkspace(id).catch((error) => toast(error.message, "error"));
   });
   // 「生成文章封面图」引导：带着当前选中的文章跳转到封面页（state.coverCandidateId 由封面页消费）
   document.getElementById("goto-cover").addEventListener("click", () => {
     state.coverCandidateId = document.getElementById("typeset-candidate")?.value || null;
+    if (state.activeBatchId && state.coverCandidateId && state.coverCandidateId !== "daily") setArticleTopicId(state.activeBatchId, Number(state.coverCandidateId), { silent: true });
     window.go("cover");
   });
   document.getElementById("refresh-preview").addEventListener("click", () => loadProductionPreview().catch((error) => toast(error.message, "error")));
@@ -338,16 +341,44 @@ function renderProductionCandidate(candidateId) {
   if (dl) dl.innerHTML = deliveries.length ? deliveries.map((item) => '<div class="delivery-item"><small>' + escapeHtml(item.kind) + '</small><a href="/api/artifacts/' + item.id + '/content" target="_blank">' + escapeHtml(item.name) + '</a></div>').join('') : '<div class="empty-state">尚无可交付文件</div>';
 }
 
+function renderPreviewPending(topic = null) {
+  layoutCheck += 1;
+  state.imageWorkspace = null;
+  const stage = document.getElementById('image-stage');
+  if (stage) stage.hidden = true;
+  const checklist = document.getElementById('production-checklist');
+  if (checklist) checklist.innerHTML = '<span class="kicker">PIPELINE GATES</span><h3>生产门禁</h3><div class="empty-state">该选题尚无终稿，完成写作并保存终稿后显示排版与交付。</div>';
+  const proofEmpty = document.getElementById('proof-empty');
+  const proofFrame = document.getElementById('proof-frame');
+  if (proofFrame) { proofFrame.hidden = true; proofFrame.src = 'about:blank'; }
+  if (proofEmpty) {
+    proofEmpty.hidden = false;
+    proofEmpty.innerHTML = `<b>${escapeHtml(topic?.candidate_id || '')} · ${escapeHtml(topic?.hotspot_title || articleTopicTitle(topic))}</b><br>该选题尚未生成终稿，还不能排版。<br><a class="primary-button" href="#editor">去文章编辑器</a>`;
+  }
+  const status = document.getElementById('typeset-status');
+  if (status) {
+    status.classList.remove('ready');
+    status.innerHTML = '当前选题尚未完成终稿，请先到 <a href="#editor">文章编辑器</a> 保存终稿，再回来生成排版 HTML。';
+  }
+  for (const id of ['copy-typeset-html', 'export-typeset-docx', 'goto-cover', 'run-local-typeset']) {
+    const button = document.getElementById(id);
+    if (button) button.disabled = true;
+  }
+  const delivery = document.getElementById('delivery-links');
+  if (delivery) delivery.innerHTML = '<div class="empty-state">尚无可交付文件</div>';
+}
+
 async function loadProductionPreview() {
   const batch = state.batches.find((b) => b.id === state.activeBatchId);
   if (!batch) return;
   const preferred = state.previewCandidateId;
   state.previewCandidateId = null;
   const prevId = document.getElementById("typeset-candidate")?.value;
-  const [allArtifacts, candidates, documents] = await Promise.all([
+  const [allArtifacts, candidates, documents, hotspotCandidates] = await Promise.all([
     request("/api/artifacts?limit=500"),
     request(`/api/batches/${encodeURIComponent(batch.id)}/candidates`),
     request(`/api/batches/${encodeURIComponent(batch.id)}/documents`),
+    request(`/api/batches/${encodeURIComponent(batch.id)}/candidates?kind=hotspot`),
   ]);
   const artifacts = allArtifacts.filter((item) => item.batch_id === batch.id);
   const finalIds = new Set(documents.filter((d) => d.kind === "final").map((d) => d.candidate_row_id));
@@ -356,14 +387,30 @@ async function loadProductionPreview() {
   if(dailyFinal)ready.unshift({id:"daily",candidate_id:"早报",hotspot_title:dailyFinal.title||"每日早报",category:"每日早报",daily:true});
   for (const item of ready) item.finalDocumentId = item.daily ? dailyFinal.id :
     documents.find(doc => doc.kind === "final" && doc.candidate_row_id === item.id)?.id;
+  const storedId = getArticleTopicId(batch.id);
+  const storedCandidate = candidates.find((c) => Number(c.id) === Number(storedId)) || null;
+  const storedHotspot = hotspotCandidates.find((c) => Number(c.id) === Number(storedId)) || null;
+  const selectedHotspot = storedHotspot || ((!storedId || !storedCandidate) && hotspotCandidates.length ? hotspotCandidates[0] : null);
+  // 自主写作文章与热点选题共用当前选题；它没有热点候选的 kind 字段，但仍是候选行。
+  const selectedStored = selectedHotspot || (storedCandidate && !storedHotspot ? storedCandidate : null);
+  const topicMode = Boolean(selectedStored);
+  if (selectedStored) setArticleTopicId(batch.id, selectedStored.id, { silent: true });
+  const readyIds = new Set(ready.filter((c) => c.id !== "daily").map((c) => Number(c.id)));
+  const pendingTopic = selectedStored && !readyIds.has(Number(selectedStored.id)) ? selectedStored : null;
+  const hotspotIds = new Set(hotspotCandidates.map((c) => Number(c.id)));
+  const customCandidates = candidates.filter((c) => !hotspotIds.has(Number(c.id)));
+  const topicRows = [...hotspotCandidates, ...customCandidates];
+  state.productionPreview = { batch, artifacts, candidates: ready };
   const select = document.getElementById("typeset-candidate");
   if (select) {
-    select.innerHTML = ready.length
-      ? ready.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title)}</option>`).join("")
+    const optionRows = topicMode ? topicRows : ready;
+    select.innerHTML = optionRows.length
+      ? optionRows.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title || articleTopicTitle(item))}${topicMode && !readyIds.has(Number(item.id)) ? "（待终稿）" : ""}</option>`).join("")
       : '<option value="">缺少 09-FINAL.md</option>';
-    const selected = ready.find((c) => String(c.id) === String(preferred ?? prevId)) || ready[0] || null;
+    const candidatePreference = preferred ?? (selectedStored ? selectedStored.id : (storedCandidate ? storedId : prevId));
+    const selected = topicMode ? selectedStored : (ready.find((c) => String(c.id) === String(candidatePreference)) || ready[0] || null);
     select.value = selected ? String(selected.id) : "";
-    select.disabled = !ready.length;
+    select.disabled = !optionRows.length;
   }
   const prov = document.getElementById("typeset-provider");
   if (prov) {
@@ -371,16 +418,20 @@ async function loadProductionPreview() {
     prov.innerHTML = `<option value="">跟随阶段模型路由</option>${providerOptions("")}`;
     if (previous && [...prov.options].some((option) => option.value === previous)) prov.value = previous;
   }
+  const canTypeset = selectedStored ? readyIds.has(Number(selectedStored.id)) : ready.length > 0;
   const statusEl = document.getElementById("typeset-status");
-  if (statusEl && !ready.length) statusEl.innerHTML = '还没有终稿（09-FINAL.md），请先到 <a href="#editor">文章编辑器</a> 保存终稿。';
+  if (statusEl && !canTypeset && !pendingTopic) statusEl.innerHTML = '还没有终稿（09-FINAL.md），请先到 <a href="#editor">文章编辑器</a> 保存终稿。';
   const btn = document.getElementById("run-local-typeset");
-  if (btn) btn.disabled = !ready.length;
+  if (btn) btn.disabled = !canTypeset;
   const gotoCoverBtn = document.getElementById("goto-cover");
-  if (gotoCoverBtn) gotoCoverBtn.disabled = !ready.length;
-  state.productionPreview = { batch, artifacts, candidates: ready };
+  if (gotoCoverBtn) gotoCoverBtn.disabled = !canTypeset;
+  if (pendingTopic) {
+    renderPreviewPending(pendingTopic);
+    return;
+  }
   // 渲染对象必须与下拉选中项一致（此前写死 ready[0]，下拉显示 B、内容却是 A）
   const selectedId = select?.value || ready[0]?.id;
-  if (ready.length) {
+  if (canTypeset || ready.length) {
     renderProductionCandidate(selectedId);
     loadImageWorkspace(selectedId);
   }

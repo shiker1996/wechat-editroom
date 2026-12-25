@@ -16,6 +16,13 @@ const FLOW_FORMATS = {
   micro_post: "微头条",
 };
 
+const FLOW_ROUTES = {
+  article: "overview",
+  event_cards: "overview/social",
+  tool_cards: "overview/social",
+  micro_post: "micro-editor",
+};
+
 const FLOW_EVIDENCE_STATUS = {
   needs_evidence: "待补证",
   rejected: "复核淘汰",
@@ -53,6 +60,10 @@ function flowResultNode(candidate) {
     return `<div class="research-flow-node is-blocked"><span class="research-flow-node-label">入池结果</span><b>未进入候选池</b><small>证据复核${escapeFlowHtml(status)} · 补证后需重新研判</small></div>`;
   }
   if (candidate.pool?.selected) {
+    const route = FLOW_ROUTES[candidate.format];
+    if (route) {
+      return `<button type="button" class="research-flow-node is-selected research-flow-node-link" data-go="${route}" title="进入对应选题池"><span class="research-flow-node-label">入池结果 · 点击进入</span><b>${escapeFlowHtml(candidate.pool.role || "已入池")}</b><small>已通过最终选池</small></button>`;
+    }
     return `<div class="research-flow-node is-selected"><span class="research-flow-node-label">入池结果</span><b>${escapeFlowHtml(candidate.pool.role || "已入池")}</b><small>已通过最终选池</small></div>`;
   }
   if (candidate.pool) {

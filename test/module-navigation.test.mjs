@@ -8,6 +8,10 @@ import {
 import { buildDeliverables } from "../public/src/views/artifacts.js";
 
 test("三主模块的页签清单与路由归属固定", () => {
+  assert.equal(MODULES.radar.label, "素材中心");
+  assert.equal(MODULES.records.label, "创作中心");
+  assert.equal(MODULES.artifacts.label, "发布中心");
+  assert.equal(MODULES.artifacts.pages.find(([id]) => id === "publication")?.[1], "发布管理", "发布模块内页签改名，避免与一级入口同名");
   assert.deepEqual(MODULES.radar.pages.map(([id]) => id), ["radar", "daily", "material-inbox", "hotspots"]);
   assert.deepEqual(MODULES.artifacts.pages.map(([id]) => id), ["artifacts", "publication", "calendar", "wechat-review-prep", "wechat-review", "content-feedback"]);
   assert.deepEqual(MODULES.settings.pages.map(([id]) => id), ["sources", "skills", "account", "system", "logs"]);
@@ -135,12 +139,13 @@ test("页面合并后不再重复渲染旧记录标题和模块切换按钮", ()
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const overview = fs.readFileSync(new URL("../public/src/views/topic-overview.js", import.meta.url), "utf8");
   const prep = fs.readFileSync(new URL("../public/src/views/wechat-review-prep.js", import.meta.url), "utf8");
-  // 选题池保留三池切换与刷新，但不再重复当前记录标题、日期和说明。
+  // 选题池三池同屏并保留刷新，但不再重复当前记录标题、日期和说明。
   assert.doesNotMatch(overview, /class="pool-heading"/);
   assert.doesNotMatch(overview, /同一创作记录的文章、图文与贴文候选在这里统一评审/);
   assert.match(overview, /class="pool-toolbar"/);
   assert.match(overview, /class="ghost-button pool-refresh" data-pool-refresh>刷新选题/);
-  assert.match(overview, /data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*data-pool-tab="micro_post"/);
+  assert.match(overview, /class="pool-grid"[\s\S]*data-pool-panel="article"[\s\S]*data-pool-panel="social_cards"[\s\S]*data-pool-panel="micro_post"/);
+  assert.doesNotMatch(overview, /data-pool-tab=/);
   // 模块页签已经承担页面切换：旧的 intro 跳转按钮、重复说明和“去数据台”提示条都移除。
   for (const [id, nextMarker] of [
     ["view-wechat-review-prep", '<section class="panel wechat-import-panel"'],
@@ -181,8 +186,56 @@ test("说明性 section-intro 全部移除，块内的可用操作保留在轻�
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /class="section-intro/, "页面不再渲染旧 section-intro 介绍块");
   const material = html.match(/<section class="view" id="view-material-inbox">([\s\S]*?)<\/section>/)?.[1] || "";
-  assert.match(material, /class="view-action-row"[\s\S]*data-open-quick-material>＋ 快速记一条/);
-  const social = html.match(/<section class="view" id="view-social-editor">([\s\S]*?)<\/section>/)?.[1] || "";
-  assert.match(social, /class="view-action-row"[\s\S]*id="create-repository-social"[\s\S]*id="create-custom-social"/);
+  assert.match(material, /class="material-head-tools"[\s\S]*data-open-quick-material>＋ 快速记一条/);
+  assert.doesNotMatch(html, /id="create-repository-social"|id="create-custom-social"/, "图文页顶部不再重复放创建按钮");
+  assert.doesNotMatch(html, /class="social-editor-topline"/);
+  assert.match(html, /id="repository-social-panel"/);
+  assert.match(html, /id="custom-social-panel"/);
   assert.doesNotMatch(html, /MORNING BRIEF · HOT RADAR|WRITING DESK<\/span>|THE MORGUE<\/span>/, "纯说明文案不再随旧 intro 渲染");
+});
+
+test("成稿交付保留文章编辑器、公众号排版、文章封面三步入口", () => {
+  const shell = fs.readFileSync(new URL("../public/src/views/record-shell.js", import.meta.url), "utf8");
+  assert.match(shell, /\[\["editor", "文章编辑器"\], \["preview", "公众号排版"\], \["cover", "文章封面"\]\]/);
+  assert.match(shell, /data-rs-delivery-step="\$\{id\}"/);
+  assert.match(shell, /const deliveryStep = event\.target\.closest\("\[data-rs-delivery-step\]"\);/);
+  assert.match(shell, /if \(step === currentView\) return;[\s\S]*?window\.go\(step\);/);
+});
+
+test("记录壳的模式切换与成稿交付步骤合并为一行，单一图文模式不显示空模式栏", () => {
+  const shell = fs.readFileSync(new URL("../public/src/views/record-shell.js", import.meta.url), "utf8");
+  assert.match(shell, /const showModeTabs = modeList\.length > 1;/);
+  assert.match(shell, /const showDeliverySteps = currentTab === "article" && activeMode === "delivery";/);
+  assert.match(shell, /const showModebar = view !== "tutorial" && showModes && \(showModeTabs \|\| showDeliverySteps\);/);
+  assert.match(shell, /class="rs-modebar">\$\{showModeTabs \?/);
+  assert.match(shell, /class="rs-mode-divider"/);
+  assert.match(shell, /class="rs-delivery-steps workspace-tablist"/);
+  assert.doesNotMatch(shell, /rs-deliverybar|rs-mode-label|rs-delivery-hint/);
+});
+
+test("＋新建统一承载自主写作、自主图文与仓库图文", () => {
+  const shell = fs.readFileSync(new URL("../public/src/views/record-shell.js", import.meta.url), "utf8");
+  const social = fs.readFileSync(new URL("../public/src/views/social-editor.js", import.meta.url), "utf8");
+  assert.match(shell, /data-rs-new="writing"[\s\S]*?data-rs-new="social"[\s\S]*?data-rs-new="repository"[\s\S]*?仓库图文/);
+  assert.match(shell, /state\.pendingSocialCreate = kind === "repository" \? "repository" : "custom";/);
+  assert.match(shell, /window\.go\(kind === "repository" \? "social-editor" : "social-custom"\);/);
+  assert.match(social, /function consumeSocialCreateIntent\(\)/);
+  assert.match(social, /socialCreateOpeners\[intent\]\?\.\(\);/);
+  assert.match(social, /socialCreateOpeners\.custom=openPanel;/);
+  assert.match(social, /socialCreateOpeners\.repository=\(\)=>\{/);
+  assert.match(social, /consumeSocialCreateIntent\(\);\s*\n}/);
+  assert.match(social, /点击右上角「＋ 新建 → 自主图文」开始创建/);
+});
+
+test("每日早报只保留选择与生成两步，完成历史收进创作中心早报总览", () => {
+  const daily = fs.readFileSync(new URL("../public/src/views/daily.js", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="daily-creation-steps"[\s\S]*?选择时间范围与事件[\s\S]*?确认并生成<\/span><\/div>/);
+  assert.match(html, /id="daily-open-results"[^>]*hidden[^>]*>早报总览（创作中心）→/);
+  assert.doesNotMatch(html, /id="daily-archive-select"|id="daily-result-tabs"|id="daily-social-result"/);
+  assert.match(daily, /function setDailyStage\(stage\)/);
+  assert.match(daily, /const jobs = \(dailyData\?\.jobs \|\| \[\]\)\.filter\(\(job\) => !\["completed", "cancelled"\]\.includes\(job\.status\)\)\.slice\(0, 3\);/);
+  assert.match(daily, /function syncResultsLink\(\)/);
+  assert.match(daily, /await loadDaily\(currentRange, \{ preferredKind: kind \}\);/);
+  assert.match(daily, /await window\.go\(`dashboard\/record\/\$\{encodeURIComponent\(batchId\)\}`\);/);
 });

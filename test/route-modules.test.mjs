@@ -179,3 +179,68 @@ test('all server route modules link through ESM with valid named exports', async
     await assert.doesNotReject(import(new URL(name, routeDirectory)), `${name} ESM link failed`);
   }
 });
+
+test('图文池补选未带路线字段时按热点推断：普通事件进入事件图文，GitHub 项目仍为工具图文', async () => {
+  const { handleCandidateRoutes } = await import('../server/platform/http/routes/candidate-routes.mjs');
+  async function addSocial(hotspot) {
+    const calls = [];
+    let editorial = { output_mode: 'wechat-tool-cards', status: 'DISCUSS' };
+    let payload = null;
+    const candidate = { id: 9, hotspot_id: 42, candidate_id: 'C001' };
+    const handled = await handleCandidateRoutes({
+      request: { method: 'POST' }, response: {}, pathname: '/api/batches/b1/candidates', searchParams: new URLSearchParams(),
+      store: {
+        getBatch() { return { hotspots: [hotspot] }; },
+        addCandidates() { return []; },
+        listCandidates() { return [candidate]; },
+        updateCandidateTrack(candidateId, track, fields) { calls.push({ candidateId, track, fields }); },
+        getCardEditorial() { return editorial; },
+        saveCardEditorial(candidateId, input) { editorial = input; calls.push({ candidateId, editorial }); },
+        updateCandidate() {},
+      },
+      body: async () => ({ hotspotIds: [42], tracks: ['social_cards'] }),
+      json(_response, status, data) { payload = { status, data }; },
+    });
+    assert.equal(handled, true);
+    return { payload, calls, editorial };
+  }
+  const event = await addSocial({ id: 42, title: '京东注资追觅', url: 'https://readhub.cn/topic/8z5O4xh9FRb', source: 'readhub' });
+  assert.equal(event.payload.status, 201);
+  assert.equal(event.calls.find((item) => item.fields)?.fields.output_mode, 'wechat-event-cards', '普通事件补选不能落成工具图文');
+  assert.equal(event.editorial.output_mode, 'wechat-event-cards');
+  const repository = await addSocial({ id: 42, title: 'GitHub 开源项目', url: 'https://github.com/acme/demo', source: 'github' });
+  assert.equal(repository.payload.status, 201);
+  assert.equal(repository.calls.find((item) => item.fields)?.fields.output_mode, 'wechat-tool-cards', 'GitHub 项目仍进入工具图文');
+  assert.equal(repository.editorial.output_mode, 'wechat-tool-cards');
+});
+
+test('图文预选手动加入时把榜单 G_social 评分详情写到新建的图文候选上', async () => {
+  const { handleCandidateRoutes } = await import('../server/platform/http/routes/candidate-routes.mjs');
+  let savedScore = null;
+  let payload = null;
+  const socialCandidate = { id: 9, hotspot_id: 42, candidate_id: 'C001' };
+  const handled = await handleCandidateRoutes({
+    request: { method: 'POST' }, response: {}, pathname: '/api/batches/b1/candidates', searchParams: new URLSearchParams(),
+    store: {
+      getBatch() { return { hotspots: [{ id: 42, title: '京东注资追觅', url: 'https://readhub.cn/topic/x', source: 'readhub' }] }; },
+      addCandidates() { return []; }, // 与真实 store 一致：默认只返回 article 轨，新的纯图文候选不在其中
+      listCandidates(_batchId, track) { return track === 'social_cards' ? [socialCandidate] : []; },
+      updateCandidateTrack() {},
+      getCardEditorial() { return { output_mode: 'wechat-event-cards' }; },
+      saveCardEditorial() {},
+      updateCandidate() {},
+      saveSocialScore(candidateId, score) { savedScore = { candidateId, score }; },
+    },
+    body: async () => ({
+      hotspotIds: [42], tracks: ['social_cards'], track: 'social_cards',
+      socialMaterialType: 'event', socialContentClass: 'news_event', socialOutputMode: 'wechat-event-cards',
+      socialScoreDetails: { factSupport: 100, visualPotential: 73, readerValue: 64, contentClarity: 95, productionReadiness: 92, riskPenalty: 5, finalScore: 80.2, scoreModel: 'g_social-v1' },
+    }),
+    json(_response, status, data) { payload = { status, data }; },
+  });
+  assert.equal(handled, true);
+  assert.equal(payload.status, 201);
+  assert.equal(savedScore?.candidateId, 9, '评分必须写到 social_cards 中的新候选');
+  assert.equal(savedScore?.score.finalScore, 80.2);
+  assert.equal(savedScore?.score.scoreModel, 'g_social-v1');
+});

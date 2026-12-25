@@ -18,14 +18,23 @@ test('自主写作项目统一输出四种可恢复状态',()=>{
   assert.match(server,/generating/);
   assert.match(server,/failed/);
   assert.match(server,/ready_to_generate/);
-  assert.match(tutorial,/project_status/);
+  assert.match(server,/project_status/);
 });
 
-test('自主写作项目列表提供加载播报、错误恢复、原项目重试和编辑入口',()=>{
-  assert.match(html,/id="custom-writing-project-list"[^>]+aria-live="polite"[^>]+aria-busy="true"/);
-  assert.match(tutorial,/data-reload-custom-writing/);
+test('自主写作页只保留创建流程，不再显示旧模式栏、工作区入口与当前记录项目列表',()=>{
+  assert.match(html,/id="tutorial-form"/);
+  assert.match(html,/id="tutorial-creation-steps"/);
+  assert.match(html,/id="tutorial-chat-messages"/);
+  assert.doesNotMatch(html,/id="custom-writing-project-list"/);
+  assert.doesNotMatch(html,/id="custom-writing-project-count"/);
+  assert.doesNotMatch(html,/当前创作记录自主文章/);
+  assert.doesNotMatch(tutorial,/data-custom-writing-open/);
+  assert.doesNotMatch(tutorial,/data-custom-writing-retry/);
+  assert.doesNotMatch(tutorial,/data-reload-custom-writing/);
+  assert.doesNotMatch(tutorial,/loadProjects\(/);
+  assert.doesNotMatch(shell,/data-rs-writing-link/);
   assert.match(tutorial,/custom-article-runs/);
-  assert.match(tutorial,/data-custom-writing-open/);
+  assert.match(tutorial,/function openEditor/);
 });
 
 test('自主写作重试从文章轨道读取 output_mode 并以创建记录兜底识别',()=>{
@@ -39,7 +48,14 @@ test('热点事件创作由服务端过滤自主写作候选',()=>{
   assert.match(server,/kind === 'hotspot'/);
 });
 
-test('导航收口到三主模块，雷达页签覆盖早报与素材并保留选题池文章类型筛选',()=>{
+test('选题池中的自主写作候选直接进入对应文章编辑器，不再跳转到创建页',()=>{
+  assert.doesNotMatch(topicsSource,/data-go="tutorial">查看自主写作/);
+  assert.match(topicsSource,/data-writing-topic-id="\$\{item\.id\}">进入文章编辑器/);
+  assert.match(topicsSource,/setArticleTopicId\(state\.activeBatchId, topicId, \{ silent: true \}\)/);
+  assert.match(topicsSource,/await window\.go\?\.\("editor"\)/);
+});
+
+test('导航收口到三主模块，雷达页签覆盖早报与素材并保留三池同屏选题池',()=>{
   assert.doesNotMatch(html,/data-view="topics"/);
   assert.doesNotMatch(html,/data-view="social-topics"/);
   assert.match(html,/data-module-target="radar"/);
@@ -47,8 +63,7 @@ test('导航收口到三主模块，雷达页签覆盖早报与素材并保留�
   assert.match(shell,/TAB_LABEL = \{ overview: "总览", topics: "选题池"/,'选题总览在记录工作壳中作为选题池页签保留');
   assert.match(shell,/editorial: \{ tab: "article", mode: "hotspot" \}/);
   assert.match(shell,/tutorial: \{ tab: "article", mode: "self" \}/);
-  assert.match(topicOverview,/data-article-type="hotspot">热点事件/);
-  assert.match(topicOverview,/data-article-type="independent">自主写作/);
+  assert.doesNotMatch(topicOverview,/data-article-type=|id="article-type-tabs"|class="score-guide"/,'文章池不再显示类型筛选与评分说明块');
 });
 
 test('选题详情研判抽屉保留结构化内容样式并处理长报告',()=>{

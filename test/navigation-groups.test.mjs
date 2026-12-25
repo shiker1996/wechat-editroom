@@ -13,9 +13,9 @@ test('一级导航固定三主模块，其余页面在模块页签与底部设�
 
   const moduleButtons = [...html.matchAll(/class="module-nav-item[^"]*"[^>]*data-module-target="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(moduleButtons, ['radar', 'records', 'artifacts', 'settings'], '一级导航只保留三个主模块和底部设置入口');
-  assert.match(html, /<b>热点雷达<\/b><small>线索 · 每日早报 · 素材<\/small>/);
-  assert.match(html, /<b>创作记录<\/b><small>一条记录，一个工作壳<\/small>/);
-  assert.match(html, /<b>产物管理<\/b><small>跨记录交付包<\/small>/);
+  assert.match(html, /<b>素材中心<\/b><small>线索 · 每日早报 · 素材<\/small>/);
+  assert.match(html, /<b>创作中心<\/b><small>一条记录，一个工作壳<\/small>/);
+  assert.match(html, /<b>发布中心<\/b><small>交付物 · 发布 · 复盘<\/small>/);
   assert.match(html, /module-nav-utility[\s\S]*?<b>设置与扩展<\/b>/);
   assert.doesNotMatch(html, /class="nav-group"|class="nav-item\b|data-nav-group=|class="nav-utility"/, '旧分组导航不再出现在页面结构里');
   assert.match(html, /id="module-tabs"/);
@@ -23,7 +23,7 @@ test('一级导航固定三主模块，其余页面在模块页签与底部设�
   assert.doesNotMatch(html, /一级导航只有三块|module-rail-note/, "侧栏不再显示解释性文案");
 
   assert.match(shell, /radar: \{[\s\S]*?\["daily", "每日早报"\][\s\S]*?\["material-inbox", "素材箱"\][\s\S]*?\["hotspots", "热点档案"\]/, '每日早报、素材箱、热点档案归入雷达模块页签');
-  assert.match(shell, /artifacts: \{[\s\S]*?"全部交付物"[\s\S]*?"发布中心"[\s\S]*?"内容日历"[\s\S]*?"复盘数据台"[\s\S]*?"公众号复盘"[\s\S]*?"内容反哺"/, '发布、日历和复盘归入产物管理页签');
+  assert.match(shell, /artifacts: \{[\s\S]*?"全部交付物"[\s\S]*?"发布管理"[\s\S]*?"内容日历"[\s\S]*?"复盘数据台"[\s\S]*?"公众号复盘"[\s\S]*?"内容反哺"/, '交付物、发布、日历和复盘归入发布中心页签');
   assert.match(shell, /settings: \{[\s\S]*?"采集源管理"[\s\S]*?"技能与工具"[\s\S]*?"账号画像"[\s\S]*?"运行与配置"[\s\S]*?"任务日志"/, '底层设置归入底部设置与扩展页签');
   for (const [view, target] of [['daily', 'radar'], ['material-inbox', 'radar'], ['hotspots', 'radar'], ['dashboard', 'records'], ['overview', 'records'], ['editorial', 'records'], ['tutorial', 'records'], ['social-custom', 'records'], ['micro-editor', 'records'], ['artifacts', 'artifacts'], ['publication', 'artifacts'], ['calendar', 'artifacts'], ['wechat-review-prep', 'artifacts'], ['wechat-review', 'artifacts'], ['content-feedback', 'artifacts'], ['sources', 'settings'], ['skills', 'settings'], ['account', 'settings'], ['system', 'settings'], ['logs', 'settings']]) {
     assert.match(shell, new RegExp(`"?(?:${view})"?: "${target}"`), `${view} 必须归属 ${target} 模块`);
@@ -115,18 +115,17 @@ test('选题总览聚合三池完整功能，独立池页与创作记录事件�
   assert.match(overview, /loadTopicPool\("article"\)[\s\S]*loadTopicPool\("social_cards"\)/);
   assert.match(overview, /setActivePoolTrack\(selectedTrack\)/);
   assert.doesNotMatch(overview, /pool-overview-card|data-pool-summary-count|data-pool-summary-note|pool-overview-cards/, '选题总览不再重复渲染上方双池切换卡片');
-  assert.match(overview, /<nav class="pool-tabs workspace-tablist" role="tablist" aria-label="选题池切换">[\s\S]*data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*<\/nav>/, '文章、图文与贴文共用一组页签');
-  assert.equal((overview.match(/data-pool-tab="article"/g) || []).length, 1, '文章池切换入口只出现一次');
-  assert.equal((overview.match(/data-pool-tab="social_cards"/g) || []).length, 1, '图文池切换入口只出现一次');
-  assert.match(overview, /data-pool-tab="article"[\s\S]*data-pool-tab="social_cards"[\s\S]*data-pool-tab="micro_post">贴文选题池[\s\S]*class="pool-tabs-note"/);
-  assert.match(overview, /data-pool-panel="micro_post"/);
-  assert.match(overview, /data-pool-tab-count="article"/);
-  assert.match(overview, /data-pool-tab-count="social_cards"/);
-  assert.match(overview, /if \(tab\) tab\.title = data\.note/, '状态摘要与最高分保留在页签悬停提示');
-  assert.match(overview, /data-pool-panel="article"[\s\S]*data-pool-panel="social_cards" hidden/);
-  assert.match(overview, /id="article-type-tabs"/);
-  assert.match(overview, /data-article-type="hotspot">热点事件/);
-  assert.match(overview, /data-article-type="independent">自主写作/);
+  assert.match(overview, /class="pool-grid"/, '选题总览三池同屏栅格');
+  assert.match(overview, /data-pool-panel="article"[\s\S]*data-pool-panel="social_cards"[\s\S]*data-pool-panel="micro_post"/, '从左到右依次是文章、图文、贴文');
+  assert.equal((overview.match(/data-pool-panel="/g) || []).length, 3, '三池固定三栏');
+  assert.match(overview, /id="pool-heading-article">文章选题池/);
+  assert.match(overview, /id="pool-heading-social_cards">图文选题池/);
+  assert.match(overview, /id="pool-heading-micro_post">贴文选题池/);
+  assert.match(overview, /data-pool-summary="article"[\s\S]*data-pool-summary="social_cards"[\s\S]*data-pool-summary="micro_post"/);
+  assert.doesNotMatch(overview, /data-pool-tab=|aria-label="选题池切换"/, '三池不再使用页签切换');
+  assert.doesNotMatch(overview, /data-pool-panel="(?:social_cards|micro_post)"[^>]*hidden/, '三栏同时展示，不隐藏其他池');
+  assert.match(overview, /if \(summary\) summary\.textContent = data\.note/, '状态摘要与最高分显示在每栏标题下');
+  assert.doesNotMatch(overview, /id="article-type-tabs"|data-article-type=|class="score-guide"/, '文章池不再显示类型筛选与评分说明块');
   assert.match(overview, /id="ranking-panel"[\s\S]*id="ranking-list"/);
   assert.match(overview, /id="social-ranking-panel"[\s\S]*id="social-ranking-list"/);
   assert.match(overview, /id="candidate-list"/);
@@ -136,6 +135,10 @@ test('选题总览聚合三池完整功能，独立池页与创作记录事件�
   assert.match(topics, /announcePool\(track, poolCandidates\[track\]\)/);
   assert.match(topics, /data-ranking-add/);
   assert.match(topics, /data-social-ranking-add/);
+  assert.match(topics, /socialMaterialType=ranked\?\.materialType \|\| "event"/, '图文预选手动加入沿用榜单的素材类型');
+  assert.match(topics, /socialContentClass=ranked\?\.contentClass \|\|/, '图文预选手动加入沿用榜单的内容分类');
+  assert.match(topics, /socialOutputMode=ranked\?\.outputMode \|\|/, '图文预选手动加入沿用榜单的输出路线');
+  assert.match(topics, /socialMaterialType,socialContentClass,socialOutputMode,poolRole:'人工补选'/, '手动加入请求必须提交路线字段，避免落到默认工具图文');
   assert.match(topics, /data-remove-track/);
   assert.match(topics, /data-topic-research/);
   assert.match(batches, /data-batch-overview="\$\{escapeHtml\(batch\.id\)\}"[^>]*>打开创作记录/);

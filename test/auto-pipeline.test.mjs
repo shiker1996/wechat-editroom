@@ -34,7 +34,7 @@ test('事件卡是独立环节：单独任务类型，打标不再顺带生成',
   assert.match(ui, /生成事件卡/);
 });
 
-test('批次一键自动化路由与手动重试入口并存', () => {
+test('旧批次一键采集与研判入口已从记录工作区下线，仅保留服务端兼容路由', () => {
   const server = fs.readFileSync(new URL('../server/platform/http/routes/task-routes.mjs', import.meta.url), 'utf8');
   assert.ok(server.includes('/api\\/batches\\/([^/]+)\\/ai\\/auto'), 'server.mjs 缺少 /ai/auto 路由');
   assert.match(server, /type:\s*'auto'/);
@@ -43,7 +43,10 @@ test('批次一键自动化路由与手动重试入口并存', () => {
   assert.match(ui, /job\.type === "research" \|\| job\.type === "auto"/);
   assert.match(ui, /data-ai-retag/);
   assert.match(ui, /data-ai-research/);
-  assert.match(ui, /一键采集并研判/);
+  assert.match(ui, /const isLegacy = !isCurated && !isBreaking/);
+  assert.match(ui, /旧采集与研判流程已下线/);
+  assert.doesNotMatch(ui, /一键采集并研判|data-collect/);
+  assert.match(ui, /const pipelinePrimaryAction = researchDone \|\| isLegacy/);
 });
 
 test('采集失败未处理时中断打标及全部下游流程', () => {

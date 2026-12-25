@@ -5,6 +5,7 @@ import { state } from "../core/state.js";
 import { jobFailureMessage, recoverySummary } from "../core/job-recovery.js";
 import { AUTOSAVE_DELAY_MS } from "../core/constants.js";
 import { lineDiff as documentLineDiff, markdownHeadings as documentMarkdownHeadings, qualityIssues as documentQualityIssues, visibleChars as documentVisibleChars, writingStatistics as documentWritingStatistics } from "./editor-document-model.js";
+import { articleTopicTitle, getArticleTopicId, setArticleTopicGuard, setArticleTopicId } from "../core/article-topic.js";
 
 import { deliveryRows } from "./delivery-model.js";
 
@@ -48,6 +49,9 @@ const redoStack = [];
 let lastEditorValue = "";
 // 标题输入框上一次同步时的值：仅当正文 H1 与之相同才联动改写，避免覆盖用户刻意不同的 H1
 let lastTitleValue = "";
+// 当前文章选题尚未锁定简报时，不为它请求不存在的草稿文稿。
+let writingTopicPending = null;
+let writingTopicPendingIsCustom = false;
 let lastSnapshotAt = 0;
 const HISTORY_LIMIT = 100;
 const HISTORY_SNAPSHOT_MS = 800;
@@ -539,6 +543,7 @@ function handlePreflightAction(action) {
   if(["cover","layout","images"].includes(action)){
     const id=currentDocument?.kind==="daily-final"?"daily":currentDocument?.candidate_row_id;
     if(!id || editorDirty)return toast("请先保存终稿");
+    if (state.activeBatchId && id !== "daily") setArticleTopicId(state.activeBatchId, Number(id), { silent: true });
     if(action==="cover")state.coverCandidateId=id;
     else state.previewCandidateId=id;
     window.go(action==="cover"?"cover":"preview");
@@ -705,37 +710,106 @@ async function loadWritingDesk() {
   if (draftProv && state.models) draftProv.innerHTML = providerOptions(state.models.defaultProvider || state.models.providers.find((p) => p.configured)?.name);
   const batch = state.batches.find((b) => b.id === state.activeBatchId);
   if (!batch) return;
-  const [candidates, documents] = await Promise.all([
+  const [candidates, documents, hotspotCandidates] = await Promise.all([
     request(`/api/batches/${encodeURIComponent(batch.id)}/candidates`),
     request(`/api/batches/${encodeURIComponent(batch.id)}/documents`),
+    request(`/api/batches/${encodeURIComponent(batch.id)}/candidates?kind=hotspot`),
   ]);
   state.documents = documents;
   const documentedCandidateIds = new Set(documents
     .filter((item) => item.candidate_row_id != null && (item.kind === "draft" || item.kind === "final"))
     .map((item) => Number(item.candidate_row_id)));
-  state.candidates = candidates.filter((item) =>
+  const eligibleCandidates = candidates.filter((item) =>
     item.status === "locked" || item.brief_status === "LOCKED" || documentedCandidateIds.has(Number(item.id))
   );
+  state.candidates = eligibleCandidates;
   const dailyFinal=documents.find((item)=>item.kind==="daily-final"&&item.candidate_row_id==null);
   const select = document.getElementById("writing-candidate");
   if (!select) return;
+  const storedTopicId = Number(getArticleTopicId(batch.id));
+  const selectedHotspot = hotspotCandidates.find((item) => Number(item.id) === storedTopicId) || null;
+  const selectedCustom = !selectedHotspot && storedTopicId ? candidates.find((item) => Number(item.id) === storedTopicId) || null : null;
+  let selectedValue = dailyFinal ? "daily" : "";
+  let selectedCandidate = null;
+  let selectedHotspotTopic = null;
+  let selectedCustomTopic = null;
+  const customCandidates = candidates.filter((item) => !hotspotCandidates.some((hotspot) => Number(hotspot.id) === Number(item.id)));
+  if (selectedHotspot) {
+    selectedHotspotTopic = selectedHotspot;
+    selectedValue = String(selectedHotspot.id);
+    selectedCandidate = selectedHotspot;
+    const isEligible = eligibleCandidates.some((item) => Number(item.id) === Number(selectedHotspot.id));
+    if (!isEligible) state.candidates = [...eligibleCandidates, selectedHotspot];
+  } else if (selectedCustom) {
+    selectedCustomTopic = selectedCustom;
+    selectedCandidate = selectedCustom;
+    selectedValue = String(selectedCustom.id);
+    if (!eligibleCandidates.some((item) => Number(item.id) === Number(selectedCustom.id))) state.candidates = [...eligibleCandidates, selectedCustom];
+  } else if (hotspotCandidates.length) {
+    selectedHotspotTopic = hotspotCandidates[0];
+    selectedValue = String(selectedHotspotTopic.id);
+    selectedCandidate = selectedHotspotTopic;
+    setArticleTopicId(batch.id, selectedHotspotTopic.id, { silent: true });
+    if (!eligibleCandidates.some((item) => Number(item.id) === Number(selectedHotspotTopic.id))) state.candidates = [...eligibleCandidates, selectedHotspotTopic];
+  } else if (customCandidates.length) {
+    selectedCustomTopic = customCandidates[0];
+    selectedValue = String(selectedCustomTopic.id);
+    selectedCandidate = selectedCustomTopic;
+    setArticleTopicId(batch.id, selectedCustomTopic.id, { silent: true });
+    if (!eligibleCandidates.some((item) => Number(item.id) === Number(selectedCustomTopic.id))) state.candidates = [...eligibleCandidates, selectedCustomTopic];
+  } else if (!dailyFinal) {
+    selectedCandidate = eligibleCandidates[0] || null;
+    selectedValue = selectedCandidate ? String(selectedCandidate.id) : "";
+  }
+  // 写作可用性由当前选题是否已锁定简报或已有文稿决定；避免未锁定选题误开编辑器。
+  const selectedReady = selectedValue === "daily"
+    ? Boolean(dailyFinal)
+    : Boolean(selectedValue && eligibleCandidates.some((item) => Number(item.id) === Number(selectedValue)));
   const writingOptions=[
     ...(dailyFinal?[`<option value="daily">早报 · ${escapeHtml(dailyFinal.title||"创作记录早报")}</option>`]:[]),
-    ...state.candidates.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title)}</option>`),
+    ...state.candidates.map((item) => `<option value="${item.id}">${escapeHtml(item.candidate_id)} · ${escapeHtml(item.hotspot_title || articleTopicTitle(item))}${eligibleCandidates.some((eligible) => Number(eligible.id) === Number(item.id)) ? "" : (hotspotCandidates.some((hotspot) => Number(hotspot.id) === Number(item.id)) ? "（待锁定简报）" : "（待准备文稿）")}</option>`),
   ];
   select.innerHTML = writingOptions.length
     ? writingOptions.join("")
     : '<option value="">没有已锁定候选</option>';
   select.disabled = !writingOptions.length;
+  if (writingOptions.length && [...select.options].some((option) => option.value === selectedValue)) select.value = selectedValue;
   if(select.value==="daily"){
     const finalRadio=document.querySelector('input[name="doc-kind"][value="final"]');
     if(finalRadio)finalRadio.checked=true;
   }
-  setWritingDeskAvailability(Boolean(writingOptions.length));
+  setWritingDeskAvailability(selectedReady);
   const ctxEl = document.getElementById("draft-context");
-  if (ctxEl) ctxEl.innerHTML = writingOptions.length
-    ? "事实、观点、禁写项不会被压缩"
-    : '当前没有可编辑文稿。<a class="primary-button editor-empty-primary" href="#overview">打开选题总览查看文章候选</a><small>进入热点文章创作或自主写作后，在文章编辑室锁定候选再返回这里写作。</small>';
+  const pendingSelectedTopic = selectedHotspotTopic || selectedCustomTopic;
+  if (ctxEl) {
+    if (pendingSelectedTopic && !selectedReady) {
+      ctxEl.innerHTML = selectedCustomTopic
+        ? `<span>当前选题尚未准备好可编辑文稿。</span><a class="primary-button editor-empty-primary" href="#tutorial">去自主写作工作区</a><small>可以回到自主写作工作区重新创建，或切换到其他选题。</small>`
+        : `<span>当前选题尚未锁定简报，不能进入写作。</span><a class="primary-button editor-empty-primary" href="#editorial">回到文章编辑室锁定简报</a><small>完成编辑判断并锁定后，这里会出现该选题的文稿；也可以切换到其他选题。</small>`;
+    } else if (!writingOptions.length) {
+      ctxEl.innerHTML = '当前没有可编辑文稿。<a class="primary-button editor-empty-primary" href="#overview">打开选题总览查看文章候选</a><small>进入热点文章创作或自主写作后，在文章编辑室锁定候选再返回这里写作。</small>';
+    } else {
+      ctxEl.innerHTML = "事实、观点、禁写项不会被压缩";
+    }
+  }
+  if (pendingSelectedTopic && !selectedReady) {
+    const editor=document.getElementById("markdown-editor");
+    if(editor) editor.placeholder=selectedCustomTopic ? "当前选题尚无可编辑文稿，请重新创建或切换选题" : "当前选题尚未锁定简报，请先在文章编辑室完成编辑判断并锁定";
+  }
+  const noticeEl = document.getElementById("editor-topic-notice");
+  if (noticeEl) {
+    if (pendingSelectedTopic && !selectedReady) {
+      noticeEl.hidden = false;
+      noticeEl.innerHTML = selectedCustomTopic
+        ? `<div><b>${escapeHtml(selectedCustomTopic.candidate_id)} · ${escapeHtml(articleTopicTitle(selectedCustomTopic))}</b><small>当前选题尚无可编辑文稿，还不能进入写作。可以回到自主写作工作区重新创建，或切换到其他选题。</small></div><a class="primary-button" href="#tutorial">去自主写作工作区</a>`
+        : `<div><b>${escapeHtml(selectedHotspotTopic.candidate_id)} · ${escapeHtml(articleTopicTitle(selectedHotspotTopic))}</b><small>当前选题尚未锁定简报，不能进入写作。请先在文章编辑室完成编辑判断并锁定简报。</small></div><a class="primary-button" href="#editorial">回到文章编辑室锁定简报</a>`;
+    } else {
+      noticeEl.hidden = true;
+      noticeEl.textContent = "";
+    }
+  }
+  writingTopicPending = pendingSelectedTopic && !selectedReady ? pendingSelectedTopic : null;
+  writingTopicPendingIsCustom = Boolean(writingTopicPending && selectedCustomTopic);
   await loadSelectedDocument();
 }
 
@@ -747,6 +821,23 @@ async function loadSelectedDocument() {
   const candidateId = Number(candidateValue);
   const daily=candidateValue==="daily";
   const kind = selectedDocKind();
+  if (writingTopicPending && String(writingTopicPending.id) === String(candidateValue)) {
+    currentDocument = null;
+    reviewIssueReport = { documentId: null, status: "unknown", reviewState: "unverified", reviewPending: true, needsReview: false, issueCount: 0, issues: [], groups: [], loading: false };
+    editorDirty = false;
+    clearAutoSave();
+    const titleEl = document.getElementById("article-title");
+    const editor = document.getElementById("markdown-editor");
+    if (titleEl) titleEl.value = writingTopicPending.hotspot_title || articleTopicTitle(writingTopicPending);
+    lastTitleValue = titleEl?.value || "";
+    if (editor) { editor.value = ""; renderMarkdown(); }
+    resetHistory(editor?.value || "");
+    setSaveState("saved", writingTopicPendingIsCustom ? "等待准备文稿" : "等待锁定简报");
+    renderPreflightSummary("");
+    lastCandidateValue = String(candidateValue);
+    lastDocKind = kind;
+    return;
+  }
   if (!candidateId&&!daily) {
     currentDocument = null;
     reviewIssueReport = { documentId: null, status: "unknown", reviewState: "unverified", reviewPending: true, needsReview: false, issueCount: 0, issues: [], groups: [], loading: false };
@@ -1098,14 +1189,23 @@ async function runTypeset(imageDeliveryMode = "auto") {
 window.loadSelectedDocument = loadSelectedDocument;
 // 成稿链完成后的自动跳转桥接：切换到编辑器并打开指定候选的终稿
 window.loadWritingDeskForCandidate = async (candidateId, kind = "final") => {
-  const select = document.getElementById("writing-candidate");
-  if (!select) return;
-  const hasOption = [...select.options].some((option) => option.value === String(candidateId));
-  if (!hasOption) await loadWritingDesk();
-  if (candidateId == null || ![...select.options].some((option) => option.value === String(candidateId))) return;
   const requestedKind = candidateId === "daily" ? "final" : kind === "draft" ? "draft" : "final";
   const kindRadio = document.querySelector(`input[name="doc-kind"][value="${requestedKind}"]`);
   if (kindRadio && !kindRadio.checked) kindRadio.checked = true;
+  if (candidateId === "daily") {
+    const select = document.getElementById("writing-candidate");
+    if (!select) return;
+    if (![...select.options].some((option) => option.value === "daily")) await loadWritingDesk();
+    if (![...select.options].some((option) => option.value === "daily")) return;
+    select.value = "daily";
+    await loadSelectedDocument();
+    return;
+  }
+  if (candidateId == null) return;
+  if (state.activeBatchId) setArticleTopicId(state.activeBatchId, Number(candidateId), { silent: true });
+  await loadWritingDesk();
+  const select = document.getElementById("writing-candidate");
+  if (!select || ![...select.options].some((option) => option.value === String(candidateId))) return;
   select.value = String(candidateId);
   await loadSelectedDocument();
 };
@@ -1114,8 +1214,10 @@ let bound = false;
 function bindEditor() {
   if (bound) return;
   bound = true;
+  setArticleTopicGuard("editor", async () => await confirmDiscardEdits());
   document.getElementById("writing-candidate").addEventListener("change", async (event) => {
     if (!await confirmDiscardEdits()) { event.target.value = lastCandidateValue; return; }
+    if (state.activeBatchId && event.target.value && event.target.value !== "daily") setArticleTopicId(state.activeBatchId, Number(event.target.value), { silent: true });
     loadSelectedDocument().catch((error) => toast(error.message, "error"));
   });
   $$("input[name=doc-kind]").forEach((item) => item.addEventListener("change", async () => {

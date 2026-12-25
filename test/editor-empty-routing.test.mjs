@@ -21,9 +21,9 @@ test("三类图文编辑室空状态引导到选题总览的图文池", () => {
   assert.match(html, /id="social-editor-empty"[\s\S]*href="#overview\/social"/);
 });
 
-test("自定义图文空状态只引导使用页面内创建按钮", () => {
+test("自定义图文空状态只引导使用 + 新建入口", () => {
   const custom = social.slice(social.indexOf("custom:{"), social.indexOf("event:{"));
-  assert.match(custom, /点击上方「创建自定义图文」添加/);
+  assert.match(custom, /点击右上角「＋ 新建 → 自主图文」开始创建/);
   assert.doesNotMatch(custom, /href=/);
 });
 

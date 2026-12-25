@@ -34,6 +34,32 @@ function mainlineBadge(material) {
   return `<span class="material-mainline-badge ${cls}">主线：${escapeHtml(status)}</span>`;
 }
 
+function materialPlainText(value) {
+  // 去掉 Markdown 标题/引用/加粗等标记，预览保持干净；完整原文仍保留在编辑弹窗和素材本体里。
+  return String(value || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/(^|\s)#{1,6}\s*/g, "$1")
+    .replace(/(^|\s)>\s?/g, "$1");
+}
+
+function materialTitle(item) {
+  const fallback = materialPlainText(item.raw_text).split(/[\n。！？]/).map((part) => part.trim()).find(Boolean)?.slice(0, 36);
+  return item.title || fallback || "未命名素材";
+}
+
+function materialExcerpt(item, limit = 220) {
+  // 素材原文常带大量换行（聊天、转写稿）；卡片预览先把空白压平再截断，避免单条卡片被拖成超长。
+  const text = materialPlainText(item.raw_text)
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > limit ? `${text.slice(0, limit).trimEnd()}…` : text;
+}
+
 function renderMaterials() {
   const list = document.getElementById("material-list");
   const visible = materials.filter((item) => !searchText || [item.title, item.raw_text, ...(item.tags || [])]
@@ -43,9 +69,10 @@ function renderMaterials() {
   if (!materials.length) { list.innerHTML = '<div class="empty-state">素材箱还是空的。先粘贴一段你真实写过、读过或经历过的东西。</div>'; return; }
   if (!visible.length) { list.innerHTML = '<div class="empty-state">没有匹配的素材，试试其他关键词。</div>'; return; }
   list.innerHTML = visible.map((item) => {
-    const title = item.title || String(item.raw_text || "").split(/[\n。！？]/).find(Boolean)?.slice(0, 36) || "未命名素材";
+    const title = materialTitle(item);
+    const status = statusLabels.includes(item.status) ? item.status : "inbox";
     const assessment = renderAssessment(item.assessment);
-    return `<article class="material-card ${selectedMaterialIds.has(Number(item.id)) ? "material-card-selected" : ""}"><header><label class="material-select-control"><input type="checkbox" data-material-select="${item.id}" ${selectedMaterialIds.has(Number(item.id)) ? "checked" : ""}><span>选择素材</span></label><div><span class="material-source">${escapeHtml(sourceNames[item.source_type] || "文本")}</span><h4>${escapeHtml(title)}</h4><small>${escapeHtml(item.captured_at || "")}${item.recommended_column_name ? ` · ${escapeHtml(item.recommended_column_name)}` : ""}</small></div><span class="material-status-badge">${statusNames[item.status] || "待整理"}</span></header><p class="material-excerpt">${escapeHtml(String(item.raw_text || "").slice(0, 260))}${String(item.raw_text || "").length > 260 ? "…" : ""}</p>${item.tags?.length ? `<div class="material-tags">${item.tags.map((tag) => `<span>#${escapeHtml(tag)}</span>`).join("")}</div>` : ""}<div class="material-card-actions">${mainlineBadge(item)}<button type="button" class="outline-button" data-material-edit="${item.id}">编辑</button><button type="button" class="outline-button" data-material-assess="${item.id}">分析与推荐</button><button type="button" class="outline-button" data-material-social="${item.id}">用于自定义图文</button><button type="button" class="ink-button" data-material-write="${item.id}">用于自主写作</button></div>${assessment ? `<details class="material-assessment-wrap" data-assessment-for="${item.id}"><summary>查看分析与推荐</summary>${assessment}</details>` : ""}</article>`;
+    return `<article class="material-card ${selectedMaterialIds.has(Number(item.id)) ? "material-card-selected" : ""}" data-material-status="${status}"><header class="material-card-head"><div class="material-card-topline"><label class="material-select-control"><input type="checkbox" data-material-select="${item.id}" aria-label="选择素材：${escapeHtml(title)}" ${selectedMaterialIds.has(Number(item.id)) ? "checked" : ""}><span>选择素材</span></label><span class="material-source">${escapeHtml(sourceNames[item.source_type] || "文本")}</span><span class="material-meta-dot" aria-hidden="true"></span><span class="material-captured">${escapeHtml(item.captured_at || "未记录日期")}</span>${item.recommended_column_name ? `<span class="material-meta-dot" aria-hidden="true"></span><span class="material-column-name">${escapeHtml(item.recommended_column_name)}</span>` : ""}<span class="material-status-badge">${statusNames[status] || "待整理"}</span></div><h4>${escapeHtml(title)}</h4></header><p class="material-excerpt">${escapeHtml(materialExcerpt(item))}</p>${item.tags?.length ? `<div class="material-tags">${item.tags.map((tag) => `<span>#${escapeHtml(tag)}</span>`).join("")}</div>` : ""}<footer class="material-card-footer"><div class="material-card-statusline">${mainlineBadge(item)}</div><div class="material-card-actions"><button type="button" class="outline-button" data-material-edit="${item.id}">编辑</button><button type="button" class="outline-button" data-material-assess="${item.id}">分析与推荐</button><button type="button" class="outline-button" data-material-social="${item.id}">用于自定义图文</button><button type="button" class="ink-button" data-material-write="${item.id}">用于自主写作</button></div></footer>${assessment ? `<details class="material-assessment-wrap" data-assessment-for="${item.id}"><summary>查看分析与推荐</summary>${assessment}</details>` : ""}</article>`;
   }).join("");
 }
 

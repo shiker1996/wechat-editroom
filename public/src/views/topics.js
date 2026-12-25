@@ -4,6 +4,7 @@ import { state } from "../core/state.js";
 import { breakingResearchHtml } from "../core/breaking-research-view.js";
 import { dimensionLabels } from "../core/dimensions.js";
 import { distributionLane, distributionLaneClass, readerStakeText } from "../core/distribution-view.js";
+import { setArticleTopicId } from "../core/article-topic.js";
 
 let activeTrackValue = "article";
 const poolCandidates = { article: [], social_cards: [], micro_post: [] };
@@ -46,7 +47,7 @@ function scoreValue(value) {
 }
 const editorialStatusLabels = {
   DISCUSS: "讨论中", WRITE_NOW: "可成稿", TEST_FIRST: "待实践验证", RESEARCH_FIRST: "待补事实",
-  DROP: "暂不推进", LOCKED: "简报已锁定", pooled: "已入池", scored: "已评分", analyzed: "已研判", review: "待核验", needs_source_data: "待补评分资料",
+  DROP: "暂不推进", LOCKED: "简报已锁定", locked: "已锁定", pooled: "已入池", scored: "已评分", analyzed: "已研判", review: "待核验", needs_source_data: "待补评分资料",
 };
 export function statusLabel(value) { return editorialStatusLabels[String(value || "")] || String(value || "待处理"); }
 
@@ -219,13 +220,8 @@ async function openCandidateResearch(candidateId) {
 
 function renderCandidates(candidates, track = activeTrack()) {
   const elements = trackElements(track);
-  const articleType=state.topicArticleType||"all";
-  const typeFiltered=track!=="article"||articleType==="all"?candidates:candidates.filter((item)=>{
-    const independent=["wechat-experience","wechat-tutorial"].includes(String(item.output_mode||""));
-    return articleType==="independent"?independent:!independent;
-  });
-  // 选题池展示全部已生成候选；F 只作为评分信息，不再承担页面隐藏逻辑。
-  const visible = typeFiltered;
+  // 选题池展示全部已生成候选；F 只作为评分信息，不再承担页面隐藏逻辑，也不再按文章类型筛选。
+  const visible = candidates;
   const count = document.getElementById(elements.count);
   if (count) count.textContent = visible.length + " 条";
   const list = document.getElementById(elements.list);
@@ -254,10 +250,11 @@ function renderCandidates(candidates, track = activeTrack()) {
         const isEvent = track === "social_cards" && !isCustom && String(item.output_mode||"").includes("event-cards");
         const socialTarget = isCustom ? "social-custom" : isEvent ? "social-event" : "social-editor";
         const socialLabel = isCustom ? "自定义" : isEvent ? "事件" : "工具";
+        const missingSocialScore = track === "social_cards" && !isCustom && !item.social_score;
         const isIndependentWriting = track === "article" && ["wechat-experience","wechat-tutorial"].includes(String(item.output_mode||""));
         const primaryAction = track === "article"
           ? isIndependentWriting
-            ? `<button class="ink-button candidate-primary-action" data-go="tutorial">查看自主写作 →</button>`
+            ? `<button class="ink-button candidate-primary-action" data-writing-topic-id="${item.id}">进入文章编辑器 →</button>`
             : `<button class="ink-button candidate-primary-action" data-editorial-id="${item.id}">进入热点事件创作 →</button>`
           : `<button class="ink-button candidate-primary-action" data-social-editor-id="${item.id}" data-social-target="${socialTarget}">进入${socialLabel}图文编辑室 →</button>`;
         const social=item.social_score?.score||{};
@@ -282,9 +279,11 @@ function renderCandidates(candidates, track = activeTrack()) {
             ? `<div class="score-strip"><span>类型<b>自定义图文</b></span><span>评分<b>${social.finalScore ?? item.track_score ?? '—'}</b></span><span>渠道<b>${customChannel}</b></span></div>`
             : `<div class="score-strip social-fit-strip">${socialParts.map(([label,value])=>`<span>${label}<b>${value==null?'—':Number(value).toFixed(Number(value)%1?1:0)}</b></span>`).join('')}</div>`)
           : `<div class="score-strip article-score-strip">${articleScoreFields.map(([field,label]) => `<span title="${label}">${label}<b>${item[field] == null ? "—" : Number(item[field]).toFixed(item[field] % 1 ? 1 : 0)}</b></span>`).join("")}</div>`;
-        const finalScoreStrip=breaking
-          ? `<div class="score-strip breaking-score-strip">${breakingScoreFields.map(([field,label,title])=>`<span title="${title}">${label}<b>${scoreValue(breaking[field])}</b></span>`).join("")}</div>`
-          : scoreStrip;
+        const finalScoreStrip = missingSocialScore
+          ? `<p class="candidate-score-missing">暂无评分详情 · 该候选进入图文池时未保存评分；仍可进入编辑室继续。</p>`
+          : breaking
+            ? `<div class="score-strip breaking-score-strip">${breakingScoreFields.map(([field,label,title])=>`<span title="${title}">${label}<b>${scoreValue(breaking[field])}</b></span>`).join("")}</div>`
+            : scoreStrip;
         const breakingScoreNote=breaking
           ? `<p class="candidate-selection-reason breaking-score-note"><b>突发双评分</b>文章基础 = 冲突/情绪/时效 H×60% + 信息/受众/信源 B×25% + 影响/受众 P×15%；最终 F = 文章基础 − 饱和扣分 S + 净修正 D。该路径不套用常规 T/J/A/C/F 公式。</p>`
           : "";
@@ -324,11 +323,9 @@ function renderCandidates(candidates, track = activeTrack()) {
         </article>`;
         return card;
       }).join("")
-    : `<div class="empty-state">${candidates.length
-      ? `当前${track === "article" ? (articleType === "independent" ? "自主写作" : "热点事件") : ""}筛选下暂无候选，切换筛选查看其他选题。`
-      : track === "article"
-        ? '暂无文章候选。可在下方「AI 预选意见」把尚未入池的事件加入候选；如需新增选题，请从热点雷达把事件加入创作记录后重新研判。'
-        : '暂无图文候选。可在下方「AI 图文预选意见」手动加入，或等待事件研判产生达到 G_social 入池线的候选。'}</div>`;
+    : `<div class="empty-state">${track === "article"
+      ? '暂无文章候选。可在下方「AI 预选意见」把尚未入池的事件加入候选；如需新增选题，请从热点雷达把事件加入创作记录后重新研判。'
+      : '暂无图文候选。可在下方「AI 图文预选意见」手动加入，或等待事件研判产生达到 G_social 入池线的候选。'}</div>`;
 }
 
 // 文章/图文预选排行榜共用的展开收起：状态用 class 表达，按钮同步 aria-expanded
@@ -425,7 +422,8 @@ function renderSocialRankingList(items,container){
   container.innerHTML=items.map((item)=>{
     const opinion=item.inPool?`已进入图文池${item.qualificationReason?` · ${item.qualificationReason}`:''}`:(item.rejectionReason||((item.reasons||[]).join(' · ')||'未进入图文池'));
     const cls=item.inPool?'ranking-row in-pool':'ranking-row';
-    const button=item.inPool?'':`<button class="text-button" data-social-ranking-add="${item.hotspotId}">加入图文池</button>`;
+    const routeLabel=String(item.outputMode||'').includes('tool-cards')||item.materialType==='repository'?'工具图文':'事件图文';
+    const button=item.inPool?'':`<button class="text-button" data-social-ranking-add="${item.hotspotId}" title="将作为${routeLabel}加入图文池">加入图文池</button>`;
     return `<div class="${cls}"><span class="ranking-rank">#${item.socialRank}</span><span class="ranking-score" title="图文 G_social 分">${item.socialScore}</span><div class="ranking-title"><b>${escapeHtml(item.title)}</b><span class="muted">${escapeHtml(opinion)}</span><small class="ranking-track-summary">文章：${escapeHtml(statusLabel(item.selection?.article?.status || (item.inPoolByTrack?.article ? "in_pool" : "not_in_pool")))} · 图文：${escapeHtml(statusLabel(item.selection?.social_cards?.status || (item.inPool ? "in_pool" : "not_in_pool")))}</small></div><div class="ranking-actions">${button}<details class="ranking-stage-details" data-selection-trace-details data-hotspot-id="${item.hotspotId}"><summary>阶段轨迹</summary><div class="muted">展开查看阶段筛选结果</div></details></div></div>`;
   }).join('');
   bindSelectionTraceDetails(container);
@@ -479,11 +477,12 @@ if (!window.__candidateTrackActionsBound) {
       await openCandidateResearch(research.dataset.topicResearch);
       return;
     }
-    const articleType=event.target.closest("[data-article-type]");
-    if(articleType){
-      state.topicArticleType=articleType.dataset.articleType;
-      document.querySelectorAll("[data-article-type]").forEach((button)=>button.classList.toggle("active",button===articleType));
-      renderCandidates(poolCandidates.article||[],"article");
+    const writingTopic = event.target.closest("[data-writing-topic-id]");
+    if (writingTopic) {
+      const topicId = Number(writingTopic.dataset.writingTopicId);
+      if (!topicId) return;
+      if (state.activeBatchId) setArticleTopicId(state.activeBatchId, topicId, { silent: true });
+      await window.go?.("editor");
       return;
     }
     const poolReload=event.target.closest("[data-pool-reload]");
@@ -509,7 +508,19 @@ if (!window.__candidateTrackActionsBound) {
     const socialAdd=event.target.closest('[data-social-ranking-add]');
     if(socialAdd){
       if(!await confirmAction("将该热点写入图文池？",{confirmText:"加入图文池"}))return;
-      const hotspotId=Number(socialAdd.dataset.socialRankingAdd),ranked=(state.socialRankingItems||[]).find((item)=>Number(item.hotspotId)===hotspotId);try{await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/candidates`,{method:'POST',body:JSON.stringify({hotspotIds:[hotspotId],tracks:['social_cards'],track:'social_cards',socialScoreDetails:ranked?.socialScoreDetails})});toast('已加入图文池');await loadTopicPool('social_cards');}catch(error){toast(error.message, "error");}
+      const hotspotId=Number(socialAdd.dataset.socialRankingAdd);
+      const ranked=(state.socialRankingItems||[]).find((item)=>Number(item.hotspotId)===hotspotId);
+      // 预选榜单已经带有路线判定（GitHub 项目→工具图文；事件→事件图文）。
+      // 手动加入时必须把这条路线一起提交，否则后端只能落到候选表默认的工具图文模式。
+      const socialMaterialType=ranked?.materialType || "event";
+      const socialContentClass=ranked?.contentClass || (socialMaterialType==="repository" ? "github_project" : "news_event");
+      const socialOutputMode=ranked?.outputMode || (socialMaterialType==="repository" ? "wechat-tool-cards" : "wechat-event-cards");
+      const routeLabel=socialMaterialType==="repository" ? "工具图文" : "事件图文";
+      try{
+        await request(`/api/batches/${encodeURIComponent(state.activeBatchId)}/candidates`,{method:'POST',body:JSON.stringify({hotspotIds:[hotspotId],tracks:['social_cards'],track:'social_cards',socialScoreDetails:ranked?.socialScoreDetails,socialMaterialType,socialContentClass,socialOutputMode,poolRole:'人工补选'})});
+        toast(`已加入图文池 · ${routeLabel}`);
+        await loadTopicPool('social_cards');
+      }catch(error){toast(error.message, "error");}
     }
     const rankingAdd = event.target.closest("[data-ranking-add]");
     if (rankingAdd) {

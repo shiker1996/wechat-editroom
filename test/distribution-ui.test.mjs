@@ -20,10 +20,11 @@ test("文章选题卡只读展示分发池和读者利益", () => {
   assert.match(styles, /\.distribution-lane-experiment/);
 });
 
-test("编辑会顶部和候选 Tab 展示分发判断但不提供人工改池控件", () => {
+test("编辑会顶部展示分发判断、候选下拉切换但不提供人工改池控件", () => {
   assert.match(html, /id="editorial-distribution-lane"/);
   assert.match(html, /id="editorial-reader-stake"/);
-  assert.match(editorial, /editorial-candidate-lane/);
+  assert.doesNotMatch(editorial, /editorial-candidate-lane/, '候选切换已改为下拉选择器');
+  assert.match(editorial, /data-rs-delivery-step|editorial-candidate-select/);
   assert.match(editorial, /candidate\.distribution_lane/);
   assert.match(editorial, /candidate\.reader_stake/);
   assert.doesNotMatch(html, /name="distribution_lane"|name="reader_stake"/);

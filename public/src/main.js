@@ -109,7 +109,7 @@ const moduleVersion = "20261223-micro-editor-1";
 const titles = {
   radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览", "micro-editor": "贴文编辑",
   daily: "每日早报", tutorial: "自主写作", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
-  preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
+  preview: "公众号排版", cover: "文章封面图", publication: "发布管理", hotspots: "热点档案", artifacts: "全部交付物",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
   logs: "任务日志", calendar: "内容日历", "material-inbox": "素材箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
 };
@@ -163,6 +163,8 @@ async function go(route) {
   }
   $$(".view").forEach((item) => item.classList.toggle("active", item.id === sectionId));
   document.getElementById("page-title").textContent = MODULES[moduleKey]?.label || titles[view];
+  const contextLabel = document.getElementById("desktop-context-label");
+  if (contextLabel && view !== "daily") contextLabel.textContent = "本机工作区";
   // 主视图共享同一个文档滚动容器。进入新视图时必须从页面顶部开始，
   // 但创作记录切换等“刷新当前视图”的操作仍保留用户正在查看的位置。
   if (isViewChange) {
@@ -296,7 +298,7 @@ function showDesktopShortcuts() {
 }
 
 const commandPaletteItems = [
-  { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 发现台 新热点 资讯 选题篮" },
+  { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "素材中心 首页 发现台 新热点 资讯 选题篮" },
   { id: "dashboard", label: "创作总览", group: "工作区", keywords: "继续创作 当前创作记录 今日工作 总览" },
   { id: "batches", label: "创作管理", group: "工作区", shortcut: "Ctrl 2", keywords: "创作记录 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
@@ -472,14 +474,7 @@ function bindGlobal() {
   });
   document.getElementById("batch-switcher").addEventListener("change", async (event) => {
     const value = event.target.value;
-    const selected = state.batches.find((batch) => batch.id === value);
     const current = window.__activeView || "radar";
-    if (selected?.batch_type === "daily" && ["dashboard", "overview"].includes(current)) {
-      // 从创作总览 / 选题总览切到新版早报创作记录时进入每日早报，查看该期文章与图文交付。
-      state.pendingDailyBatchId = value;
-      await go("daily");
-      return;
-    }
     state.activeBatchId = value;
     await go(current === "dashboard" && value ? `dashboard/record/${encodeURIComponent(value)}`
       : current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);

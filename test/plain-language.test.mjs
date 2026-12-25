@@ -12,11 +12,9 @@ const editorial = fs.readFileSync(path.join(root, "public/src/views/editorial.js
 const batch = fs.readFileSync(path.join(root, "public/src/views/batch-drawer.js"), "utf8");
 
 test("文章评分默认显示中文含义并提供公式说明", () => {
-  assert.match(overview, /评分怎么看？[\s\S]*研判价值 J[\s\S]*最终选题分 F/);
   assert.match(topics, /事件 T[\s\S]*研判 J[\s\S]*最终 F/);
-  assert.match(overview, /默认公式（以账号配置为准）：A = H×50% \+ B×30% \+ P×20%；F = A×50% \+ T×20% \+ J×10% \+ DOM×10% \+ M×10% − C/);
-  assert.match(overview, /突发专题文章池不套用此公式/);
   assert.match(topics, /突发双评分/);
+  assert.doesNotMatch(overview, /评分怎么看？|默认公式（以账号配置为准）|突发专题文章池不套用此公式/, '选题池页已移除独立评分说明折叠区');
   assert.doesNotMatch(overview, /继续使用 H\/B\/P\/S\/D\/F 评分/);
 });
 
