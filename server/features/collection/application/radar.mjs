@@ -19,8 +19,6 @@ import { attachRadarEvidence, enrichRadarEvidence, publicEvidenceSummary, radarE
 import { currentJudgment, judgeRadar } from './radar-judgment.mjs';
 import { radarEvents } from '../../../../public/src/core/radar-events.js';
 
-const front={id:-2,source_key:'radar:hn-front',source_type:'hn',label:'Hacker News · 热门讨论'};
-const hn = {id:-1, source_key:'radar:hn', source_type:'hn', label:'Hacker News · 最新'};
 const minute = 60000;
 const day = 86400000;
 const heatBucket = 5 * minute;
@@ -77,17 +75,6 @@ export function adaptiveMinutesFor(source={}, runs=[]) {
 // Same single-source binding as window-discovery, without window jobs or batch writes.
 export function radarCollector(root, config, settings) {
   return async source => {
-    if(source===hn || source===front){
-      const endpoint=source===front?'search?tags=front_page&hitsPerPage=50':'search_by_date?tags=story&hitsPerPage=100';
-      const response=await fetch('https://hn.algolia.com/api/v1/'+endpoint,
-        {redirect:'error',signal:AbortSignal.timeout(15000)});
-      if(!response.ok)throw new Error('HN HTTP '+response.status);
-      const {hits}=await response.json();
-      return hits.filter(hit=>hit.title && hit.objectID).map(hit=>({
-        title:hit.title, publishedAt:hit.created_at, story:hit.objectID, points:hit.points, comments:hit.num_comments,
-        url:/^https?:\/\//i.test(hit.url)&&URL.canParse(hit.url)?hit.url:'https://news.ycombinator.com/item?id='+hit.objectID
-      }));
-    }
     let githubQueries=[];
     if(source.source_type==='github-ai'){
       // Interest discovery in batches can ask a model for fresh query groups.
@@ -137,12 +124,12 @@ export class Radar {
   }
 
   catalog(){
-    return [hn,front,...this.sources.listEnabled()];
+    return this.sources.listEnabled();
   }
 
   _sourceCatalog(){
     const listed=typeof this.sources.list==='function'?this.sources.list():this.sources.listEnabled();
-    return [hn,front,...listed];
+    return listed;
   }
 
   _ensureSource(source,label,type,{mode='manual',role=defaultRole({source_key:source})}={}){
@@ -239,7 +226,7 @@ export class Radar {
         if(entry.role)this.db.prepare('UPDATE radar_items SET role_override=? WHERE id=?').run(entry.role,id);
         origin.run(id,source,String(label||canonical?.label||source));
         const row=entry.row;
-        if((source===hn.source_key||source===front.source_key)&&/^\d+$/.test(String(row.story)))
+        if((source==='radar:hn'||source==='radar:hn-front')&&/^\d+$/.test(String(row.story)))
           metrics.run(id,String(row.story),row.points||0,row.comments||0,now);
       }
       this.db.exec('RELEASE radar_save');
@@ -800,9 +787,10 @@ export class Radar {
     const started=this.now();let added=0,fetched=0,error='';
     try{
       this._ensureSource(key,source.name,source.type||source.source_type,{mode:source.mode,role:source.role});
-      // Built-in HN collectors are identified by object identity; pass the live
-      // catalog object rather than the presentation/status copy.
+      // Pass the live source configuration to the collection runner.
       const items=await this.collect(live);fetched=Array.isArray(items)?items.length:0;
+      if(live.source_type==='hn'&&!this.catalog().some(item=>item.id===live.id&&item.source_key===key))
+        return {added:0,duplicates:0};
       const result=this.save(key,source.name,items);added=result.added;
       this.snapshotHeat(this.now());
       return result;

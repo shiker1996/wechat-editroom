@@ -23,6 +23,7 @@
     "cap_collect_x": {"name":"X 搜索 / 趋势采集","description":"通过已配置的 TwitterAPI 接口按搜索条件或趋势话题采集 X 动态。","category":"内容采集"},
     "cap_collect_reddit": {"name":"Reddit 内容采集","description":"从配置的 Reddit 分区采集热门内容。","category":"内容采集"},
     "cap_collect_paper": {"name":"学术论文采集","description":"从 Hugging Face Daily Papers 和 arXiv 发现近期技术论文。","category":"内容采集"},
+    "cap_collect_hn": {"name":"Hacker News 采集","description":"采集 Hacker News 最新与热门讨论，保留积分和评论数。","category":"内容采集"},
     "cap_collect_github": {"name":"GitHub 项目发现","description":"按时间、Star 和查询条件发现 GitHub 项目。","category":"内容采集"},
     "cap_collect_web_page": {"name":"静态网页采集","description":"使用声明式选择器从公开静态网页采集内容。","category":"内容采集"},
     "cap_collect_browser_page": {"name":"浏览器网页采集","description":"使用隔离浏览器和声明式动作采集动态网页内容。","category":"内容采集"}

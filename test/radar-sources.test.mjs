@@ -42,9 +42,9 @@ test('雷达采集设置列出全部采集源，停用来源只展示且不参�
 
   const radar = new Radar(store, async () => []);
   const status = radar.status();
-  assert.equal(status.length, 2 + sources.length + 2, '2 个内置 HN + 所有启用和停用的采集源');
+  assert.equal(status.length, sources.length + 2, '所有启用和停用的采集源');
   assert.deepEqual(new Set(status.map(source => source.key)), new Set([
-    'radar:hn', 'radar:hn-front', ...sources.map(source => source.source_key), disabledReddit.source_key, disabledFeed.source_key,
+    ...sources.map(source => source.source_key), disabledReddit.source_key, disabledFeed.source_key,
   ]));
   for (const source of sources) {
     const listed = status.find(item => item.key === source.source_key);

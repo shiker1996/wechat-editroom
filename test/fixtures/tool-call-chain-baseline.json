@@ -167,6 +167,16 @@
       "riskLevel": "network-read"
     },
     {
+      "id": "hacker-news-collector",
+      "name": "Hacker News",
+      "version": "1.0.0",
+      "kind": "collector",
+      "capabilities": [
+        "cap_collect_hn"
+      ],
+      "riskLevel": "network-read"
+    },
+    {
       "id": "paper-radar-collector",
       "name": "学术论文雷达",
       "version": "1.0.0",

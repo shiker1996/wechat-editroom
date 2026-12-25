@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "hacker-news-collector",
+  "name": "Hacker News",
+  "version": "1.0.0",
+  "kind": "collector",
+  "entry": "./adapter.mjs",
+  "riskLevel": "network-read",
+  "capabilities": ["cap_collect_hn"],
+  "inputSchema": { "type": "object", "properties": {
+    "section": { "type": "string", "enum": ["latest", "front"] },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+  }, "required": ["section"], "additionalProperties": false },
+  "outputSchema": { "type": "object", "properties": { "items": { "type": "array", "items": { "type": "object" } } }, "required": ["items"] },
+  "runtime": { "timeoutMs": 20000, "concurrency": "parallel" },
+  "collector": {
+    "sourceTypes": ["hn"],
+    "sourceConfigSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["section"],
+      "properties": {
+        "section": { "type": "string", "title": "榜单", "enum": ["latest", "front"], "enumNames": ["最新", "热门讨论"], "default": "latest" },
+        "limit": { "type": "integer", "title": "每次采集条数", "minimum": 1, "maximum": 100, "default": 50 }
+      }
+    }
+  }
+}
