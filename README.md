@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/shiker1996/jianzi-editroom/releases/latest">下载 Windows 桌面版</a> ·
   <a href="https://wechat-newsroom-guide.vercel.app/">新手可视化教程</a> ·
-  <a href="https://www.bilibili.com/video/BV1KjYj6GEJU">观看 B 站教程 ↗</a> ·
+  <a href="https://www.bilibili.com/video/BV1MuSgzDEsu">观看 B 站教程 ↗</a> ·
   <a href="https://github.com/shiker1996/jianzi-editroom/issues">反馈问题</a>
 </p>
 
