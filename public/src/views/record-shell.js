@@ -23,9 +23,9 @@ export const MODULES = {
   artifacts: {
     label: "发布中心",
     pages: [
+      ["calendar", "内容日历"],
       ["artifacts", "全部交付物"],
       ["publication", "发布管理"],
-      ["calendar", "内容日历"],
       ["wechat-review-prep", "复盘数据台"],
       ["wechat-review", "公众号复盘"],
       ["content-feedback", "内容反哺"],

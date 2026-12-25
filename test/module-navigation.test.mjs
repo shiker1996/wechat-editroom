@@ -13,7 +13,7 @@ test("三主模块的页签清单与路由归属固定", () => {
   assert.equal(MODULES.artifacts.label, "发布中心");
   assert.equal(MODULES.artifacts.pages.find(([id]) => id === "publication")?.[1], "发布管理", "发布模块内页签改名，避免与一级入口同名");
   assert.deepEqual(MODULES.radar.pages.map(([id]) => id), ["radar", "daily", "material-inbox", "hotspots"]);
-  assert.deepEqual(MODULES.artifacts.pages.map(([id]) => id), ["artifacts", "publication", "calendar", "wechat-review-prep", "wechat-review", "content-feedback"]);
+  assert.deepEqual(MODULES.artifacts.pages.map(([id]) => id), ["calendar", "artifacts", "publication", "wechat-review-prep", "wechat-review", "content-feedback"], "内容日历是发布中心第一个页签");
   assert.deepEqual(MODULES.settings.pages.map(([id]) => id), ["sources", "skills", "account", "system", "logs"]);
   assert.equal(MODULES.records.pages, null);
   assert.equal(moduleFor("dashboard"), "records");

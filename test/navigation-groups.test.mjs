@@ -15,7 +15,8 @@ test('一级导航固定三主模块，其余页面在模块页签与底部设�
   assert.deepEqual(moduleButtons, ['radar', 'records', 'artifacts', 'settings'], '一级导航只保留三个主模块和底部设置入口');
   assert.match(html, /<b>素材中心<\/b><small>线索 · 每日早报 · 素材<\/small>/);
   assert.match(html, /<b>创作中心<\/b><small>一条记录，一个工作壳<\/small>/);
-  assert.match(html, /<b>发布中心<\/b><small>交付物 · 发布 · 复盘<\/small>/);
+  assert.match(html, /<b>发布中心<\/b><small>内容日历 · 交付 · 复盘<\/small>/);
+  assert.match(html, /data-module-target="artifacts" data-route="calendar"/, '点击侧栏发布中心默认进入内容日历');
   assert.match(html, /module-nav-utility[\s\S]*?<b>设置与扩展<\/b>/);
   assert.doesNotMatch(html, /class="nav-group"|class="nav-item\b|data-nav-group=|class="nav-utility"/, '旧分组导航不再出现在页面结构里');
   assert.match(html, /id="module-tabs"/);
@@ -23,7 +24,7 @@ test('一级导航固定三主模块，其余页面在模块页签与底部设�
   assert.doesNotMatch(html, /一级导航只有三块|module-rail-note/, "侧栏不再显示解释性文案");
 
   assert.match(shell, /radar: \{[\s\S]*?\["daily", "每日早报"\][\s\S]*?\["material-inbox", "素材箱"\][\s\S]*?\["hotspots", "热点档案"\]/, '每日早报、素材箱、热点档案归入雷达模块页签');
-  assert.match(shell, /artifacts: \{[\s\S]*?"全部交付物"[\s\S]*?"发布管理"[\s\S]*?"内容日历"[\s\S]*?"复盘数据台"[\s\S]*?"公众号复盘"[\s\S]*?"内容反哺"/, '交付物、发布、日历和复盘归入发布中心页签');
+  assert.match(shell, /artifacts: \{[\s\S]*?"内容日历"[\s\S]*?"全部交付物"[\s\S]*?"发布管理"[\s\S]*?"复盘数据台"[\s\S]*?"公众号复盘"[\s\S]*?"内容反哺"/, '内容日历为发布中心第一个页签，交付物、发布和复盘随后');
   assert.match(shell, /settings: \{[\s\S]*?"采集源管理"[\s\S]*?"技能与工具"[\s\S]*?"账号画像"[\s\S]*?"运行与配置"[\s\S]*?"任务日志"/, '底层设置归入底部设置与扩展页签');
   for (const [view, target] of [['daily', 'radar'], ['material-inbox', 'radar'], ['hotspots', 'radar'], ['dashboard', 'records'], ['overview', 'records'], ['editorial', 'records'], ['tutorial', 'records'], ['social-custom', 'records'], ['micro-editor', 'records'], ['artifacts', 'artifacts'], ['publication', 'artifacts'], ['calendar', 'artifacts'], ['wechat-review-prep', 'artifacts'], ['wechat-review', 'artifacts'], ['content-feedback', 'artifacts'], ['sources', 'settings'], ['skills', 'settings'], ['account', 'settings'], ['system', 'settings'], ['logs', 'settings']]) {
     assert.match(shell, new RegExp(`"?(?:${view})"?: "${target}"`), `${view} 必须归属 ${target} 模块`);
