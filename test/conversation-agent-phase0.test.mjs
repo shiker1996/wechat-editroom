@@ -27,7 +27,8 @@ test('Phase 0 固定 Agent 入口、错误码、流事件和安全预算',()=>{
   }
   assert.equal(CONVERSATION_AGENT_BUDGET_DEFAULTS.maxModelSteps,6);
   assert.equal(CONVERSATION_AGENT_BUDGET_DEFAULTS.maxToolCalls,10);
-  assert.equal(CONVERSATION_AGENT_BUDGET_DEFAULTS.timeoutMs,180000);
+  assert.equal(CONVERSATION_AGENT_BUDGET_DEFAULTS.timeoutMs,600000);
+  assert.equal(CONVERSATION_AGENT_BUDGET_LIMITS.timeoutMs,900000);
 });
 
 test('Phase 0 三份 JSON Schema 禁止未知字段并区分工具请求、成功结果、错误结果和最终输出',()=>{

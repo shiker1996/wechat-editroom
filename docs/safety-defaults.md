@@ -29,10 +29,10 @@
 | 并行工具调用 | `maxParallelToolCalls: 3` | 同上，硬上限为 4；模型一次返回更多原生调用时，运行器按该值拆批执行，不再因单个响应的调用数超过并行度而整轮失败 |
 | 单次工具结果 | `maxToolResultChars: 12000` | 同上 |
 | 工具结果总量 | `maxTotalToolResultChars: 64000` | 同上 |
-| 对话超时 | `timeoutMs: 180000`（3 分钟） | 同上 |
+| 对话超时 | `timeoutMs: 600000`（10 分钟），硬上限 900000 | 同上 |
 | 重复工具调用 | `maxDuplicateCalls: 1` | 固定护栏，不提供关闭入口 |
 
-达到步骤、调用或结果字符预算时，Agent 返回 `limit`；路由会把失败 / 限制事件传给页面，编辑室保留可见提示。checkpoint 可用于后续恢复，但恢复仍继承原运行快照，不会自动套用修改后的默认值。视觉文档 Agent 使用独立预算，不适用本表。
+达到步骤、调用或结果字符预算时，Agent 返回 `limit`；路由会把失败 / 限制事件传给页面，编辑室保留可见提示。总耗时预算耗尽时会取消仍在进行的模型请求（包括流式思考），并以 `AGENT_BUDGET_EXCEEDED` 结束本轮。checkpoint 可用于后续恢复，但恢复仍继承原运行快照，不会自动套用修改后的默认值。视觉文档 Agent 使用独立预算，不适用本表。
 
 ## 信息工具（server/platform/tools/、plugins/、collectors/）
 

@@ -73,7 +73,7 @@
     "maxParallelToolCalls": 3,
     "maxToolResultChars": 12000,
     "maxTotalToolResultChars": 64000,
-    "timeoutMs": 180000
+    "timeoutMs": 600000
   },
   "articleLength": {
     "targetVisibleChars": 1600,

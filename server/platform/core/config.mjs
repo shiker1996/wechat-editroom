@@ -130,7 +130,7 @@ const defaults = {
   // 用户交互型 Agent 允许完成“读取资料 → 检索/搜索 → 更新底稿 → 回复”的完整回合。
   conversationAgent: {
     maxModelSteps: 6, maxToolCalls: 10, maxParallelToolCalls: 3,
-    maxToolResultChars: 12000, maxTotalToolResultChars: 64000, timeoutMs: 180000,
+    maxToolResultChars: 12000, maxTotalToolResultChars: 64000, timeoutMs: 600000,
   },
   // 成稿字数门禁（可见字符，口径见 server/shared/domain/markdown-visible-chars.mjs）：
   // 成稿 / 早报 / 自主写作三条链路与编辑器终稿保存统一从这里读取；

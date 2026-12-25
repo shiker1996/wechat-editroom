@@ -27,7 +27,7 @@ function budgets(input={},entryPoint=''){
   return Object.freeze(out);
 }
 function runId(){return `agent-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,9)}`;}
-function withTimeout(promise,timeoutMs){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new AgentContractError('AGENT_BUDGET_EXCEEDED',`Agent 已超过总耗时预算（${timeoutMs}ms）`)),timeoutMs);Promise.resolve(promise).then((value)=>{clearTimeout(timer);resolve(value);},(error)=>{clearTimeout(timer);reject(error);});});}
+function withTimeout(promise,timeoutMs,timeoutError,onTimeout){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{try{onTimeout?.();}finally{reject(timeoutError);}},timeoutMs);Promise.resolve(promise).then((value)=>{clearTimeout(timer);resolve(value);},(error)=>{clearTimeout(timer);reject(error);});});}
 function completedEvent(result){const data=result?.data||{},url=data.final_url||data.url||result?.provenance?.finalUrl||result?.provenance?.requestedUrl,title=data.title||'',chars=String(data.content||data.excerpt||data.text||'').length;return {summary:chars?`已读取 ${chars} 字`:title?'资料读取完成':'工具执行完成',sources:url?[{title,url}]:[]};}
 function nativeRequestId(call,index){const value=String(call?.id||`call_${index+1}`).replace(/[^A-Za-z0-9_-]/g,'_');return `tr_native_${value}_${index+1}`.slice(0,63);}
 function nativeToolEnvelope(modelTurn,catalog){
@@ -79,6 +79,7 @@ export async function runConversationAgent({entryPoint,modelStep,messages=[],reg
   // durable trace node exists, so Run Trace actions can follow it immediately.
   onRunCreated?.(id, traceContext);
   const runController = new AbortController();
+  const budgetError = () => new AgentContractError('AGENT_BUDGET_EXCEEDED', `Agent 已超过总耗时预算（${limits.timeoutMs}ms）`);
   const relayAbort = () => runController.abort(signal?.reason || Object.assign(new Error('Agent 已取消'), { code: 'AGENT_ABORTED' }));
   if (signal?.aborted) relayAbort(); else signal?.addEventListener('abort', relayAbort, { once: true });
   const runSignal = runController.signal;
@@ -99,11 +100,11 @@ export async function runConversationAgent({entryPoint,modelStep,messages=[],reg
   try{
     for(let step=resumeStart;step<stepLimit;step+=1){
       if(runSignal.aborted)throw new AgentContractError('AGENT_ABORTED','Agent 已取消');
-      if(Number.isFinite(limits.timeoutMs)&&Date.now()-started>limits.timeoutMs)throw new AgentContractError('AGENT_BUDGET_EXCEEDED',`Agent 已超过总耗时预算（${limits.timeoutMs}ms）`);
+      if(Number.isFinite(limits.timeoutMs)&&Date.now()-started>limits.timeoutMs)throw budgetError();
       const remaining=Number.isFinite(limits.timeoutMs)?Math.max(1,limits.timeoutMs-(Date.now()-started)):Infinity;
       const modelHistory=Number.isFinite(limits.maxHistoryChars)?compactAgentHistory(history,limits.maxHistoryChars):history;
       const pendingModelTurn=modelStep({entryPoint,messages:modelHistory,catalog,step,signal:runSignal,emit,agentRunId:id,...traceContext});
-      const modelEnvelope=normalizeModelTurn(await (Number.isFinite(remaining)?withTimeout(pendingModelTurn,remaining):pendingModelTurn));
+      const modelEnvelope=normalizeModelTurn(await (Number.isFinite(remaining)?withTimeout(pendingModelTurn,remaining,budgetError(),()=>runController.abort(budgetError())):pendingModelTurn));
       modelSteps=step+1;
       checkpoint('model_completed',step,{modelTurn:modelEnvelope});
       // 原生 function calling 可能在同一个模型响应里返回超过本地并行度的调用。
