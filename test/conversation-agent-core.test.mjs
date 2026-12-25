@@ -116,6 +116,20 @@ test('Agent 阻止相同调用重复执行并在模型步骤、工具数和时�
   await assert.rejects(runConversationAgent({entryPoint:'editorial',registry:tools,catalog,budget:{timeoutMs:10},modelStep:()=>new Promise((resolve)=>setTimeout(()=>resolve({type:'final',assistantReply:'late',output:{}}),40))}),(error)=>error.code==='AGENT_BUDGET_EXCEEDED');
 });
 
+test('Agent 总耗时预算耗尽时中止仍在进行的模型请求',async()=>{
+  const tools=registry(),catalog=buildConversationToolCatalog({registry:tools,entryCapabilities:['cap_content_demo_read']});
+  let modelSignal=null,error=null;
+  try{
+    await runConversationAgent({entryPoint:'editorial',registry:tools,catalog,budget:{timeoutMs:20},modelStep:({signal})=>{
+      modelSignal=signal;
+      return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    }});
+  }catch(caught){error=caught;}
+  assert.equal(error?.code,'AGENT_BUDGET_EXCEEDED');
+  assert.match(error.message,/总耗时预算（20ms）/);
+  assert.equal(modelSignal?.aborted,true);
+});
+
 test('文档 Agent abort 后可以在同一写入会话重新 begin',async()=>{
   const tools=new ToolRegistry(),operations=[];
   tools.register({manifest:{id:'document-writer',name:'文档写入',version:'1.0.0',capabilities:['cap_filesystem_project_document_write'],riskLevel:'read-only',inputSchema:{type:'object',additionalProperties:false,properties:{operation:{type:'string'},resourceId:{type:'string'},path:{type:'string'},sessionId:{type:'string'}},required:['operation','resourceId','path','sessionId']},outputSchema:{type:'object'}},adapter:{async execute(input){operations.push(input.operation);return {status:'ok',data:{operation:input.operation},artifacts:[],warnings:[],provenance:{},metrics:{durationMs:0}};}}});

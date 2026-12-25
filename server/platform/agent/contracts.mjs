@@ -52,7 +52,7 @@ export const CONVERSATION_AGENT_BUDGET_DEFAULTS = Object.freeze({
   maxToolResultChars: 12000,
   maxTotalToolResultChars: 64000,
   maxHistoryChars: 120000,
-  timeoutMs: 180000,
+  timeoutMs: 600000,
   maxDuplicateCalls: 1,
 });
 
@@ -66,6 +66,6 @@ export const CONVERSATION_AGENT_BUDGET_LIMITS = Object.freeze({
   maxToolResultChars: 80000,
   maxTotalToolResultChars: 320000,
   maxHistoryChars: 300000,
-  timeoutMs: 300000,
+  timeoutMs: 900000,
   maxDuplicateCalls: 1,
 });
