@@ -998,7 +998,7 @@
 .research-flow-node.is-conditional { border-left-color: var(--blue); background: var(--blue-soft); }
 .research-flow-node.is-hold { border-left-color: var(--warning); background: var(--warning-soft); }
 .research-flow-node-link { width: 100%; color: var(--ink); font-family: inherit; font-size: 11px; line-height: 1.45; text-align: left; cursor: pointer; appearance: none; }
-.research-flow-node-link:hover { border-color: var(--blue); box-shadow: 0 3px 10px rgba(47, 58, 69, .10); }
+.research-flow-node-link:hover { border-color: var(--blue); box-shadow: 0 3px 10px var(--research-flow-node-link-hover-shadow); }
 .research-flow-node-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .research-flow-empty { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 46px; padding: 9px 12px; border: 1px dashed var(--line-strong); border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 11px; line-height: 1.5; }
 .research-flow-empty b { color: var(--ink); font-size: 12px; }
