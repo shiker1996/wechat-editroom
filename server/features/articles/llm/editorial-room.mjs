@@ -1,6 +1,6 @@
 import { formatAccountContext } from '../../../shared/domain/account-context-model.mjs';
 import { getAccountContext } from '../../../platform/application/account-context-service.mjs';
-import { evaluateEditorialReadiness, substantiveDecision, EDITORIAL_FIELDS } from '../domain/editorial-readiness.mjs';
+import { evaluateEditorialReadiness, substantiveDecision } from '../domain/editorial-readiness.mjs';
 import { selectionPrompt } from '../../../platform/skills/skill-prompt.mjs';
 import { delimitUntrusted, trimConversation, truncateAtBoundary } from '../../../platform/llm/context-safety.mjs';
 

@@ -5,7 +5,7 @@
 
 export const COVER_WIDTH=900, COVER_HEIGHT=383;
 
-export const COVER_COMPONENT_CATALOG=Object.freeze({
+const COVER_COMPONENT_CATALOG=Object.freeze({
   canvas:{label:'背景底色',required:true,max:1,fields:{colorRole:['page','ink','accent'],texture:['none','grid','scanlines'],gradient:['none','diagonal','radial']}},
   'color-block':{label:'几何色块',max:1,fields:{position:['left-third','left-half','right-half','right-panel','top-band','full'],shape:['rect','arrow','diagonal'],colorRole:['accent','ink','code'],text:['hold','span']}},
   frame:{label:'描边内框',max:1,fields:{style:['single','double'],colorRole:['ink','accent','muted']}},
@@ -30,25 +30,6 @@ export const COVER_LAYOUT_RECIPES=Object.freeze({
 });
 
 // 按骨架约束构图：返回 { components, changes }；changes 记录被丢弃/纠正的组件原因（宽容模式用）
-export function enforceCoverLayout(components,layout){
-  const recipe=COVER_LAYOUT_RECIPES[layout],changes=[];
-  if(!recipe)return {components,changes};
-  const kept=[];
-  for(const component of components){
-    if(recipe.forbid.includes(component.type)){changes.push({field:`components.${component.type}`,message:`${recipe.label}骨架不允许 ${COVER_COMPONENT_CATALOG[component.type].label}组件`});continue;}
-    if(component.type==='color-block'&&recipe.block){
-      const clean={...component};
-      if(!recipe.block.positions.includes(clean.position)){changes.push({field:'components.color-block.position',message:`色块位置纠正为 ${recipe.block.positions[0]}（${recipe.label}骨架约束）`});clean.position=recipe.block.positions[0];}
-      if(!recipe.block.shapes.includes(clean.shape||'rect')){changes.push({field:'components.color-block.shape',message:`色块形状纠正为 ${recipe.block.shapes[0]}（${recipe.label}骨架约束）`});clean.shape=recipe.block.shapes[0];}
-      if(COVER_WIDE_BLOCK_POSITIONS.has(clean.position)&&clean.text!=='span'){changes.push({field:'components.color-block.text',message:'色块占画布一半，已自动改为 span（标题跨布局）'});clean.text='span';}
-      kept.push(clean);continue;
-    }
-    if(component.type==='decoration'&&component.kind&&!recipe.decoKinds.includes(component.kind)){changes.push({field:'components.decoration.kind',message:`装饰样式纠正为 ${recipe.decoKinds[0]}（${recipe.label}骨架约束）`});kept.push({...component,kind:recipe.decoKinds[0]});continue;}
-    kept.push(component);
-  }
-  for(const type of recipe.require)if(!kept.some((component)=>component.type===type))kept.push({type:'frame',style:'single',colorRole:'ink'});
-  return {components:kept,changes};
-}
 
 // 骨架合规检查（严格模式）：构图必须满足骨架约束，否则给出门禁 issue
 export function checkCoverLayout(components,layout){
@@ -135,7 +116,7 @@ const COVER_TITLE_HIGHLIGHT_PATTERNS=Object.freeze([
   /(?:OpenAI|Cursor|ChatGPT|Claude|Gemini|GPT[-\w.]*)/gi,
 ]);
 
-export function selectCoverTitleHighlights(title,preferred=[],{useFallback=true}={}){
+function selectCoverTitleHighlights(title,preferred=[],{useFallback=true}={}){
   const text=String(title||'');
   const highlights=[];
   const ranges=[];
@@ -157,7 +138,7 @@ export function selectCoverTitleHighlights(title,preferred=[],{useFallback=true}
 }
 
 // 兜底构图：标题按标点/字数断行并自动强调关键信息；补一组低干扰装饰，避免主题异常时退化成「只有文字的素底图」。
-export function fallbackCoverSpec(title,{brand='',subtitle='',coverSemantics=null}={}){
+function fallbackCoverSpec(title,{brand='',subtitle='',coverSemantics=null}={}){
   const text=String(title||'未命名文章').trim()||'未命名文章';
   const lines=splitTitleLines(text);
   const components=[
@@ -322,33 +303,6 @@ export function validateCoverThemeSpec(input){
 
 // 宽容模式：逐个组件校验，丢弃不合规的组件，缺失 canvas/title 时补默认项。
 // 用于 AI 主题归一化——单个组件笔误不应让整套构图回退成素底标题。
-export function sanitizeCoverThemeSpec(input){
-  const source=Array.isArray(input?.components)?input.components:Array.isArray(input)?input:[];
-  const counts={},components=[],dropped=[];
-  if(input?.layout&&!COVER_LAYOUT_RECIPES[input.layout])dropped.push({field:'layout',message:'未知构图骨架，已移除'});
-  for(const [index,component] of source.entries()){
-    const meta=COVER_COMPONENT_CATALOG[component?.type];
-    if(meta&&(counts[component.type]||0)>=meta.max){dropped.push({field:`components[${index}].type`,message:`${meta.label}最多 ${meta.max} 个`});continue;}
-    // 宽色块未声明跨布局时自动纠正为 span，避免因规则被整体丢弃
-    const candidate=(component?.type==='color-block'&&COVER_WIDE_BLOCK_POSITIONS.has(component?.position)&&component?.text!=='span')
-      ?{...component,text:'span'}:component;
-    if(candidate!==component)dropped.push({field:`components[${index}].text`,message:'色块占画布一半，已自动改为 span（标题跨布局）'});
-    const {clean,issues}=validateThemeSpecComponent(candidate,index);
-    if(!clean){dropped.push(...issues);continue;}
-    counts[clean.type]=(counts[clean.type]||0)+1;
-    components.push(clean);
-  }
-  if(!counts.canvas)components.unshift({type:'canvas',colorRole:'page'});
-  if(!counts.title)components.push({type:'title',align:'left'});
-  // 声明了骨架的构图按骨架约束收尾：丢弃禁入组件、纠正越界属性
-  const layout=COVER_LAYOUT_RECIPES[input?.layout]?input.layout:null;
-  if(layout){
-    const enforced=enforceCoverLayout(components,layout);
-    dropped.push(...enforced.changes);
-    return {spec:{layout,components:enforced.components},dropped,kept:enforced.components.length};
-  }
-  return {spec:{components},dropped,kept:components.length};
-}
 
 // 按主题构图产出文章封面规格：标题确定性断行，副标题取文章摘要，信息行取品牌行。
 export function coverSpecFromTheme(themeSpec,{title,subtitle='',brand='',theme=null,coverSemantics=null,fillDecorations=true}={}){

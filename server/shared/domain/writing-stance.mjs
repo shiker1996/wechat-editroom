@@ -1,6 +1,6 @@
 export const WRITING_STANCES = Object.freeze(['report', 'analysis', 'opinion']);
 
-export const DEFAULT_WRITING_STANCE_BY_ARTICLE_TYPE = Object.freeze({
+const DEFAULT_WRITING_STANCE_BY_ARTICLE_TYPE = Object.freeze({
   'wechat-mp-tech-deep': 'analysis',
   'wechat-mp-tech-hotspot': 'report',
   'wechat-mp-deep-dive': 'analysis',
@@ -11,11 +11,9 @@ export const DEFAULT_WRITING_STANCE_BY_ARTICLE_TYPE = Object.freeze({
   'wechat-mp-daily': 'report',
 });
 
-export const CITATION_POLICIES = Object.freeze(['each_claim', 'cluster', 'endnote_only']);
-
 function text(value) { return String(value ?? '').trim(); }
 
-export function normalizeWritingStance(value, fallback = 'analysis') {
+function normalizeWritingStance(value, fallback = 'analysis') {
   const normalized = text(value).toLowerCase();
   if (WRITING_STANCES.includes(normalized)) return normalized;
   const safeFallback = text(fallback).toLowerCase();
@@ -68,15 +66,4 @@ export function stanceOverlay(stance) {
     opinion: `## 写作立场 overlay：opinion\n- 开头一次性交代事实来源和文章观察角度。\n- 后文优先使用自然连接和作者推理，不重复“据该来源”。\n- 观点通过论证呈现，不强制使用“作者判断”“本文认为”等标签。\n- 对未核实、高影响或单方主张保留必要的自然限定；结尾回到判断和适用边界，不增加模板化免责声明。`,
   };
   return overlays[normalized];
-}
-
-export function buildWritingStanceSnapshot({ articleType = '', stance = '', source = '', citationPolicy = '', visualPolicy = '' } = {}) {
-  const resolved = deriveWritingStance({ articleType, explicit: stance });
-  return {
-    writingStance: resolved.stance,
-    stanceSource: source || resolved.source,
-    citationPolicy: citationPolicy || citationPolicyForStance(resolved.stance),
-    visualPolicy: visualPolicy || visualPolicyForStance({ stance: resolved.stance, articleType }).policy,
-    overlayVersion: '1',
-  };
 }

@@ -45,5 +45,3 @@ export class EventResolutionReviewRepository {
     return { ...row, hotspot_ids: parseJson(row.hotspot_ids_json, []), metadata: parseJson(row.metadata_json, {}) };
   }
 }
-
-export { DECISION_TYPES };

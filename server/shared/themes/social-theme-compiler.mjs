@@ -24,7 +24,7 @@ function socialContentBackground(definition){
  * 发亮的彩色光晕。只从相对深的语义色中选择，并优先保证阴影和标题
  * 有足够对比；即使没有理想候选，也回退到最深色，而不是浅色角色。
  */
-export function resolveSocialCoverTitleShadowRole(definition,components=resolveSocialComponents(definition)){
+function resolveSocialCoverTitleShadowRole(definition,components=resolveSocialComponents(definition)){
   const colors=definition?.tokens?.colors||{},titleRole=components?.coverTitle?.colorRole||'text';
   const titleColor=colors[titleRole]||colors.text,background=socialContentBackground(definition);
   const metrics=(role)=>{
@@ -59,12 +59,6 @@ export function socialThemeDefinition(){return SOCIAL_RENDER_BASELINE;}
 function variables(theme){
   const c=theme.tokens.colors,t=theme.tokens.typography,sp=theme.tokens.spacing,s=theme.tokens.shape,effects={...DEFAULT_EFFECTS,...theme.social?.effects};
   return `--bg:${lower(c.background)};--page:${lower(c.page||c.surface)};--surface:${lower(c.surface)};--ink:${lower(c.text)};--muted:${lower(c.muted)};--accent:${lower(c.accent)};--accent2:${lower(c.accentSecondary)};--line:${lower(c.line)};--inverse:${lower(c.inverseText)};--code:${lower(c.codeBackground)};--body-size:${t.bodyPx}px;--h1-size:${t.h1Px}px;--h2-size:${t.h2Px}px;--caption-size:${t.captionPx}px;--code-size:${Number(t.codePx)||t.captionPx}px;--line-height:${t.lineHeight};--letter-spacing:${t.letterSpacingEm}em;--page-padding:${sp.articlePaddingPx}px;--section-gap:${sp.sectionPx}px;--paragraph-gap:${sp.paragraphPx}px;--card-gap:${sp.cardGapPx}px;--radius:${s.radiusPx}px;--border-width:${s.borderWidthPx}px;--shadow:${SHADOWS[s.shadow]};--decoration-opacity:${Number(effects.decorationOpacity)}`;
-}
-
-export function compileSocialThemeVariables(theme){
-  const definition=typeof theme==='string'?socialThemeDefinition(theme):theme;
-  if(!definition?.social)throw new Error(`未知图文视觉主题：${definition?.id||theme}`);
-  return variables(definition);
 }
 
 export function compileSocialTheme(theme){

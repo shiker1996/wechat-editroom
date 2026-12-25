@@ -1,4 +1,4 @@
-export const RUNTIME_POLICY_SKILLS = Object.freeze(new Set([
+const RUNTIME_POLICY_SKILLS = Object.freeze(new Set([
   'wechat-mp-daily',
   'wechat-mp-personal-writing',
   'wechat-mp-tech-hotspot',

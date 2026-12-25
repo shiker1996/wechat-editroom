@@ -69,12 +69,6 @@ function editorialCategoryOf(event = {}, categories = EDITORIAL_CATEGORIES) {
   });
 }
 
-function eventText(event = {}) {
-  return [event.title, event.representative_title, event.normalized?.description, event.keywords,
-    event.tags?.eventParts, event.eventParts, ...(event.articles || []).map((article) => [article.title, article.summary, article.source])]
-    .flat(4).filter(Boolean).join(' ');
-}
-
 function preScoresOf(event = {}, currentHotspots = []) {
   const direct = event.tags?.preScores || event.preScores;
   if (direct && typeof direct === 'object' && Object.keys(direct).length) return direct;
@@ -165,16 +159,6 @@ function platformImpactOf(currentHotspots, asOf) {
   if (!strongest.length) return { available: false, score: 0, byPlatform: [] };
   const score = clamp(strongest[0].score + strongest.slice(1, 4).reduce((sum, item) => sum + item.score * 0.25, 0), 0, 10);
   return { available: true, score: Number(score.toFixed(1)), byPlatform: strongest.map(({ platform, score: value, signals }) => ({ platform, score: value, signals })) };
-}
-
-function sourceStats({ currentHotspots, currentMemberships, features }) {
-  const sourceCount = new Set(currentHotspots.map((hotspot) => hotspot.source_name || hotspot.source_group || hotspot.source).filter(Boolean)).size;
-  const sourceEvidenceCount = Array.isArray(features.sourceEvidence) ? features.sourceEvidence.length : 0;
-  return {
-    sourceCount: Math.max(sourceCount, Number(features.independentSourceCount) || 0),
-    sourceEvidenceCount,
-    reportCount: currentMemberships.length,
-  };
 }
 
 function accountNewsScoreParts({ event, currentHotspots, base }) {

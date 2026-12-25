@@ -50,11 +50,6 @@ function cardCountOf(item, key) {
   return Array.isArray(item?.card?.[cardKey]) ? item.card[cardKey].length : 0;
 }
 
-function uniqueTimeCount(item) {
-  const values = articlesOf(item).map((article) => String(article?.time || '').slice(0, 10)).filter(Boolean);
-  return new Set(values).size + Math.max(0, cardCountOf(item, 'timelineCount') - values.length);
-}
-
 function materialTypeOf(item) {
   return isPureProjectEvent(item) || item?.material_type === 'repository' ? 'repository' : 'event';
 }

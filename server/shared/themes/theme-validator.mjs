@@ -19,7 +19,7 @@ const TEMPLATE_MATCH_SOURCES=new Set(['program-recommended','user-selected','inh
 const TEMPLATE_MATCH_CONFIDENCE=new Set(['high','medium','low']);
 const TEMPLATE_MATCH_REASON_CODES=new Set(['CLEAR_DIRECTION','NO_DIRECTION_SIGNAL','WEAK_DIRECTION_SIGNAL','AMBIGUOUS_DIRECTION_SIGNAL']);
 
-export class ThemeValidationError extends Error {
+class ThemeValidationError extends Error {
   constructor(issues, filePath=''){super(`主题定义无效${filePath?`（${filePath}）`:''}：${issues.map((item)=>`${item.field} ${item.message}`).join('；')}`);this.name='ThemeValidationError';this.code='THEME_INVALID';this.issues=issues;this.filePath=filePath;}
 }
 

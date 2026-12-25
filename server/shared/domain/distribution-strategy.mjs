@@ -1,6 +1,6 @@
-export const DISTRIBUTION_LANES = Object.freeze(['推荐池', '通知池', '实验池']);
+const DISTRIBUTION_LANES = Object.freeze(['推荐池', '通知池', '实验池']);
 
-export const DEFAULT_NOTIFICATION_POLICY = Object.freeze({
+const DEFAULT_NOTIFICATION_POLICY = Object.freeze({
   minimumNotificationFit: 4,
   minimumFactSupport: 4,
   maxPerBatch: 2,

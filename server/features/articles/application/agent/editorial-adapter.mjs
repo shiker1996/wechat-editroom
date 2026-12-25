@@ -26,8 +26,8 @@ const EDITORIAL_FORM_FIELDS = Object.freeze({
     description: '必须同时写明研判关系（如反常、利益冲突、前后变化、对比、趋势）和具体依据锚点（如事件、来源、报道或日期）。',
   },
 });
-export const EDITORIAL_FORM_UPDATE_TOOL = buildFormUpdateTool({ capability: FORM_UPDATE_CAPABILITY, name: '更新编辑底稿', description: '以增量方式更新编辑底稿和选题决策。多值字段追加/删除/清空，角度、命题和研判主线明确替换；不会因补一条内容覆盖已有内容。', fields: EDITORIAL_FORM_FIELDS });
-export const EDITORIAL_APPLICATION_TOOLS = Object.freeze([Object.freeze({
+const EDITORIAL_FORM_UPDATE_TOOL = buildFormUpdateTool({ capability: FORM_UPDATE_CAPABILITY, name: '更新编辑底稿', description: '以增量方式更新编辑底稿和选题决策。多值字段追加/删除/清空，角度、命题和研判主线明确替换；不会因补一条内容覆盖已有内容。', fields: EDITORIAL_FORM_FIELDS });
+const EDITORIAL_APPLICATION_TOOLS = Object.freeze([Object.freeze({
   capability: 'cap_editorial_research_select',
   name: '选择研判拓展点',
   description: '根据当前文章角度和命题，选择本选题研判报告中的具体拓展点并写入编辑底稿。',

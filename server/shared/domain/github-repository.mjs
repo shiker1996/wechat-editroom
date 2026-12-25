@@ -95,7 +95,7 @@ export function repositoryKey(url, rawJson = '') {
   } catch { return ''; }
 }
 
-export function inferGitHubScenarioIds({ lane = '', query = '', label = '', description = '', topics = [], language = '' } = {}) {
+function inferGitHubScenarioIds({ lane = '', query = '', label = '', description = '', topics = [], language = '' } = {}) {
   const text = textOf([lane, query, label, description, topics, language]);
   const result = [];
   if (GITHUB_SCENARIO_LANES.includes(String(lane))) result.push(String(lane));

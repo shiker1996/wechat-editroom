@@ -2,9 +2,9 @@
 // 页面只配置 fast / balanced / quality 三个模型档位；deterministic 是固定的程序化档位。
 // 流程节点到档位的映射在这里维护，未命中配置时回退到调用方传入的 provider。
 
-export const MODEL_PROFILE_KEYS = Object.freeze(['fast', 'balanced', 'quality', 'deterministic']);
+const MODEL_PROFILE_KEYS = Object.freeze(['fast', 'balanced', 'quality', 'deterministic']);
 
-export const DEFAULT_STAGE_PROFILES = Object.freeze({
+const DEFAULT_STAGE_PROFILES = Object.freeze({
   collection: 'fast',
   'collection.field-enrichment': 'fast',
   'collection.candidate-ranking': 'fast',
@@ -122,7 +122,7 @@ const UI_FIELD_STAGE_MAP = Object.freeze({
   graphicGenerationLayoutRepair: 'graphic-generation.layout-repair',
 });
 
-export const STAGE_MODEL_UI_FIELDS = Object.freeze(Object.entries(UI_FIELD_STAGE_MAP)
+const STAGE_MODEL_UI_FIELDS = Object.freeze(Object.entries(UI_FIELD_STAGE_MAP)
   .map(([field, stage]) => Object.freeze({ field, stage })));
 
 export function stageForPurpose(purpose) {

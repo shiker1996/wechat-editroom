@@ -187,18 +187,6 @@ export function summarizeSocialTemplateRun({
   };
 }
 
-function mergeRoleStats(target, source) {
-  for (const [role, value] of Object.entries(source && typeof source === 'object' ? source : {})) {
-    const current = target[role] || { pages: 0, layoutPass: 0, underfilledPages: 0, overflowPages: 0 };
-    target[role] = {
-      pages: current.pages + numberOrZero(value?.pages),
-      layoutPass: current.layoutPass + numberOrZero(value?.layoutPass),
-      underfilledPages: current.underfilledPages + numberOrZero(value?.underfilledPages),
-      overflowPages: current.overflowPages + numberOrZero(value?.overflowPages),
-    };
-  }
-}
-
 export function aggregateSocialTemplateMetricsByDimension(rows = []) {
   const groups = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {

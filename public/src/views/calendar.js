@@ -1,6 +1,6 @@
 import { $ } from "../core/dom.js";
 import { request } from "../core/http.js";
-import { escapeHtml, formatDate, openArtifactPreview, toast } from "../core/ui.js";
+import { escapeHtml, openArtifactPreview, toast } from "../core/ui.js";
 import { state } from "../core/state.js";
 
 let bound = false;

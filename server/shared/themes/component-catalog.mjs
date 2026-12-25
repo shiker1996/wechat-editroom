@@ -1,10 +1,10 @@
-export const FONT_FAMILIES=Object.freeze(['inherit','sans','serif','song','kai','hei','mono']);
-export const FONT_WEIGHTS=Object.freeze([500,600,700,800,900]);
-export const SIZE_SCALES=Object.freeze(['compact','standard','display']);
-export const TEXT_COLOR_ROLES=Object.freeze(['text','muted','accent','accentSecondary','inverseText']);
-export const BORDER_COLOR_ROLES=Object.freeze(['line','text','accent','accentSecondary']);
-export const SURFACE_ROLES=Object.freeze(['inherit','transparent','surface','page','accent','accentSecondary','codeBackground']);
-export const BORDER_WEIGHTS=Object.freeze(['inherit','none','thin','medium','heavy']);
+const FONT_FAMILIES=Object.freeze(['inherit','sans','serif','song','kai','hei','mono']);
+const FONT_WEIGHTS=Object.freeze([500,600,700,800,900]);
+const SIZE_SCALES=Object.freeze(['compact','standard','display']);
+const TEXT_COLOR_ROLES=Object.freeze(['text','muted','accent','accentSecondary','inverseText']);
+const BORDER_COLOR_ROLES=Object.freeze(['line','text','accent','accentSecondary']);
+const SURFACE_ROLES=Object.freeze(['inherit','transparent','surface','page','accent','accentSecondary','codeBackground']);
+const BORDER_WEIGHTS=Object.freeze(['inherit','none','thin','medium','heavy']);
 
 const OPTION_LABELS={inherit:'继承主题',sans:'系统无衬线',serif:'兼容衬线',song:'宋体',kai:'楷体',hei:'黑体',mono:'等宽',500:'纤细',600:'中等',700:'加粗',800:'特粗',900:'黑体',compact:'紧凑',standard:'标准',display:'展示',text:'正文色',muted:'弱化色',accent:'主强调色',accentSecondary:'次强调色',inverseText:'反白色',line:'边线色',transparent:'透明',surface:'内容表面',page:'页面底色',codeBackground:'深色表面',none:'无边框',thin:'细边框',medium:'中边框',heavy:'粗边框'};
 const field=(label,values)=>Object.freeze({label,options:Object.freeze(values.map((value)=>Object.freeze({value,label:OPTION_LABELS[value]})))});
@@ -33,7 +33,7 @@ export const ARTICLE_COMPONENT_CATALOG=Object.freeze({
   imageCaption:Object.freeze({label:'图片说明',specimenRole:'caption',hint:'控制图片替代说明的字号档位和文字颜色。',fields:Object.freeze({sizeScale:field('字号档位',SIZE_SCALES),colorRole:field('文字颜色',TEXT_COLOR_ROLES)})}),
 });
 
-export function socialComponentDefaults(recipes={}){
+function socialComponentDefaults(recipes={}){
   const cover=recipes.coverTitle||'classic',eyebrow=recipes.eyebrow||'accent';
   return {
     coverTitle:{fontFamily:cover==='editorial'?'serif':'inherit',fontWeight:cover==='poster'?900:cover==='highlight-block'?800:cover==='editorial'?700:700,sizeScale:'standard',colorRole:cover==='highlight-block'?'inverseText':'text',borderColorRole:'accent'},
@@ -48,7 +48,3 @@ export function socialComponentDefaults(recipes={}){
 }
 
 export function resolveSocialComponents(definition){const defaults=socialComponentDefaults(definition?.social?.recipes||{}),components=definition?.social?.components||{};return Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,{...value,...components[key]}]));}
-export function socialComponentEditorCatalog(recipes={}){return {groups:SOCIAL_COMPONENT_CATALOG,defaults:socialComponentDefaults(recipes)};}
-export function articleComponentDefaults(recipes={}){return {title:{fontFamily:'inherit',sizeScale:'standard',colorRole:'text'},lead:{sizeScale:'standard',colorRole:'text'},quote:{textColorRole:recipes.quote==='dark-block'?'inverseText':'text',surfaceRole:'inherit',borderColorRole:'accent'},list:{textColorRole:'text',markerColorRole:'accentSecondary'},table:{headerTextColorRole:['dark-header','ink-header'].includes(recipes.table)?'inverseText':'text',headerSurfaceRole:'inherit',borderColorRole:'line'},code:{textColorRole:'inverseText',surfaceRole:'codeBackground'},imageCaption:{sizeScale:'standard',colorRole:'muted'}};}
-export function resolveArticleComponents(definition){const defaults=articleComponentDefaults(definition?.article?.recipes||{}),components=definition?.article?.components||{};return Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,{...value,...components[key]}]));}
-export function articleComponentEditorCatalog(recipes={}){return {groups:ARTICLE_COMPONENT_CATALOG,defaults:articleComponentDefaults(recipes)};}

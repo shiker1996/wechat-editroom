@@ -13,11 +13,11 @@ import { createHash } from 'node:crypto';
  */
 
 export const EDITORIAL_PLAYBOOK_VERSION = 1;
-export const DEFAULT_TITLE_MAX_CHARS = 24;
-export const DEFAULT_TITLE_AVOID = Object.freeze(['震惊', '看哭', '紧急', '传疯了', '不转不是中国人']);
-export const DEFAULT_TITLE_SIGNALS = Object.freeze(['具体人物或群体', '可核实且有信息量的数字', '事实触发的情绪钩子', '清楚的反差或冲突']);
-export const DEFAULT_TITLE_TYPES = Object.freeze(['场景型', '实用型', '反常识型', '观点型']);
-export const DEFAULT_READER_STAKES = Object.freeze(['工作', '收入', '效率', '成本', '选择']);
+const DEFAULT_TITLE_MAX_CHARS = 24;
+const DEFAULT_TITLE_AVOID = Object.freeze(['震惊', '看哭', '紧急', '传疯了', '不转不是中国人']);
+const DEFAULT_TITLE_SIGNALS = Object.freeze(['具体人物或群体', '可核实且有信息量的数字', '事实触发的情绪钩子', '清楚的反差或冲突']);
+const DEFAULT_TITLE_TYPES = Object.freeze(['场景型', '实用型', '反常识型', '观点型']);
+const DEFAULT_READER_STAKES = Object.freeze(['工作', '收入', '效率', '成本', '选择']);
 export const PROPAGATION_QUESTIONS = Object.freeze([
   '谁会点击：是否有具体、足够大的目标读者群，以及他们的场景或任务依据？',
   '为什么现在点击：是否存在时效、利益变化或新发现？',
@@ -115,7 +115,7 @@ function normalizeTemplate(item, index) {
   return { id, name: cleanText(raw.name || raw.label, 60) || id, articleTypes, opening, sections, ending };
 }
 
-export function defaultStructureTemplates() {
+function defaultStructureTemplates() {
   return STRUCTURE_DEFAULTS.map((item) => ({
     ...item, articleTypes: [...item.articleTypes], opening: [...item.opening],
     sections: item.sections.map((section) => ({ ...section })), ending: [...item.ending],

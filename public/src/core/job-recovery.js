@@ -12,7 +12,7 @@ const NEXT_ACTION_LABELS = Object.freeze({
   inspect_context: '检查输入与创作记录上下文',
 });
 
-export function recoveryActionLabel(failure = {}) {
+function recoveryActionLabel(failure = {}) {
   return NEXT_ACTION_LABELS[failure?.nextAction] || '检查失败原因后处理';
 }
 

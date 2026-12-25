@@ -1,7 +1,7 @@
 import { curatedNoteParts } from "../core/curated-note.js";
 import { escapeHtml } from "../core/ui.js";
 
-export function curatedSelectionNoteHtml(selection = "") {
+function curatedSelectionNoteHtml(selection = "") {
   const lines = String(selection || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length) return "";
   const fields = [];

@@ -7,8 +7,8 @@ import { buildNativeToolDefinitions, capabilityForToolName, providerSupportsNati
 export const AI_VISUAL_PROJECT_READ = 'cap_filesystem_project_read';
 export const AI_VISUAL_DOCUMENT_WRITE = 'cap_filesystem_project_document_write';
 export const AI_VISUAL_DOCUMENT_AUDIT = 'cap_social_card_visual_audit';
-export const AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS = 8_000;
-export const AI_VISUAL_AGENT_OUTPUT_MAX_TOKENS = 5_000;
+const AI_VISUAL_DOCUMENT_CHUNK_MAX_CHARS = 8_000;
+const AI_VISUAL_AGENT_OUTPUT_MAX_TOKENS = 5_000;
 export const AI_VISUAL_PAGE_REPAIR_ISSUE_CODES = new Set([
   'VISIBLE_FACT_MISSING', 'VISIBLE_CAVEAT_MISSING', 'BODY_TEXT_TOO_SMALL',
   'TEXT_CONTRAST_LOW', 'CONTENT_OVERFLOW', 'CONTENT_NOT_CENTERED', 'CONTENT_DENSITY_LOW',

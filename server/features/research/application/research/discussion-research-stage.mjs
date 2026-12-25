@@ -2442,33 +2442,3 @@ export async function generateDiscussionResearch({ gateway, store, events = [], 
     },
   };
 }
-
-export async function generateDiscussionResearchLegacy({ gateway, store, events = [], baseReport = {}, modelInput = null, batchId, provider, workspaceRoot, onProgress = () => {} } = {}) {
-  const input = modelInput || buildDiscussionResearchModelInput({ events, baseReport, store });
-  if (!input.events.length) return baseReport;
-  const providerConfig = gateway?.config?.providers?.[provider || gateway?.config?.defaultProvider] || {};
-  let lastError;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    onProgress(attempt ? '讨论研判模型输出格式不合规，正在极简重试' : `正在用模型研判 Top-K 事件（${input.events.length} 个）`);
-    const modelMessages = buildDiscussionResearchModelMessages({ workspaceRoot, input, retry: Boolean(attempt) });
-    const result = await gateway.complete({
-      provider,
-      purpose: 'discussion-research',
-      batchId,
-      jsonMode: true,
-      thinking: true,
-      temperature: 0.1,
-      maxOutputTokens: Math.min(attempt ? 12000 : 18000, Number(providerConfig.maxOutputTokens) || 18000),
-      messages: modelMessages.messages,
-    });
-    try {
-      const parsed = parseSharedModelJson(result, { store, label: '讨论研判模型' });
-      const report = normalizeDiscussionResearchModel(parsed, { events, baseReport });
-      onProgress(`模型讨论研判完成：${report.relations.length} 条事件关系、${report.topic_candidates.length} 条候选选题`);
-      return report;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw Object.assign(new Error(`讨论研判模型输出无效：${lastError?.message || '未知错误'}`), { stage: 'discussion-research-model' });
-}

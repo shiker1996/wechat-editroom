@@ -213,7 +213,6 @@
   --editor-daily-review-column-surface: rgba(231,207,118,.16);
   --editor-daily-selection-basket-border: #a99e85;
   --editor-daily-selection-basket-surface: rgba(231,197,91,.1);
-  --editor-document-actions-publication-meta-summary-text: #b7c3be;
   --editor-document-save-state-dirty-text: #f1ca67;
   --editor-document-save-state-error-text: #ff958b;
   --editor-document-save-state-saved-text: #9ed3ad;
@@ -257,10 +256,6 @@
   --editor-preflight-item-text: #8e541c;
   --editor-preflight-status-count-markdown-toolbar-surface: #b66a22;
   --editor-publication-filterbar-surface: rgba(246,241,229,.6);
-  --editor-publication-meta-summary-awaiting_metrics-text: #a8ddce;
-  --editor-publication-meta-summary-pending-text: #aeb9b5;
-  --editor-publication-meta-summary-registered-text: #ffe17b;
-  --editor-publication-meta-summary-reviewed-text: #8be0a9;
   --editor-publication-state-pending-text: #9b6a1d;
   --editor-publication-state-reviewed-text: #315f88;
   --editor-revision-diff-surface: #16191d;

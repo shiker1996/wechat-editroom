@@ -40,7 +40,6 @@ export const CONSUMER_CAPABILITY_REASON_CODES=Object.freeze([
   'NO_ENABLED_IMPLEMENTATION','IMPLEMENTATION_UNHEALTHY','HEALTH_CHECK_UNAVAILABLE',
 ]);
 // 阻断性原因码的评估顺序即优先级；ADAPTER_DEGRADED 只降级不阻断
-const BLOCKING_REASON_ORDER=['CONSUMER_NOT_DECLARED','ADAPTER_MISSING','SKILL_NOT_ALLOWED','NO_ENABLED_IMPLEMENTATION','IMPLEMENTATION_UNHEALTHY'];
 
 // 技能授权：无活动配置或未设白名单（null）即放行；显式空数组 = 全部禁止（SKILL_NOT_ALLOWED）
 function skillAllowedFor(root,consumer,capability){
@@ -104,7 +103,6 @@ function consumerGapState(consumer,gap,capabilityNode){
     gapReason:gap.reason||'',implementations,
   };
 }
-
 
 export function buildCapabilityGraph({root,tools=[],collectors=[],collectionSources=[],routes={},configurationState=()=>({configured:true}),healthByCapability=null}){
   const healthOf=healthByCapability?(id)=>healthByCapability instanceof Map?healthByCapability.get(id):healthByCapability[id]:()=>undefined;

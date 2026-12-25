@@ -1,6 +1,6 @@
 import { buildWechatInsights } from './wechat-content-insights.mjs';
 
-export const SOCIAL_CONTENT_FEATURE_VERSION = 'v1';
+const SOCIAL_CONTENT_FEATURE_VERSION = 'v1';
 
 const CTA_WORDS = ['关注', '收藏', '留言', '评论', '欢迎', '后续', '下一篇', '如果你', '不妨'];
 const BOUNDARY_WORDS = ['注意', '限制', '不适合', '前提', '风险', '未实际', '仅供', '建议先', '可能'];

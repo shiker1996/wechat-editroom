@@ -8,7 +8,7 @@ import { formatAccountContext } from '../../shared/domain/account-context-model.
 import { DEFAULT_TOPIC_SCORING_FORMULA, TOPIC_SCORING_FORMULA_VERSION } from '../../shared/domain/topic-scoring.mjs';
 import { getAccountContext } from './account-context-service.mjs';
 
-export const ACCOUNT_CONTEXT_AGENT_SKILL = 'account-context-assistant';
+const ACCOUNT_CONTEXT_AGENT_SKILL = 'account-context-assistant';
 const FORM_UPDATE_CAPABILITY = 'cap_agent_form_update';
 
 const FORM_FIELDS = Object.freeze({

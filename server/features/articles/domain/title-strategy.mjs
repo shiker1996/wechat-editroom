@@ -17,7 +17,7 @@ export const TITLE_PATTERNS = Object.freeze([
   { id: 'comparison', name: '对比型', structure: '表面 X 与实际 Y / 从 A 到 B', note: '必须表达清楚的变化或差异。' },
   { id: 'list', name: '清单型', structure: '数量 + 对象集合或方法', note: '不在标题中夸大结果的确定性。' },
 ]);
-export const ABSOLUTE_TITLE_MAX_CHARS = 24;
+const ABSOLUTE_TITLE_MAX_CHARS = 24;
 
 export function titleVisibleLength(value) {
   return Array.from(String(value || '').replace(/\s+/g, '')).length;

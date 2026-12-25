@@ -7,7 +7,6 @@ import { radarControls, radarSourceMeta } from "./radar-source-settings.js?v=202
 let radarSources = [];
 let radarLoadError = "";
 
-const LEGACY_KINDS = new Set(["direct", "twitter", "rsshub", "github"]);
 const CREATABLE_PLUGINS = new Set(["reddit-collector", "feed-collector", "rsshub-collector", "x-search-collector", "tech-twitter-collector", "wechat-account-collector", "weibo-hot-collector", "paper-radar-collector", "declarative-web-page", "browser-web-page"]);
 const LABELS = { "github-ai": "GITHUB AI", direct: "DIRECT", twitter: "X / TWITTER", x: "X / SOCIAL", wechat: "WECHAT", "weibo-hot": "WEIBO HOT", rsshub: "RSSHUB", github: "GITHUB", reddit: "REDDIT", paper: "PAPERS" };
 const TYPE_LABELS = { "github-ai": "GitHub AI 兴趣发现", direct: "直连 RSS / Atom", twitter: "X（RSSHub）", x: "X 精选 / 搜索 / 趋势", wechat: "微信公众号", "weibo-hot": "微博热搜博文", rsshub: "RSSHub", reddit: "Reddit", github: "GitHub", paper: "学术论文" , "web-page": "静态网页", "browser-page": "动态网页" };

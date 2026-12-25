@@ -1,5 +1,5 @@
 // 兼容旧版雷达记录中用户备注与系统导入说明合并保存的格式。
-export function splitCuratedNote(value = "") {
+function splitCuratedNote(value = "") {
   const note = String(value || "").trim();
   if (!note) return { intent: "", context: "" };
   const lines = note.split(/\r?\n/);

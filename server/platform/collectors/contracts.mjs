@@ -1,7 +1,7 @@
 import { validateConfigurationSchema, validateConfigurationValue } from '../extensions/configuration-schema.mjs';
 import { validatePluginManifestBase } from '../plugin-sdk/manifest-contract.mjs';
 
-export const COLLECTOR_ERROR_CODES=Object.freeze(['INVALID_SOURCE_CONFIG','DEPENDENCY_MISSING','AUTH_REQUIRED','RATE_LIMITED','TIMEOUT','BLOCKED','SELECTOR_MISMATCH','OUTPUT_INVALID','NETWORK_ERROR','CANCELLED']);
+const COLLECTOR_ERROR_CODES=Object.freeze(['INVALID_SOURCE_CONFIG','DEPENDENCY_MISSING','AUTH_REQUIRED','RATE_LIMITED','TIMEOUT','BLOCKED','SELECTOR_MISMATCH','OUTPUT_INVALID','NETWORK_ERROR','CANCELLED']);
 const ID=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function validateCollectorManifest(manifest){

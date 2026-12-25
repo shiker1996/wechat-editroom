@@ -63,8 +63,3 @@ export function classifyPipelineFailure(error, { stage = '', artifactPath = '', 
 }
 
 /** 给异常附加结构化 failure；message 保持原样，便于现有日志和界面继续工作。 */
-export function withPipelineFailure(error, context = {}) {
-  const source = error instanceof Error ? error : new Error(String(error || '任务失败'));
-  if (!source.failure) source.failure = classifyPipelineFailure(source, context);
-  return source;
-}

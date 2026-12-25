@@ -24,7 +24,7 @@ function imageTerms(value) {
   return terms;
 }
 
-export function selectArticleImageSource(image, sources=[]) {
+function selectArticleImageSource(image, sources=[]) {
   const target=imageTerms(`${image?.content||''} ${image?.suggestedSource||''}`);
   const ranked=(Array.isArray(sources)?sources:[]).map((source)=>{
     const url=String(source?.final_url||source?.url||'').trim();

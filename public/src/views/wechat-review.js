@@ -6,7 +6,6 @@ let reviewMode = "article";
 let reviewData = null;
 const fmt = (value) => new Intl.NumberFormat("zh-CN").format(Number(value || 0));
 const rate = (value) => `${(Number(value || 0) * 100).toFixed(2)}%`;
-const levelLabel = (value) => ({ high: "高", medium: "中", low: "低" }[value] || "低");
 
 function labels(item) {
   return [...(item.topic_tags || []), item.title_structure].filter(Boolean).map((label) => `<span class="wechat-label">${escapeHtml(label)}</span>`).join("");

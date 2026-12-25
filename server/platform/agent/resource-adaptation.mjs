@@ -12,28 +12,25 @@ import { saveFactAttachment } from './fact-attachments.mjs';
 import { decorateInputSchema } from './schema-guidance.mjs';
 
 export const RESOURCE_ID_SCHEMA=Object.freeze({type:'object',required:['resourceId'],additionalProperties:false,properties:{resourceId:{type:'string'}}});
-export const PROJECT_RESOURCE_SCHEMA=Object.freeze({type:'object',required:['resourceId'],additionalProperties:false,properties:{resourceId:{type:'string'},options:{type:'object',additionalProperties:false,properties:{includePaths:{type:'array',items:{type:'string'},maxItems:8},maxFiles:{type:'integer',minimum:1,maximum:200},maxFileBytes:{type:'integer',minimum:1,maximum:1048576},maxCharsPerFile:{type:'integer',minimum:1,maximum:100000},maxTotalChars:{type:'integer',minimum:1,maximum:200000}}}}});
-export const RESOURCE_ID_QUERY_SCHEMA=Object.freeze({type:'object',required:['resourceId','query'],additionalProperties:false,properties:{resourceId:{type:'string'},query:{type:'string'}}});
-export const PASSAGE_RESOURCE_SCHEMA=Object.freeze({type:'object',required:['resourceIds','query'],additionalProperties:false,properties:{resourceIds:{type:'array',items:{type:'string'},minItems:1},query:{type:'string'},k:{type:'integer'}}});
+const PROJECT_RESOURCE_SCHEMA=Object.freeze({type:'object',required:['resourceId'],additionalProperties:false,properties:{resourceId:{type:'string'},options:{type:'object',additionalProperties:false,properties:{includePaths:{type:'array',items:{type:'string'},maxItems:8},maxFiles:{type:'integer',minimum:1,maximum:200},maxFileBytes:{type:'integer',minimum:1,maximum:1048576},maxCharsPerFile:{type:'integer',minimum:1,maximum:100000},maxTotalChars:{type:'integer',minimum:1,maximum:200000}}}}});
+const RESOURCE_ID_QUERY_SCHEMA=Object.freeze({type:'object',required:['resourceId','query'],additionalProperties:false,properties:{resourceId:{type:'string'},query:{type:'string'}}});
+const PASSAGE_RESOURCE_SCHEMA=Object.freeze({type:'object',required:['resourceIds','query'],additionalProperties:false,properties:{resourceIds:{type:'array',items:{type:'string'},minItems:1},query:{type:'string'},k:{type:'integer'}}});
 
 // 按能力把目录条目的入参 Schema 改写为资源绑定形式（各 Adapter 原 publicCatalog/catalogFor 的通用化）
-export function withResourceInputSchemas(catalog,overrides={}){
-  return catalog.map((item)=>overrides[item.capability]?{...item,inputSchema:overrides[item.capability]}:item);
-}
 
-export function extractUrlsFromText(text){return String(text||'').match(/https?:\/\/[^\s<>"']+/gi)||[];}
+function extractUrlsFromText(text){return String(text||'').match(/https?:\/\/[^\s<>"']+/gi)||[];}
 
 // 草稿素材 URL + 回答中的 URL 去重合并（tutorial/custom-social 的发现逻辑）
 export function mergeMaterialUrls(draftUrls=[],answer='',limit=5){
   return [...new Set([...(draftUrls||[]),...extractUrlsFromText(answer)])].slice(0,limit);
 }
 
-export function registerMaterialUrls(resources,urls,{prefix='material'}={}){
+function registerMaterialUrls(resources,urls,{prefix='material'}={}){
   urls.forEach((url,index)=>resources.set(`${prefix}:${index+1}`,{id:`${prefix}:${index+1}`,url}));
   return resources;
 }
 
-export function registerDocumentRoots(resources,roots=[]){
+function registerDocumentRoots(resources,roots=[]){
   roots.forEach((root,index)=>resources.set(`document-root:${index+1}`,{root}));
   return resources;
 }
@@ -48,7 +45,7 @@ export function buildAllowedRoots(...candidates){return candidates.filter(Boolea
 
 // 资源注册器表（阶段 1 代码内注册表）：materials 的 limit 语义对齐 mergeMaterialUrls 的截断；
 // hotspotSources/candidateUrls 从 editorial-adapter 的 resourcesFor 抽出，条目 id 与字段逐字节对齐。
-export const RESOURCE_SOURCE_REGISTRARS=Object.freeze({
+const RESOURCE_SOURCE_REGISTRARS=Object.freeze({
   materials:(resources,urls,{limit}={})=>registerMaterialUrls(resources,typeof limit==='number'?urls.slice(0,limit):urls),
   documentRoots:(resources,roots)=>registerDocumentRoots(resources,roots),
   project:(resources,projectPath)=>registerProjectResource(resources,projectPath),
@@ -64,7 +61,7 @@ export const RESOURCE_SOURCE_REGISTRARS=Object.freeze({
   },
 });
 
-export function resourceNotAllowed(message){const error=new Error(message);error.code='RESOURCE_NOT_ALLOWED';return error;}
+function resourceNotAllowed(message){const error=new Error(message);error.code='RESOURCE_NOT_ALLOWED';return error;}
 
 const sanitizeQuery=(value,max)=>String(value||'').replace(/[\u0000-\u001f]/g,' ').slice(0,max);
 const clampInt=(value,min,max,fallback)=>Math.min(max,Math.max(min,Number(value)||fallback));
@@ -142,7 +139,7 @@ export function resolveCatalogResourceProfiles(root){
 }
 
 // 静态映射 ∪ catalog 映射（静态优先，已由 resolveCatalogResourceProfiles 排除冲突）
-export function mergedResourceProfiles(catalogProfiles={}){return {...catalogProfiles,...CAPABILITY_RESOURCE_PROFILE};}
+function mergedResourceProfiles(catalogProfiles={}){return {...catalogProfiles,...CAPABILITY_RESOURCE_PROFILE};}
 
 // 通用 capability 参数转换 + 本次请求授权检查。
 // options.messages：capability → 拒绝文案的映射（来自 config/agent-adaptation-messages.json 的 agent 条目）；
@@ -165,7 +162,7 @@ export function resolveResourceArguments(args,request,{resources,workspaceRoot,m
 }
 
 // 通用结果裁剪：本地项目读取只保留摘要字段（本地绝对路径不额外扩散；path 为文件相对/授权内路径）
-export function trimProjectReadResult(result){
+function trimProjectReadResult(result){
   if(result?.status!=='ok')return result;
   const {data}=result;
   return {...result,data:{summary:data.summary,files:(data.files||[]).map(({path,size,excerpt,truncated})=>({path,size,excerpt,truncated})),totalFiles:data.totalFiles,totalChars:data.totalChars,truncated:data.truncated,skipped:data.skipped}};
@@ -183,7 +180,7 @@ export function deterministicProjectReadRequest({resources,skip=false,note,reaso
 }
 
 // 结果 data 中的 http(s) URL 收集（原 custom-social-adapter 的 sourceUrls，字段与过滤规则不变）
-export function collectResultSourceUrls(data){return [...new Set([data?.url,data?.final_url,data?.sourceUrl,...(data?.results||[]).map((item)=>item.url),...(data?.documents||[]).map((item)=>item.url)].filter((url)=>/^https?:\/\//i.test(String(url))))];}
+function collectResultSourceUrls(data){return [...new Set([data?.url,data?.final_url,data?.sourceUrl,...(data?.results||[]).map((item)=>item.url),...(data?.documents||[]).map((item)=>item.url)].filter((url)=>/^https?:\/\//i.test(String(url))))];}
 
 // tutorial 项目附件的指纹参数（sha256 pathKey；原 tutorial-adapter 上移，Adapter 再导出兼容）
 const pathKey=(value)=>crypto.createHash('sha256').update(String(value||'')).digest('hex');
@@ -348,7 +345,7 @@ function persistCandidateSource(result, request, { store, candidateId, workspace
 // options：fact-attachment 支持 entryPoint/collectSources；project-fact-attachment 的附件参数
 // 由 handler 内部用 tutorialProjectAttachmentArguments(inputs.projectPath) 自取（sha256 pathKey）。
 // 非 ok 结果一律直接返回不处理。
-export const RESULT_HANDLERS=Object.freeze({
+const RESULT_HANDLERS=Object.freeze({
   'sanitize-only':(result,request)=>sanitizeCapabilityResult(result,request),
   // 仅回填本轮内存资源，不写入事实附件；供编辑室这类只读会话串联
   // url.fetch → passage.retrieve。

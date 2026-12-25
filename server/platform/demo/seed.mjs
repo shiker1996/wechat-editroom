@@ -2,8 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { candidateArticleDir } from '../core/workspace-paths.mjs';
 
-const CATEGORIES = ['产品与技术动态', '大厂与商业战略', '职场与组织变化', '开源项目与开发者生态', '行业趋势与市场变化', '政策与公共议题'];
-
 function isoHoursAgo(hours) {
   return new Date(Date.now() - hours * 3600 * 1000).toISOString();
 }
@@ -19,23 +17,6 @@ function hotspot({ title, url, category, marketScope, score, sourceName, route, 
     sourceGroup: 'rsshub', source: 'rsshub', sourceType: 'rsshub',
     publishedAt, researchEligible: true,
     summary,
-  };
-}
-
-function tags({ eventKey, eventParts, keywords, chinaRelevance, riskLevel, pre }) {
-  return {
-    eventKey,
-    eventParts,
-    keywords,
-    chinaRelevance,
-    relevanceReason: '演示数据：按热度与账号定位综合评估',
-    riskLevel,
-    riskReason: '演示数据：无真实风险判定',
-    preScores: pre,
-    credibleScoop: 2,
-    saturationPenalty: 0,
-    duplicatePenalty: 0,
-    blackHorseSignals: [],
   };
 }
 

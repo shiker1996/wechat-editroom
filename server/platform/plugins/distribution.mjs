@@ -36,7 +36,7 @@ function distributionManifest(manifest,directory){
   };
 }
 
-export function stageBuiltinPluginPackage(sourceDirectory,outputRoot){
+function stageBuiltinPluginPackage(sourceDirectory,outputRoot){
   const source=path.resolve(sourceDirectory),manifestFile=path.join(source,'manifest.json');
   if(!fs.existsSync(manifestFile))throw new Error(`插件缺少 manifest.json：${source}`);
   const manifest=distributionManifest(JSON.parse(fs.readFileSync(manifestFile,'utf8')),source);

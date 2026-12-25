@@ -21,7 +21,6 @@ import { createModelConnection, createModelProvider, deleteModelConnection, sync
 import { SkillRegistry } from '../../skills/registry.mjs';
 import { BUILTIN_PLUGINS, getToolRegistry, reloadToolRegistry } from '../../tools/index.mjs';
 import { writeToolPluginSetting, writeToolPluginSettings } from '../../tools/settings.mjs';
-import { readActiveSkillConfig } from '../../skills/configuration.mjs';
 import { readAgentConsumers } from '../../tools/dependency-baseline.mjs';
 import { assertAuthorizationChange, describeSkillAuthorization, previewSkillAuthorizationChange, saveSkillAuthorization } from '../../skills/capability-authorization.mjs';
 import { loadSkillBundle } from '../../llm/skill-runtime.mjs';
@@ -66,17 +65,6 @@ import { extractLocalProjectPath } from '../../integrations/local-project-reader
 import { getAccountContext, isAccountContextConfigured, saveAccountContext } from '../../application/account-context-service.mjs';
 import { runAccountContextAgentTurn } from '../../application/account-context-agent.mjs';
 import { runWithThinkingSink } from '../../llm/gateway.mjs';
-
-function skillsUsingCapabilities(root, capabilities) {
-  const expected=new Set(capabilities);
-  return new SkillRegistry({workspaceRoot:root}).list().flatMap((skill)=>{
-    const active=readActiveSkillConfig(root,skill.id);
-    const declared=[...(skill.requiredCapabilities||[]),...(skill.optionalCapabilities||[])];
-    return (active?.allowedTools||declared).some((capability)=>expected.has(capability))
-      ? [{id:skill.id,name:skill.name}]
-      : [];
-  });
-}
 
 function requirePluginAdmin(request){
   if(!request.localSecurity?.consume(request,'plugin-admin')){

@@ -138,11 +138,6 @@ function researchSignalGroups(items = []) {
   return [...groups.values()];
 }
 
-function researchSignalList(items = []) {
-  if (!items.length) return '<p class="muted">暂无可由现有事件卡直接确认的信号。</p>';
-  return `<div class="candidate-research-signal-grid">${items.map((item) => `<article class="candidate-research-signal"><span class="research-signal-label">${escapeHtml(researchSignalLabels[item.kind] || "观察点")}</span><p>${escapeHtml(item.statement || "暂无说明")}</p>${item.eventTitles?.length ? `<small>涉及：${escapeHtml(item.eventTitles.join("、"))}</small>` : ""}</article>`).join("")}</div>`;
-}
-
 function relationView(item, titleById, referenceTitleById = new Map()) {
   const names = (item.event_ids || []).map((id) => titleById.get(String(id)) || `事件 ${String(id).slice(0, 8)}`).filter(Boolean);
   const referenceNames = (item.reference_event_ids || []).map((id) => referenceTitleById.get(String(id)) || `外部参考 ${String(id).slice(0, 8)}`).filter(Boolean);

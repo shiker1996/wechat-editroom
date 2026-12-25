@@ -77,7 +77,7 @@
 |---|---|
 | `server/features/articles/domain/editorial-readiness.mjs` | `evaluateEditorialReadiness` |
 | `server/features/articles/llm/editorial-room.mjs` | 编辑室上下文和问题生成；最终回复由结束工具提交，不再解析模型 JSON |
-| `server/features/articles/domain/editorial-patch.mjs` | 提供编辑室底稿增量补丁的追加去重、明确删除/清空和单值替换逻辑 |
+| `server/platform/agent/form-update-tool.mjs` | 提供编辑室底稿增量补丁的追加去重、明确删除/清空和单值替换逻辑。未接入的 `editorial-patch.mjs` 已清理 |
 | `server/features/articles/application/agent/editorial-adapter.mjs` | 暴露研判选择、表单更新和结束工具；要求原生 function tools |
 | `server/features/articles/llm/tutorial-chat.mjs` / `server/features/social-cards/llm/custom-social-chat.mjs` | 仅提供对话上下文，结构化写入和结束动作由原生工具完成 |
 | `server/features/articles/application/agent/tutorial-adapter.mjs` / `server/features/social-cards/application/agent/custom-social-adapter.mjs` | 暴露 `cap_agent_form_update` 和 `cap_agent_conversation_finish`，维护本轮表单状态；不解析模型最终 JSON |

@@ -4,7 +4,7 @@ import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 import { displayStrings } from './social-card-audit-policy.mjs';
 
 // Six 3x pages per sheet, averaged back to their design resolution.
-export function reviewSheets(paths) {
+function reviewSheets(paths) {
   const sheets = [];
   for (let start = 0; start < paths.length; start += 6) {
     const files = paths.slice(start,start+6);
@@ -53,7 +53,7 @@ function diagnostics(issues,page) {
   return issues.filter(i=>i.page===page).map(({code,overflowX,overflowY,selector})=>({code,overflowX,overflowY,selector}));
 }
 
-export function visualReviewProvider(store,generationProvider) {
+function visualReviewProvider(store,generationProvider) {
   const selected = store?.getExtensionSetting?.('system','llm-stage-routing')?.value?.socialVisionProvider;
   return selected === 'inherit' ? generationProvider : selected;
 }

@@ -22,12 +22,11 @@ import { resolveSocialCardParadigmSelection } from '../../../shared/domain/socia
 import { repositoryReadmesMarkdown } from '../domain/repository-facts.mjs';
 import { resolveEventAnalysis, eventGroupsForCandidate, enrichEventAnalysis, readEventAnalysisCache } from '../../research/index.mjs';
 
-
 export const SOCIAL_CARD_BEAUTIFY_HTML = 'ai-beautified.html';
 export const SOCIAL_CARD_BEAUTIFY_OUTPUT = 'ai-beautified-output';
 export const SOCIAL_CARD_BEAUTIFY_REPORT = 'ai-beautify-report.json';
 export const SOCIAL_CARD_BEAUTIFY_DELIVERY_GATE = 'ai-beautified-delivery-gate.json';
-export const SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS = 'ai-visual-page-audit-results.json';
+const SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS = 'ai-visual-page-audit-results.json';
 
 const AI_VISUAL_SKILL_NAME = 'social-card-ai-visual-generator';
 const AI_INTERNAL_FIELDS = new Set(['source_refs', 'source_urls', 'source_url', 'fact_ids', 'evidence_refs']);
@@ -227,11 +226,6 @@ export function buildAiVisualThemeSnapshot(snapshot = {}) {
 function hasBundledVisualReference(skillBundle, referenceName) {
   return (Array.isArray(skillBundle?.files) ? skillBundle.files : [])
     .some((filePath) => path.basename(String(filePath)).toLowerCase() === referenceName.toLowerCase());
-}
-
-function beautifyContentType(candidate, planEnvelope = null) {
-  if (planEnvelope?.pageBudget?.contentType) return String(planEnvelope.pageBudget.contentType);
-  return contentTypeForSocialRoute(candidate);
 }
 
 function compactStoryboardPage(page, index) {

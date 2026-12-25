@@ -144,7 +144,7 @@ function findEocd(buffer) {
   throw new Error('ZIP 缺少中央目录');
 }
 
-export function readSkillZip(buffer) {
+function readSkillZip(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 22) throw new Error('不是有效 ZIP');
   const eocd = findEocd(buffer);
   const count = buffer.readUInt16LE(eocd + 10);

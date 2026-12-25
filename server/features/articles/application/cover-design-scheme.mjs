@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { MODEL_JSON_ERROR_CODES, parseModelJson } from '../../../platform/llm/model-json.mjs';
-import { coverSpecFromTheme, validateCoverSpec, COVER_WIDTH, COVER_HEIGHT, COVER_LAYOUT_RECIPES, COVER_THEME_SPEC_FIELDS } from '../../../shared/themes/cover-components.mjs';
+import { COVER_WIDTH, COVER_HEIGHT, COVER_LAYOUT_RECIPES, COVER_THEME_SPEC_FIELDS } from '../../../shared/themes/cover-components.mjs';
 import { visualDirectionReference } from '../../../shared/themes/visual-direction-catalog.mjs';
 import { validateCoverDesignPayload } from './cover-design-contract.mjs';
 
@@ -167,16 +167,4 @@ export function writeCoverDesignScheme({ workdir, scheme } = {}) {
   writeJson(jsonPath, { ...scheme, markdown: undefined });
   fs.writeFileSync(markdownPath, scheme.markdown, 'utf8');
   return { jsonPath, markdownPath };
-}
-
-export function materializeCoverDesignScheme(scheme, { title, summary = '', brand = '' } = {}) {
-  const definition = {
-    schemaVersion: 1, id: scheme.id, label: '本次封面设计', version: '1.0.0', description: scheme.designScheme.visualDirection,
-    targets: ['cover'], status: 'draft', source: 'builtin', basedOn: null, tags: ['per-run'],
-    tokens: scheme.designScheme.tokens, cover: { spec: scheme.designScheme.spec },
-  };
-  const spec = coverSpecFromTheme(definition.cover.spec, { title, subtitle: summary, brand, theme: definition, coverSemantics: scheme.semantic, fillDecorations: false });
-  const validation = validateCoverSpec(spec, title);
-  if (!validation.ok) throw new Error(`封面方案填充后校验失败：${validation.issues.map((item) => `${item.field} ${item.message}`).join('；')}`);
-  return { definition, spec: validation.spec, semantics: scheme.semantic };
 }

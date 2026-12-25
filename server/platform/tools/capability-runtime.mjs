@@ -2,7 +2,7 @@ import { getToolRegistry } from './index.mjs';
 import { executeBrokerTool } from '../agent/tool-broker.mjs';
 import { toolRuntimeMetadata } from '../agent/tool-definition.mjs';
 
-export class CapabilityRuntime{
+class CapabilityRuntime{
   constructor({registryResolver=getToolRegistry}={}){this.registryResolver=registryResolver;}
   async execute({consumerId,capability,input={},context={},preferences={}}){
     if(!consumerId)throw new Error('能力调用必须声明 consumerId');

@@ -772,50 +772,10 @@ export function normalizeOpenSourceTrendStoryboardPages(options = {}) {
   ] });
 }
 
-function mergeBlockMetadata(first, second, { title = null, content = null, items = null } = {}) {
-  const merged = {
-    ...clone(first),
-    ...(title ? { title } : {}),
-    source_refs: [...new Set([
-      ...(Array.isArray(first?.source_refs) ? first.source_refs : []),
-      ...(Array.isArray(second?.source_refs) ? second.source_refs : []),
-    ].map(String))],
-    fact_ids: [...new Set([
-      ...(Array.isArray(first?.fact_ids) ? first.fact_ids : []),
-      ...(Array.isArray(second?.fact_ids) ? second.fact_ids : []),
-    ].map(String))],
-  };
-  if (items) {
-    merged.items = items;
-    delete merged.content;
-  }
-  if (content !== null) merged.content = content;
-  return merged;
-}
-
 /**
  * 相邻职责合并前，先把同类型内容块压成一个块。这样“规格列表 + 价格列表”
  * 不会因为两个块标题和间距重复而被容量预检拒绝，同时保留全部条目与来源。
  */
-function coalesceAdjacentStoryboardBlocks(blocks = []) {
-  const output = [];
-  for (const block of Array.isArray(blocks) ? blocks : []) {
-    const previous = output.at(-1);
-    const type = String(block?.type || '');
-    if (previous && String(previous?.type || '') === type && type === 'list') {
-      const firstItems = Array.isArray(previous.items) ? previous.items : [];
-      const secondItems = Array.isArray(block.items) ? block.items : [];
-      const titles = [previous.title, block.title].map((value) => String(value || '').trim()).filter(Boolean);
-      output[output.length - 1] = mergeBlockMetadata(previous, block, {
-        title: titles.length > 1 ? titles.join('｜') : titles[0] || null,
-        items: [...firstItems, ...secondItems],
-      });
-      continue;
-    }
-    output.push(clone(block));
-  }
-  return output;
-}
 
 /**
  * 将同一故事板页产生的过短续页重新装箱。
@@ -824,7 +784,7 @@ function coalesceAdjacentStoryboardBlocks(blocks = []) {
  * 等因素算得比浏览器略保守，最终仍由浏览器布局审计决定是否接受该候选页。
  * 仅合并同组、同角色的内容页，且不突破 block/item 的硬上限。
  */
-export function mergeUnderfilledContinuationPages({ pages = [], capacityProfile = null, slack = 1.08, heightAdvisory = false } = {}) {
+function mergeUnderfilledContinuationPages({ pages = [], capacityProfile = null, slack = 1.08, heightAdvisory = false } = {}) {
   const output = (Array.isArray(pages) ? pages : []).map(clone);
   const operations = [];
   const factor = Math.max(1, Number(slack) || 1.08);
@@ -896,7 +856,7 @@ function semanticBoundaryMove({ first, second, firstBlocks, secondBlocks, moveSe
  * 在不能合并的同组续页之间移动完整内容块，改善左右/上下内容失衡。
  * 这是确定性装箱：不改写文本、不删除事实，只在目标页仍通过硬容量校验时移动。
  */
-export function balanceContinuationPages({ pages = [], capacityProfile = null, underfillThreshold = 0.62, heightAdvisory = false } = {}) {
+function balanceContinuationPages({ pages = [], capacityProfile = null, underfillThreshold = 0.62, heightAdvisory = false } = {}) {
   const output = (Array.isArray(pages) ? pages : []).map(clone);
   const operations = [];
   const threshold = Math.min(0.9, Math.max(0.2, Number(underfillThreshold) || 0.62));
@@ -980,7 +940,7 @@ export function balanceContinuationPages({ pages = [], capacityProfile = null, u
 }
 
 /** 将续页均衡与过短续页合并统一为一次确定性的计划编排。 */
-export function rebalanceContinuationPages({ pages = [], capacityProfile = null, mergeSlack = 1.08, underfillThreshold = 0.62, heightAdvisory = false } = {}) {
+function rebalanceContinuationPages({ pages = [], capacityProfile = null, mergeSlack = 1.08, underfillThreshold = 0.62, heightAdvisory = false } = {}) {
   const balanced = balanceContinuationPages({ pages, capacityProfile, underfillThreshold, heightAdvisory });
   const packed = mergeUnderfilledContinuationPages({ pages: balanced.pages, capacityProfile, slack: mergeSlack, heightAdvisory });
   return {

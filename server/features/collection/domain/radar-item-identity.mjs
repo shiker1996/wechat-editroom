@@ -36,7 +36,7 @@ function normalized(value) {
 }
 
 // Only use title as supporting evidence when no known article ID conflicts.
-export function matchesSourceTitle(candidate, entry, incomingKeys, existingKeys) {
+function matchesSourceTitle(candidate, entry, incomingKeys, existingKeys) {
   const family = key => ['wechat:article:', 'wechat:sn:', 'wechat:short:', 'toutiao:trending:',
     'toutiao:article:', 'source:external:'].find(prefix => key.startsWith(prefix)) || '';
   // Source external IDs and WeChat IDs can coexist with different key types.

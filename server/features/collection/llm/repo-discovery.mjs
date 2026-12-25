@@ -17,7 +17,7 @@ const QUERY_SCHEMA_VERSION = 7;
 const BROAD_QUERY_TERMS = new Set(['ai', 'agent', 'agents', 'llm', 'prompt', 'framework', 'cli', 'rust', 'kubernetes']);
 const AI_LANES = new Set(['ai-utility', 'agent']);
 
-export const BUILTIN_REPO_DISCOVERY_QUERIES = Object.freeze([
+const BUILTIN_REPO_DISCOVERY_QUERIES = Object.freeze([
   { label: '文档与扫描', lane: 'file-content', query: 'PDF OCR', projectTypes: ['tool', 'data-content'], directUseCase: '把纸质扫描件或 PDF 变成可搜索、可编辑的文档', materialStrategy: 'direct_practical' },
   { label: '照片与视频', lane: 'file-content', query: 'photo organizer', projectTypes: ['tool'], directUseCase: '整理照片视频、找出重复文件并更快找到想要的回忆', materialStrategy: 'direct_practical' },
   { label: '个人知识整理', lane: 'file-content', query: 'personal notes search', projectTypes: ['tool', 'data-content'], directUseCase: '把散落的笔记、网页收藏和资料集中整理并快速搜索', materialStrategy: 'direct_practical' },

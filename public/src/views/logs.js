@@ -641,11 +641,6 @@ async function saveLogGovernance() {
   } finally { button.disabled = false; }
 }
 
-function traceRows(items, render, empty = "暂无记录") {
-  if (!Array.isArray(items) || !items.length) return `<div class="run-trace-empty">${empty}</div>`;
-  return items.map(render).join("");
-}
-
 function traceWaterfallEntries(trace, runs, replayFixture = null) {
   const rootRunId = trace.rootRunId || trace.root_run_id || runs.find((run) => !run.parent_run_id && !run.parentRunId)?.id || runs[0]?.id || "";
   const entries = [];
@@ -800,22 +795,6 @@ function renderTraceTimeline(trace, replayFixture, runInput) {
   const filterItems = [["all", "全部", items.length], ["prompt", "提示词", items.filter((item) => item.isPrompt).length], ["context", "事件", counts.context || 0], ["model", "模型", counts.model || 0], ["tool", "工具", counts.tool || 0], ["checkpoint", "保存", counts.checkpoint || 0]].filter(([value, , count]) => value === "all" || count > 0);
   const rows = items.map((item) => { const key = registerTraceDetail(item); const round = item.round != null ? `第 ${Number(item.round) + 1} 轮` : ""; const traceClass = ({ context: "trace-kind-context", model: "trace-kind-model", tool: "trace-kind-tool", checkpoint: "trace-kind-checkpoint", prompt: "trace-kind-prompt", system: "trace-kind-system" })[item.kind] || "trace-kind-context"; return `<article class="trace-row ${traceClass}" tabindex="0" role="button" data-trace-kind="${escapeHtml(item.kind)}" data-trace-prompt="${item.isPrompt ? "true" : "false"}" data-trace-time="${traceDate(item.time)}" data-trace-ref="${escapeHtml(item.traceRef || "")}" data-trace-item="${escapeHtml(key)}"><span class="trace-row-marker">${escapeHtml(item.marker || "CTX")}</span><div><b>${escapeHtml(item.label || "事件")}</b><span class="trace-row-subline">${escapeHtml([round, item.stage, item.status].filter(Boolean).join(" · "))}</span><small>${escapeHtml(item.summary || "")}</small></div><time>${escapeHtml(traceTime(item.time))}</time></article>`; }).join("");
   return `<section class="run-trace-section trace-kind-context run-trace-timeline-section"><div class="run-trace-section-heading"><h3><i>FLOW</i> Workflow / Agent Run · 按时间排序的事件流 <small>${items.length} 条</small></h3><div class="run-trace-filters" role="toolbar" aria-label="事件流筛选">${filterItems.map(([value, label, count]) => `<button type="button" class="run-trace-filter${value === "all" ? " active" : ""}" data-trace-filter="${value}">${label} <small>${count}</small></button>`).join("")}</div></div><div class="run-trace-list">${rows || `<div class="run-trace-empty">暂无事件记录</div>`}</div></section>`;
-}
-
-function renderRunInput(runInput, rootRunId) {
-  const panel = document.getElementById("run-trace-input");
-  if (!panel) return;
-  const data = runInput?.input || runInput || {};
-  const records = Array.isArray(data.records) ? data.records : [];
-  const stages = Array.isArray(data.stages) ? data.stages : [];
-  const downloadUrl = `/api/runs/${encodeURIComponent(rootRunId)}/input/download`;
-  if (!data.available || (!records.length && !stages.length)) {
-    panel.innerHTML = `<div class="run-trace-input-head"><span><b>RUN INPUT</b><small>业务输入</small></span></div><p class="run-trace-input-empty">${escapeHtml(data.message || "该运行未记录输入")}</p>`;
-    return;
-  }
-  const recordMarkup = records.map((record) => `<article class="run-trace-input-record"><div class="run-trace-input-record-head"><b>${escapeHtml(record.label || "运行输入")}</b><span>${escapeHtml(String(record.length ?? 0))} 字符${record.truncated ? " · 已截断" : ""}</span></div><pre>${escapeHtml(record.preview || "")}</pre></article>`).join("");
-  const stageMarkup = stages.length ? `<details class="run-trace-input-stages"><summary>阶段输入（${stages.length} 条）</summary>${stages.map((record) => { const stageId = String(record.stageId || ""); const stageDownload = `${downloadUrl}?stageId=${encodeURIComponent(stageId)}&attempt=${encodeURIComponent(String(record.attempt || 1))}`; const model = record.modelCall || null; const modelId = record.modelCallId ?? model?.id ?? null; const modelMeta = model ? `${model.provider || "模型"} · ${model.model || "—"} · prompt ${model.promptTokens ?? model.estimatedInputTokens ?? "—"} · completion ${model.completionTokens ?? "—"}` : (modelId ? `模型调用 #${modelId}` : "未关联模型调用"); const modelLink = modelId ? `<button type="button" class="run-trace-input-model-link" data-focus-model-call="${escapeHtml(String(modelId))}">查看模型调用</button>` : ""; return `<article class="run-trace-input-stage"><div><span><b>${escapeHtml(stageId || "阶段")}</b><span>Attempt ${escapeHtml(String(record.attempt || 1))} · ${escapeHtml(String(record.length ?? 0))} 字符${record.truncated ? " · 已截断" : ""}</span></span><span class="run-trace-input-stage-actions"><a class="run-trace-input-download" href="${stageDownload}" download>下载</a>${modelLink}</span></div><small class="run-trace-input-model-meta">${escapeHtml(modelMeta)}</small><pre>${escapeHtml(record.preview || "")}</pre></article>`; }).join("")}</details>` : "";
-  panel.innerHTML = `<div class="run-trace-input-head"><span><b>RUN INPUT</b><small>业务输入 · 页面按范围预览</small></span><a class="run-trace-input-download" href="${downloadUrl}" download>下载完整输入</a></div><div class="run-trace-input-records">${recordMarkup}</div>${stageMarkup}`;
 }
 
 function renderRunTrace(trace, metrics, rootRunId, replayFixture = null, runInput = null) {

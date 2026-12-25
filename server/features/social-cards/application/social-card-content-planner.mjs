@@ -22,13 +22,6 @@ import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 
 const SOCIAL_CARD_CONTENT_PLANNER_SCHEMA = JSON.parse(fs.readFileSync(new URL('../../../shared/domain/schemas/social-card-content-planner.schema.json', import.meta.url), 'utf8'));
 
-export const SOCIAL_CARD_CONTENT_PLANNER_OPERATION_TYPES = Object.freeze([
-  'split_page',
-  'move_block',
-  'merge_pages',
-  'add_component',
-]);
-
 /**
  * 先执行机器可读的操作契约校验，再执行页面语义、来源和容量校验。
  * add_component 是唯一的模型补充组件契约；内部转换结果只供现有

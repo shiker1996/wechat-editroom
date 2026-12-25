@@ -72,7 +72,7 @@ export function buildSocialCardCopySystemPrompt(skillPrompt, { channelMode = 'we
   return `${buildSocialCardCopySkillPrompt(skillPrompt, { contentType, storyboardClass })}\n\n${runtimePrompt}`;
 }
 
-export function parseSocialCardCopyOutput(value = '', { channelMode = 'wechat' } = {}) {
+function parseSocialCardCopyOutput(value = '', { channelMode = 'wechat' } = {}) {
   const text = String(value || '').trim().replace(/^```(?:text)?\s*/i, '').replace(/\s*```$/i, '').trim();
   const firstBreak = text.search(/\r?\n/);
   const firstLine = (firstBreak < 0 ? text : text.slice(0, firstBreak)).trim();
@@ -97,7 +97,7 @@ function graphemeChineseWidth(grapheme) {
   return /^[\x00-\x7F]+$/.test(grapheme) ? grapheme.length * 0.5 : 1;
 }
 
-export function countSocialCardTitleChineseUnits(title = '') {
+function countSocialCardTitleChineseUnits(title = '') {
   return titleGraphemes(String(title || '').trim()).reduce((total, grapheme) => total + graphemeChineseWidth(grapheme), 0);
 }
 
@@ -113,7 +113,7 @@ function shortenSocialCardTitle(title = '', maxUnits = 20) {
   return kept.join('').replace(/[\s，。！？、：；,.!?;:]+$/u, '');
 }
 
-export function validateSocialCardPublishTitle(title = '') {
+function validateSocialCardPublishTitle(title = '') {
   const value=String(title||'').trim();
   const length=countSocialCardTitleChineseUnits(value);
   const formattedLength=Number(length.toFixed(1));

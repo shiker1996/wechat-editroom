@@ -53,5 +53,3 @@ export function buildSocialCardReflowPreview({ beforePlan = [], afterPlan = [], 
     pngUpdated: false,
   };
 }
-
-export { pageSummary as summarizeSocialCardReflowPage };

@@ -11,7 +11,7 @@ const ROLE_TARGETS = Object.freeze({
 
 const TEMPLATE_DELTAS = Object.freeze({});
 
-export const SOCIAL_CARD_DENSITY_TARGETS = Object.freeze({
+const SOCIAL_CARD_DENSITY_TARGETS = Object.freeze({
   schemaVersion: 1,
   hardMinimum: 0.50,
   continuationMinimum: 0.62,
@@ -61,4 +61,3 @@ export function assessSocialCardDensityTargets(report = {}, cardPlan = [], { tem
   }
   return { schemaVersion: 1, templatePackId: String(templatePackId || ''), pages: underfilled };
 }
-

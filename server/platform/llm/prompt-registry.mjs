@@ -70,7 +70,3 @@ export function resolvePrompt(id, variables = {}, { components = null } = {}) {
   return { id, version: entry.version, purpose: entry.purpose || '', output: entry.output || { format: 'text' }, components: resolved.components,
     sourceHashes: resolved.sourceHashes, promptHash: `sha256:${crypto.createHash('sha256').update(resolved.text).digest('hex')}`, text: resolved.text };
 }
-
-export function promptRegistryManifest() {
-  return { schemaVersion: 1, prompts: [...readManifest().values()] };
-}

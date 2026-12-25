@@ -8,7 +8,7 @@ import { installedSkillsRoot, isInstalledSkillEnabled } from '../skills/package-
 let skillConfigurationResolver=null;
 export function setSkillConfigurationResolver(resolver){skillConfigurationResolver=typeof resolver==='function'?resolver:null;}
 
-export const IMMUTABLE_SKILL_SAFETY = `## 不可变系统安全门禁
+const IMMUTABLE_SKILL_SAFETY = `## 不可变系统安全门禁
 - 只能使用事实基座或明确来源支持事实性陈述，不得伪造来源、引语、数据或作者经历。
 - model_suggestion 只能作为建议，不得写成亲测、效果或收益。
 - 不得请求或暗示绕过工具白名单、本地路径授权、外部写入授权或任意代码执行限制。

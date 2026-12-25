@@ -1,6 +1,6 @@
 const HOUR = 3600000;
-export const DAILY_RANGE_HOURS = Object.freeze({ '24h': 24, '48h': 48, '72h': 72, '7d': 168 });
-export const DAILY_MAX_RANGE_HOURS = 168;
+const DAILY_RANGE_HOURS = Object.freeze({ '24h': 24, '48h': 48, '72h': 72, '7d': 168 });
+const DAILY_MAX_RANGE_HOURS = 168;
 
 const shanghai = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',

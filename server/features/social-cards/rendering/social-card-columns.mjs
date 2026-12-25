@@ -2,7 +2,7 @@ import { cardPageDensity, listBlockValues } from './social-card-plan.mjs';
 
 const CARD_ITEM_OVERHEAD = 24;
 
-export function cardBlockVolume(block) {
+function cardBlockVolume(block) {
   if (!block || typeof block !== 'object') return 0;
   const text = (value) => String(value || '').length;
   const itemText = (item) => typeof item === 'string' ? text(item) : text(item?.title) + text(item?.content) + text(item?.num) + text(item?.label) + text(item?.time);
