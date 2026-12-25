@@ -2,7 +2,7 @@ import { applyWorkbenchSchema } from './workbench-schema.mjs';
 import { applyAgentHarnessSchema } from './agent-harness-schema.mjs';
 export { applyWorkbenchSchema };
 
-export const WORKBENCH_SCHEMA_VERSION = 61;
+export const WORKBENCH_SCHEMA_VERSION = 62;
 
 export function runDatabaseMigrations(db, migrateSchema) {
   if (!db || typeof db.exec !== 'function') throw new TypeError('数据库连接无效');
@@ -1206,6 +1206,23 @@ export function runDatabaseMigrations(db, migrateSchema) {
         CREATE INDEX IF NOT EXISTS radar_evidence_snapshots_status ON radar_evidence_snapshots(status);
       `);
       db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(61,?)').run(new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  if (arguments.length < 2 && !db.prepare('SELECT 1 FROM schema_migrations WHERE version=62').get()) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // Preserve existing HN schedules and keys so historical origins remain linked.
+      db.exec(`INSERT OR IGNORE INTO collection_sources
+        (plugin_id,plugin_version,source_type,source_key,label,config_json,enabled,managed,origin,created_at,updated_at)
+        SELECT 'hacker-news-collector','1.0.0','hn',source,
+          CASE source WHEN 'radar:hn' THEN 'Hacker News · 最新' ELSE 'Hacker News · 热门讨论' END,
+          json_object('section',CASE source WHEN 'radar:hn' THEN 'latest' ELSE 'front' END,'limit',50),
+          CASE mode WHEN 'off' THEN 0 ELSE 1 END,0,'hn-migration',datetime('now'),datetime('now')
+        FROM radar_schedule WHERE source IN ('radar:hn','radar:hn-front');
+        UPDATE radar_schedule SET mode='manual',minutes=0,adaptive=0
+          WHERE source IN ('radar:hn','radar:hn-front') AND mode='off';`);
+      db.prepare('INSERT INTO schema_migrations(version,applied_at) VALUES(62,?)').run(new Date().toISOString());
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }

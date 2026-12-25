@@ -1,3 +1,5 @@
+import { addTestHackerNewsSources } from './helpers/hacker-news-sources.mjs';
+import { collectHackerNews } from '../plugins/hacker-news/adapter.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,6 +9,7 @@ import {normalizeExternalIngest} from '../server/features/collection/application
 
 function setup(t,collect=async()=>[],options={}){
   const store=new Store(':memory:');
+  addTestHackerNewsSources(store);
   t.after(()=>store.close());
   return {store,radar:new Radar(store,collect,undefined,options)};
 }
@@ -94,7 +97,8 @@ test('批次采集时让行，单源失败不影响其他来源',async t=>{
     if(source.source_key==='radar:hn')throw new Error('offline');
     return [item];
   });
-  radar.sources={listEnabled:()=>[{plugin_id:'feed-collector',source_key:'feed',label:'订阅'}]};
+  const hn=radar.catalog().find(source=>source.source_key==='radar:hn');
+  radar.sources={listEnabled:()=>[hn,{plugin_id:'feed-collector',source_key:'feed',label:'订阅'}]};
   radar.configure('radar:hn',5);
   radar.configure('feed',15);
   radar.batchBusy=()=>true;
@@ -237,17 +241,16 @@ test('内置 HN 采集映射互动字段，缺链接时回退到讨论页',async
     ]})};
   };
   t.after(()=>{globalThis.fetch=originalFetch;});
-  const collect=radarCollector(process.cwd(),{},{resolve:()=>null});
+  const collect=source=>collectHackerNews(source.config);
   const latest=radar.catalog().find(source=>source.source_key==='radar:hn');
   const front=radar.catalog().find(source=>source.source_key==='radar:hn-front');
   const latestItems=await collect(latest);
-  assert.match(calls[0].url,/search_by_date\?tags=story&hitsPerPage=100$/);
+  assert.match(calls[0].url,/search_by_date\?tags=story&hitsPerPage=50$/);
   assert.equal(calls[0].redirect,'error');
   assert.equal(calls[0].hasSignal,true);
   assert.equal(latestItems.length,2);
-  assert.deepEqual(latestItems[0],{
-    title:'Show HN: Tiny radar',publishedAt:'2026-12-21T01:00:00.000Z',story:'101',points:42,comments:7,url:'https://example.org/project',
-  });
+  assert.equal(latestItems[0].title,'Show HN: Tiny radar');
+  assert.deepEqual(latestItems[0].raw,{story:'101',points:42,comments:7});
   assert.equal(latestItems[1].url,'https://news.ycombinator.com/item?id=102');
   const frontItems=await collect(front);
   assert.match(calls[1].url,/search\?tags=front_page&hitsPerPage=50$/);

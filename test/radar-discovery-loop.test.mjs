@@ -1,3 +1,4 @@
+import { addTestHackerNewsSources } from './helpers/hacker-news-sources.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,6 +20,7 @@ const account = {
 
 function fixture(t, options = {}) {
   const store = new Store(':memory:');
+  addTestHackerNewsSources(store);
   const radar = new Radar(store, options.collect || null, options.batchBusy || (() => false), {
     accountContext: () => options.account || account, clock: options.clock, budget: options.budget,
   });
@@ -125,7 +127,8 @@ test('采集模式默认手动，自动模式按近七天产出每天调整频�
   assert.equal(hn.minutes, 30);
   await radar.tick();
   assert.equal(calls, 1);
-  assert.equal(collectedSource, radar.catalog().find(source => source.source_key === 'radar:hn'), '采集器必须收到真实来源对象以识别内置 HN');
+  assert.equal(collectedSource.source_key, 'radar:hn');
+  assert.equal(collectedSource.plugin_id, 'hacker-news-collector');
   hn = radar.status().find(source => source.key === 'radar:hn');
   assert.equal(hn.added, 5);
   assert.equal(hn.scanned, 5);

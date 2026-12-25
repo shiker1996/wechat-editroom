@@ -6,6 +6,13 @@ function reddit(value){const text=String(value||'').trim();const match=text.matc
 function route(value){const text=String(value||'').trim();if(!text.startsWith('/')||text.startsWith('//'))throw new Error('RSSHub 路由必须以单个 / 开头');return text.includes('limit=')?text:`${text}${text.includes('?')?'&':'?'}limit=30`;}
 function url(value){const parsed=new URL(String(value||'').trim());if(!['http:','https:'].includes(parsed.protocol))throw new Error('只支持 HTTP/HTTPS URL');return parsed.href;}
 export function sourceInputForPlugin(pluginId,input={}){
+  if(pluginId==='hacker-news-collector'){
+    const section=input.section||'latest';
+    if(!['latest','front'].includes(section))throw new Error('HN 榜单类型无效');
+    return {sourceType:'hn',sourceKey:section==='front'?'radar:hn-front':'radar:hn',
+      label:String(input.label||(section==='front'?'Hacker News · 热门讨论':'Hacker News · 最新')).trim(),
+      config:{section,limit:Number(input.limit)||50}};
+  }
   if(pluginId==='reddit-collector'){const subreddit=reddit(input.subreddit||input.value);return {sourceType:'reddit',sourceKey:`reddit:r/${subreddit}`,label:String(input.label||`r/${subreddit}`).trim(),config:{subreddit,sort:input.sort||'hot',limit:Number(input.limit)||15}};}
   if(pluginId==='feed-collector'){const feedUrl=url(input.url||input.value);return {sourceType:'direct',sourceKey:`direct:${feedUrl}`,label:String(input.label||new URL(feedUrl).hostname).trim(),config:{url:feedUrl}};}
   if(pluginId==='rsshub-collector'){const normalized=route(input.route||input.value);const identity=normalized.replace(/([?&])limit=\d+(?:&|$)/i,'$1').replace(/[?&]$/,'');const twitter=/^\/twitter\/user\//i.test(identity);return {sourceType:twitter?'twitter':'rsshub',sourceKey:`${twitter?'twitter':'rsshub'}:${identity}`,label:String(input.label||identity).trim(),config:{route:normalized}};}
