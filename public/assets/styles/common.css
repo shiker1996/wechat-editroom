@@ -2860,14 +2860,16 @@ body.rail-collapsed .settings-group-items .nav-utility > span:last-child { displ
 .radar-hero-copy p { margin: 0; }
 .radar-hero-stats strong { font-size: 24px; }
 .radar-quick-menu { position: relative; }
-.radar-quick-menu summary, .source-create-disclosure > summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+.radar-quick-menu summary { cursor: pointer; font-weight: 600; color: var(--blue); }
 .radar-quick-menu .radar-quick-pick-actions { display: flex; flex-wrap: wrap; margin-top: 8px; }
-.source-register-layout:has(> .source-create-disclosure) { display: flex; flex-direction: column; gap: 12px; }
-.source-create-disclosure > summary { padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.source-create-disclosure[open] > summary { margin-bottom: 12px; }
-.source-create-disclosure .source-compose { position: static; }
+.source-register-layout { display: grid; grid-template-columns: minmax(270px, 320px) minmax(0, 1fr); align-items: start; gap: 16px; }
+.source-register-layout > .source-compose, .source-register-layout > .source-ledger-panel { min-width: 0; }
+.source-register-layout > .source-compose { position: static; }
 #view-sources .source-remove { width: auto; min-width: 36px; font-size: 12px; padding: 4px; }
 #view-sources .subscription-actions { gap: 8px; }
+@media (max-width:1050px) {
+  .source-register-layout { grid-template-columns: minmax(0, 1fr); }
+}
 
 .batch-date-filter { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
 .batch-date-filter label { display:grid; gap:4px; color:var(--muted); font-size:13px; }

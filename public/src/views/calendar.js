@@ -33,7 +33,10 @@ function bindCalendar() {
     }
     if (event.target.closest("#cal-today-btn")) {
       const n = new Date();
-      loadCalendar(n.getFullYear(), n.getMonth() + 1).catch((e) => toast(e.message, "error"));
+      loadCalendar(n.getFullYear(), n.getMonth() + 1).then(() => {
+        const selector = calendarView === "list" ? ".cal-list-day.is-today" : ".cal-cell.is-today";
+        document.querySelector(selector)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }).catch((e) => toast(e.message, "error"));
     }
     const calArticle = event.target.closest("[data-cal-article]");
     if (calArticle) {
@@ -70,6 +73,9 @@ async function loadCalendar(y, m) {
       dayMap[day].push(a);
     }
   }
+  if (y === now.getFullYear() && m === now.getMonth() + 1) {
+    dayMap[now.getDate()] ||= [];
+  }
   const fd = new Date(y, m - 1, 1);
   const ld = new Date(y, m, 0).getDate();
   const sd = (fd.getDay() + 6) % 7;
@@ -86,7 +92,7 @@ async function loadCalendar(y, m) {
       } else {
         const items = dayMap[day] || [];
         const isToday = day === now.getDate() && m === now.getMonth() + 1 && y === now.getFullYear();
-        html += `<div class="cal-cell"><div class="cal-date-label">${day}${isToday ? ' <span class="cal-today-dot">●</span>' : ""}</div>`;
+        html += `<div class="cal-cell${isToday ? " is-today" : ""}"><div class="cal-date-label">${day}${isToday ? ' <span class="cal-today-dot">●</span>' : ""}</div>`;
         if (items.length) {
           for (const a of items) {
             const t = a.title || a.hotspot_title || "未命名内容";
@@ -104,12 +110,20 @@ async function loadCalendar(y, m) {
   }
   document.getElementById("cal-grid").innerHTML = html;
   document.getElementById("cal-list").innerHTML = Object.entries(dayMap)
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .map(([day, items]) => `<section class="cal-list-day"><h3>${escapeHtml(ms)}-${String(day).padStart(2, "0")}</h3>${items.map(item => {
+    .sort(([a], [b]) => Number(b) - Number(a))
+    .map(([day, items]) => {
+      const date = new Date(y, m - 1, Number(day));
+      const weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][date.getDay()];
+      const today = date.toDateString() === now.toDateString();
+      return `<section class="cal-list-day${today ? " is-today" : ""}">
+      <h3><time datetime="${ms}-${String(day).padStart(2, "0")}">${escapeHtml(ms)}-${String(day).padStart(2, "0")}</time>
+      <small>${weekday}</small>${today ? '<span class="cal-today-label">今天</span>' : ""}<small class="cal-day-count">${items.length} 项</small></h3>
+      <div class="cal-day-entries">${items.length ? items.map(item => {
       const social = item.content_type === "social_cards";
       const title = item.title || item.hotspot_title || "未命名内容";
-      return `<div class="cal-list-entry"><span>${social ? "图文" : "文章"}</span><button type="button" class="inline-button" ${social ? "data-cal-social" : "data-cal-article"}="${escapeHtml(String(item.id))}">${escapeHtml(title)}</button></div>`;
-    }).join("")}</section>`).join("") || '<p class="empty-state">本月暂无内容</p>';
+      return `<div class="cal-list-entry ${social ? "is-social" : "is-article"}"><span>${social ? "图文" : "文章"}</span><button type="button" class="inline-button" ${social ? "data-cal-social" : "data-cal-article"}="${escapeHtml(String(item.id))}">${escapeHtml(title)}</button></div>`;
+    }).join("") : '<p class="cal-day-empty">今天暂无内容</p>'}</div></section>`;
+    }).join("") || '<p class="empty-state">本月暂无内容</p>';
   applyCalendarView();
 }
 export default async function loadCalendarView() {

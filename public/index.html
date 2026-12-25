@@ -877,7 +877,7 @@
 
       <div class="source-register-summary" id="subscription-summary"></div>
       <div class="source-health-dots" id="subscription-health"></div>
-      <div class="source-register-layout"><details class="source-create-disclosure"><summary>＋ 新增采集源</summary>
+      <div class="source-register-layout">
         <form class="source-compose" id="subscription-form">
           <div class="compose-stamp">ADD<br>SOURCE</div>
           <span class="kicker">NEW SUBSCRIPTION</span>
@@ -913,7 +913,7 @@
           </div>
           <output id="subscription-test-result" class="subscription-test-result">尚未测试。直连 RSS 不调用大模型，也不产生模型费用。</output>
         </form>
-        </details><section class="source-ledger-panel">
+        <section class="source-ledger-panel">
           <div class="source-ledger-head">
             <div><span class="kicker">ACTIVE INTELLIGENCE DESK</span><h3>采集源列表</h3><p>统一管理订阅启停、雷达采集模式和来源角色。自动模式按来源产出调整采集间隔。</p><button type="button" class="text-button" data-source-settings-reload>刷新雷达状态</button><div id="radar-source-load-status" class="source-radar-load-status" hidden><span></span></div></div>
           </div>
@@ -932,16 +932,18 @@
 
     <section class="view" id="view-calendar">
 
+      <div class="calendar-toolbar">
+      <div class="calendar-view-switch" role="group" aria-label="日历展示方式">
+        <button type="button" class="ghost-button" data-cal-view="grid" aria-pressed="true">月历</button>
+        <button type="button" class="ghost-button" data-cal-view="list" aria-pressed="false">时间线</button>
+      </div>
       <div class="calendar-controls">
         <button class="ghost-button" data-cal-month-prev>‹ 上月</button>
         <span class="calendar-month-label" id="cal-month-label"></span>
         <button class="ghost-button" data-cal-month-next>下月 ›</button>
         <span class="muted" id="cal-count"></span>
-        <button class="ghost-button" id="cal-today-btn">今天</button>
+        <button type="button" class="ghost-button" id="cal-today-btn" title="切回本月并定位今天">回到今天</button>
       </div>
-      <div class="calendar-view-switch" role="group" aria-label="日历展示方式">
-        <button type="button" class="ghost-button" data-cal-view="grid" aria-pressed="true">月历</button>
-        <button type="button" class="ghost-button" data-cal-view="list" aria-pressed="false">列表</button>
       </div>
       <div class="calendar-scroll"><div class="calendar-grid" id="cal-grid"></div></div>
       <div id="cal-list" hidden></div>
