@@ -112,9 +112,7 @@ function bind() {
   });
   document.addEventListener("click", async (event) => {
     const anchor = event.target.closest("[data-wechat-prep-anchor]");
-    const focusImport = event.target.closest("[data-wechat-focus-import]");
     if (anchor) { scrollToPrepSection(anchor.dataset.wechatPrepAnchor); return; }
-    if (focusImport) { scrollToPrepSection("wechat-prep-import-panel", true); return; }
     const confirm = event.target.closest("[data-wechat-confirm]");
     const reject = event.target.closest("[data-wechat-reject]");
     const fetchContent = event.target.closest("[data-wechat-fetch-content]");

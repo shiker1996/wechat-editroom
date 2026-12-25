@@ -397,8 +397,18 @@ test('AI 视觉失败时编辑室展示阶段诊断而不是隐藏整个交付�
   assert.match(route,/social-card-ai-visual-stage-executions\.json/);
 });
 
-test('图文候选使用顶部滚动 Tab 与两端箭头', () => {
-  const html=fs.readFileSync(path.join(root,'public','index.html'),'utf8');const styles=readStyles(root);const source=fs.readFileSync(path.join(root,'public','src','views','social-editor.js'),'utf8');assert.match(html,/social-candidate-tab-strip[\s\S]*social-tabs-previous[\s\S]*social-editor-candidates[\s\S]*social-tabs-next/);assert.match(styles,/\.social-editor-layout \{ display:grid; grid-template-columns:minmax\(0,1fr\)/);assert.match(styles,/\.social-editor-candidates \{[^}]*display:flex[^}]*overflow-x:auto/);assert.match(source,/setupSocialTabNavigation/);assert.match(source,/scrollBy/);
+test('图文候选使用统一的下拉选择器切换', () => {
+  const html=fs.readFileSync(path.join(root,'public','index.html'),'utf8');const styles=readStyles(root);const source=fs.readFileSync(path.join(root,'public','src','views','social-editor.js'),'utf8');
+  const officeStyles=fs.readFileSync(path.join(root,'public','styles','office-desktop.css'),'utf8');
+  assert.match(html,/id="social-candidate-picker"[\s\S]*?id="social-candidate-select" aria-label="切换图文候选"/);
+  assert.doesNotMatch(html,/id="social-editor-candidates"|id="social-tabs-previous"|id="social-tabs-next"/);
+  assert.match(styles,/\.social-editor-layout \{ display:grid; grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(officeStyles,/\.workspace-select \{/);
+  assert.match(source,/select\.innerHTML=candidates\.map/);
+  assert.match(source,/event\.target\.closest\("#social-candidate-select"\)/);
+  assert.match(source,/await openSocialEditor\(nextId\)/);
+  assert.match(source,/confirmDiscardStoryboardEdits\(\)/);
+  assert.doesNotMatch(source,/setupSocialTabNavigation|updateSocialTabControls/);
 });
 
 test('智能构图按页面语义推断角色并规范化最小 DSL',()=>{

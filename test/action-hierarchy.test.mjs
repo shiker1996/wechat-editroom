@@ -20,6 +20,18 @@ test("创作工作区突出当前下一步并移除高级操作", () => {
   assert.match(styles, /\.pipeline-actions\s*\{[^}]*display:flex/);
 });
 
+test("旧采集批次流程入口已从记录工作区下线，历史记录仅保留只读说明", () => {
+  assert.match(batch, /const isLegacy = !isCurated && !isBreaking/);
+  assert.match(batch, /const legacyRetiredSection = `<section class="drawer-section legacy-flow-retired"/);
+  assert.match(batch, /旧采集与研判流程已下线/);
+  assert.match(batch, /const regularAiSection = isLegacy \? legacyRetiredSection : curatedAiSection/);
+  assert.match(batch, /failures: isLegacy \? "" :/);
+  assert.match(batch, /const researchFlowHtml = workspace && isCurated/);
+  assert.doesNotMatch(batch, /<h3>采集今日热点<\/h3>/);
+  assert.doesNotMatch(batch, /<h3>来源记录<\/h3>/);
+  assert.match(batch, /workspace && lifecycle === "active" && \(isBreaking \|\| isCurated\)/);
+});
+
 test("选题卡突出编辑入口，移出操作收进更多菜单", () => {
   assert.match(topics, /class="ink-button candidate-primary-action" data-editorial-id/);
   assert.match(topics, /class="candidate-more"[\s\S]*data-remove-track/);

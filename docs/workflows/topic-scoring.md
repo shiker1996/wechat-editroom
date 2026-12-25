@@ -54,7 +54,7 @@
 - 外部 Agent 直接提交入口不运行脑暴，也不从原始 bScores 重算 H/B/J；它信任提交的 H/B/J 和 S/D，在服务端读取事件 T、P、chinaRelevance，可选接收素材策略/M。未提供 M 时使用中性 50。它与内部流程共用 v4 computeFinalScore，但上游输入与门禁不同。
 - 外部 Agent 分阶段入口复用脑暴产物，按相同 v4 公式评分。
 - 综合选题路由只对单个综合候选调用 scoreCards，可能没有 T 或国内关联；没有 T 时不产出 F，没有 DOM 时按余下权重归一化。
-- 选题池卡片按评分口径分别展示：常规文章候选读取 `event_value / research_value / article_value / competition_penalty / f_score`；突发专题文章候选不改写 v4 字段，候选接口为其附带 `breaking_score`（`model: breaking-article-v1`，字段 `h/b/p/s/d/f`），由 `routeBreakingAnalysis` 持久化的旧映射分项直接给出。卡片显示突发双评分专属拆解与口径说明，不套用常规 v4 公式；评分说明区的默认公式按 v4 权重展示并注明该例外。
+- 选题池卡片按评分口径分别展示：常规文章候选读取 `event_value / research_value / article_value / competition_penalty / f_score`；突发专题文章候选不改写 v4 字段，候选接口为其附带 `breaking_score`（`model: breaking-article-v1`，字段 `h/b/p/s/d/f`），由 `routeBreakingAnalysis` 持久化的旧映射分项直接给出。卡片显示突发双评分专属拆解与口径说明，不套用常规 v4 公式；选题池页不再展示独立的评分说明折叠区，公式口径以账号配置与本合同为准。
 - 突发专题的图文方向分为事件型与工具型：`social_cards` 写 `wechat-event-cards`，`tool_cards`（仅 GitHub 仓库项目）写 `wechat-tool-cards` 与 `material_type=repository`，两者互斥。工具图文沿用突发双评分作为图文适配依据（`scoreProfile=event`），图文候选列表与工具图文编辑室按评分来源选择对应分项展示，不改写为常规工具 FIT 字段。突发候选的 `GET /api/candidates/:id` 返回 `breaking_analysis`，选题池“查看研判”展示事实基座与双评分，不读取常规阶段 0 `research_context`。
 - 编辑室与成稿预检对突发文章复用同一套上下文构建（`breaking-editorial-context.mjs`）：`breaking_analysis.factBase` 生成编辑室事件卡和预置 `confirmed_facts`（仅空白时写入，不覆盖人工修改），`hotspot_materials` 的成功正文作为原文摘录/来源文本，失败来源保留错误说明；编辑室 `events/research_context` 与锁定、预检源缓存均使用该上下文。常规创作记录仍读事件卡、阶段 0 研判和 `source-cache`。
 

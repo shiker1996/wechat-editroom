@@ -188,6 +188,9 @@ test('发布前检查统一汇总保存、目标、质量与终稿门禁',()=>{
 test('空候选批次不请求 candidateId 0 且候选恢复后清除空态提示',()=>{
   assert.match(editor,/if\s*\(\s*!candidateId\s*&&\s*!daily\s*\)\s*\{/);
   assert.match(editor,/setSaveState\("saved","等待锁定候选"\)/);
-  assert.match(editor,/ctxEl\.innerHTML = writingOptions\.length/);
-  assert.match(editor,/\? "事实、观点、禁写项不会被压缩"/);
+  assert.match(editor,/ctxEl\.innerHTML = selectedCustomTopic/);
+  assert.match(editor,/当前选题尚未锁定简报，不能进入写作/);
+  assert.match(editor,/去自主写作工作区/);
+  assert.match(editor,/ctxEl\.innerHTML = '当前没有可编辑文稿。/);
+  assert.match(editor,/ctxEl\.innerHTML = "事实、观点、禁写项不会被压缩"/);
 });

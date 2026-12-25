@@ -11,9 +11,10 @@ test("文章编辑器无锁定候选时禁用写作、AI 与检查工具并保�
   assert.match(editor,/function setWritingDeskAvailability\(available\)/);
   assert.match(editor,/\.markdown-toolbar button/);
   assert.match(editor,/control\.disabled=!available/);
-  assert.match(editor,/setWritingDeskAvailability\(Boolean\(writingOptions\.length\)\)/);
+  assert.match(editor,/setWritingDeskAvailability\(selectedReady\)/);
+  assert.match(editor,/写作可用性由当前选题是否已锁定简报或已有文稿决定/); // 说明：selectedReady 同时覆盖旧的无候选场景
   assert.match(editor,/href="#overview">打开选题总览查看文章候选/);
-  assert.doesNotMatch(editor,/href="#editorial">文章编辑室/);
+  assert.match(editor,/href="#editorial">回到文章编辑室锁定简报/, '未锁定选题应提供回到当前选题编辑室的入口');
 });
 
 test("创作管理支持生命周期筛选、标题搜索，并把每日早报与创作记录合并按时间倒序展示",()=>{

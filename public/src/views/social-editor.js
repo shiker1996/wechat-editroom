@@ -3,7 +3,7 @@ import { request } from "../core/http.js";
 import { streamChat } from "../core/stream-chat.js";
 import { escapeHtml, toast, providerOptions, confirmAction } from "../core/ui.js";
 import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
-import { candidateMode, cardBlockEditorHtml, cardBlockTypeOptions, isCustomOutput, isEventOutput, isStructuredCardBlockType, repositoryVerificationLoadingHtml, socialFactsHtml, socialRepositoryLinkItems, socialScoreView } from "./social-editor-model.js";
+import { candidateMode, cardBlockEditorHtml, cardBlockTypeOptions, isStructuredCardBlockType, repositoryVerificationLoadingHtml, socialFactsHtml, socialRepositoryLinkItems, socialScoreView } from "./social-editor-model.js";
 import { createSocialDeliveryView } from "../core/social-delivery-view.js";
 
 let selectedId = null;
@@ -130,24 +130,26 @@ async function loadSocialSkillControls(data){
 
 // 工具图文 / 自定义图文 / 事件图文三个导航入口共用本模块，以 currentMode 区分
 let currentMode='tools';
+const socialCreateOpeners={custom:null,repository:null};
 const MODE_LAYOUT={
   tools:{empty:'当前创作记录没有工具图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
-  custom:{empty:'当前创作记录没有自定义图文，请点击上方「创建自定义图文」添加。'},
+  custom:{empty:'当前创作记录没有自定义图文；点击右上角「＋ 新建 → 自主图文」开始创建。'},
   event:{empty:'当前创作记录没有事件图文候选。<a href="#overview/social">前往选题总览的图文池查看可用候选</a>'},
 };
+function consumeSocialCreateIntent(){
+  const intent=String(state.pendingSocialCreate||"");
+  if(!intent)return;
+  state.pendingSocialCreate="";
+  socialCreateOpeners[intent]?.();
+}
 function applyModeLayout(){
   const layout=MODE_LAYOUT[currentMode]||MODE_LAYOUT.tools;
-  document.getElementById('create-custom-social').hidden=currentMode!=='custom';
-  document.getElementById('create-repository-social').hidden=currentMode!=='tools';
   if(currentMode!=='tools')document.getElementById('repository-social-panel').hidden=true;
   if(currentMode!=='custom')document.getElementById('custom-social-panel').hidden=true;
   const empty=document.getElementById('social-editor-empty');
   if(empty)empty.innerHTML=layout.empty;
   const scorePanel=document.querySelector('.social-score-panel');if(scorePanel)scorePanel.hidden=currentMode!=='tools';
 }
-
-function updateSocialTabControls(){const tabs=document.getElementById('social-editor-candidates');const previous=document.getElementById('social-tabs-previous');const next=document.getElementById('social-tabs-next');if(!tabs||!previous||!next)return;const max=Math.max(0,tabs.scrollWidth-tabs.clientWidth);previous.disabled=tabs.scrollLeft<=1;next.disabled=tabs.scrollLeft>=max-1;}
-function setupSocialTabNavigation(){const tabs=document.getElementById('social-editor-candidates');const strip=tabs?.closest('.social-candidate-tab-strip');if(!tabs||!strip||strip.dataset.navigationBound==='true')return;strip.dataset.navigationBound='true';strip.addEventListener('click',(event)=>{const arrow=event.target.closest('.candidate-tab-arrow');if(!arrow)return;tabs.scrollBy({left:(arrow.classList.contains('previous')?-1:1)*Math.max(220,tabs.clientWidth*.72),behavior:'smooth'});});tabs.addEventListener('scroll',updateSocialTabControls,{passive:true});window.addEventListener('resize',updateSocialTabControls,{passive:true});updateSocialTabControls();}
 
 function socialBeautifyProgressLabel(progress=''){
   const text=String(progress||'');
@@ -379,8 +381,8 @@ export async function openSocialEditor(id) {
   document.getElementById("social-editor-empty").hidden=true; document.getElementById("social-editor-fields").hidden=false;
   document.getElementById("social-editor-code").textContent=data.candidate.candidate_id; document.getElementById("social-editor-title").textContent=data.candidate.hotspot_title;
   renderRepositoryLinks(data);
-  document.querySelectorAll(".social-editor-candidate").forEach((item)=>item.classList.toggle("active",Number(item.dataset.socialCandidate)===selectedId));
-  document.querySelector('.social-editor-candidate.active')?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'});updateSocialTabControls();
+  const candidateSelect=document.getElementById("social-candidate-select");
+  if(candidateSelect){if(candidateSelect.value!==String(selectedId))candidateSelect.value=String(selectedId);candidateSelect.title=candidateSelect.selectedOptions?.[0]?.textContent||"";}
   document.getElementById('social-facts-kicker').textContent=selectedContentType==='event'?'EVENT FACT BASE':selectedContentType==='custom'?'CUSTOM FACT BASE':'REPOSITORY FACTS';
   document.getElementById('social-facts-title').textContent=selectedContentType==='event'?'事件事实基座':selectedContentType==='custom'?`自定义事实基座（${selectedChannelMode==='xiaohongshu'?'小红书':'公众号'}）`:'仓库事实基座';
   syncRepositoryFactsDescription();
@@ -559,24 +561,37 @@ async function loadSocialEditor(view) {
   // 无参调用（如创建成功后刷新）保持当前模式，避免自定义/事件页被切回工具图文
   if(view)currentMode=view==='social-custom'?'custom':view==='social-event'?'event':'tools';
   applyModeLayout();
-  setupSocialTabNavigation();
   maybeAutoOpenCustomSocial();
-  setupSocialTabNavigation();
   const batch=state.batches.find((item)=>item.id===state.activeBatchId); if(!batch)return;
   const all=await request(`/api/batches/${encodeURIComponent(batch.id)}/candidates?track=social_cards`);
   const candidates=all.filter((item)=>candidateMode(item.output_mode)===currentMode);
   const layout=MODE_LAYOUT[currentMode]||MODE_LAYOUT.tools;
-  const nav=document.getElementById("social-editor-candidates");
-  nav.innerHTML=candidates.length?candidates.map((item)=>{const modeLabel=item.material_type==='morning_brief'?'每日早报 · 公众号':isCustomOutput(item.output_mode)?(item.output_mode==='xiaohongshu-custom-cards'?'自定义 · 小红书':'自定义 · 公众号'):isEventOutput(item.output_mode)?'事件图文':'';return `<button type="button" class="social-editor-candidate" data-social-candidate="${item.id}"><b>${escapeHtml(item.candidate_id)}</b><span>${escapeHtml(item.hotspot_title)}</span><em>${escapeHtml(modeLabel||item.repository_description||item.social_selection_reason||'暂无仓库描述')}</em><small>${escapeHtml(item.track_status||'pooled')}${item.social_selection_reason?` · ${escapeHtml(item.social_selection_reason)}`:''}</small></button>`;}).join(''):`<div class="empty-state">${layout.empty}</div>`;
-  requestAnimationFrame(updateSocialTabControls);
+  const picker=document.getElementById("social-candidate-picker");
+  const select=document.getElementById("social-candidate-select");
+  const count=document.getElementById("social-candidate-count");
+  if(picker)picker.hidden=!candidates.length;
+  if(select){
+    select.innerHTML=candidates.map((item)=>`<option value="${item.id}">${escapeHtml(`${item.candidate_id} · ${item.hotspot_title}`)}</option>`).join("");
+    select.disabled=!candidates.length;
+    const chosen=selectedId&&candidates.some((x)=>x.id===selectedId)?selectedId:candidates[0]?.id;
+    if(chosen)select.value=String(chosen);
+    select.title=select.selectedOptions?.[0]?.textContent||"";
+  }
+  if(count)count.textContent=candidates.length?`共 ${candidates.length} 个图文`:"";
   if(candidates.length){await openSocialEditor(selectedId&&candidates.some((x)=>x.id===selectedId)?selectedId:candidates[0].id);}
   else{selectedId=null;document.getElementById("social-editor-fields").hidden=true;const empty=document.getElementById("social-editor-empty");empty.innerHTML=layout.empty;empty.hidden=false;}
+  consumeSocialCreateIntent();
 }
 
 function freshButton(id){const current=document.getElementById(id);if(!current)return null;const fresh=current.cloneNode(true);current.replaceWith(fresh);return fresh;}
 
 if(!window.__socialEditorCandidateBound){window.__socialEditorCandidateBound=true;
-  document.addEventListener("click",async(event)=>{const candidate=event.target.closest("[data-social-candidate]");if(candidate)await openSocialEditor(Number(candidate.dataset.socialCandidate));});
+  document.addEventListener("change",async(event)=>{
+    const select=event.target.closest("#social-candidate-select");if(!select)return;
+    const nextId=Number(select.value);if(!nextId||nextId===selectedId)return;
+    if(!await confirmDiscardStoryboardEdits()){select.value=selectedId?String(selectedId):"";return;}
+    try{await openSocialEditor(nextId);}catch(error){toast(error.message,"error");select.value=selectedId?String(selectedId):"";}
+  });
 }
 if(!window.__socialPageLayoutBound){window.__socialPageLayoutBound=true;
   document.addEventListener('change',async(event)=>{
@@ -804,17 +819,14 @@ function pendingSocialMaterials(){
 
 function maybeAutoOpenCustomSocial(){
   if(!pendingSocialMaterials().length)return;
-  const toggle=document.getElementById('create-custom-social'),panel=document.getElementById('custom-social-panel');
-  if(!toggle||!panel)return;
-  if(!panel.hidden)return;
-  toggle.click();
+  socialCreateOpeners.custom?.();
 }
 
 // 创建自定义图文（待办 1+6：教程/清单/观点 × 公众号/小红书）
 // 对话式策划：AI 通过多轮对话把方案填进下方表单，表单始终可手改，创建仍走原有路由与门禁
 function bindCustomSocialForm(){
-  const toggle=document.getElementById('create-custom-social'),panel=document.getElementById('custom-social-panel');
-  if(!toggle||!panel||toggle.dataset.bound==='true')return;toggle.dataset.bound='true';
+  const panel=document.getElementById('custom-social-panel');
+  if(!panel||panel.dataset.bound==='true')return;panel.dataset.bound='true';
   const typeSelect=document.getElementById('custom-content-type');
   const syncTypeFields=()=>{const type=typeSelect.value;panel.querySelectorAll('[data-custom-only]').forEach((node)=>{node.hidden=node.dataset.customOnly!==type;});};
   const chat={history:[]};
@@ -906,18 +918,18 @@ function bindCustomSocialForm(){
     const messages=document.getElementById('custom-chat-messages');
     if(messages)messages.innerHTML='<div class="editorial-chat-empty">说说你想做的图文主题，AI 会逐个问题帮你补齐方案并填入下方表单。</div>';
   };
-  toggle.addEventListener('click',async()=>{
-    panel.hidden=!panel.hidden;syncTypeFields();
-    if(!panel.hidden){
-      const prov=document.getElementById('custom-chat-provider');
-      if(prov)prov.innerHTML=providerOptions(state.models?.defaultProvider||state.models?.providers?.find((p)=>p.configured)?.name||'');
-      chat.history=[];
-      await hydratePendingMaterials();
-      const messages=document.getElementById('custom-chat-messages');
-      if(messages)messages.innerHTML='<div class="editorial-chat-empty">说说你想做的图文主题，AI 会逐个问题帮你补齐方案并填入下方表单。</div>';
-      sendCustomChat();
-    }
-  });
+  const openPanel=async()=>{
+    if(!panel.hidden)return;
+    panel.hidden=false;syncTypeFields();
+    const prov=document.getElementById('custom-chat-provider');
+    if(prov)prov.innerHTML=providerOptions(state.models?.defaultProvider||state.models?.providers?.find((p)=>p.configured)?.name||'');
+    chat.history=[];
+    await hydratePendingMaterials();
+    const messages=document.getElementById('custom-chat-messages');
+    if(messages)messages.innerHTML='<div class="editorial-chat-empty">说说你想做的图文主题，AI 会逐个问题帮你补齐方案并填入下方表单。</div>';
+    sendCustomChat();
+  };
+  socialCreateOpeners.custom=openPanel;
   typeSelect.addEventListener('change',syncTypeFields);
   document.getElementById('custom-chat-send')?.addEventListener('click',sendCustomChat);
   document.getElementById('custom-social-cancel')?.addEventListener('click',()=>{clearPendingMaterials();panel.hidden=true;});
@@ -946,12 +958,11 @@ function bindCustomSocialForm(){
 bindCustomSocialForm();
 
 function bindRepositorySocialForm(){
-  const toggle=document.getElementById('create-repository-social');
   const panel=document.getElementById('repository-social-panel');
   const input=document.getElementById('repository-social-url');
   const hint=document.getElementById('repository-social-hint');
   const submit=document.getElementById('repository-social-submit');
-  if(!toggle||!panel||!input||!hint||!submit)return;
+  if(!panel||!input||!hint||!submit||panel.dataset.bound==='true')return;panel.dataset.bound='true';
   const DEFAULT_HINT='粘贴一个或多个 GitHub 仓库地址；核验与故事板流程与自动候选一致';
   let channel='wechat';
   const parseRepo=(value)=>{
@@ -986,11 +997,11 @@ function bindRepositorySocialForm(){
     }else{hint.textContent='请去掉重复的仓库地址';hint.classList.add('error');}
     return valid?unique:null;
   };
-  const close=()=>{panel.hidden=true;input.value='';validate();toggle.focus();};
-  toggle.addEventListener('click',()=>{
-    panel.hidden=!panel.hidden;
-    if(!panel.hidden){validate();input.focus();}
-  });
+  const close=()=>{panel.hidden=true;input.value='';validate();document.getElementById("social-candidate-select")?.focus();};
+  socialCreateOpeners.repository=()=>{
+    if(!panel.hidden)return;
+    panel.hidden=false;validate();input.focus();
+  };
   panel.querySelectorAll('.repository-channel-segment button').forEach((button)=>{
     button.addEventListener('click',()=>{
       channel=button.dataset.channel;

@@ -2,6 +2,7 @@ import { state } from "../core/state.js";
 import { $ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { escapeHtml } from "../core/ui.js";
+import { renderDailyOverview } from "./daily-overview.js";
 
 
 export const stages = {
@@ -63,15 +64,23 @@ export default async function loadOverview() {
   }
   state.batches = batches;
   const regular = batches.filter(batch => batch.batch_type !== "daily");
-  if (!regular.some(batch => batch.id === state.activeBatchId)) state.activeBatchId = regular[0]?.id || "";
+  // 每日早报是期次记录：只有当前选中的记录不存在时才回退；早报记录不能再被 regular 过滤掉。
+  let selected = batches.find((batch) => batch.id === state.activeBatchId) || null;
+  if (!selected) {
+    selected = regular[0] || batches[0] || null;
+    state.activeBatchId = selected?.id || "";
+  }
   renderBatchSwitcher();
   if (location.hash !== "#dashboard" && !location.hash.startsWith("#dashboard/")) return;
-  const selected = regular.find(batch => batch.id === state.activeBatchId);
   $("#record-workspace").hidden = !selected;
   $("#record-empty").hidden = Boolean(selected);
   if (selected) {
-    const { openBatch } = await import("./batch-drawer.js");
-    await openBatch(selected.id, "workspace");
+    if (selected.batch_type === "daily") {
+      await renderDailyOverview(selected);
+    } else {
+      const { openBatch } = await import("./batch-drawer.js");
+      await openBatch(selected.id, "workspace");
+    }
   } else {
     $("#record-detail").replaceChildren();
   }

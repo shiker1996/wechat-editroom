@@ -128,7 +128,7 @@ test('创作总览接入只读流转摘要、折叠研判过程并随轮询刷�
   const css = fs.readFileSync(new URL('../public/styles/production.css', import.meta.url), 'utf8');
   assert.match(route, /batch\.research_flow = buildResearchFlowOverview\(batchWorkdir\(batch\)\)/);
   assert.match(drawer, /import \{ renderResearchFlowHtml \} from "\.\.\/core\/research-flow-view\.js"/);
-  assert.match(drawer, /const researchFlowHtml = workspace \? `<div class="research-flow-host" data-research-flow>\$\{renderResearchFlowHtml\(batch\.research_flow\)\}<\/div>` : ""/);
+  assert.match(drawer, /const researchFlowHtml = workspace && isCurated \? `<div class="research-flow-host" data-research-flow>\$\{renderResearchFlowHtml\(batch\.research_flow\)\}<\/div>` : ""/);
   assert.match(drawer, /flowHost\.innerHTML = renderResearchFlowHtml\(batch\.research_flow\)/);
   assert.match(drawer, /\$\{regularAiSection\}\$\{researchFlowHtml\}<\/details>/);
   assert.match(css, /\.research-flow-overview\s*\{/);

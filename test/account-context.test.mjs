@@ -9,9 +9,12 @@ import { DEFAULT_TOPIC_SCORING_FORMULA, TOPIC_SCORING_FORMULA_VERSION } from '..
 
 const appHtml = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const mainJs = fs.readFileSync(new URL('../public/src/main.js', import.meta.url), 'utf8');
+const shellJs = fs.readFileSync(new URL('../public/src/views/record-shell.js', import.meta.url), 'utf8');
 
-test('账号画像独立于运行配置，位于发布分组', () => {
-  assert.match(appHtml, /data-nav-group="publication"[\s\S]*data-view="account"[\s\S]*账号画像/);
+test('账号画像独立于运行配置，位于设置与扩展模块页签', () => {
+  assert.match(shellJs, /settings: \{[\s\S]*?\["account", "账号画像"\][\s\S]*?\["system", "运行与配置"\]/);
+  assert.match(appHtml, /data-module-target="settings"/);
+  assert.doesNotMatch(appHtml, /data-view="account"/, '账号画像不再占用一级侧栏入口');
   assert.match(appHtml, /id="view-account"[\s\S]*id="account-context-editor"/);
   assert.doesNotMatch(appHtml.match(/id="view-system"[\s\S]*?<\/section>\s*<section class="view" id="view-themes"/)?.[0] || '', /account-context-editor/);
   assert.match(mainJs, /account:\s*"\.\/views\/account\.js"/);

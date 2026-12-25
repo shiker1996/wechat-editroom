@@ -6,6 +6,7 @@ import { bindBatchDrawer } from "./views/batch-drawer.js";
 import loadOverview from "./views/dashboard.js";
 import { bindQuickMaterialCapture } from "./core/quick-material.js";
 import { bindFirstRunWizard, openFirstRunWizard, shouldOpenFirstRunWizard } from "./core/first-run.js";
+import { MODULES, moduleFor, renderModuleTabs, syncRecordShellForRoute, refreshRecordShell } from "./views/record-shell.js";
 
 const viewModules = {
   radar: "./views/radar.js",
@@ -108,7 +109,7 @@ const moduleVersion = "20261223-micro-editor-1";
 const titles = {
   radar: "热点雷达", dashboard: "创作总览", batches: "创作管理", overview: "选题总览", "micro-editor": "贴文编辑",
   daily: "每日早报", tutorial: "自主写作", "social-editor": "工具图文", "social-custom": "自定义图文", "social-event": "事件图文", editorial: "热点文章创作", editor: "文章编辑器",
-  preview: "公众号排版", cover: "文章封面图", publication: "发布中心", hotspots: "热点档案", artifacts: "产物中心",
+  preview: "公众号排版", cover: "文章封面图", publication: "发布管理", hotspots: "热点档案", artifacts: "全部交付物",
   system: "运行与配置中心", account: "账号画像", skills: "技能与工具", sources: "采集源",
   logs: "任务日志", calendar: "内容日历", "material-inbox": "素材箱", "wechat-review-prep": "复盘数据台", "wechat-review": "公众号复盘", "content-feedback": "内容反哺",
 };
@@ -129,6 +130,9 @@ async function go(route) {
   const view = rawView === "models" ? "logs" : rawView;
   const normalizedRoute = rawView === "models" ? "logs" : rawRoute;
   if (!(view in titles)) return;
+  const moduleKey = moduleFor(view, normalizedRoute);
+  const previousView = window.__activeView;
+  window.__activeView = view;
   const navigationId = ++navigationSequence;
   window.__navigationSequence = navigationId;
   window.desktopBridge?.trace?.({ stage: "route-start", id: navigationId, route: normalizedRoute, view });
@@ -141,25 +145,16 @@ async function go(route) {
   // A newer navigation may have started while this view's styles loaded.
   if (navigationId !== navigationSequence) return;
   if(view!=="editor")document.body.classList.remove("editor-focus");
-  const previousView = document.querySelector(".nav-item.active,.nav-utility.active")?.dataset.view;
   const isViewChange = previousView !== view;
   const bs = document.getElementById("batch-switcher");
-  if (bs) bs.classList.toggle("visible", ["dashboard","overview","micro-editor","tutorial","social-editor","social-custom","social-event","editorial","editor","preview","cover","artifacts"].includes(view));
-  let activeNavItem = null;
-  $$(".nav-item").forEach((item) => {
-    const active = item.dataset.view === view;
+  if (bs) bs.classList.remove("visible");
+  $$(".module-nav-item").forEach((item) => {
+    const active = item.dataset.moduleTarget === moduleKey;
     item.classList.toggle("active", active);
     if (active) {
       item.setAttribute("aria-current", "page");
-      activeNavItem = item;
     } else item.removeAttribute("aria-current");
   });
-  document.querySelectorAll(".nav-utility").forEach((item)=>{
-    const active=item.dataset.view===view;item.classList.toggle("active",active);
-    if(active){item.setAttribute("aria-current","page");activeNavItem=item;}else item.removeAttribute("aria-current");
-  });
-  // 桌面端侧栏是单开工作区：当前页面所属工作区始终可见，其余工作区收起。
-  $$(".nav-group").forEach((group) => { group.open = Boolean(activeNavItem && group.contains(activeNavItem)); });
   const sectionId = viewSectionAliases[view] ? viewSectionAliases[view] : `view-${view}`;
   if (view !== "dashboard") {
     document.getElementById("record-detail")?.replaceChildren();
@@ -167,7 +162,9 @@ async function go(route) {
     if (workspace) workspace.hidden = true;
   }
   $$(".view").forEach((item) => item.classList.toggle("active", item.id === sectionId));
-  document.getElementById("page-title").textContent = titles[view];
+  document.getElementById("page-title").textContent = MODULES[moduleKey]?.label || titles[view];
+  const contextLabel = document.getElementById("desktop-context-label");
+  if (contextLabel && view !== "daily") contextLabel.textContent = "本机工作区";
   // 主视图共享同一个文档滚动容器。进入新视图时必须从页面顶部开始，
   // 但创作记录切换等“刷新当前视图”的操作仍保留用户正在查看的位置。
   if (isViewChange) {
@@ -182,6 +179,15 @@ async function go(route) {
     else history.pushState(null, "", targetHash);
   }
 
+  // Record-output links carry the record id in the hash so refreshing keeps the
+  // user inside the same record instead of falling back to an earlier one.
+  const recordOutputMatch = normalizedRoute.match(/^artifacts\/record\/([^/]+)/);
+  if (recordOutputMatch) {
+    try { state.activeBatchId = decodeURIComponent(recordOutputMatch[1]); } catch { state.activeBatchId = recordOutputMatch[1]; }
+  }
+  renderModuleTabs(view, normalizedRoute);
+  syncRecordShellForRoute(view, normalizedRoute);
+
   const modPath = viewModules[view];
   if (modPath) {
     try {
@@ -192,6 +198,9 @@ async function go(route) {
       console.error(`ESM 视图 ${view} 加载失败:`, err);
       toast(`视图「${titles[view]}」加载失败，请刷新后重试`, "error");
     }
+  }
+  if (navigationId === navigationSequence) {
+    try { await refreshRecordShell(view, normalizedRoute); } catch (error) { console.error("记录工作壳加载失败:", error); }
   }
   window.desktopBridge?.trace?.({ stage: "route-complete", id: navigationId, route: normalizedRoute, view });
 }
@@ -289,7 +298,7 @@ function showDesktopShortcuts() {
 }
 
 const commandPaletteItems = [
-  { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "首页 发现台 新热点 资讯 选题篮" },
+  { id: "radar", label: "热点雷达", group: "工作区", shortcut: "Ctrl 1", keywords: "素材中心 首页 发现台 新热点 资讯 选题篮" },
   { id: "dashboard", label: "创作总览", group: "工作区", keywords: "继续创作 当前创作记录 今日工作 总览" },
   { id: "batches", label: "创作管理", group: "工作区", shortcut: "Ctrl 2", keywords: "创作记录 任务" },
   { id: "material-inbox", label: "素材箱", group: "选题与素材", keywords: "素材入箱 记录 写作 图文" },
@@ -428,14 +437,13 @@ function bindGlobal() {
       });
     });
   });
-  document.getElementById("nav").addEventListener("click", (event) => {
-    const item = event.target.closest("[data-view]");
-    if (item) {
-      if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
-      go(item.dataset.route || item.dataset.view);
-    }
-  });
   document.addEventListener("click", (event) => {
+    const moduleButton = event.target.closest(".module-nav-item[data-route]");
+    if (moduleButton) {
+      if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
+      go(moduleButton.dataset.route);
+      return;
+    }
     const utilityView = event.target.closest(".nav-utility[data-view]");
     if (utilityView) {
       if (document.body.classList.contains("mobile-rail-open")) setMobileRailOpen(false);
@@ -466,14 +474,7 @@ function bindGlobal() {
   });
   document.getElementById("batch-switcher").addEventListener("change", async (event) => {
     const value = event.target.value;
-    const selected = state.batches.find((batch) => batch.id === value);
-    const current = document.querySelector(".nav-item.active")?.dataset.view || "radar";
-    if (selected?.batch_type === "daily" && ["dashboard", "overview"].includes(current)) {
-      // 从创作总览 / 选题总览切到新版早报创作记录时进入每日早报，查看该期文章与图文交付。
-      state.pendingDailyBatchId = value;
-      await go("daily");
-      return;
-    }
+    const current = window.__activeView || "radar";
     state.activeBatchId = value;
     await go(current === "dashboard" && value ? `dashboard/record/${encodeURIComponent(value)}`
       : current==="overview" && location.hash.startsWith("#overview/") ? location.hash.slice(1) : current);

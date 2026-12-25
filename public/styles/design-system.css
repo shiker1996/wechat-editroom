@@ -16,6 +16,8 @@
   --type-heading: 20px;
   --action-bg: var(--blue);
   --action-hover: var(--primary-hover-bg);
+  --action-border: var(--action-bg);
+  --action-border-hover: var(--action-hover);
   --action-ink: var(--white);
 }
 :root[data-ui-theme="dark"] {

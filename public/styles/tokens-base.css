@@ -764,6 +764,61 @@
   --topics-trace-row-marker-surface: #2d3433;
   --topics-trace-row-marker-text: #879490;
   --topics-trace-row-trace-row-marker-run-trace-list-trace-row-text: #81908b;
+  /* Workspace shell navigation rail (dark chrome, independent of the page theme). */
+  --nav-rail-item-ink: #cfdcd6;
+  --nav-rail-muted-ink: #91a89e;
+  --nav-rail-icon-ink: #d7e5de;
+  --nav-rail-icon-surface: rgba(255,255,255,.045);
+  --nav-rail-icon-border: rgba(255,255,255,.16);
+  --nav-rail-hover-surface: rgba(255,255,255,.07);
+  --nav-rail-hover-ink: #fffaf0;
+  --nav-rail-hover-muted-ink: #bed0c6;
+  --nav-rail-active-surface: #29453c;
+  --nav-rail-active-border: #415f56;
+  --nav-rail-active-ink: #fffdf4;
+  --nav-rail-active-icon-ink: #e8c578;
+  --nav-rail-active-icon-surface: rgba(255,255,255,.06);
+  --nav-rail-active-muted-ink: #c7d6cc;
+  --nav-rail-accent-surface: #e5bd67;
+  --nav-rail-focus: #e5bd67;
+  /* Shared status tones for record pills, daily overview badges and history rows. */
+  --status-success-border: #b9d3c3;
+  --status-success-surface: #edf5ef;
+  --status-success-ink: #355f4c;
+  --status-success-mark: #5c9478;
+  --status-warning-border: #e6d19b;
+  --status-warning-surface: #fff7e7;
+  --status-warning-ink: #7a5a14;
+  --status-warning-mark: #b59045;
+  --status-warning-subtle-surface: #fffbf2;
+  --status-danger-border: #e7c3bd;
+  --status-danger-surface: #fbefed;
+  --status-danger-ink: #9c3028;
+  --status-danger-mark: #b9483d;
+  --status-danger-subtle-surface: #fdf7f5;
+  --status-info-border: #b7cbea;
+  --status-info-surface: #eef4fc;
+  --status-info-ink: #2f5a8f;
+  --record-status-progress-border: #d6c294;
+  --record-status-progress-surface: #f6efde;
+  --record-status-progress-ink: #6f572e;
+  --record-flash-border: #c39845;
+  --record-flash-surface: #f7efdc;
+  --record-flash-ink: #6a5229;
+  --record-new-menu-shadow: rgba(20,35,28,.18);
+  /* Deliverable preview drawer and package badges. */
+  --deliverable-article-border: #e8c2b6;
+  --deliverable-article-surface: #f8e7e1;
+  --deliverable-article-ink: #9a432d;
+  --deliverable-social-border: #bdd8c7;
+  --deliverable-social-surface: #e4f0e8;
+  --deliverable-social-ink: #306347;
+  --deliverable-card-hover-shadow: rgba(24, 42, 35, .10);
+  --deliverable-backdrop-surface: rgba(16, 27, 23, .40);
+  --deliverable-drawer-shadow: rgba(14, 24, 20, .26);
+  --deliverable-preview-surface: #efeee8;
+  --deliverable-paper-surface: #ffffff;
+  --research-flow-node-link-hover-shadow: rgba(47, 58, 69, .10);
   /* Generated production palette tokens. */
   /* Generated system console palette tokens. */
   /* Generated editor palette tokens. */

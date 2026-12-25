@@ -17,7 +17,7 @@
 > 状态：已实施  
 > 适用于：Codex、WorkBuddy、DeepSeek Harness、Kimi 等可运行本机 MCP `stdio` 服务的 Agent 客户端；Windows 示例使用 PowerShell
 
-本文按客户端分别说明安装和连接方法，并带你配置工作台模型（热点雷达后台分析与每日早报生成需要）、账号画像、采集源，再通过自然语言完成采集、研判、文章、排版、封面、图文和贴文流程。
+本文按客户端分别说明安装和连接方法，并带你配置工作台模型（热点雷达后台分析与每日早报生成需要）、账号画像、采集源，再通过自然语言完成雷达选题、研判、文章、排版、封面、图文和贴文流程。
 
 ## 1. 先理解三个组成部分
 
@@ -101,7 +101,7 @@ npm run jianzi -- doctor --json
 
 安装会创建项目级 `.codex/config.toml` 和 `.agents/skills/`。随后在 Codex 中信任该项目目录，并重载或重启 MCP 连接。确认 Codex 工具列表中出现 `jianzi_*` 工具，再调用 MCP 工具 `jianzi_doctor` 验证连通、项目版本兼容和 Skill 副本指纹；CLI `doctor` 只验证工作台 API，不代替客户端 MCP 握手。若返回 `skillCopies.status: "stale"`，调用 `jianzi_skills_sync` 更新副本，然后新开会话重新载入 Skill。若返回 `WORKBENCH_VERSION_MISMATCH`，先在项目根目录 `git pull`，按升级说明更新依赖并重新构建，再重启工作台和 MCP 后重试。MCP 子进程与工作台都运行在本机，连接默认 loopback 地址。
 
-**配置工作台模型（使用热点雷达必需）**：外部 Agent 的研判、写稿、排版、封面与图文生成使用当前会话模型，不需要把会话凭据写入工作台；但热点雷达的后台打标、事实卡、事件关系与价值分析，以及雷达选题拆解、每日早报生成使用工作台模型。WorkBuddy / Codex 安装后先调用 `jianzi_settings_summary` 或 `jianzi_doctor`，查看 `modelReadiness.hotspotRadar.ready`；若为 false，Agent 应说明影响并询问是否现在配置，引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并设为默认，然后重新检查。API Key 不要发到对话里，也不要写入项目文件。用户暂缓时，热点雷达分析队列会报「模型服务尚未就绪」，不会生成事件卡和推荐；只使用外部 Agent 处理已有素材和写稿时可以不配置工作台模型。要调用 `jianzi_*_generate`、`jianzi_batch_auto_research` 等见字内部 AI 工具时，同样需要配置并测试工作台模型。
+**配置工作台模型（使用热点雷达必需）**：外部 Agent 的研判、写稿、排版、封面与图文生成使用当前会话模型，不需要把会话凭据写入工作台；但热点雷达的后台打标、事实卡、事件关系与价值分析，以及雷达选题拆解、每日早报生成使用工作台模型。WorkBuddy / Codex 安装后先调用 `jianzi_settings_summary` 或 `jianzi_doctor`，查看 `modelReadiness.hotspotRadar.ready`；若为 false，Agent 应说明影响并询问是否现在配置，引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并设为默认，然后重新检查。API Key 不要发到对话里，也不要写入项目文件。用户暂缓时，热点雷达分析队列会报「模型服务尚未就绪」，不会生成事件卡和推荐；只使用外部 Agent 处理已有素材和写稿时可以不配置工作台模型。要调用 `jianzi_*_generate` 等见字内部 AI 工具时，同样需要配置并测试工作台模型。
 
 ## 3. WorkBuddy：连接已有项目
 
@@ -109,7 +109,7 @@ npm run jianzi -- doctor --json
 
 例如可以这样提出请求：
 
-> 请从 `https://github.com/shiker1996/jianzi-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用。启动后先检查并带我配置工作台模型：热点雷达后台分析和每日早报生成需要工作台模型，写作用 WorkBuddy 当前会话模型。然后带我设置账号画像和采集源；每个来源先测试，不要自动启动创作记录采集。
+> 请从 `https://github.com/shiker1996/jianzi-editroom.git` 的 `master` 分支克隆见字工作台到本机 `E:\Jianzi`，运行项目自带的 `setup-workbench.cmd`。安装选项逐项问我，RSSHub 暂时跳过。随后用 `start-workbench.cmd` 启动工作台，运行 `npm run jianzi -- install --agent workbuddy`，在 WorkBuddy 中启用项目 MCP 并刷新连接；调用 `jianzi_doctor` 确认工具可用。启动后先检查并带我配置工作台模型：热点雷达后台分析和每日早报生成需要工作台模型，写作用 WorkBuddy 当前会话模型。然后带我设置账号画像和采集源；每个来源先测试，不要自动启动采集，热点选题统一由热点雷达提供。
 
 项目克隆完成后，WorkBuddy 还可以读取仓库中的 Skill 与连接器说明，继续完成下文配置。WorkBuddy 的 MCP 进程必须运行在能访问项目文件和本机工作台的同一台电脑上。
 
@@ -205,11 +205,11 @@ MCP Agent 可用 `jianzi_content_feedback_import` 导入你明确上传的公众
 
 建议先让 Agent 盘点可用能力和现有配置，再决定启用哪些来源：
 
-> 检查当前支持的采集器、采集源和配置状态。告诉我每种来源需要的前置条件和凭据；不要先启动创作记录采集。我们确认来源和配置后，再逐个保存并测试。
+> 检查当前支持的采集器、采集源和配置状态。告诉我每种来源需要的前置条件和凭据；不要先启动采集，选题统一从热点雷达交接。我们确认来源和配置后，再逐个保存并测试。
 
 Codex 会先读取采集器列表、能力目录、配置结构和现有来源。不同来源可能需要 RSS/Atom 地址、RSSHub 路由、Reddit 登录环境或服务商凭据。Codex 应根据工作台提供的字段结构询问必要信息，不应猜字段或输出密钥。
 
-保存来源前，先核对来源类型、名称、地址/路由和启用状态。每个来源保存后单独测试，再回读来源列表，说明成功、失败和仍缺少的前置条件。测试通过不代表已经执行创作记录采集；是否采集由你决定。
+保存来源前，先核对来源类型、名称、地址/路由和启用状态。每个来源保存后单独测试，再回读来源列表，说明成功、失败和仍缺少的前置条件。测试通过不代表已经开始雷达采集；来源是否参与雷达由你决定。
 
 CLI 查询入口：
 
@@ -234,17 +234,23 @@ npm run jianzi -- sources test --id <采集源ID>
 
 ## 6. 日常使用示例
 
-### 6.1 采集与研判
+### 6.1 雷达选题与研判
 
-> 新建一个今天的科技热点创作记录，使用已配置的来源采集。完成后告诉我哪些来源失败、有哪些候选热点；先给我研判结果，不要自动把所有热点都加入文章候选。
+> 先从热点雷达看今天值得写的科技热点，把候选项和事件卡给我确认；我确认后再建立创作记录，并在该记录里完成研判。不要新建旧的采集批次。
 
-可通过 CLI 查看创作记录、创开始创作、启动采集和查看排名：
+旧采集批次的采集、自动研判、排名和旧版外部评分提交工具已下线，外部 Agent 只通过热点雷达获取选题与素材：
+
+1. 调用 `jianzi_radar_items` 查询推荐 / 热榜 / 升温 / 事件，阅读事件卡与来源后向用户说明候选项（详细用法见 `skills/jianzi-radar-discovery/SKILL.md`）。
+2. 用户确认事件、选题或素材后，调用 `jianzi_radar_curated_create`（`eventIds` / `topicIds` / `itemIds`）建立创作记录，保存返回的 `batchId` 与工作台入口。
+3. 只在这条创作记录内完成外部研判：读取账号画像与已交接素材，优先复用雷达已有标签和事件卡，补齐缺失项后调用 `jianzi_research_stage_prepare` / `jianzi_research_stage_submit` 逐阶段提交，直到 `completed`；随后用 `jianzi_topic_overview` 和 `jianzi_batch_candidates` 读取文章 / 图文 / 贴文候选、F 与 G_social 分数及入池理由。
+
+可通过 CLI 查看创作记录和雷达选题、交接与候选：
 
 ```powershell
 npm run jianzi -- batch list --json
-npm run jianzi -- batch create --title "科技热点"
-npm run jianzi -- batch collect --batch <创作记录ID>
-npm run jianzi -- batch ranking --batch <创作记录ID>
+npm run jianzi -- radar items --mode recommend --json
+npm run jianzi -- radar curate --file selection.json --json
+npm run jianzi -- batch candidates --batch <创作记录ID> --track article
 ```
 
 外部 Agent 完成热点打标和全部事件事实卡后，调用 `jianzi_research_stage_prepare`。工作台返回原研判 pipeline 下一次模型调用的 `messages`、`jsonMode`、`tools` 和 `taskId`；Agent 根据这些输入生成原始结果，再调用 `jianzi_research_stage_submit`。重复到返回 `completed`，工作台会按原有规则生成文章候选池和图文预选池。这个过程无需在工作台配置模型。中途更改热点或事件卡时，用 `prepare` 的 `reset: true` 重新开始。
@@ -256,7 +262,7 @@ npm run jianzi -- research prepare --batch <创作记录ID>
 npm run jianzi -- research submit --batch <创作记录ID> --task <任务ID> --file <输出文件>
 ```
 
-AI 自动研判可使用 `npm run jianzi -- batch auto --batch <创作记录ID>`。命令返回后台任务时，使用 `npm run jianzi -- job wait --job <任务ID> --timeout 240` 等待，并根据任务最终状态报告结果。
+旧版 `batch collect`、`batch auto`、`batch ranking`、`batch trace` 与外部评分提交命令已下线；雷达记录在用户主动点击工作台「开始深度研判」时由工作台内部执行。
 
 ### 6.2 文章成稿、排版与封面
 

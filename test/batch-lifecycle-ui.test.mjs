@@ -79,7 +79,7 @@ test("当前创作记录选择器包含进行中的创作记录与新版每日�
   assert.match(batches,/const all = \[\.\.\.state\.batches\]\.sort/);
   assert.match(batches,/recordTime\(b\) - recordTime\(a\)/,"创作管理按时间倒序");
   assert.match(batches,/data-daily-record=/,"每日早报行可直接进入每日早报");
-  assert.match(batches,/查看每日早报 →/);
+  assert.match(batches,/查看早报总览 →/);
   assert.match(batches,/data-batch-overview=/,"创作记录行保留查看选题总览");
   assert.match(batches,/条创作记录/,"计数改用创作记录口径");
 });

@@ -7,6 +7,7 @@ import { loadSkillSelect, loadStageSkillControls, selectedStageSkills } from "..
 import { consumeAgentEvent } from "../core/agent-events.js";
 import { setMarkdown } from "../core/markdown.js";
 import { jobFailureMessage } from "../core/job-recovery.js";
+import { setArticleTopicId } from "../core/article-topic.js";
 // Unified stream contract consumed here: tool.requested, assistant.delta.
 
 let bound = false;
@@ -15,57 +16,11 @@ let history = [];
 let writingGenerating = false;
 let writingCompleted = false;
 let writingFailed = false;
-let customProjects = [];
 let loadedSkillMode = "";
 
 const form = () => document.getElementById("tutorial-form");
 const field = (name) => form().elements.namedItem(name);
 const lines = (value) => String(value || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
-
-function projectStatus(item) {
-  if(item.project_status==="draft_ready"||item.document_id)return {label:"草稿完成",tone:"completed"};
-  if(item.project_status==="generating"||item.job_status==="running")return {label:"生成中",tone:"running"};
-  if(item.project_status==="failed"||item.job_status==="failed"||item.job_status==="interrupted")return {label:"生成失败",tone:"failed"};
-  return {label:"待生成",tone:"pending"};
-}
-
-function renderProjects() {
-  const count=document.getElementById("custom-writing-project-count");
-  const list=document.getElementById("custom-writing-project-list");
-  if(!list)return;
-  list.setAttribute("aria-busy","false");
-  if(count)count.textContent=`${customProjects.length} 篇`;
-  list.innerHTML=customProjects.length?customProjects.map((item)=>{
-    const status=projectStatus(item);
-    const mode=item.output_mode==="wechat-experience"?"心得经验":"使用教程";
-    const action=status.tone==="completed"
-      ? `<button type="button" class="ink-button" data-custom-writing-open="${item.id}">进入文章编辑器 →</button>`
-      : status.tone==="running"
-        ? `<button type="button" class="outline-button" data-custom-writing-resume="${item.latest_job_id}" data-candidate-id="${item.id}">查看生成进度</button>`
-        : `<button type="button" class="outline-button" data-custom-writing-retry="${item.id}">重新执行</button>`;
-    return `<article class="custom-writing-project">
-      <div><span class="custom-writing-mode">${mode}</span><h4>${escapeHtml(item.title||item.candidate_id)}</h4><p>${escapeHtml(String(item.job_error||item.job_progress||"事实基座已保存，可继续生成").slice(0,180))}</p></div>
-      <div class="custom-writing-project-meta"><span class="status-pill ${status.tone}">${status.label}</span><small>${new Date(item.document_updated_at||item.updated_at).toLocaleString("zh-CN")}</small>${action}</div>
-    </article>`;
-  }).join(""):'<div class="empty-state">当前创作记录还没有自主文章。选择下方文章类型后开始创建。</div>';
-}
-
-async function loadProjects() {
-  const batch=state.batches.find((item)=>item.id===state.activeBatchId);
-  if(!batch){customProjects=[];renderProjects();return;}
-  const list=document.getElementById("custom-writing-project-list");
-  list?.setAttribute("aria-busy","true");
-  try{
-    customProjects=await request(`/api/batches/${encodeURIComponent(batch.id)}/custom-articles`);
-    renderProjects();
-  }catch(error){
-    customProjects=[];
-    if(list){
-      list.setAttribute("aria-busy","false");
-      list.innerHTML=`<div class="empty-state">自主文章读取失败：${escapeHtml(error.message)}<br><button type="button" class="outline-button" data-reload-custom-writing>重新加载</button></div>`;
-    }
-  }
-}
 
 function updateWritingSteps(stage) {
   document.querySelectorAll("#tutorial-creation-steps [data-step]").forEach((item) => {
@@ -328,7 +283,7 @@ async function poll(id) {
     document.getElementById("tutorial-result").hidden = false;
     document.getElementById("tutorial-result-copy").textContent = `${job.result?.title || "文章终稿"}已生成，可继续编辑、查看版本历史和公众号排版。`;
     toast("自主写作已生成并进入文章编辑器", "success");
-    await loadProjects();
+    if (state.activeBatchId && candidateId) setArticleTopicId(state.activeBatchId, candidateId, { silent: true });
     return true;
   }, { interval: JOB_POLL_INTERVAL_MS }).promise;
 }
@@ -369,31 +324,12 @@ async function submit() {
 async function openEditor(selectedCandidateId=candidateId) {
   if (!selectedCandidateId) return;
   candidateId=Number(selectedCandidateId);
+  if (state.activeBatchId) setArticleTopicId(state.activeBatchId, candidateId, { silent: true });
   await window.go("editor");
   const select = document.getElementById("writing-candidate");
   if (select?.querySelector(`option[value="${candidateId}"]`)) {
     select.value = String(candidateId);
     await window.loadSelectedDocument?.();
-  }
-}
-
-async function retryProject(projectId) {
-  if(writingGenerating)return;
-  candidateId=Number(projectId);
-  writingGenerating=true;
-  writingFailed=false;
-  try{
-    const result=await request(`/api/candidates/${candidateId}/custom-article-runs`,{
-      method:"POST",body:JSON.stringify({
-        provider:field("provider").value,
-        skillId:document.getElementById("tutorial-writer-skill")?.value||"",
-        stageSkills:selectedStageSkills(document.getElementById("tutorial-stage-skills")),
-      }),
-    });
-    await loadProjects();
-    await poll(result.id);
-  }catch(error){
-    writingGenerating=false;writingFailed=true;await loadProjects();throw error;
   }
 }
 
@@ -443,22 +379,6 @@ function bind() {
     document.getElementById("tutorial-creation-skill-settings")?.removeAttribute("open");
   });
   document.getElementById("open-tutorial-editor").addEventListener("click", () => openEditor().catch((error) => toast(error.message, "error")));
-  document.getElementById("custom-writing-project-list").addEventListener("click",(event)=>{
-    const open=event.target.closest("[data-custom-writing-open]");
-    if(open)return openEditor(Number(open.dataset.customWritingOpen)).catch((error)=>toast(error.message, "error"));
-    const resume=event.target.closest("[data-custom-writing-resume]");
-    if(resume){
-      candidateId=Number(resume.dataset.candidateId);
-      writingGenerating=true;
-      return withLoading(resume,"等待生成…",()=>poll(resume.dataset.customWritingResume))
-        .catch((error)=>{writingGenerating=false;writingFailed=true;toast(error.message,"error");})
-        .finally(()=>loadProjects().catch(()=>{}));
-    }
-    const retry=event.target.closest("[data-custom-writing-retry]");
-    if(retry)return withLoading(retry,"重新执行中…",()=>retryProject(Number(retry.dataset.customWritingRetry)))
-      .catch((error)=>toast(error.message, "error"));
-    if(event.target.closest("[data-reload-custom-writing]"))loadProjects();
-  });
 }
 
 export default async function loadTutorial() {
@@ -467,5 +387,4 @@ export default async function loadTutorial() {
   hydrateSelectedMaterials();
   syncMode();
   await hydrateLockedBrief();
-  await loadProjects();
 }

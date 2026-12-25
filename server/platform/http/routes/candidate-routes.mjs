@@ -243,12 +243,24 @@ export async function handleCandidateRoutes({ request, response, pathname, searc
         (batch?.hotspots || []).filter((hotspot) => input.hotspotIds.some((id) => Number(id) === Number(hotspot.id))));
       if (projects.length) return respond(json, response, 409, { error: 'GitHub 项目默认只能进入项目图文池；文章路线需要人工选题放行并通过事实门禁', code: 'ARTICLE_ROUTE_REQUIRES_PROMOTION', hotspotIds: projects.map((item) => item.id) });
     }
-    const added = store.addCandidates(batchId, input.hotspotIds, { tracks });
-    if (tracks.includes('social_cards') && (input.socialContentClass || input.socialMaterialType || input.socialOutputMode)) {
-      const outputMode = String(input.socialOutputMode || '');
-      const materialType = String(input.socialMaterialType || (outputMode.includes('tool-cards') ? 'repository' : outputMode.includes('custom-cards') ? 'custom' : 'event'));
-      const route = input.socialContentClass ? socialRouteForContentClass(String(input.socialContentClass)) : socialRouteForContentType(materialType);
-      const resolvedMaterialType = input.socialContentClass === 'github_project' ? 'repository' : input.socialContentClass ? 'event' : route.materialType;
+    store.addCandidates(batchId, input.hotspotIds, { tracks });
+    if (tracks.includes('social_cards')) {
+      const explicitRoute = Boolean(input.socialContentClass || input.socialMaterialType || input.socialOutputMode);
+      let route;
+      let resolvedMaterialType;
+      if (explicitRoute) {
+        const outputMode = String(input.socialOutputMode || '');
+        const materialType = String(input.socialMaterialType || (outputMode.includes('tool-cards') ? 'repository' : outputMode.includes('custom-cards') ? 'custom' : 'event'));
+        route = input.socialContentClass ? socialRouteForContentClass(String(input.socialContentClass)) : socialRouteForContentType(materialType);
+        resolvedMaterialType = input.socialContentClass === 'github_project' ? 'repository' : input.socialContentClass ? 'event' : route.materialType;
+      } else {
+        // 没有显式路线时按被加入的热点推断：只有项目热点才走工具图文，其余默认事件图文。
+        // 不能依赖候选表默认值，否则从图文预选“加入图文池”的事件会被误分到工具图文编辑室。
+        const batch = store.getBatch(batchId);
+        const selectedHotspots = (batch?.hotspots || []).filter((hotspot) => input.hotspotIds.some((id) => Number(id) === Number(hotspot.id)));
+        resolvedMaterialType = selectedHotspots.length && selectedHotspots.every((hotspot) => isPureProjectEvent(hotspot)) ? 'repository' : 'event';
+        route = socialRouteForContentType(resolvedMaterialType);
+      }
       const socialCandidates = store.listCandidates(batchId, 'social_cards').filter((candidate) => input.hotspotIds.some((hotspotId) => Number(hotspotId) === Number(candidate.hotspot_id)));
       for (const candidate of socialCandidates) {
         saveSocialMaterialType(store, candidate.id, resolvedMaterialType);
@@ -256,8 +268,13 @@ export async function handleCandidateRoutes({ request, response, pathname, searc
         store.updateCandidateTrack(candidate.id, 'social_cards', { output_mode: route.outputMode, pool_role: input.poolRole || route.poolRole });
         store.saveCardEditorial(candidate.id, { ...store.getCardEditorial(candidate.id), output_mode: route.outputMode });
       }
+      // 评分详情必须按 social_cards 候选定位：addCandidates 的返回值默认只列 article 轨，
+      // 新手动补选的纯图文候选不在其中，之前会因此漏存榜单带来的 G_social 评分与维度。
+      if (input.socialScoreDetails && input.hotspotIds.length === 1) {
+        const scored = socialCandidates.find((candidate) => Number(candidate.hotspot_id) === Number(input.hotspotIds[0]));
+        if (scored) store.saveSocialScore(scored.id, input.socialScoreDetails);
+      }
     }
-    if (tracks.includes('social_cards') && input.socialScoreDetails && input.hotspotIds.length === 1) { const candidate = added.find((item) => Number(item.hotspot_id) === Number(input.hotspotIds[0])); if (candidate) store.saveSocialScore(candidate.id, input.socialScoreDetails); }
     return respond(json, response, 201, store.listCandidates(batchId, input.track || tracks[0]));
   }
   const compositeMatch = pathname.match(/^\/api\/batches\/([^/]+)\/candidates\/composite$/);

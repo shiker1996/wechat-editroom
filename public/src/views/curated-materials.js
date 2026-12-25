@@ -1,6 +1,19 @@
 import { curatedNoteParts } from "../core/curated-note.js";
 import { escapeHtml } from "../core/ui.js";
 
+export function curatedSelectionNoteHtml(selection = "") {
+  const lines = String(selection || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return "";
+  const fields = [];
+  for (const line of lines) {
+    const match = line.match(/^(选题|命题|角度|雷达事件|创作方向|补充说明)[:：]\s*(.*)$/);
+    if (match) fields.push({ label: match[1], text: match[2] });
+    else if (fields.length) fields[fields.length - 1].text += `\n${line}`;
+    else fields.push({ label: "说明", text: line });
+  }
+  return `<div class="curated-note-fields">${fields.map((field) => `<div class="curated-note-field"><span class="curated-note-label">${escapeHtml(field.label)}</span><p>${escapeHtml(field.text)}</p></div>`).join("")}</div>`;
+}
+
 export function curatedRecordNotes(batch = {}, { part = "all" } = {}) {
   const { intent, context: selection } = curatedNoteParts(batch);
   return [
@@ -8,9 +21,9 @@ export function curatedRecordNotes(batch = {}, { part = "all" } = {}) {
     <h3>补充创作思路</h3>
     <p>${escapeHtml(intent)}</p>
   </section>` : "",
-    selection && part !== "intent" ? `<details class="drawer-section curated-record-note curated-selection-context" data-curated-selection-context>
-    <summary>导入说明（系统生成）</summary>
-    <p>${escapeHtml(selection)}</p>
+    selection && part !== "intent" ? `<details class="drawer-section curated-record-note curated-selection-context record-materials" data-curated-selection-context>
+    <summary>导入说明 <span>系统生成</span></summary>
+    ${curatedSelectionNoteHtml(selection)}
   </details>` : "",
   ].filter(Boolean).join("");
 }

@@ -1,10 +1,10 @@
 # 采集来源当前流程契约
 
-> 描述来源配置、连接测试、创作记录采集与候选交付的当前行为。采集来源不构成事实确认或发布授权。
+> 描述来源配置、连接测试与热点雷达采集的当前行为。旧创作记录采集流程（采集今日热点、批次采集任务、批次采集失败重试）已下线；相关旧 HTTP 路由只保留服务端兼容，不再从界面、CLI 或 MCP 暴露。采集来源不构成事实确认或发布授权。
 
 ## 用户目标与范围
 
-- 用户在「采集源管理」统一管理 Feed、RSSHub、GitHub 等来源。每行可启停订阅，并展开雷达设置调整模式、角色或立即采集。创作记录的兼容采集流程仍读取已启用来源。
+- 用户在「采集源管理」统一管理 Feed、RSSHub、GitHub 等来源。每行可启停订阅，并展开雷达设置调整模式、角色或立即采集。来源只服务热点雷达，不再由创作记录触发旧批次采集。
 - 本流程到候选入库为止。研究、选题准入和文章事实核验仍由各自下游流程处理。
 
 ## 入口与实现
@@ -14,8 +14,8 @@
 | 采集源 UI | `public/src/views/subscriptions.js`、`public/src/views/radar-source-settings.js` | 统一列表管理来源、连接测试、启停与行内雷达设置。 |
 | 来源 HTTP API | `server/platform/http/routes/system-routes.mjs` | 将来源输入规范化到统一来源仓库；连接测试调用采集器 `adapter.test` 并持久化最近结果。 |
 | 雷达采集 API | `server/platform/http/routes/system-routes.mjs`、`server/features/collection/application/radar.mjs` | 读取来源状态、配置模式与角色、刷新单源；后台调度按到期时间执行。 |
-| 创作记录采集 API | `server/platform/http/routes/batch-routes.mjs` | 只选择台账中已启用的来源，启动采集任务。 |
-| 创作记录采集任务 | `server/features/collection/application/collection-job-manager.mjs` | 创建插件运行时，执行来源采集，过滤、去重后写入热点候选。 |
+| 旧创作记录采集 API（兼容保留，已下线入口） | `server/platform/http/routes/batch-routes.mjs` | 只保留服务端兼容，不再由界面、CLI 或 MCP 调用。 |
+| 旧创作记录采集任务（兼容保留，已下线入口） | `server/features/collection/application/collection-job-manager.mjs` | 不再由日常流程启动；新采集统一走热点雷达。 |
 | 外部扩展来源入口 | `server/features/collection/application/source-service.mjs` | 验证插件和来源配置并生成稳定 `source_key`。 |
 
 ## 阶段与数据流
@@ -24,9 +24,9 @@
 | --- | --- | --- | --- |
 | 配置来源 | 插件 ID、来源配置、标签 | 校验配置后写入 `collection_sources`；URL/路由被映射为来源类型和稳定键。 | `source-service.mjs`、`subscriptions.mjs`、`collection-source-repository.mjs` |
 | 连接测试 | 已保存来源或表单配置 | 采集器探测外部连接；保存来源的测试结果为 `success` 或 `failed`，错误消息包含可读分类。有效空 Feed 返回成功和 0 条，解析错误、认证和限流以错误分类呈现。 | `system-routes.mjs`、`plugins/feed/collector.mjs`、`plugins/rsshub/collector.mjs`、`plugins/github-discovery/adapter.mjs` |
-| 来源采集 | 创作记录 ID、已启用来源、超时/条数上限 | Feed/RSSHub/GitHub Search 采集文章或项目条目；网络暂错和 5xx 有限重试，认证/限流不会快速重打。 | `collection-runner.mjs`、`plugins/shared/source-http.mjs`、`server/platform/plugin-sdk/github-client.mjs` |
+| 来源采集 | 雷达来源、模式与角色、超时/条数上限 | Feed/RSSHub/GitHub Search 采集文章或项目条目进入热点雷达；网络暂错和 5xx 有限重试，认证/限流不会快速重打。 | `collection-runner.mjs`、`plugins/shared/source-http.mjs`、`server/platform/plugin-sdk/github-client.mjs` |
 | 标准化和记录 | 插件返回条目 | 校验标题、HTTP(S) URL、摘要、来源身份和原始元数据；每源记录成功/失败、条目数和错误码。RSS/Atom 会逐条隔离无效条目并按规范 URL 去重。 | `server/platform/collectors/contracts.mjs`、`store-collection-runner.mjs`、`plugins/shared/feed-normalization.mjs` |
-| 候选入库 | 已标准化的采集结果 | 候选归并后写入创作记录热点，后续研判仍需独立研究依据与事实门禁。来源成功不等于事实成立。 | `collection-job-manager.mjs`、`server/features/collection/index.mjs`、`server/features/research/application/research-pipeline.mjs` |
+| 素材入库 | 已标准化的采集结果 | 写入热点雷达素材并进入事件归组与创作价值评估；用户从雷达选定事件后，才由 `jianzi_radar_curated_create` 交接到创作记录。来源成功不等于事实成立。 | `radar.mjs`、`server/features/collection/index.mjs`、`radar-curated-create` |
 
 ## 雷达增量采集
 

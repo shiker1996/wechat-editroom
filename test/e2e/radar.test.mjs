@@ -500,12 +500,12 @@ test('热点雷达浏览器闭环：采集入队自动推荐、反馈、关注�
         activeViews: [...document.querySelectorAll('.view.active')].map(node => node.id),
         radarDisplay: getComputedStyle(document.querySelector('#view-radar')).display,
         logsDisplay: getComputedStyle(document.querySelector('#view-logs')).display,
-        activeNav: [...document.querySelectorAll('.nav-item.active,.nav-utility.active')].map(node => node.dataset.view),
+        activeNav: [...document.querySelectorAll('.module-nav-item.active')].map(node => node.dataset.moduleTarget),
       }));
       assert.equal(routed.hash, '#logs');
-      assert.equal(routed.title, '任务日志');
+      assert.equal(routed.title, '设置与扩展');
       assert.deepEqual(routed.activeViews, ['view-logs']);
-      assert.deepEqual(routed.activeNav, ['logs']);
+      assert.deepEqual(routed.activeNav, ['settings']);
       assert.equal(routed.radarDisplay, 'none', '离开雷达后不能残留雷达内容');
       assert.notEqual(routed.logsDisplay, 'none');
 
