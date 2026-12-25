@@ -17,7 +17,7 @@ import {
 } from './social-card-page-component-contract.mjs';
 import { normalizeSocialCardCode, parseSocialCardFencedCode } from './social-card-code-utils.mjs';
 
-export const SOCIAL_CARD_CONTENT_COMPONENT_SCHEMA_VERSION = 1;
+const SOCIAL_CARD_CONTENT_COMPONENT_SCHEMA_VERSION = 1;
 
 const RENDERABLE_BLOCK_TYPES = Object.freeze([
   'text', 'list', 'code', 'note', 'stats', 'compare', 'steps', 'timeline', 'scenes', 'highlight',
@@ -56,7 +56,7 @@ const SOCIAL_CARD_FONT_SCALE_LIMITS = Object.freeze({
   codeMax: 1.12,
 });
 
-export function normalizeSocialCardFontScale(value, { renderType = '' } = {}) {
+function normalizeSocialCardFontScale(value, { renderType = '' } = {}) {
   const max = text(renderType) === 'code' ? SOCIAL_CARD_FONT_SCALE_LIMITS.codeMax : SOCIAL_CARD_FONT_SCALE_LIMITS.max;
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return SOCIAL_CARD_FONT_SCALE_LIMITS.normal;
@@ -270,14 +270,6 @@ function factComponent(candidate, index) {
     sourceStatus: text(candidate.source_status) || 'missing',
     splitPolicy: 'atomic',
   };
-}
-
-function blockItems(block, component) {
-  const item = component?.content?.item;
-  if (item != null) return [item];
-  if (ITEM_BLOCK_TYPES.has(text(block?.type)) && Array.isArray(block?.items)) return block.items;
-  if (block?.type === 'list' && typeof block?.content === 'string') return block.content.split(/\n+/).map((value) => value.trim()).filter(Boolean);
-  return [];
 }
 
 function resolveComponentVariant(component = {}, variantId = '') {
@@ -807,7 +799,7 @@ export function auditSocialCardJointPacking({ cardPlan = [], report = {}, capaci
  * underfilled continuation page. Structure repair must not call this helper;
  * it only repacks blocks already present in the storyboard.
  */
-export function buildSocialCardContinuationSupplementOperations(cardPlan = [], snapshot = {}, {
+function buildSocialCardContinuationSupplementOperations(cardPlan = [], snapshot = {}, {
   capacityProfile = null,
   underfillThreshold = 0.62,
   maxOperations = 2,
@@ -873,5 +865,3 @@ export function sanitizeSocialCardPlanFactBindings(cardPlan = [], factIndex = nu
   });
   return { pages, removed };
 }
-
-export { RENDERABLE_BLOCK_TYPES };

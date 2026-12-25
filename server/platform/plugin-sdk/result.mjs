@@ -1,4 +1,4 @@
-export const TOOL_ERROR_CODES=Object.freeze(['INVALID_INPUT','PERMISSION_DENIED','PATH_OUTSIDE_ALLOWED_ROOTS','DEPENDENCY_MISSING','FETCH_FAILED','RENDER_FAILED','UPLOAD_FAILED','TIMEOUT','OUTPUT_INVALID','FIRST_RUN_CONFIRM_REQUIRED']);
+const TOOL_ERROR_CODES=Object.freeze(['INVALID_INPUT','PERMISSION_DENIED','PATH_OUTSIDE_ALLOWED_ROOTS','DEPENDENCY_MISSING','FETCH_FAILED','RENDER_FAILED','UPLOAD_FAILED','TIMEOUT','OUTPUT_INVALID','FIRST_RUN_CONFIRM_REQUIRED']);
 export function ok(data={},extras={}){return {status:'ok',data,artifacts:[],provenance:{},warnings:[],metrics:{durationMs:0},...extras};}
 export function failure(code,message,options={}){return {status:'error',error:{code:TOOL_ERROR_CODES.includes(code)?code:'OUTPUT_INVALID',message:String(message||'工具执行失败'),retryable:Boolean(options.retryable),...(options.action?{action:options.action}:{})}};}
 

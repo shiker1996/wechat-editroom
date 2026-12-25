@@ -16,7 +16,7 @@ const TUTORIAL_FORM_FIELDS = Object.freeze({
   points: { kind: 'list', description: '文章要展开的核心事实、观点或要点。' }, steps: { kind: 'list', description: '教程的操作步骤；每项应是一条可执行步骤。' }, prerequisites: { kind: 'list', description: '开始前需要准备的环境、工具或知识。' }, expected_results: { kind: 'list', description: '完成步骤后应观察到的结果。' }, common_errors: { kind: 'list', description: '常见错误、失败现象及其解释。' },
   materialUrls: { kind: 'url-list', description: '作者提供或确认可使用的公开素材链接。' },
 });
-export const TUTORIAL_APPLICATION_TOOLS = Object.freeze([
+const TUTORIAL_APPLICATION_TOOLS = Object.freeze([
   buildFormUpdateTool({ capability: FORM_UPDATE_CAPABILITY, name: '更新自主写作表单', description: '增量更新自主写作事实表。多值字段追加/删除/清空，单值字段明确替换；不会因补一条内容覆盖已有内容。', fields: TUTORIAL_FORM_FIELDS }),
   buildConversationFinishTool({ name: '结束自主写作策划本轮', description: '提交给作者的最终回复。事实表字段必须先通过表单工具写入。' }),
 ]);

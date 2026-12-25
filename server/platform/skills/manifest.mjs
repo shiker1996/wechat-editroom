@@ -3,11 +3,11 @@ import path from 'node:path';
 import { validateConfigurationSchema } from '../extensions/configuration-schema.mjs';
 import { SKILL_RUN_KINDS } from './runtime-definition.mjs';
 
-export const SKILL_KINDS=Object.freeze([
+const SKILL_KINDS=Object.freeze([
   'writer','storyboard','reviewer','title','humanizer','seo','image-planner','typesetter','stage',
 ]);
 
-export const SKILL_ENTRY_POINTS=Object.freeze([
+const SKILL_ENTRY_POINTS=Object.freeze([
   'hotspot-article','independent-writing','batch-daily',
   'social-tool','social-custom','social-event','wechat-typeset','article-cover','micro-post',
   // 会话 Agent 入口（contracts.mjs CONVERSATION_AGENT_ENTRY_POINTS）；custom-card-storyboard

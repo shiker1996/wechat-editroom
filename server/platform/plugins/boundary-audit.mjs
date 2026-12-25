@@ -54,7 +54,7 @@ export function scanPluginBoundaries(root){
   return [...new Map(issues.map((item)=>[item.id,item])).values()].sort((a,b)=>a.id.localeCompare(b.id));
 }
 
-export function readPluginBoundaryBaseline(root){const file=path.join(root,'test','fixtures','plugin-boundary-baseline.json'),value=JSON.parse(fs.readFileSync(file,'utf8'));if(value.schemaVersion!==1||!Array.isArray(value.violations))throw new Error('plugin-boundary-baseline.json 格式无效');return value;}
+function readPluginBoundaryBaseline(root){const file=path.join(root,'test','fixtures','plugin-boundary-baseline.json'),value=JSON.parse(fs.readFileSync(file,'utf8'));if(value.schemaVersion!==1||!Array.isArray(value.violations))throw new Error('plugin-boundary-baseline.json 格式无效');return value;}
 
 export function auditPluginBoundaries(root){
   const actual=scanPluginBoundaries(root),baseline=readPluginBoundaryBaseline(root),known=new Map(baseline.violations.map((item)=>[item.id,item]));

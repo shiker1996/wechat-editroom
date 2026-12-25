@@ -28,7 +28,7 @@ function readSettings(workspaceRoot){
   for(const [capability,route] of Object.entries(unified))if(route.preferredImplementationId)legacy[capability]=route.preferredImplementationId;
   return legacy;
 }
-export function getInformationSlot(slotId){
+function getInformationSlot(slotId){
   return INFORMATION_CAPABILITY_SLOTS.find((slot)=>slot.id===slotId)||null;
 }
 

@@ -7,7 +7,7 @@ export const EDITORIAL_CATEGORIES = Object.freeze([
   '政策与公共议题',
 ]);
 
-export const DEFAULT_EDITORIAL_CATEGORY_CONFIG = Object.freeze([
+const DEFAULT_EDITORIAL_CATEGORY_CONFIG = Object.freeze([
   { name: '产品与技术动态', description: '产品发布、技术变化与具体技术事件' },
   { name: '大厂与商业战略', description: '大厂业务布局、竞争、合作、收购与经营决策' },
   { name: '职场与组织变化', description: '岗位、薪酬、裁员、管理制度和工作方式变化' },
@@ -62,7 +62,7 @@ function independentSourceCount(event = {}) {
   ).filter(Boolean)).size;
 }
 
-export function isMultiSourceRepositoryEvent(event = {}) {
+function isMultiSourceRepositoryEvent(event = {}) {
   return repositoryArticles(event).length > 0 && independentSourceCount(event) > 1;
 }
 

@@ -87,7 +87,7 @@ export function auditCapabilityConsumers(root){
   return {consumers,calls,issues};
 }
 
-export function scanProductionCapabilityCalls(root){return PRODUCTION_ROOTS.flatMap((directory)=>walk(path.join(root,directory))).flatMap((file)=>{const source=fs.readFileSync(file,'utf8');if(!CALL_PATTERN.test(source))return [];const capabilities=[...source.matchAll(CALL_MARKER)].flatMap((match)=>match[1].split(',')).map((item)=>item.trim()).filter(Boolean);return [{sourceFile:path.relative(root,file).replaceAll('\\','/'),capabilities:[...new Set(capabilities)].sort()}];}).sort((a,b)=>a.sourceFile.localeCompare(b.sourceFile));}
+function scanProductionCapabilityCalls(root){return PRODUCTION_ROOTS.flatMap((directory)=>walk(path.join(root,directory))).flatMap((file)=>{const source=fs.readFileSync(file,'utf8');if(!CALL_PATTERN.test(source))return [];const capabilities=[...source.matchAll(CALL_MARKER)].flatMap((match)=>match[1].split(',')).map((item)=>item.trim()).filter(Boolean);return [{sourceFile:path.relative(root,file).replaceAll('\\','/'),capabilities:[...new Set(capabilities)].sort()}];}).sort((a,b)=>a.sourceFile.localeCompare(b.sourceFile));}
 
 export function buildToolCallBaseline(root){
   const {consumers,calls,issues}=auditCapabilityConsumers(root);

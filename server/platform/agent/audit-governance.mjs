@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-export const AUDIT_TEXT_LIMITS = Object.freeze({
+const AUDIT_TEXT_LIMITS = Object.freeze({
   output: 20000,
   reasoning: 12000,
   toolResult: 4000,
@@ -24,7 +24,7 @@ export function redactAuditText(value) {
   return text;
 }
 
-export function summarizeAuditText(value, maxChars) {
+function summarizeAuditText(value, maxChars) {
   const redacted = redactAuditText(value);
   const limit = Math.max(256, Number(maxChars) || 12000);
   const truncated = redacted.length > limit;

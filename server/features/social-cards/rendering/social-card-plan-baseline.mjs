@@ -20,7 +20,7 @@ function blockTextLength(block) {
   return values.reduce((sum, value) => sum + textLength(value), 0);
 }
 
-export function summarizeSocialCardPlanPage(page = {}, index = 0) {
+function summarizeSocialCardPlanPage(page = {}, index = 0) {
   const blocks = Array.isArray(page?.content_blocks) ? page.content_blocks : [];
   return {
     page: index + 1,
@@ -78,7 +78,7 @@ export function summarizeSocialCardLayoutReport(report = null) {
   };
 }
 
-export function summarizeSocialCardPlanOperations(operations = []) {
+function summarizeSocialCardPlanOperations(operations = []) {
   const list = Array.isArray(operations) ? operations : [];
   const counts = {};
   for (const operation of list) {

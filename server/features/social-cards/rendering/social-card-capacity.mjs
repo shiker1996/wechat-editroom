@@ -2,8 +2,8 @@ import { SOCIAL_CARD_PAGE_ROLES } from './social-card-role.mjs';
 import { getSocialCardTemplatePack } from './social-card-template-registry.mjs';
 import { getSocialCardSupplementSlots } from './social-card-supplement-slots.mjs';
 
-export const SOCIAL_CARD_CAPACITY_SCHEMA_VERSION = 1;
-export const SOCIAL_CARD_CANVAS = Object.freeze({ width: 375, height: 667 });
+const SOCIAL_CARD_CAPACITY_SCHEMA_VERSION = 1;
+const SOCIAL_CARD_CANVAS = Object.freeze({ width: 375, height: 667 });
 
 const finite = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));

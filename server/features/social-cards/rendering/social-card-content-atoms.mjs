@@ -51,7 +51,7 @@ export function normalizeSocialCardContentFingerprint(value) {
     .trim();
 }
 
-export function socialCardBlockContentValues(block = {}) {
+function socialCardBlockContentValues(block = {}) {
   const values = itemValues(block);
   if (values) return values.map(itemText).map(normalizeSocialCardContentFingerprint).filter(Boolean);
   const value = block?.type === 'code' ? block.content : block?.content || block?.title || block?.text || '';
@@ -90,7 +90,7 @@ const SLOT_INTENTS = Object.freeze({
  * 已落地补充块未必带该字段，因此这里从页面角色、槽位和标题恢复稳定
  * 语义，供同页候选过滤及最终应用层兜底校验使用。
  */
-export function socialCardBlockSemanticIntents(block = {}, page = {}) {
+function socialCardBlockSemanticIntents(block = {}, page = {}) {
   const intents = new Set();
   const explicit = block?.semantic_intent ?? block?.semanticIntent;
   if (explicit) intents.add(String(explicit).trim());
@@ -225,7 +225,7 @@ export function buildSocialCardContentAtoms(cardPlan = []) {
   return atoms;
 }
 
-export function summarizeSocialCardContentAtoms(atoms = []) {
+function summarizeSocialCardContentAtoms(atoms = []) {
   const list = Array.isArray(atoms) ? atoms : [];
   const sourceStatus = { provided: 0, 'legacy-fallback': 0 };
   const blockTypes = {};

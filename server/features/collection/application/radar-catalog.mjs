@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { editorialCategoriesFor, editorialCategoryConfigFor } from '../../research/domain/editorial-categories.mjs';
+import { editorialCategoryConfigFor } from '../../research/domain/editorial-categories.mjs';
 import { generateEventCards } from '../../research/application/research/event-card-stage.mjs';
 import { ask, initCache } from './radar-facts.mjs';
 import { readRadarCanonicalMap, radarCatalogId } from './radar-lineage.mjs';
@@ -8,24 +8,24 @@ export const RADAR_CATALOG_TAG_VERSION = 'radar-event-tags-v3';
 export const RADAR_CATALOG_CARD_VERSION = 'radar-event-cards-v3';
 // Tags and event cards always share one rolling catalog scope. The legacy
 // tag/card limit exports stay equal so API consumers report one number.
-export const RADAR_CATALOG_LIMIT = 100;
+const RADAR_CATALOG_LIMIT = 100;
 export const RADAR_CATALOG_TAG_LIMIT = RADAR_CATALOG_LIMIT;
 export const RADAR_CATALOG_CARD_LIMIT = RADAR_CATALOG_LIMIT;
 export const RADAR_CATALOG_PRIORITY_LIMIT = 20;
 
-export const RADAR_ACTION_TYPES = Object.freeze([
+const RADAR_ACTION_TYPES = Object.freeze([
   '发布', '产品更新', '开源', '融资', '收购', '裁员', '诉讼', '合作',
   '获奖', '政策', '人事', '研究突破', '争议回应', '财务', '其他',
 ]);
 
-export const RADAR_OCCASION_TYPES = Object.freeze([
+const RADAR_OCCASION_TYPES = Object.freeze([
   '产品发布', '产品更新', '官方公告', '开源发布', '研究论文', '发布会', '行业活动',
   '监管政策', '财报与经营', '人事变动', '法律诉讼', '安全事件', '合作交易',
   '争议回应', '社交讨论', '其他',
 ]);
 
-export const RADAR_MARKET_SCOPES = Object.freeze(['国内', '国外', '全球', '未标注']);
-export const RADAR_RISK_LEVELS = Object.freeze(['低', '中', '高', '未评估']);
+const RADAR_MARKET_SCOPES = Object.freeze(['国内', '国外', '全球', '未标注']);
+const RADAR_RISK_LEVELS = Object.freeze(['低', '中', '高', '未评估']);
 
 const ACTION_ALIASES = new Map(Object.entries({
   产品发布: '发布', 模型发布: '发布', 版本发布: '发布', 新产品: '发布',
@@ -585,7 +585,7 @@ export async function refreshRadarCatalog({ db, models, modelConfig = null, even
   return { tagLimit: scopeLimit, cardLimit: scopeLimit, tags, cards, pruned };
 }
 
-export function readRadarCatalog(db, eventIds = []) {
+function readRadarCatalog(db, eventIds = []) {
   initCatalogCache(db);
   const ids = [...new Set(eventIds.map(String).filter(Boolean))];
   const result = { tags: new Map(), cards: new Map(), tagStatus: new Map(), cardStatus: new Map(), tagErrors: new Map(), cardErrors: new Map() };

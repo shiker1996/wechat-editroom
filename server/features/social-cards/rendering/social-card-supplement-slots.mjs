@@ -8,7 +8,7 @@ const freeze = (value) => {
 
 // 第一阶段只声明“允许补什么”，不负责从事实基座挑选内容。
 // 事实索引和槽位填充会在后续阶段接入内容计划调整器。
-export const SOCIAL_CARD_ROLE_SUPPLEMENT_SLOTS = freeze({
+const SOCIAL_CARD_ROLE_SUPPLEMENT_SLOTS = freeze({
   cover: [],
   concept: [
     { id: 'context', label: '背景', blockTypes: ['text', 'note'], maxItems: 1, priority: 70 },
@@ -82,4 +82,3 @@ export function validateSocialCardSupplementSlotCatalog() {
   }
   return { valid: issues.length === 0, issues };
 }
-

@@ -1,4 +1,4 @@
-export const RADAR_ENRICH_DEFAULTS = Object.freeze({
+const RADAR_ENRICH_DEFAULTS = Object.freeze({
   perEventFetchLimit: 0,
   dailyFetchLimit: 0,
   failureCooldownMs: 3600000,

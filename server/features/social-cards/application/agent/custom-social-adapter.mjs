@@ -16,7 +16,7 @@ const CUSTOM_SOCIAL_FORM_FIELDS = Object.freeze({
   points: { kind: 'list', description: '图文要展示的核心要点；至少一条应明确标注为【体验】或【素材】。' }, steps: { kind: 'list', description: '教程步骤；教程类型至少需要两步。' }, items: { kind: 'list', description: '清单条目；清单类型至少需要三项。' }, materialUrls: { kind: 'url-list', description: '公开素材或证据链接，只能使用 http/https 地址。' },
   expected_pages: { kind: 'number', normalize: (value) => { const pages = Number(value); return Number.isFinite(pages) ? Math.min(10, Math.max(4, Math.round(pages))) : undefined; }, validate: (value) => Number.isInteger(value) && value >= 4 && value <= 10, validationMessage: () => 'expected_pages 必须是 4 到 10 之间的整数', description: '预计页数，必须是 4–10 的整数。' },
 });
-export const CUSTOM_SOCIAL_APPLICATION_TOOLS = Object.freeze([
+const CUSTOM_SOCIAL_APPLICATION_TOOLS = Object.freeze([
   buildFormUpdateTool({ capability: FORM_UPDATE_CAPABILITY, name: '更新图文策划表单', description: '增量更新自定义图文方案。多值字段追加/删除/清空，单值字段明确替换；不会因补一条内容覆盖已有内容。', fields: CUSTOM_SOCIAL_FORM_FIELDS }),
   buildConversationFinishTool({ name: '结束图文策划本轮', description: '提交给作者的最终回复。图文策划字段必须先通过表单工具写入。' }),
 ]);

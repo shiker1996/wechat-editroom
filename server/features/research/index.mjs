@@ -28,7 +28,7 @@ export {
 export { advanceExternalResearch } from './application/external-research-stage-bridge.mjs';
 
 export { eventGroupsForCandidate, resolveEventAnalysis, synthesizeEventAnalysis } from './application/event-fact-service.mjs';
-export { enrichEventAnalysis, readEventAnalysisCache, sourceInput as eventResearchSourceInput, sourceSignature as eventResearchSourceSignature } from './application/event-research-analysis.mjs';
+export { enrichEventAnalysis, readEventAnalysisCache } from './application/event-research-analysis.mjs';
 export { loadStableBatchEvents, resolveStableBatchEvents } from './application/stable-event-service.mjs';
 export { runEventResolutionBackfill, writeEventResolutionBackfillReport } from './application/event-resolution-backfill.mjs';
 export { buildEventResolutionOperationsMetrics, readEventResolutionReview } from './application/event-resolution-operations.mjs';
@@ -83,7 +83,7 @@ export { projectStableEvents } from './domain/event-resolution-cluster-projectio
 export { duplicatePenaltyForHeat, EVENT_RESOLUTION_POLICY } from './domain/event-resolution-policy.mjs';
 export { EVENT_RELATION_TYPES, buildEventTitle, materializeStableEvents, relationTypeForMatch, resolveEventShadow, structuredMatch } from './domain/event-resolution-shadow.mjs';
 export { loadShadowHistory } from './application/event-resolution-shadow-service.mjs';
-export { clusterItems as clusterResearchItems, isFreshForBatch as isResearchItemFresh, tagsOf } from './domain/hotspot-clustering.mjs';
+export { tagsOf } from './domain/hotspot-clustering.mjs';
 export { isResearchEligibleHotspot } from './domain/hotspot-pipeline-scope.mjs';
 export { buildHotspotAtlas } from './rendering/hotspot-atlas.mjs';
 export { dimensionPartsOf } from './domain/hotspot-dimensions.mjs';

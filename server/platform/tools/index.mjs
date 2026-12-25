@@ -25,7 +25,6 @@ function discoverPluginIds(directory){
 export const BUILTIN_PLUGINS = Object.freeze(discoverPluginIds(path.join(root,'plugins')));
 const phaseAOrder=['local-project-reader','mermaid-render','echarts-render'];
 export const PHASE_A_PLUGINS = Object.freeze(BUILTIN_PLUGINS.filter((id)=>phaseAOrder.includes(id)).sort((left,right)=>phaseAOrder.indexOf(left)-phaseAOrder.indexOf(right)));
-export const PHASE_B_PLUGINS = Object.freeze(BUILTIN_PLUGINS.filter((id)=>!PHASE_A_PLUGINS.includes(id)));
 
 let registryPromise;
 let configurationResolver=(manifest)=>({configured:true,status:'defaults',values:{},snapshot:{extensionType:'tool',extensionId:manifest.id,status:'defaults',configured:true,schemaVersion:1}});

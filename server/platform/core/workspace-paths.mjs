@@ -1,10 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function batchWorkspaceStem(batch) {
-  return batch?.id || batch?.batch_date;
-}
-
 // 同日常规批次共享 topics 目录曾导致事件卡/进度串档：现在一律按批次 ID 隔离。
 // 兼容规则：批次 ID 目录不存在、且存在按日期命名的历史目录时，回退到历史目录（旧批次数据仍可读写）。
 export function batchTopicsDir(workspaceRoot, batch) {

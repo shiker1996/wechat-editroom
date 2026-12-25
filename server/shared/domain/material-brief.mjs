@@ -33,7 +33,7 @@ function sourceCount(material) {
     .find((value) => Array.isArray(value) && value.length) || [];
 }
 
-export function deriveMaterialReadiness({ researchContext = null, materialBrief = {} } = {}) {
+function deriveMaterialReadiness({ researchContext = null, materialBrief = {} } = {}) {
   const materials = Array.isArray(researchContext?.verified_research_materials) ? researchContext.verified_research_materials : [];
   if (!researchContext || researchContext.status !== 'available' || !materials.length) return 'insufficient';
   const hasSource = materials.some((material) => sourceCount(material).length > 0);

@@ -44,7 +44,7 @@ export function toast(message, type = "info") {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => node.classList.remove("show"), toastDurations[type] ?? 2600);
 }
-export function modelDisplayLabel(item = {}) {
+function modelDisplayLabel(item = {}) {
   const vendor = item.connectionLabel || item.connectionId || item.label || item.name || "模型供应商";
   const model = item.model || item.name || "未命名模型";
   return vendor === model ? vendor : `${vendor} · ${model}`;

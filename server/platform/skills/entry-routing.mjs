@@ -2,7 +2,7 @@ import { SkillRegistry } from './registry.mjs';
 import { readSkillPackageCatalog } from './package-manager.mjs';
 import { resolveSkillToolPolicy } from './pipeline-runtime.mjs';
 
-export const CREATION_ENTRY_CONTRACTS = Object.freeze({
+const CREATION_ENTRY_CONTRACTS = Object.freeze({
   'hotspot-article': {
     outputContract:'wechat_markdown',
     inputContracts:['article_fact_base'],
@@ -20,31 +20,31 @@ export const CREATION_ENTRY_CONTRACTS = Object.freeze({
   },
 });
 
-export const ARTICLE_STAGE_SKILL_SLOTS=Object.freeze([
+const ARTICLE_STAGE_SKILL_SLOTS=Object.freeze([
   {id:'title',name:'标题生成',kind:'title',inputContract:'article_fact_base',outputContract:'title_candidates',defaultSkillId:'title-generator'},
   {id:'reviewer',name:'审稿与质量门禁',kind:'reviewer',inputContract:'article_fact_base',outputContract:'reviewed_markdown',defaultSkillId:'article-reviewer'},
   {id:'humanizer',name:'表达自然化',kind:'humanizer',inputContract:'wechat_markdown',outputContract:'wechat_markdown',defaultSkillId:'humanizer-zh'},
   {id:'seo',name:'SEO 内容优化',kind:'seo',inputContract:'reviewed_markdown',outputContract:'wechat_markdown',defaultSkillId:'seo-content-optimizer'},
 ]);
 
-export const SOCIAL_CARD_SKILL_SLOTS=Object.freeze([
+const SOCIAL_CARD_SKILL_SLOTS=Object.freeze([
   {id:'storyboard',name:'故事板规划',kind:'storyboard',inputContract:'social_card_fact_base',
     outputContract:'social_card_storyboard'},
 ]);
 
-export const SOCIAL_CARD_ENTRY_CONTENT_TYPES=Object.freeze({
+const SOCIAL_CARD_ENTRY_CONTENT_TYPES=Object.freeze({
   'social-tool':['repository'],
   'social-event':['event'],
   'social-custom':['tutorial','list','opinion','morning_brief'],
 });
 
-export const SOCIAL_CARD_ENTRY_DEFAULT_SKILLS=Object.freeze({
+const SOCIAL_CARD_ENTRY_DEFAULT_SKILLS=Object.freeze({
   'social-tool':'repository-card-storyboard',
   'social-event':'event-card-storyboard',
   'social-custom':'custom-card-storyboard',
 });
 
-export const SOCIAL_CARD_CONTENT_TYPE_DEFAULT_SKILLS=Object.freeze({
+const SOCIAL_CARD_CONTENT_TYPE_DEFAULT_SKILLS=Object.freeze({
   repository:'repository-card-storyboard',
   event:'event-card-storyboard',
   tutorial:'custom-card-storyboard',

@@ -4,7 +4,6 @@
  * semantic line-breaking flow; content/ending pages keep only the core title
  * before an explanatory colon clause.
  */
-export const SOCIAL_CARD_PAGE_TITLE_MAX_CHARS = 14;
 
 export function normalizeSocialCardPageTitle(value, { kind = 'content' } = {}) {
   let title = String(value ?? '').trim().replace(/\s+/g, ' ');

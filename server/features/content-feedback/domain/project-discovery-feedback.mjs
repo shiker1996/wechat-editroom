@@ -1,8 +1,8 @@
 import { classifyGitHubRepository, extractScenarioIds, normalizeGitHubRepository } from '../../../shared/domain/github-repository.mjs';
 
-export const PROJECT_DISCOVERY_FEEDBACK_VERSION = 'v1';
-export const PROJECT_DISCOVERY_FEEDBACK_MINIMUM_SAMPLES = 5;
-export const PROJECT_DISCOVERY_FEEDBACK_DELTA_LIMITS = Object.freeze({ scenarioHigh: 5, scenarioLow: -3, typeHigh: 2, typeLow: -2, total: 8 });
+const PROJECT_DISCOVERY_FEEDBACK_VERSION = 'v1';
+const PROJECT_DISCOVERY_FEEDBACK_MINIMUM_SAMPLES = 5;
+const PROJECT_DISCOVERY_FEEDBACK_DELTA_LIMITS = Object.freeze({ scenarioHigh: 5, scenarioLow: -3, typeHigh: 2, typeLow: -2, total: 8 });
 
 const SCENARIO_LABELS = Object.freeze({
   'file-content': '文件与内容处理', 'terminal-remote': '终端与远程开发', 'browser-automation': '浏览器自动化',
@@ -125,7 +125,7 @@ function adjustmentForItem(item, feedback) {
 
 function isProject(item) { return item?.repositoryProject === true || item?.materialType === 'repository' || Boolean(item?.repositoryMeta); }
 
-export function projectDiscoveryFeedbackAdjustment(item, feedback) {
+function projectDiscoveryFeedbackAdjustment(item, feedback) {
   if (!isProject(item)) return 0;
   const repository = item.repositoryMeta || item;
   return adjustmentForItem({ projectType: repository.projectType || repository.project_type, scenarioIds: repository.scenarioIds || repository.scenario_ids }, feedback);
@@ -160,4 +160,3 @@ export function applyProjectDiscoveryFeedbackToRanking(ranking = [], feedback = 
     return { ...next, finalPreScore: finite(item.finalPreScore) + delta, eventValue: Math.max(0, Math.min(100, finite(item.eventValue) + delta)), t: Math.max(0, Math.min(100, finite(item.t) + delta)), feedbackAdjustmentReason: delta ? '已应用人工确认的项目发现反馈' : '' };
   }).sort((a, b) => finite(b.finalPreScore) - finite(a.finalPreScore) || String(a.title || '').localeCompare(String(b.title || '')));
 }
-

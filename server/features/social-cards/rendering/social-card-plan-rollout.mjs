@@ -115,14 +115,3 @@ export function buildSocialCardPlanRolloutReport(rows = [], { minSamples = 3 } =
   });
   return { schemaVersion: 1, minSamples: Math.max(1, Number(minSamples) || 3), sampleCount: list.length, variants, comparisons };
 }
-
-export function evaluateSocialCardPlanRollout({ rows = [], templatePackId = '', minSamples = 3 } = {}) {
-  const report = buildSocialCardPlanRolloutReport(rows, { minSamples });
-  return report.comparisons.find((item) => item.templatePackId === String(templatePackId || '')) || {
-    templatePackId: String(templatePackId || ''),
-    readyForPromotion: false,
-    gates: { enoughSamples: false, sourceAtomLossZero: true, successNotWorse: false, overflowNotWorse: false, repairNotWorse: false, auditAlignmentNotWorse: false, targetDensityNotWorse: false },
-    baseline: null,
-    newer: null,
-  };
-}

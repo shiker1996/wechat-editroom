@@ -6,7 +6,7 @@ import unzipper from 'unzipper';
 
 // RSSHub does not publish desktop binaries. Keep the source revision explicit so
 // a later installer run does not silently turn into a different dependency tree.
-export const RSSHUB_INSTALL_MANIFEST = Object.freeze({
+const RSSHUB_INSTALL_MANIFEST = Object.freeze({
   revision: '49b3eb74531c6312e9eb11f8244e82ed0532de28',
   archiveUrl: 'https://github.com/DIYgod/RSSHub/archive/49b3eb74531c6312e9eb11f8244e82ed0532de28.zip',
   license: 'AGPL-3.0',

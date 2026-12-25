@@ -24,7 +24,7 @@ export function evaluateFinalTitleGate({ article = '', title = '', titlePlan = n
 }
 
 /** 按文稿所属批次/候选取同账号近期终稿标题，自动排除当前文稿自己的旧版本。 */
-export function recentTitlesForDocument({ store, document = {}, playbook, candidateCode = undefined } = {}) {
+function recentTitlesForDocument({ store, document = {}, playbook, candidateCode = undefined } = {}) {
   let code = candidateCode;
   if (code === undefined && document.candidate_row_id != null && typeof store?.getCandidate === 'function') {
     try { code = store.getCandidate(document.candidate_row_id)?.candidate_id || null; } catch { code = null; }

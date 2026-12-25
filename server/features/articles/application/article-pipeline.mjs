@@ -8,7 +8,7 @@ import { normalizeDistributionLane } from '../../../shared/domain/distribution-s
 import { parseModelJson, completeJsonWithRetry } from '../../../platform/llm/model-json.mjs';
 import { evaluateEditorialReadiness } from '../domain/editorial-readiness.mjs';
 import { normalizeMaterialBrief, parseMaterialBrief } from '../../../shared/domain/material-brief.mjs';
-import { deriveWritingStance, stanceOverlay, citationPolicyForStance, visualPolicyForStance } from '../../../shared/domain/writing-stance.mjs';
+import { deriveWritingStance, citationPolicyForStance, visualPolicyForStance } from '../../../shared/domain/writing-stance.mjs';
 import { normalizeResearchPoints, normalizeRejectedAngles } from '../domain/research-selection.mjs';
 import { loadSkillBundle } from '../../../platform/llm/skill-runtime.mjs';
 import { bindGenerationSnapshot, bindPipelineHarnessGateway, prepareSkillRun } from '../../../platform/skills/pipeline-runtime.mjs';
@@ -146,10 +146,6 @@ export function buildArticleStageSystem(orchestrator, stage, ...children) {
   if (!total) throw new Error('项目成稿总技能缺失，无法执行');
   const childPrompts = children.flat().filter((bundle) => bundle?.prompt).map((bundle) => bundle.prompt);
   return [total, ...childPrompts, `## 当前运行阶段\n\n只执行 \`${stage}\` 阶段，严格遵守总契约中该阶段的输入、输出和门禁；不要提前执行其它阶段。`].join('\n\n---\n\n');
-}
-
-export function buildStanceStageSystem(orchestrator, stage, stance, ...children) {
-  return `${buildArticleStageSystem(orchestrator, stage, ...children)}\n\n---\n\n${stanceOverlay(stance)}\n\n立场 overlay 只改变表达方式，不改变事实状态、来源边界、禁止主张或任何发布门禁。`;
 }
 
 export function buildPublicationComplianceRepairPrompt({ factBase = {}, claimRegister = [], article = '', issues = [], publicationScan = {}, researchPoints = [], rejectedAngles = [], preserveVisuals = false } = {}) {
@@ -752,7 +748,6 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   writeFile(paths['03-title-lint.json'], JSON.stringify(titlePlan.titleLint, null, 2));
   writeFile(paths['03-title-lock.json'], JSON.stringify({ ...titlePlan, stage: 'after-review' }, null, 2));
   recordStage('title-lock', stageSkills['title-generator'], ['07-length-adjusted.md'], ['03-titles.md', '03-title-lock.json', '03-title-lint.json']);
-
 
   onProgress('发布前联网复核最终标题与关键事实');
   const finalAudit = await reviewAndRepair(final);

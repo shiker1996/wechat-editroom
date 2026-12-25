@@ -1,4 +1,4 @@
-import { $, $$ } from "../core/dom.js";
+import { $ } from "../core/dom.js";
 import { request } from "../core/http.js";
 import { escapeHtml, toast, providerOptions, withLoading } from "../core/ui.js";
 import { state } from "../core/state.js";

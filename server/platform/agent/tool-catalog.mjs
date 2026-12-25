@@ -26,8 +26,6 @@ export function buildConversationToolCatalog({registry,entryCapabilities=[],allo
   return Object.freeze(catalog.sort((left,right)=>left.capability.localeCompare(right.capability)).map((item)=>Object.freeze(item)));
 }
 
-export function visibleCapabilitySet(catalog){return new Set((catalog||[]).map((item)=>item.capability));}
-
 export function buildNativeToolDefinitions(catalog = []) {
   const names = new Set();
   return catalog.map((item) => {

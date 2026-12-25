@@ -148,4 +148,4 @@ export async function fetchWechatArticleContent(store, { matchId, root, toolCont
   return { status: snapshot.status === 'ok' ? 'linked_external' : 'error', match_id: Number(matchId), snapshot, error: snapshot.error };
 }
 
-export { evidenceType, sourceKind };
+export { sourceKind };

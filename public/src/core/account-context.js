@@ -21,7 +21,7 @@ function valueOf(context, field) {
   return Array.isArray(value) ? value.join("\n") : String(value || "");
 }
 
-export function accountContextFormMarkup(context = {}, { compact = false } = {}) {
+function accountContextFormMarkup(context = {}, { compact = false } = {}) {
   const field = (name, label, options = {}) => {
     const value = valueOf(context, name);
     const required = options.required ? " required" : "";
@@ -54,7 +54,7 @@ export function accountContextFormMarkup(context = {}, { compact = false } = {})
   </form>`;
 }
 
-export function readAccountContextForm(form) {
+function readAccountContextForm(form) {
   const payload = {};
   for (const field of form.querySelectorAll("[name]")) {
     const value = field.value.trim();
@@ -131,7 +131,7 @@ function applyAccountContextDraft(form, draft) {
   scoringField.value = JSON.stringify({ ...existing, ...draft.scoring, categoryPreference: Object.fromEntries((draft.editorialCategories || []).map((item) => [item.name, draftPreference[item.name] ?? existingPreference[item.name] ?? 0])), marketScopeCategoryPreference }, null, 2);
 }
 
-export async function saveAccountContextForm(form) {
+async function saveAccountContextForm(form) {
   const button = form.querySelector("[data-account-context-save]");
   const message = form.querySelector("[data-account-context-message]");
   const original = button?.textContent || "保存";

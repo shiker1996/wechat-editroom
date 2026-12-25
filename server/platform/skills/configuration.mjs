@@ -3,12 +3,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { atomicWriteJson } from '../core/atomic-file.mjs';
 
-export const SYSTEM_GATES = Object.freeze([
+const SYSTEM_GATES = Object.freeze([
   'authorized_local_paths', 'authorized_external_write', 'no_arbitrary_code',
   'no_fabricated_sources', 'no_fabricated_experience',
 ]);
 
-export const DEFAULT_GATES = Object.freeze({
+const DEFAULT_GATES = Object.freeze({
   length:{ minVisibleChars:1300, maxVisibleChars:1800 },
   facts:{ unverifiedClaims:'error', missingAttribution:'error', modelSuggestionAsExperience:'error' },
   voice:{ firstPerson:'allow_with_author_source', personalTestClaim:'require_author_experience' },

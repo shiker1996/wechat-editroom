@@ -16,10 +16,9 @@ const MODEL_PROVIDER_EXTENSION_TYPE='model-provider';
 const MODEL_CONNECTION_EXTENSION_TYPE='model-connection';
 const MODEL_RUNTIME_EXTENSION_TYPE='system';
 const MODEL_RUNTIME_EXTENSION_ID='llm-runtime';
-const MODEL_PROVIDER_FIELDS=['label','baseUrl','model','protocol','contextWindow','maxOutputTokens','maxTokensField','taggingChunkSize','taggingConcurrency','supportsJsonMode','supportsNativeTools','supportsToolCallStreaming','supportsThinkingToggle','responsesReasoningToggle','thinkingReserveTokens','reasoningEffort','enabled'];
 const LEGACY_SHARED_MODEL_FIELDS=['maxTokensField','taggingChunkSize','taggingConcurrency','supportsJsonMode','supportsNativeTools','supportsToolCallStreaming','supportsThinkingToggle','responsesReasoningToggle','thinkingReserveTokens','reasoningEffort','enabled','webSearchPayloadKey','webSearchPayloadValue'];
 
-export function apiKeyEnvForProvider(id) {
+function apiKeyEnvForProvider(id) {
   const name=String(id||'').trim().toLowerCase();
   return LEGACY_ENV[name]||`MODEL_PROVIDER_${name.replace(/[^a-z0-9]/g,'_').toUpperCase()}_API_KEY`;
 }
@@ -121,7 +120,7 @@ export function normalizeProviderInput(input={},existingId='') {
   }};
 }
 
-export function normalizeModelConnectionInput(input={},existingId='') {
+function normalizeModelConnectionInput(input={},existingId='') {
   const id=providerId({id:input.id},existingId);
   const label=String(input.label||'').trim();
   const baseUrl=String(input.baseUrl||'').trim().replace(/\/+$/,'');
@@ -218,15 +217,6 @@ function ensureConnection(root,repository,id,provider,connectionRecords) {
   const created=persistConnectionRecord(root,repository,id,provider,"");
   connectionRecords.set(id,created);
   return connectionFromRecord(id,created,provider);
-}
-
-function ordinaryProviderValues(provider={}) {
-  const values=Object.fromEntries(MODEL_PROVIDER_FIELDS.flatMap((key)=>provider[key]===undefined?[]:[[key,provider[key]]]));
-  if(provider.webSearchConfig?.payloadKey){
-    values.webSearchPayloadKey=provider.webSearchConfig.payloadKey;
-    values.webSearchPayloadValue=String(provider.webSearchConfig.payloadValue);
-  }
-  return values;
 }
 
 function providerFromRecord(id,record,declared={},connectionRecords=new Map()) {
@@ -511,9 +501,4 @@ export function deleteModelConnection(root,config,id,options={}) {
 
 function clearRemoteCredentialCompat(root,id){
   clearRemoteCredential(root,id,`model-provider-${id}`);
-}
-
-export function modelSecretConfigured(root,provider) {
-  const values=parseEnv(fs.existsSync(path.join(root,'.env'))?fs.readFileSync(path.join(root,'.env'),'utf8'):'');
-  return Boolean(values[provider.apiKeyEnv]||process.env[provider.apiKeyEnv]);
 }

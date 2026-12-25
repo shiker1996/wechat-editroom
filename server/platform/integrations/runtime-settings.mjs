@@ -34,14 +34,6 @@ function writeEnv(filePath, fields, updates) {
   fs.writeFileSync(filePath, `${next.join('\n').replace(/\n+$/, '')}\n`, 'utf8');
 }
 
-function publicFields(filePath, fields) {
-  const values = readEnv(filePath);
-  return fields.map(([key, label, secret]) => ({
-    key, label, secret, configured: Boolean(values[key]),
-    value: secret ? '' : (values[key] ?? ''),
-  }));
-}
-
 function publicRsshubFields(filePath) {
   return Object.keys(readEnv(filePath)).sort().map((key)=>({
     key, label:key, secret:true, configured:true, value:'',
@@ -66,17 +58,6 @@ export function getRuntimeSettings(root, config) {
       targetVisibleChars: articleLength.targetVisibleChars,
     },
   };
-}
-
-function normalizeUpdates(input, fields) {
-  const allowed = new Set(fields.map(([key]) => key));
-  const result = {};
-  for (const item of Array.isArray(input) ? input : []) {
-    if (!allowed.has(item?.key)) continue;
-    if (item.clear === true) result[item.key] = null;
-    else if (typeof item.value === 'string' && item.value.trim()) result[item.key] = item.value.trim();
-  }
-  return result;
 }
 
 function normalizeRsshubUpdates(input) {

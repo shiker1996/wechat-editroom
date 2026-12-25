@@ -59,7 +59,3 @@ export function inspectPlanningMetaLeakage(markdown) {
   const issues = checks.filter(({ pattern }) => pattern.test(text)).map(({ message, repair }) => ({ type: 'structure', message, repair }));
   return { pass: issues.length === 0, issues };
 }
-
-export function buildQualityRepairPrompt(report) {
-  return `以下文章未通过公众号成稿结构门禁：\n${report.issues.map((x, i) => `${i + 1}. ${x}`).join('\n')}\n\n请完整重写文章以修复问题。必须保留已核验事实、来源链接、作者立场和风险边界；不得新增日期、数字、人物行为或来源。只输出完整 Markdown。`;
-}

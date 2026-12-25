@@ -31,7 +31,7 @@ const IMG_DATA_RE = /<!--\s*IMG-DATA:([^:\s]+:\d+)\s*(\{[\s\S]*?\})\s*-->/g;
 const IMG_VISUAL_RE = /<!--\s*IMG-VISUAL:([^:\s]+:\d+)\s*(\{[^\n]*\})\s*-->/g;
 const VISUAL_MODES = new Set(['comic', 'manga_datacard', 'er_diagram']);
 
-export const IMAGE_PLAN_SYSTEM=resolvePrompt('articles.image-plan').text;
+const IMAGE_PLAN_SYSTEM=resolvePrompt('articles.image-plan').text;
 
 function writeJson(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive:true });
@@ -51,7 +51,7 @@ function readManifest(workdir) {
   } catch { return { version:1, items:{} }; }
 }
 
-export function parseImageGenerateData(markdown) {
+function parseImageGenerateData(markdown) {
   const data = {};
   for (const match of String(markdown).matchAll(IMG_DATA_RE)) {
     try {
@@ -402,13 +402,6 @@ export function saveLocalImage(workdir, id, input, options = {}) {
     url:'', key:'', updatedAt:new Date().toISOString() };
   writeJson(manifestPath(workdir), manifest);
   return getImageWorkspace(workdir).items.find((entry) => entry.id === id);
-}
-
-export function isCdnConfigurationMissing(error) {
-  const code = String(error?.code || '').toUpperCase();
-  const message = String(error?.message || error || '');
-  return code === 'DEPENDENCY_MISSING'
-    || /插件需要先完成配置|图片 CDN 尚未完成配置|CDN 尚未完成配置/i.test(message);
 }
 
 export async function uploadImageToCdn(workdir, id, options = {}) {

@@ -19,7 +19,7 @@ export function validateCoverDesignPayload({ payload, title = '', summary = '', 
   return { ...core, issues: [...issues, ...core.issues] };
 }
 
-export function validateCoverDesignCore({ designScheme, semantic: rawSemantic = null, title = '', summary = '', brand = '', id = 'cover-design', fillFromArticle = false } = {}) {
+function validateCoverDesignCore({ designScheme, semantic: rawSemantic = null, title = '', summary = '', brand = '', id = 'cover-design', fillFromArticle = false } = {}) {
   const issues = [];
   if (!designScheme || typeof designScheme !== 'object' || Array.isArray(designScheme)) {
     return { issues: [{ field: 'designScheme', code: 'SCHEME_REQUIRED', message: '必须提交 designScheme 对象' }], definition: null, spec: null, semantic: null };

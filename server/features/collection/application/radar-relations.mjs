@@ -65,7 +65,7 @@ export function candidates(reports){
 }
 
 const view=r=>({date:r.input.date,subject:r.parts[0],object:r.parts[2],quote:r.quote,summary:r.input.summary.slice(0,200)});
-export function relationAnswerRows(result){
+function relationAnswerRows(result){
   const containers=Array.isArray(result)?result:[result];
   return containers.flatMap(container=>Array.isArray(container?.pairs)?container.pairs:Array.isArray(container)?[container]:[]);
 }

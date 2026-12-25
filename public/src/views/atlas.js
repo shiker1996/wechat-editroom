@@ -224,7 +224,7 @@ const LENS_LABELS = { ...dimensionLabels, relation: "关系" };
 const DIMENSION_ROLES = dimensionRoles;
 const LENS_COLORS = { who: "#355f55", what: "#7a5c2e", where: "#6b4a7d", relation: "#9a4e42" };
 
-export function socialMaterialTypeOf(item) {
+function socialMaterialTypeOf(item) {
   return item?.repositoryProject || item?.materialType === "repository" || item?.repositoryMeta ? "repository" : "event";
 }
 
@@ -735,7 +735,6 @@ async function createCompositeFromDimension(batchId, nodeId, tracks = ['article'
   const { default: loadTopicPool } = await import("./topics.js");
   loadTopicPool();
 }
-
 
 export default async function loadAtlasView() {
   bindAtlas();

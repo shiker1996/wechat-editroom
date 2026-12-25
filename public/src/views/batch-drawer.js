@@ -203,7 +203,7 @@ export async function openCuratedBatch({ title = "", summary = "", radarLink = "
   requestAnimationFrame(() => form.elements.batchId?.focus({ preventScroll: true }));
 }
 
-export async function createCuratedBatch(event) {
+async function createCuratedBatch(event) {
   event.preventDefault();
   const originRoute = location.hash;
   const navigation = window.__navigationSequence;

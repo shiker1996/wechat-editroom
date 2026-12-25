@@ -5,20 +5,6 @@ import { cardBlockEditorHtml } from '../public/src/views/social-editor-model.js'
 
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 
-test('第三步持久化事实候选索引并通过图文接口暴露', () => {
-  const pipeline = read('../server/features/social-cards/application/social-card-pipeline.mjs');
-  const route = read('../server/platform/http/routes/social-card-routes.mjs');
-  assert.match(pipeline, /social-card-fact-index\.json/);
-  assert.match(pipeline, /deterministic-fact-supplement/);
-  assert.match(route, /factIndex:parse\('social-card-fact-index\.json'/);
-  assert.match(route, /social-card-fact-index\.json/);
-  assert.match(route, /reason:'storyboard-regenerated'/);
-  assert.match(route, /invalidateSocialCardArtifacts/);
-  assert.doesNotMatch(route, /reason:'theme-changed'/);
-  assert.match(route, /reason:'channel-changed'/);
-  assert.match(route, /layout-report\.json/);
-});
-
 test('故事板编辑器展示补充槽位与事实来源，并保留回写字段', () => {
   const html = cardBlockEditorHtml({
     type: 'note',

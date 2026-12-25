@@ -1,11 +1,11 @@
-export const DECISION_TOOLS_EXTENSION_TYPE = 'system';
-export const DECISION_TOOLS_EXTENSION_ID = 'llm-decision-tools';
-export const DEFAULT_DECISION_TOOL_SETTINGS = Object.freeze({
+const DECISION_TOOLS_EXTENSION_TYPE = 'system';
+const DECISION_TOOLS_EXTENSION_ID = 'llm-decision-tools';
+const DEFAULT_DECISION_TOOL_SETTINGS = Object.freeze({
   decisionToolsEnabled: false,
   decisionToolOverrides: Object.freeze({}),
 });
 
-export class DecisionToolError extends Error {
+class DecisionToolError extends Error {
   constructor(code, message, issues = []) {
     super(message);
     this.name = 'DecisionToolError';

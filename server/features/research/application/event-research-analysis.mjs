@@ -22,7 +22,7 @@ export function sourceInput(groups) {
   );
 }
 
-export function sourceSignature(groups) {
+function sourceSignature(groups) {
   return crypto.createHash('sha256').update(JSON.stringify(sourceInput(groups))).digest('hex');
 }
 

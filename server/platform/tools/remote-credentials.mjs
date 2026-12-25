@@ -78,9 +78,3 @@ export function credentialFieldsStatus(root,profile,fields=[]){
   return {profile,configured:fields.every((field)=>Boolean(values[field])),updatedAt:metadata?.updatedAt||'',
     fields:Object.fromEntries(fields.map((field)=>[field,{configured:Boolean(values[field])}]))};
 }
-
-export function credentialProfileReference(root,profile,fields=[]){
-  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(profile))throw new Error('凭据 Profile 无效');
-  const status=credentialFieldsStatus(root,profile,fields);
-  return {profile,configured:status.configured,updatedAt:status.updatedAt,fields:status.fields};
-}

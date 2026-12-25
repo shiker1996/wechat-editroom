@@ -6,7 +6,7 @@ import {
   socialCardFactComponentPresentation,
 } from './social-card-page-component-contract.mjs';
 
-export const SOCIAL_CARD_FACT_INDEX_SCHEMA_VERSION = 1;
+const SOCIAL_CARD_FACT_INDEX_SCHEMA_VERSION = 1;
 
 const SKIP_KEYS = new Set(['readmeMarkdown', 'markdown', 'html', 'raw', 'contentHtml', 'content_excerpt', 'contentExcerpt']);
 const UNVERIFIED_PATH = /\b(?:claims?|unverified|openQuestions?|unknowns?)\b/i;
@@ -59,7 +59,7 @@ export function socialCardFactDisplaySpec(candidate = {}) {
   return { sourceText, displayText: '', status: 'pending', displayLanguage: 'unknown' };
 }
 
-export function socialCardFactDisplayText(candidate = {}) {
+function socialCardFactDisplayText(candidate = {}) {
   return socialCardFactDisplaySpec(candidate).displayText;
 }
 // 普通事实可以压成单行，但完整 fenced code 必须保留换行；否则后续

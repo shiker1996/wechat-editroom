@@ -148,7 +148,6 @@ function clamp(value, min, max) { return Math.max(min, Math.min(max, Number(valu
 function parseModelJson(result, store) {
   return parseSharedModelJson(result,{store,label:'研判模型'});
 }
-function esc(value) { return String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 function writeFile(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -196,7 +195,7 @@ export function focusedCategories(ctx = getAccountContext()) {
   return new Set(names.flatMap((name) => PILLAR_CATEGORY_MAP[name] || []));
 }
 
-export function accountFitForCategory(category, ctx = getAccountContext()) {
+function accountFitForCategory(category, ctx = getAccountContext()) {
   const focused = focusedCategories(ctx);
   if (!Array.isArray(ctx?.contentPillars) || !ctx.contentPillars.length) return ACCOUNT_FIT_LEVEL_SCORE.explore;
   return focused.has(String(category || '').trim())
@@ -797,7 +796,6 @@ export function markdownRanked(scored, synthesis, dimensionGroups = [], scoring 
 }
 
 const GENERIC_WORDS_HOTWORD = new Set(['ai','公司','发布','消息','最新','回应','宣布','科技','行业','全球','技术','产品','平台','企业','市场','今日','新闻']);
-
 
 export async function runResearchPipeline({ gateway, store, batchId, provider, workspaceRoot, maxAgeHours = 168, onProgress = () => {}, resumeFrom = '', creativeHistorySnapshot = null }) {
   const batch = store.getBatch(batchId); if (!batch) throw new Error('批次不存在');

@@ -6,7 +6,7 @@
  */
 export const SOCIAL_CARD_PAGE_COMPONENT_SCHEMA_VERSION = 1;
 
-export const SOCIAL_CARD_COMPONENT_KINDS = Object.freeze(['core', 'supplement']);
+const SOCIAL_CARD_COMPONENT_KINDS = Object.freeze(['core', 'supplement']);
 
 // 唯一的槽位语义来源。事实索引筛选、组件池装箱和后续页面组件生成都应
 // 读取这里，避免 social-card-fact-index 与 content-components 各自维护一份。

@@ -13,10 +13,10 @@ import { applySkillEdits } from '../domain/skill-editing.mjs';
 export { applySkillEdits } from '../domain/skill-editing.mjs';
 
 export const FEEDBACK_ADJUSTMENT_VERSION = 'v14';
-export const WRITER_SKILL_IDS = Object.freeze([
+const WRITER_SKILL_IDS = Object.freeze([
   'wechat-mp-tech-hotspot', 'wechat-mp-tutorial', 'wechat-mp-personal-writing', 'wechat-mp-daily',
 ]);
-export const WRITER_SKILL_LABELS = Object.freeze({
+const WRITER_SKILL_LABELS = Object.freeze({
   'wechat-mp-tech-hotspot': '技术热点快评',
   'wechat-mp-tutorial': '工具教程',
   'wechat-mp-personal-writing': '主动写作',
@@ -120,13 +120,6 @@ function resolveMappedAccountPatch(accountContext = {}, strategy = {}) {
     patch.contentRatio = existingObjectPatch(candidates.contentRatio.proposed, accountContext.contentRatio);
   }
   return patch;
-}
-
-function eligibleWriterSkillIds(writerSkillEvidence, allowedIds = WRITER_SKILL_IDS) {
-  const allowed = new Set(allowedIds);
-  return new Set((Array.isArray(writerSkillEvidence) ? writerSkillEvidence : [])
-    .filter((item) => allowed.has(String(item?.skill_id || '')) && Number(item?.sample_count || 0) >= MIN_WRITER_SKILL_SAMPLES)
-    .map((item) => String(item.skill_id)));
 }
 
 function canInferWriterSkill(feedback = {}) {
@@ -249,15 +242,6 @@ export function resolveWriterSkillTarget({ workspaceRoot, entryPoint = 'hotspot-
     : { skillId: '', source: 'evidence-selection' };
 }
 
-export function adjustmentTargets({ workspaceRoot, titleSkillId = 'title-generator', writerSkillId = 'wechat-mp-tech-hotspot' } = {}) {
-  const writer = WRITER_SKILL_IDS.includes(writerSkillId) ? writerSkillId : 'wechat-mp-tech-hotspot';
-  return [
-    { id: 'account-context', kind: 'json', label: '账号策略与选题评分', path: 'account-context.json' },
-    { id: titleSkillId, kind: 'skill', label: '标题生成技能', path: `writing-skills/${titleSkillId}/SKILL.md` },
-    { id: writer, kind: 'skill', label: `${writer} 写作技能`, path: `writing-skills/${writer}/SKILL.md` },
-  ].map((item) => ({ ...item, sourcePath: item.kind === 'json' ? path.join(workspaceRoot, 'account-context.json') : currentSkillFile(workspaceRoot, item.id) }));
-}
-
 function compactArticleFeedback(feedback = {}) {
   return Object.fromEntries(['id', 'linked_article_count', 'metric_window_start', 'metric_window_end', 'confidence', 'feature_count', 'topic_signals', 'title_signals', 'body_signals', 'channel_signals', 'recommendations', 'unresolved_questions']
     .filter((key) => feedback[key] !== undefined)
@@ -306,7 +290,7 @@ function buildFallbackArticlePromptEdit({ promptId, promptContent, feedback = {}
   };
 }
 
-export function buildFeedbackAdjustmentPlanningMessages({ feedback, strategy = {}, accountContext = {}, titleSkillId = 'title-generator', titleSkillEvidence = [], articlePromptTargets = [] } = {}) {
+function buildFeedbackAdjustmentPlanningMessages({ feedback, strategy = {}, accountContext = {}, titleSkillId = 'title-generator', titleSkillEvidence = [], articlePromptTargets = [] } = {}) {
   const user = [
     delimitUntrusted('system-derived-strategy-state', compactStrategy(strategy), 4000),
     delimitUntrusted('system-derived-account-context', accountContext, 7000),

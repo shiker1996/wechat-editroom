@@ -113,7 +113,7 @@ export function filterIntentCommentRefs(requested, eventIds = [], comments = [])
   return { ids: accepted.slice(0, 30), rejected: rejected.slice(0, 30) };
 }
 
-export const CREATIVE_EXPRESSION_FORMATS = Object.freeze(['article', 'event_cards', 'tool_cards', 'micro_post']);
+const CREATIVE_EXPRESSION_FORMATS = Object.freeze(['article', 'event_cards', 'tool_cards', 'micro_post']);
 
 const WEIGHTS = {
   micro_post: { reader_value: .25, evidence: .30, account_fit: .20, timeliness: .15, concise_fit: .10 },
@@ -215,4 +215,3 @@ export function buildUnifiedCreativeRecommendations(items) {
 }
 
 // Backwards-compatible name for callers that still import the original helper.
-export const recommendCreativeAngles = buildUnifiedCreativeRecommendations;

@@ -30,9 +30,9 @@ export function cardBlockEditorHtml(block, index) {
   return `<fieldset class="storyboard-block-editor" data-storyboard-block="${index}" data-supplement-slot-id="${escapeHtml(supplementSlot)}" data-fact-ids="${escapeHtml(JSON.stringify(factIds))}" data-source-refs="${escapeHtml(JSON.stringify(sourceRefs))}"><legend>内容块 ${index + 1}<select data-storyboard-block-type>${cardBlockTypeOptions(type)}</select></legend>${provenance}<label>小标题<input data-storyboard-block-title value="${escapeHtml(block.title || '')}"></label><label>${structured ? '结构化内容（JSON）' : '正文'}<textarea data-storyboard-block-content rows="${structured ? 6 : 3}">${escapeHtml(payload)}</textarea></label><button type="button" class="text-button" data-remove-storyboard-block>删除此块</button></fieldset>`;
 }
 
-export function isCustomOutput(mode) { return String(mode || '').includes('custom-cards'); }
-export function isEventOutput(mode) { return String(mode || '').includes('event-cards'); }
-export function socialContentTypeFromOutput(mode) {
+function isCustomOutput(mode) { return String(mode || '').includes('custom-cards'); }
+function isEventOutput(mode) { return String(mode || '').includes('event-cards'); }
+function socialContentTypeFromOutput(mode) {
   if (String(mode || '').includes('tool-cards')) return 'repository';
   if (isCustomOutput(mode)) return 'custom';
   if (isEventOutput(mode)) return 'event';
@@ -83,7 +83,7 @@ export function repositoryMaturityLabel(value) {
   return REPOSITORY_MATURITY_LABELS[key] || String(value || '未标注');
 }
 
-export function repositoryFactDate(value) {
+function repositoryFactDate(value) {
   const match = String(value || '').trim().match(/^(\d{4}-\d{2}-\d{2})T/);
   return match ? match[1] : String(value || '').trim();
 }

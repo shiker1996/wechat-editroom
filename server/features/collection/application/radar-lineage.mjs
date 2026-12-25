@@ -8,7 +8,7 @@ const sameIds = (left, right) => {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 };
 
-export function initLineage(db) {
+function initLineage(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS radar_event_lineage_snapshots(
       event_id TEXT PRIMARY KEY, canonical_id TEXT NOT NULL, item_ids_json TEXT NOT NULL DEFAULT '[]',

@@ -1,4 +1,4 @@
-export const THEME_NUMERIC_LIMITS={
+const THEME_NUMERIC_LIMITS={
   'tokens.typography.bodyPx':[9,18,1],
   'tokens.typography.h1Px':[22,44,1],
   'tokens.typography.h2Px':[11,28,1],
@@ -14,7 +14,7 @@ export const THEME_NUMERIC_LIMITS={
   'tokens.shape.borderWidthPx':[0,8,1],
 };
 
-export const SOCIAL_USER_NUMERIC_LIMITS={
+const SOCIAL_USER_NUMERIC_LIMITS={
   ...THEME_NUMERIC_LIMITS,
   'tokens.typography.bodyPx':[9,13,1],
   'tokens.typography.h1Px':[22,34,1],
@@ -29,7 +29,7 @@ export const SOCIAL_USER_NUMERIC_LIMITS={
 };
 
 // 封面主题（900×383 固定画布）的专属字阶/间距/形状范围：服务大标题、眉题、副标题、信息行与内容区留白
-export const COVER_NUMERIC_LIMITS={
+const COVER_NUMERIC_LIMITS={
   'tokens.typography.titlePx':[30,56,1],
   'tokens.typography.titleLineHeight':[1.1,1.6,.02],
   'tokens.typography.eyebrowPx':[14,24,1],
@@ -42,7 +42,7 @@ export const COVER_NUMERIC_LIMITS={
   'tokens.shape.badgeRadiusPx':[0,16,1],
 };
 
-export const SOCIAL_DENSITY_THRESHOLDS={
+const SOCIAL_DENSITY_THRESHOLDS={
   'tokens.typography.bodyPx':12,
   'tokens.typography.h1Px':32,
   'tokens.typography.h2Px':16,

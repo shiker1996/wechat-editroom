@@ -110,7 +110,7 @@ export function responsesToolDefinitions(tools = []) {
 
 // 调用方使用协议无关的 { type:'function', name }；Responses API 不使用
 // Chat Completions 风格的 function 包装。auto/required 和内置工具选择保持原样。
-export function normalizeResponsesToolChoice(toolChoice) {
+function normalizeResponsesToolChoice(toolChoice) {
   if (!toolChoice || typeof toolChoice === 'string') return toolChoice || null;
   if (toolChoice.type !== 'function') return toolChoice;
   const name = String(toolChoice.name || toolChoice.function?.name || '').trim();
@@ -118,7 +118,7 @@ export function normalizeResponsesToolChoice(toolChoice) {
   return { type: 'function', name };
 }
 
-export function responsesReasoningPayload(thinking, provider) {
+function responsesReasoningPayload(thinking, provider) {
   if (thinking === false) {
     // DeepSeek Responses 在省略 reasoning 时默认开启思考；必须显式传 effort:none。
     if (provider.responsesReasoningToggle || provider.protocol === 'responses') return { reasoning: { effort: 'none' } };
@@ -181,7 +181,7 @@ function normalizeResponsesUsage(usage = {}) {
   };
 }
 
-export function normalizeResponsesToolCalls(data) {
+function normalizeResponsesToolCalls(data) {
   return outputItems(data).flatMap((item, index) => {
     if (item?.type === 'web_search_call') {
       return [{

@@ -5,8 +5,8 @@ import { inspectRepositoryViaRegistry } from '../../../platform/integrations/rep
 import { collectDetails, radarEnrichOptions, sourceKind } from './radar-detail.mjs';
 import { readRadarCanonicalMap, radarCatalogId } from './radar-lineage.mjs';
 
-export const RADAR_EVIDENCE_VERSION = 'radar-evidence-v1';
-export const RADAR_EVIDENCE_DEFAULTS = Object.freeze({
+const RADAR_EVIDENCE_VERSION = 'radar-evidence-v1';
+const RADAR_EVIDENCE_DEFAULTS = Object.freeze({
   enabled: false,
   autoEventLimit: 12,
   perEventFetchLimit: 2,
@@ -49,7 +49,7 @@ export function repositoryFromUrl(value) {
   return { owner, name, repository: `${owner}/${name}`, sourceUrl: `https://github.com/${owner}/${name}` };
 }
 
-export function evidenceSourceTypeForUrl(value) {
+function evidenceSourceTypeForUrl(value) {
   if (repositoryFromUrl(value)) return 'repository';
   try {
     const url = new URL(String(value || ''));
@@ -58,7 +58,7 @@ export function evidenceSourceTypeForUrl(value) {
   return sourceKind({ url: value, title: '' }) || 'web';
 }
 
-export function evidenceInputDigest(event, canonicalId = '') {
+function evidenceInputDigest(event, canonicalId = '') {
   return sha256(JSON.stringify({
     version: RADAR_EVIDENCE_VERSION,
     canonicalId: String(canonicalId || ''),
@@ -121,7 +121,7 @@ function repositoryMetaFromRepository(repository) {
   };
 }
 
-export function buildRadarEvidenceSnapshot({
+function buildRadarEvidenceSnapshot({
   eventId = '', canonicalId = '', title = '', items = [], details = [], repositories = [], errors = [], now = Date.now(),
 } = {}) {
   const normalizedDetails = details.map((detail) => ({

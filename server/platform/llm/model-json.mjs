@@ -4,7 +4,7 @@ export { stripJsonFence } from './model-json-repair.mjs';
 
 export const MODEL_JSON_ERROR_CODES=Object.freeze({TRUNCATED:'MODEL_JSON_TRUNCATED',INVALID:'MODEL_JSON_INVALID',REPAIR_FAILED:'MODEL_JSON_REPAIR_FAILED'});
 
-export class ModelJsonError extends Error{constructor(code,message,{cause,raw=''}={}){super(message,{cause});this.name='ModelJsonError';this.code=code;this.raw=raw;}}
+class ModelJsonError extends Error{constructor(code,message,{cause,raw=''}={}){super(message,{cause});this.name='ModelJsonError';this.code=code;this.raw=raw;}}
 
 export function parseJsonText(value){return JSON.parse(stripJsonFence(value));}
 

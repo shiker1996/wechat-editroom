@@ -7,8 +7,7 @@ import { candidateMode, cardBlockEditorHtml, cardBlockTypeOptions, isStructuredC
 import { createSocialDeliveryView } from "../core/social-delivery-view.js";
 
 let selectedId = null;
-let delivery=null;let deliveryIndex=0;let proofTab='copy';
-const socialDeliveryView=createSocialDeliveryView({root:document.getElementById('social-delivery'),toast});
+let delivery=null;const socialDeliveryView=createSocialDeliveryView({root:document.getElementById('social-delivery'),toast});
 let currentRepositoryLinks=[];
 let selectedContentType='repository';
 let selectedChannelMode='wechat';
@@ -476,56 +475,11 @@ async function runStoryboard(){
 
 // 布局审计失败时定位到对应故事板页：解析「P\d+」页码，展开该页编辑器并滚动高亮，
 // 让用户直接在「02 卡片故事板」中修改，而不是只看到一段报错文案。
-function locateStoryboardPages(error) {
-  const pages = [...String(error || '').matchAll(/P(\d+)/g)].map((match) => Number(match[1]));
-  if (!pages.length) return;
-  const container = document.getElementById('card-plan-preview');
-  if (!container) return;
-  const articles = pages.map((number) => container.querySelector(`[data-card-page="${number}"]`)).filter(Boolean);
-  if (!articles.length) return;
-  for (const article of articles) {
-    const details = article.querySelector('details.storyboard-page-editor');
-    if (details) details.open = true;
-    article.classList.add('layout-failed-page');
-    const summary = article.querySelector('details.storyboard-page-editor summary');
-    if (summary && !summary.querySelector('.layout-failed-badge')) {
-      const badge = document.createElement('em');
-      badge.className = 'layout-failed-badge';
-      badge.textContent = '布局审计未通过 · 可修改或 AI 重生成本页';
-      summary.appendChild(badge);
-    }
-  }
-  articles[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
 
 // 生成任务按候选追踪，按钮按当前选中候选渲染——页面级单按钮不再被多个候选的任务进度交替覆盖
-const socialJobs = new Map();
-function socialGenerationProgressLabel(progress='') {
-  const text=String(progress||'');
-  const planner=text.match(/内容计划调整第\s*(\d+)\s*(?:次尝试|轮)/);
-  if(planner)return `调整内容计划（第${planner[1]}次）…`;
-  if(/逐页生成高清 PNG/.test(text))return '生成卡片图片…';
-  if(/浏览器布局审计/.test(text))return '检查卡片布局…';
-  if(/生成配套文案/.test(text))return '生成配套文案…';
-  if(/布局契约组装/.test(text))return '组装卡片页面…';
-  if(/读取|事实基座/.test(text))return '读取项目事实…';
-  if(/封面标题/.test(text))return '处理封面标题…';
-  if(/文字修复|AI 改写/.test(text))return '优化页面文字…';
-  return '正在生成图文…';
-}
 function syncGenerateButton() {
   const generate=document.getElementById('generate-social-card');
   if(generate)generate.hidden=true;
-}
-async function watchSocialJob(jobId, candidateId) {
-  while (true) { await new Promise((resolve) => setTimeout(resolve, 2000)); const job = await request(`/api/jobs/${jobId}`);
-    socialJobs.set(Number(candidateId), { status: job.status, progress: job.progress || '', error: job.error || '' });
-    syncGenerateButton();
-    const active = job.status === 'running' || job.status === 'queued'; if (active) continue;
-    // 完成/失败提示只对当前选中的候选弹出；其余候选的任务安静落状态，切回时按钮自会反映
-    if (Number(candidateId) === Number(selectedId)) { if (job.status === 'completed') { toast('图文生成完成，已输出 HTML 和逐页 PNG'); await loadDelivery(candidateId); } else { toast(`图文生成失败${job.error ? `：${job.error}` : ''}`); locateStoryboardPages(job.error); } }
-    return;
-  }
 }
 async function watchSocialBeautifyJob(jobId, candidateId) {
   while (true) {

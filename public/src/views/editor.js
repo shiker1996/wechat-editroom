@@ -683,8 +683,6 @@ function selectedDocKind() {
   const el = document.querySelector("input[name=doc-kind]:checked");
   return el?.value || "draft";
 }
-function isDailyDocument() { return document.getElementById("writing-candidate")?.value==="daily"; }
-function storageDocKind() { return isDailyDocument()?`daily-${selectedDocKind()}`:selectedDocKind(); }
 
 function setWritingDeskAvailability(available) {
   const view=document.getElementById("view-editor");

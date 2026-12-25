@@ -41,5 +41,3 @@ export function buildSocialContentFeedbackSnapshot(rows = []) {
   }));
   return buildSocialContentFeedbackDomainSnapshot(hydratedRows);
 }
-
-export { loadSocialContentSources };

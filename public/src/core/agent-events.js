@@ -13,7 +13,7 @@ export function scrollToLatest(element) {
   });
 }
 
-export function ensureAgentToolCard(container,event){
+function ensureAgentToolCard(container,event){
   const id=String(event.requestId||'');
   let card=container.querySelector(`[data-tool-request="${CSS.escape(id)}"]`);
   if(!card){card=document.createElement('details');card.className='agent-tool-card';card.dataset.toolRequest=id;card.innerHTML='<summary><span class="agent-tool-name"></span><span class="agent-tool-status"></span></summary><div class="agent-tool-detail"></div>';container.append(card);}

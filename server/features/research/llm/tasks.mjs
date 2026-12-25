@@ -36,7 +36,7 @@ export function normalizeEventPart(value) {
   return String(value ?? '').toLowerCase().replace(/[\s|｜/\\,，.。;；:：!！?？'‘’"“”「」【】\[\]()（）<>《》]+/g, '').slice(0, 40);
 }
 
-export const ACTION_TYPES = Object.freeze(['发布','开源','融资','收购','裁员','诉讼','合作','获奖','政策','人事','产品更新','研究突破','争议回应','其他']);
+const ACTION_TYPES = Object.freeze(['发布','开源','融资','收购','裁员','诉讼','合作','获奖','政策','人事','产品更新','研究突破','争议回应','其他']);
 
 // actionType 必须是枚举单选；模型输出枚举外值时归一为“其他”，避免 what 维度分组键漂移。
 export function normalizeActionType(value) {

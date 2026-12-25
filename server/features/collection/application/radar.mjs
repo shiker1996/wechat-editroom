@@ -24,9 +24,9 @@ const hn = {id:-1, source_key:'radar:hn', source_type:'hn', label:'Hacker News Â
 const minute = 60000;
 const day = 86400000;
 const heatBucket = 5 * minute;
-export const RADAR_ROLES = Object.freeze(['fact','heat','opinion','mixed']);
+const RADAR_ROLES = Object.freeze(['fact','heat','opinion','mixed']);
 export const RADAR_MODES = Object.freeze(['auto','push','manual','heat']);
-export const RADAR_INTERVALS = Object.freeze([0,5,15,30,60,120,180,240]);
+const RADAR_INTERVALS = Object.freeze([0,5,15,30,60,120,180,240]);
 const GROUPED = new Set(['hot','events','rising','recommend','following']);
 
 const normalizeRole = value => {

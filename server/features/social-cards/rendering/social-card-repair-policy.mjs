@@ -10,7 +10,7 @@ import { inferCardPageRole } from './social-card-role.mjs';
 import { knownSourceRefsFromSocialCardFactIndex, socialCardFactDisplaySpec } from './social-card-fact-index.mjs';
 import { getSocialCardFactRenderCandidates, isSocialCardFactComponentCompatibleWithSlot } from './social-card-content-components.mjs';
 
-export const SOCIAL_CARD_STRUCTURAL_ISSUES = Object.freeze([
+const SOCIAL_CARD_STRUCTURAL_ISSUES = Object.freeze([
   'overflow', 'clipped', 'horizontal_overflow',
   'invalid_page_grid_structure', 'missing_content_stack', 'empty_page_body', 'text_invisible',
 ]);

@@ -6,7 +6,7 @@ import { readActiveSkillConfig, describeActiveSkillConfig, writeVersionedSkillCo
 // 扩展方案阶段 C（§5.1）：无归属入口的技能作为独立消费者参与授权——其"已声明"以 Manifest 声明为准，
 // 适配状态恒为 ready（技能的"适配"就是 Manifest 声明 + allowedTools 过滤）。
 
-export function agentConsumersForSkill(graph,skillId){
+function agentConsumersForSkill(graph,skillId){
   return graph.consumers.filter((consumer)=>consumer.type==='agent'&&(consumer.runtimeSkillIds||[]).includes(skillId));
 }
 
@@ -19,7 +19,7 @@ function authorizationConsumersForSkill(graph,skillId){
   return self?[self]:[];
 }
 
-export function skillWhitelist(root,skillId){
+function skillWhitelist(root,skillId){
   const active=readActiveSkillConfig(root,skillId);
   // null=未配置（全放行）；显式空数组=全部禁止
   return Array.isArray(active?.allowedTools)?[...active.allowedTools]:null;

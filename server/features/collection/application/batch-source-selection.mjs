@@ -1,5 +1,5 @@
 // 批次采集面板暴露稳定入口；每类入口再映射到实际的采集源类型。
-export const BATCH_SOURCE_GROUPS = Object.freeze([
+const BATCH_SOURCE_GROUPS = Object.freeze([
   Object.freeze({ id: 'reddit', label: 'Reddit', sourceTypes: Object.freeze(['reddit']) }),
   Object.freeze({ id: 'paper', label: '论文雷达', sourceTypes: Object.freeze(['paper']) }),
   Object.freeze({ id: 'rsshub', label: 'RSSHub', sourceTypes: Object.freeze(['rsshub', 'twitter', 'direct']) }),

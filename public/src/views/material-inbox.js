@@ -84,10 +84,6 @@ function syncSelectionToolbar() {
   if (count) count.textContent = `已选 ${selected} 条素材`;
 }
 
-function selectedMaterials() {
-  return materials.filter((item) => selectedMaterialIds.has(Number(item.id)));
-}
-
 async function startIndependentWriting(ids) {
   const selected = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   if (!selected.length) { toast("请先选择至少一条素材", "error"); return; }
@@ -104,10 +100,6 @@ async function startCustomSocial(ids) {
   const locked = state.pendingCustomSocialMaterials.find((item) => item.mainline_status === "已锁定" && item.active_brief_id);
   state.pendingCustomSocialBriefId = locked ? Number(locked.active_brief_id) : null;
   await window.go("social-custom");
-}
-
-function selectedSingleMaterial() {
-  return materials.find((item) => selectedMaterialIds.has(Number(item.id)));
 }
 
 /* ---------- 编辑抽屉 ---------- */
