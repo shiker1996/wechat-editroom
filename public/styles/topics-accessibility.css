@@ -558,3 +558,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media (max-width: 820px) {
   #pool-overview .pool-column .candidate-list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
+
+.cal-article .inline-button { font-size: 12px; text-align: left; }
+.cal-date-label { font-size: 13px; }
+.cal-article .inline-button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+.calendar-view-switch { display:flex; gap:8px; margin-bottom:12px; }
+.calendar-view-switch [aria-pressed="true"] { color:var(--blue); border-color:var(--blue); background:var(--blue-soft); }
+.cal-list-day { padding:12px 16px; border:1px solid var(--line); background:var(--surface); }
+.cal-list-day h3 { font-size:16px; margin:0 0 8px; }
+.cal-list-entry { display:flex; align-items:baseline; gap:12px; padding:6px 0; }
+.cal-list-entry span { color:var(--muted); font-size:12px; flex-shrink:0; }
+.cal-list-entry button { text-align:left; }
+
+.cal-content-type { background:var(--surface-danger); color:var(--danger); }
+.cal-social .cal-content-type { background:var(--success-soft); color:var(--success-strong); }

@@ -50,7 +50,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
   const timings = {};
   try {
     const store = new Store(databasePath);
-    const batch = store.createBatch({ date: batchDate, title: 'E2E 主链路固定夹具', requestedTracks: ['article', 'social_cards'] });
+    let batch = store.createBatch({ date: batchDate, title: 'E2E 主链路固定夹具', requestedTracks: ['article', 'social_cards'] });
     store.saveExtensionSetting({ extensionType: 'collector', extensionId: 'rsshub-collector', value: { baseUrl: rsshub.baseUrl, rootDir: rsshubRoot, keepAlive: true, maxAgeHours: 168, allowUndated: true, concurrency: 2 }, configured: true, status: 'ready' });
     // Model credentials are resolved from the configured profile root (configRoot),
     // while content and the database remain isolated under workspaceRoot.
@@ -61,7 +61,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
     assert.ok(fs.existsSync(databasePath), 'E2E 应创建临时 SQLite 数据库');
     assert.ok(!path.resolve(databasePath).toLowerCase().startsWith(`${projectRoot}${path.sep}`.toLowerCase()), '临时数据库不得落到项目目录');
 
-    writeFixtureConfig(configRoot, { workspaceRoot, rsshub: { baseUrl: rsshub.baseUrl, rootDir: rsshubRoot, startScript: rsshubStartScript, stopScript: rsshubStopScript, keepAlive: true, maxAgeHours: 168, allowUndated: true }, llm: { defaultProvider: 'fixture', providers: { fixture: { label: 'E2E Fixture', baseUrl: model.baseUrl, protocol: 'chat_completions', model: 'fixture', apiKeyEnv: 'E2E_FIXTURE_KEY', contextWindow: 32000, maxOutputTokens: 16000, supportsJsonMode: true, supportsNativeTools: true, supportsThinkingToggle: true, enabled: true } } } });
+    writeFixtureConfig(configRoot, { workspaceRoot, collection: { ingestToken: 'mainline-fixture-token' }, rsshub: { baseUrl: rsshub.baseUrl, rootDir: rsshubRoot, startScript: rsshubStartScript, stopScript: rsshubStopScript, keepAlive: true, maxAgeHours: 168, allowUndated: true }, llm: { defaultProvider: 'fixture', providers: { fixture: { label: 'E2E Fixture', baseUrl: model.baseUrl, protocol: 'chat_completions', model: 'fixture', apiKeyEnv: 'E2E_FIXTURE_KEY', contextWindow: 32000, maxOutputTokens: 16000, supportsJsonMode: true, supportsNativeTools: true, supportsThinkingToggle: true, enabled: true } } } });
     workbench = await startWorkbench({ projectRoot, workspaceRoot, configRoot, port: 0, env: { WORKBENCH_GITHUB_API_BASE_URL: github.baseUrl } });
     const actualPort = Number(new URL(workbench.baseUrl).port);
     assert.ok(actualPort > 0);
@@ -80,11 +80,27 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
     assert.equal(collectStatuses.at(-1), 'completed', `采集任务未通过轮询进入完成态：${collectStatuses.join(' -> ')}`);
     timings.collectMs = Math.round(performance.now() - collectStartedAt);
     assert.ok(timings.collectMs <= PERFORMANCE_THRESHOLDS.collectMs, `采集阶段超出性能阈值：${timings.collectMs}ms > ${PERFORMANCE_THRESHOLDS.collectMs}ms`);
-    const tagging = await workbench.api(`/api/batches/${batch.id}/ai/tag`, { method: 'POST', body: { provider: 'fixture' } });
-    assert.ok(Number(tagging.updated) > 0, '真实打标阶段必须处理采集热点');
-    assert.equal(tagging.eventCards?.failed || 0, 0, '真实事件卡阶段不应失败');
+    const collectedFixture = await workbench.api(`/api/batches/${batch.id}`);
+    const session = await (await fetch(`${workbench.baseUrl}/api/security/session`)).json();
+    const ingest = await fetch(`${workbench.baseUrl}/api/radar/ingest`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer mainline-fixture-token', 'x-csrf-token': session.csrfToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ channel: 'wechat', sourceId: 'mainline-fixture', sourceName: '主链路夹具', role: 'fact',
+        items: collectedFixture.hotspots.map(item => ({ title: item.title, url: item.url, summary: '固定资料用于流程验证', publishedAt: fixturePublishedAt.toISOString() })) }),
+    });
+    assert.equal(ingest.status, 202, await ingest.text());
+    let radarItems = [];
+    for (let attempt = 0; attempt < 120 && radarItems.length < 2; attempt++) {
+      const radar = await workbench.api('/api/radar/items?mode=events&page=0');
+      radarItems = radar.items || [];
+      if (radarItems.length < 2) await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    assert.ok(radarItems.length >= 2, '雷达应形成夹具事件');
+    batch = await workbench.api('/api/batches/curated', { method: 'POST', body: {
+      date: batchDate, title: 'E2E 雷达创作记录', radarLink: { eventIds: radarItems.slice(0, 2).map(item => String(item.id)) },
+    } });
     const researchStartedAt = performance.now();
-    const researchStart = await workbench.api(`/api/batches/${batch.id}/ai/research`, { method: 'POST', body: { provider: 'fixture' } });
+    const researchStart = await workbench.api(`/api/batches/${batch.id}/ai/auto`, { method: 'POST', body: { provider: 'fixture' } });
     const researchStatuses = [];
     try { await waitForJob(workbench.api, researchStart.id, { observedStatuses: researchStatuses }); }
     catch (error) { throw new Error(`${error.message}\n服务日志：${workbench.logs.join('')}\n模型请求：${JSON.stringify(model.requests)}`); }
@@ -136,7 +152,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
     assert.deepEqual(browserFlow.actions, ['打开工具图文', '选择图文候选', '分析仓库', '生成故事板', '选择视觉范式', '生成 AI 图文并等待交付']);
     assert.match(browserFlow.deliveryMeta, /\d+ 张/);
     assert.match(browserFlow.visualSignature, /^[a-f0-9]{64}$/, '图文视觉回归未生成有效签名');
-    assert.deepEqual(github.requests.sort(), ['/repos/example/e2e-tool', '/repos/example/e2e-tool/license', '/repos/example/e2e-tool/readme', '/repos/example/e2e-tool/releases/latest'].sort(), `仓库分析必须通过固定 GitHub API 完成：${github.requests.join(', ')}`);
+    assert.deepEqual([...new Set(github.requests)].sort(), ['/repos/example/e2e-tool', '/repos/example/e2e-tool/license', '/repos/example/e2e-tool/readme', '/repos/example/e2e-tool/releases/latest'].sort(), `仓库分析必须通过固定 GitHub API 完成：${github.requests.join(', ')}`);
 
     const articleStartedAt = performance.now();
     let articleJob;

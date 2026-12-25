@@ -64,3 +64,5 @@ description: 使用见字热点雷达完成选题研判、文章简报和成稿�
 - `jianzi_article_generate` 等内部生成工具会调用工作台已配置的模型；外部 Agent 写作后通过 `jianzi_article_document_save` 保存，不需要见字内部模型。
 - 不虚构来源、事实或作者经历；无法核验的内容应保留为待核实问题。
 - 不自动发布到公众号。最终选择和发布由用户完成。
+
+调用内部模型生成工具时，须在用户明确选择工作台模型后传入 `useWorkbenchModel: true`。该调用可能产生模型费用。

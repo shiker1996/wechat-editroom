@@ -75,7 +75,7 @@ test("当前创作记录选择器包含进行中的创作记录与新版每日�
   assert.match(batches,/archived: "已归档"/);
   assert.match(batches,/function recordLifecycle\(batch\)/,"创作管理把每日早报归入已完成");
   assert.match(batches,/batch\.batch_type === "daily"\) return archived \? "archived" : batch\.status === "completed" \? "completed" : "active"/);
-  assert.match(batches,/api\/batches\?limit=100&includeDaily=1/,"创作管理加载含每日早报的全量创作记录");
+  assert.match(batches,/api\/batches\?limit=500&includeDaily=1/,"创作管理加载含每日早报的创作记录");
   assert.match(batches,/const all = \[\.\.\.state\.batches\]\.sort/);
   assert.match(batches,/recordTime\(b\) - recordTime\(a\)/,"创作管理按时间倒序");
   assert.match(batches,/data-daily-record=/,"每日早报行可直接进入每日早报");

@@ -4,6 +4,14 @@ import { escapeHtml, formatDate, openArtifactPreview, toast } from "../core/ui.j
 import { state } from "../core/state.js";
 
 let bound = false;
+let calendarView = "grid";
+function applyCalendarView() {
+  document.querySelector("#view-calendar .calendar-scroll").hidden = calendarView !== "grid";
+  document.getElementById("cal-list").hidden = calendarView !== "list";
+  document.querySelectorAll("[data-cal-view]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.calView === calendarView));
+  });
+}
 // batch_date 是本地日期（YYYY-MM-DD），按本地时区解析；直接 new Date("YYYY-MM-DD") 会被当成 UTC 零点，负时区用户的日历落点会偏前一天
 function parseLocalDate(value) {
   const [y, m, d] = String(value).split("-").map(Number);
@@ -13,6 +21,8 @@ function bindCalendar() {
   if (bound) return;
   bound = true;
   document.addEventListener("click", (event) => {
+    const view = event.target.closest("[data-cal-view]");
+    if (view) { calendarView = view.dataset.calView; applyCalendarView(); }
     if (event.target.closest("[data-cal-month-prev]")) {
       let y = state.calYear, m = state.calMonth;
       if (y) { if (m <= 1) { y--; m = 12; } else { m--; } loadCalendar(y, m).catch((e) => toast(e.message, "error")); }
@@ -79,10 +89,10 @@ async function loadCalendar(y, m) {
         html += `<div class="cal-cell"><div class="cal-date-label">${day}${isToday ? ' <span class="cal-today-dot">●</span>' : ""}</div>`;
         if (items.length) {
           for (const a of items) {
-            const t = (a.title || a.hotspot_title || "").slice(0, 22);
+            const t = a.title || a.hotspot_title || "未命名内容";
             const isSocial = a.content_type === "social_cards";
             const action = isSocial ? `data-cal-social="${a.id}"` : `data-cal-article="${a.id}"`;
-            html += `<div class="cal-article ${isSocial ? "cal-social" : "cal-longform"}" title="${escapeHtml(a.batch_date || a.updated_at || "")} · ${escapeHtml(a.pool_role || "")}"><b class="cal-content-type">${isSocial ? "图文" : "文章"}</b><button type="button" class="inline-button" ${action}>${escapeHtml(t)}</button></div>`;
+            html += `<div class="cal-article ${isSocial ? "cal-social" : "cal-longform"}" title="${escapeHtml(a.batch_date || a.updated_at || "")} · ${escapeHtml(a.pool_role || "")}"><b class="cal-content-type">${isSocial ? "图文" : "文章"}</b><button type="button" class="inline-button" title="${escapeHtml(t)}" ${action}>${escapeHtml(t)}</button></div>`;
           }
         }
         html += "</div>";
@@ -93,6 +103,14 @@ async function loadCalendar(y, m) {
     html += "</div>";
   }
   document.getElementById("cal-grid").innerHTML = html;
+  document.getElementById("cal-list").innerHTML = Object.entries(dayMap)
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([day, items]) => `<section class="cal-list-day"><h3>${escapeHtml(ms)}-${String(day).padStart(2, "0")}</h3>${items.map(item => {
+      const social = item.content_type === "social_cards";
+      const title = item.title || item.hotspot_title || "未命名内容";
+      return `<div class="cal-list-entry"><span>${social ? "图文" : "文章"}</span><button type="button" class="inline-button" ${social ? "data-cal-social" : "data-cal-article"}="${escapeHtml(String(item.id))}">${escapeHtml(title)}</button></div>`;
+    }).join("")}</section>`).join("") || '<p class="empty-state">本月暂无内容</p>';
+  applyCalendarView();
 }
 export default async function loadCalendarView() {
   bindCalendar();

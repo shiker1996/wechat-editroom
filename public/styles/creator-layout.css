@@ -75,3 +75,28 @@ body.rail-collapsed .settings-group-items .nav-utility > span:last-child { displ
   #material-search { grid-column:1/-1; width:100%; }
   .creator-resume-item { align-items:flex-start; }
 }
+
+/* 工作台密集视图 */
+.radar-hero { padding: 16px 20px !important; min-height: 0 !important; }
+.radar-hero-copy h2 { margin: 0 0 4px; font-size: 22px; }
+.radar-hero-copy p { margin: 0; }
+.radar-hero-stats strong { font-size: 24px; }
+.radar-quick-menu { position: relative; }
+.radar-quick-menu summary, .source-create-disclosure > summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+.radar-quick-menu .radar-quick-pick-actions { display: flex; flex-wrap: wrap; margin-top: 8px; }
+.source-register-layout:has(> .source-create-disclosure) { display: flex; flex-direction: column; gap: 12px; }
+.source-create-disclosure > summary { padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.source-create-disclosure[open] > summary { margin-bottom: 12px; }
+.source-create-disclosure .source-compose { position: static; }
+#view-sources .source-remove { width: auto; min-width: 36px; font-size: 12px; padding: 4px; }
+#view-sources .subscription-actions { gap: 8px; }
+
+.batch-date-filter { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
+.batch-date-filter label { display:grid; gap:4px; color:var(--muted); font-size:13px; }
+.batch-date-filter input { min-height:36px; padding:6px 8px; border:1px solid var(--line-strong); border-radius:8px; color:var(--ink); background:var(--surface); }
+.batch-ledger-controls { flex-wrap:wrap; }
+@media (max-width:760px) {
+  .batch-date-filter { width:100%; }
+  .batch-date-filter input { min-height:44px; max-width:100%; }
+  .batch-date-filter button { min-height:44px; }
+}

@@ -46,6 +46,8 @@ export function contentTypeForSocialRoute(candidate = {}) {
     : '';
   const mode = String(candidate.output_mode || trackMode || '');
   if (mode.includes('custom-cards') || candidate.material_type === 'custom' || candidate.material_type === 'morning_brief') return 'custom';
+  if (candidate.material_type === 'repository' || mode.includes('tool-cards')) return 'repository';
+  if (mode.includes('event-cards')) return 'event';
   return isRepositoryCandidate(candidate) ? 'repository' : 'event';
 }
 

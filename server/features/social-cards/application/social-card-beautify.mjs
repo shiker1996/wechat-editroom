@@ -20,6 +20,7 @@ import { auditSocialCardHtmlGroup } from './social-card-visual-audit.mjs';
 import { contentTypeForSocialRoute, socialStoryboardClassForMaterialType } from '../domain/social-routing.mjs';
 import { resolveSocialCardParadigmSelection } from '../../../shared/domain/social-card-visual-paradigms.mjs';
 import { repositoryReadmesMarkdown } from '../domain/repository-facts.mjs';
+import { resolveEventAnalysis, eventGroupsForCandidate, enrichEventAnalysis, readEventAnalysisCache } from '../../research/index.mjs';
 
 
 export const SOCIAL_CARD_BEAUTIFY_HTML = 'ai-beautified.html';
@@ -149,6 +150,52 @@ function factFileForContentType(contentType) {
     : contentType === 'custom'
       ? 'custom-fact-sheet.json'
       : 'event-analysis.json';
+}
+
+// Storyboards can be saved independently of the full rendering pipeline.
+// Materialize the file required by the visual agent from the current fact base.
+export function ensureSocialVisualFactFile({ workdir, contentType, store, workspaceRoot, candidate }) {
+  const filename = factFileForContentType(contentType);
+  const target = path.join(workdir, filename);
+  const existing = readJsonFile(target, null);
+  if (contentType === 'event' && existing?.analysis?.eventSummary && existing?.analysis?.factBase) return filename;
+  let payload;
+  if (contentType === 'event') {
+    const record = resolveEventAnalysis({ store, workspaceRoot, candidate });
+    if (!record?.analysis?.eventSummary || !record.analysis.factBase) {
+      throw new Error('事件事实基座不完整，请先完成事件研判并确认来源后重试');
+    }
+    payload = { schemaVersion: 1, analysis: record.analysis, synthesized: Boolean(record.synthesized) };
+  } else {
+    const record = store.getRepositoryFactSheet(candidate.id);
+    const data = record?.data;
+    if (!data || record.status !== 'ok' || (contentType === 'custom' && data.kind !== 'custom')) {
+      throw new Error(contentType === 'custom'
+        ? '自定义事实基座不存在，请先确认自定义素材'
+        : '仓库事实基座不存在，请先核验仓库');
+    }
+    if (existing) return filename;
+    payload = data;
+  }
+  fs.mkdirSync(workdir, { recursive: true });
+  writeFile(target, JSON.stringify(payload, null, 2));
+  return filename;
+}
+
+async function prepareSocialVisualFacts({ workdir, contentType, store, workspaceRoot, candidate, gateway, provider, onProgress }) {
+  if (contentType !== 'event') return ensureSocialVisualFactFile({ workdir, contentType, store, workspaceRoot, candidate });
+  const baseRecord = resolveEventAnalysis({ store, workspaceRoot, candidate });
+  const groups = eventGroupsForCandidate({ store, workspaceRoot, candidate, contentLimit: 9000 });
+  if (!baseRecord?.analysis || !groups.length) throw new Error('事件来源分组缺失，请补充可用来源后重新生成故事板');
+  const cachePath = path.join(workdir, 'event-analysis.json');
+  if (!readEventAnalysisCache(cachePath, groups)) {
+    const skillBundle = loadSkillBundle({ workspaceRoot, skillName: 'event-research-analyzer' });
+    if (skillBundle.fallback) throw new Error('事件深度分析技能缺失');
+    const result = await enrichEventAnalysis({ gateway, store, batchId: candidate.batch_id,
+      candidateId: candidate.id, provider, baseRecord, groups, skillBundle, cachePath, onProgress });
+    if (!result?.enriched) throw new Error('事件深度分析未完成，请检查来源后重试');
+  }
+  return 'event-analysis.json';
 }
 
 function canonicalAiVisualWorkspaceFiles(factFile) {
@@ -641,6 +688,7 @@ export async function runSocialCardCopyOnly({ gateway, store, batchId, candidate
   try { editorialPages = JSON.parse(editorial.card_plan_json || '[]'); } catch {}
   if (!Array.isArray(editorialPages) || !editorialPages.length) throw new Error('图文故事板为空');
   const factFile = factFileForContentType(context.contentType);
+  await prepareSocialVisualFacts({ workdir, contentType: context.contentType, store, workspaceRoot, candidate, gateway, provider, onProgress });
   const factDocument = readJsonFile(path.join(workdir, factFile), null);
   if (!factDocument) throw new Error(`图文配套文案缺少事实文件：${factFile}`);
   const factData = context.contentType === 'event' ? (factDocument.analysis || factDocument) : (factDocument.data || factDocument);
@@ -730,7 +778,7 @@ export async function runSocialCardBeautify({ gateway, store, batchId, candidate
   // 文件型 Agent 读取，不依赖程序化图文 Pipeline 预先生成 card-plan.json。
   writeFile(path.join(workdir, 'card-plan.json'), JSON.stringify(sourcePlan, null, 2));
 
-  if (!fs.existsSync(path.join(workdir, factFile))) throw new Error(`AI 视觉生成缺少原始事实文件：${factFile}`);
+  await prepareSocialVisualFacts({ workdir, contentType: context.contentType, store, workspaceRoot, candidate, gateway, provider, onProgress });
   const aiVisualPlanPath = path.join(workdir, 'ai-visual-card-plan.json');
   const aiVisualPlan = buildAiVisualCardPlan(sourcePlan);
   const rawFacts = fs.readFileSync(path.join(workdir,factFile),'utf8');

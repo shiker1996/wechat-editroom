@@ -9,7 +9,7 @@ const materialInbox=fs.readFileSync(new URL('../public/src/views/material-inbox.
 const index=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 
 test('内容日历标题按钮可收缩并在自身显示省略号',()=>{
-  assert.match(calendar,/class="inline-button" \$\{action\}>\$\{escapeHtml\(t\)\}<\/button>/);
+  assert.match(calendar,/class="inline-button" title="\$\{escapeHtml\(t\)\}" \$\{action\}>\$\{escapeHtml\(t\)\}<\/button>/);
   assert.match(styles,/\.wechat-weekly-head span:not\(:first-child\),\.wechat-week-row span:not\(:first-child\)\{[^}]*text-align:right/);
   assert.match(calendar,/openArtifactPreview\("\/api\/documents\/" \+ calArticle\.dataset\.calArticle \+ "\/content", \{\s*originalUrl:/);
   assert.match(styles,/\.cal-article \{[^}]*display:flex[^}]*overflow:hidden/);

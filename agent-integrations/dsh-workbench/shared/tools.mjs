@@ -448,6 +448,10 @@ function queryPath(pathname, fields) {
 }
 
 export async function executeJianziTool(client, name, input = {}, context = {}) {
+  if (['jianzi_article_generate', 'jianzi_article_typeset', 'jianzi_cover_generate'].includes(name)
+    && input.useWorkbenchModel !== true) {
+    throw Object.assign(new Error('此工具会调用工作台模型并可能产生费用。仅在用户明确选择工作台生成时传入 useWorkbenchModel: true。'), { code: 'WORKBENCH_MODEL_INTENT_REQUIRED' });
+  }
   const batch = encodeURIComponent(String(input.batchId || ''));
   const candidate = encodeURIComponent(String(input.candidateId || ''));
   const projectRoot = path.resolve(String(context.projectRoot || DEFAULT_PROJECT_ROOT));
@@ -822,6 +826,12 @@ export async function executeJianziTool(client, name, input = {}, context = {}) 
     }
     default: throw Object.assign(new Error(`未知的 jianzi 工具：${name}`), { code: 'UNKNOWN_TOOL' });
   }
+}
+
+for (const tool of JIANZI_TOOLS) {
+  if (!['jianzi_article_generate', 'jianzi_article_typeset', 'jianzi_cover_generate'].includes(tool.name)) continue;
+  tool.inputSchema.properties.useWorkbenchModel = { type: 'boolean', enum: [true], description: '仅在用户明确选择调用工作台模型时设为 true。' };
+  tool.inputSchema.required = [...(tool.inputSchema.required || []), 'useWorkbenchModel'];
 }
 
 export function findJianziTool(name) { return JIANZI_TOOLS.find((tool) => tool.name === name); }

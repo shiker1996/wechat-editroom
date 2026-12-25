@@ -19,9 +19,9 @@ const formatScore = (value) => {
 const RECOMMENDATION = { recommend: "建议入池", conditional: "补充材料后可入池", hold: "建议暂缓" };
 
 const DIRECTIONS = [
-  { key: "article", requested: ["article"], label: "文章", pool: "文章池" },
-  { key: "social_cards", requested: ["social_cards", "tool_cards"], label: "图文", pool: "图文池" },
-  { key: "micro_post", requested: ["micro_post"], label: "贴文", pool: "贴文编辑" },
+  { key: "article", label: "文章", pool: "文章池" },
+  { key: "social_cards", label: "图文", pool: "图文池" },
+  { key: "micro_post", label: "贴文", pool: "贴文编辑" },
 ];
 const ROUTE_TARGETS = { article: "overview", social_cards: "overview/social", micro_post: "micro-editor" };
 const ENTER_LABELS = { article: "进入文章池 →", social_cards: "进入图文池 →", micro_post: "进入贴文编辑 →" };
@@ -64,12 +64,13 @@ function routeLabelFor(key, rows) {
 }
 
 function laneHtml(analysis, candidates, direction) {
-  const { key, requested: requestedKeys, label, pool } = direction;
+  const { key, label, pool } = direction;
   const score = directionScore(analysis, key);
   const rows = Array.isArray(candidates[key]) ? candidates[key] : null;
-  const requestedTracks = Array.isArray(analysis.requestedTracks) ? analysis.requestedTracks : [];
-  const requested = requestedTracks.some((track) => requestedKeys.includes(track));
-  const routed = Boolean(rows?.length) || requested;
+  // analysis.requestedTracks is the preselection made when the breaking batch
+  // was created, not a record of a confirmed route. Only an actual candidate
+  // row proves the direction was written to its pool.
+  const routed = Boolean(rows?.length);
   const hasScore = score?.finalScore != null && Number.isFinite(Number(score.finalScore));
   const recommendation = RECOMMENDATION[score?.recommendation] || "待评估";
   const brief = directionNode(analysis, key);
@@ -93,8 +94,6 @@ function laneHtml(analysis, candidates, direction) {
     const firstTitle = shortFlowText(titles[0] || "", 52);
     const extra = rows.length > 1 ? ` 等 ${rows.length} 条` : "";
     resultNode = `<button type="button" class="research-flow-node is-selected research-flow-node-link" data-go="${ROUTE_TARGETS[key]}" title="进入${escapeFlowHtml(pool)}"><span class="research-flow-node-label">入池结果 · 点击进入${escapeFlowHtml(pool)}</span><b>已入池 · ${rows.length} 条候选</b><small title="${escapeFlowHtml(titles.join("；"))}">${escapeFlowHtml(firstTitle + extra)}</small></button>`;
-  } else if (routed) {
-    resultNode = '<div class="research-flow-node is-pending"><span class="research-flow-node-label">入池结果</span><b>候选尚未写入</b><small>分流已确认，待生成或刷新</small></div>';
   } else {
     const reason = key === "micro_post" && !hasScore
       ? "缺少贴文评分，暂缓入池"
@@ -117,31 +116,24 @@ function laneHtml(analysis, candidates, direction) {
 // card owns its entry link; otherwise the card owns the route checkbox so the
 // decision sits next to the score and judgment it refers to.
 export function renderBreakingCardActionHtml({ track, rows, analysis = {}, canBreakingTool = false } = {}) {
-  const requested = Array.isArray(analysis.requestedTracks) ? analysis.requestedTracks : [];
   const micro = analysis.micro || {};
   const microBlocked = micro.finalScore == null || !Number.isFinite(Number(micro.finalScore));
   const microReview = !microBlocked && micro.recommendation === "hold";
   const option = (value, title, detail, attrs = "") => `<label class="breaking-route-option"><input type="checkbox" name="breakingRoute" value="${value}" ${attrs}><span class="breaking-route-copy"><b>${escapeFlowHtml(title)}</b><small>${escapeFlowHtml(detail)}</small></span></label>`;
-  const pending = (title, detail) => `<div class="breaking-pool-result"><span class="breaking-pool-state is-in">${escapeFlowHtml(title)}</span><small class="breaking-pool-note">${escapeFlowHtml(detail)}</small></div>`;
   if (rows === null) return '<span class="breaking-pool-state is-error">候选读取失败，请刷新重试</span>';
   if (Array.isArray(rows) && rows.length) {
     const titles = rows.slice(0, 3).map((row) => row.event_conclusion || row.hotspot_title || row.candidate_id || "未命名候选");
     return `<div class="breaking-pool-result"><span class="breaking-pool-state is-in">已入池 · ${rows.length} 个候选</span>${titles.length ? `<ul class="breaking-candidate-titles">${titles.map((title) => `<li>${escapeFlowHtml(title)}</li>`).join("")}</ul>` : ""}<button type="button" class="outline-button breaking-enter-button" data-go="${ROUTE_TARGETS[track]}">${ENTER_LABELS[track]}</button></div>`;
   }
   if (track === "article") {
-    if (requested.includes("article")) return pending("已确认分流 · 文章", "候选待生成或尚未写入，可稍后刷新查看。");
     return `<div class="breaking-card-route"><div class="breaking-route-inline-options">${option("article", "纳入文章分流", analysis.article?.recommendation === "hold" ? "建议暂缓 · 可手动确认" : "写入文章池后生成候选")}</div></div>`;
   }
   if (track === "social_cards") {
-    if (requested.includes("tool_cards") || requested.includes("social_cards")) {
-      return pending(`已确认分流 · ${requested.includes("tool_cards") ? "工具图文" : "社交图文"}`, "候选待生成或尚未写入，可稍后刷新查看。");
-    }
     if (canBreakingTool) {
       return `<div class="breaking-card-route"><span class="breaking-route-inline-label">纳入图文分流</span><div class="breaking-route-inline-options">${option("tool_cards", "工具图文", "写入图文池")}${option("social_cards", "社交图文", "写入图文池")}</div></div>`;
     }
     return `<div class="breaking-card-route"><div class="breaking-route-inline-options">${option("social_cards", "纳入图文分流", "作为事件图文写入图文池")}</div></div>`;
   }
-  if (requested.includes("micro_post")) return pending("已确认分流 · 贴文", "候选待生成或尚未写入，可稍后刷新查看。");
   if (microBlocked) {
     return `<div class="breaking-card-route"><div class="breaking-route-inline-options"><label class="breaking-route-option is-disabled"><input type="checkbox" name="breakingRoute" value="micro_post" disabled><span class="breaking-route-copy"><b>贴文</b><small>暂缓入池 · 缺少贴文评分</small></span></label></div></div>`;
   }

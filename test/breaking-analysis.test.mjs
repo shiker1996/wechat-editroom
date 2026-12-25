@@ -125,8 +125,43 @@ test('突发记录总览沿用创作记录的选题结果卡，并展示入池�
   assert.match(microReview,/value="micro_post".*data-needs-review/);
   const microBlocked=renderBreakingCardActionHtml({track:'micro_post',rows:[],analysis:{...analysis,micro:{angle:'贴文角度',finalScore:null}},canBreakingTool:false});
   assert.match(microBlocked,/value="micro_post" disabled/);
-  const pending=renderBreakingCardActionHtml({track:'article',rows:[],analysis:{...analysis,requestedTracks:['article']},canBreakingTool:false});
-  assert.match(pending,/已确认分流 · 文章/);
+  const preselected=renderBreakingCardActionHtml({track:'article',rows:[],analysis:{...analysis,requestedTracks:['article']},canBreakingTool:false});
+  assert.match(preselected,/name="breakingRoute" value="article"/);
+  assert.doesNotMatch(preselected,/已确认分流/, '建批预选不是分流确认，空池仍需保留勾选入口');
+});
+
+test('建批预选方向不等于已确认分流，空池仍可勾选并确认写入',()=>{
+  const {root,store}=createStore();
+  try{
+    const batch=store.createBreakingBatch({date:'2026-12-25',title:'预选图文专题',urls:['https://example.com/a'],requestedTracks:['social_cards']});
+    store.saveBreakingAnalysis(batch.id,{
+      eventTitle:'预选图文专题',requestedTracks:['social_cards'],
+      sourceAudit:{issues:[],neededMaterials:[]},
+      article:{finalScore:32,baseScore:40,penalty:8,dimensions:{},angle:'文章角度',thesis:'文章命题',risks:[]},
+      social:{finalScore:22,baseScore:30,penalty:8,dimensions:{informationDensity:14,visualNarrative:10},penalties:{},recommendation:'hold',recommendedPages:6,recommendedFormat:'事件拆解'},
+      micro:{finalScore:58.9,recommendation:'hold',angle:'贴文角度',dimensions:{evidence:60},risks:[]},
+    });
+    const {analysis}=store.getBreakingAnalysis(batch.id);
+    const empty={article:[],social_cards:[],micro_post:[]};
+    const pendingCard=renderBreakingCardActionHtml({track:'social_cards',rows:[],analysis,canBreakingTool:false});
+    assert.match(pendingCard,/name="breakingRoute" value="social_cards"/);
+    assert.doesNotMatch(pendingCard,/已确认分流/);
+    const pendingFlow=renderBreakingFlowHtml({analysis,candidates:empty});
+    assert.match(pendingFlow,/<b>0<\/b> 条候选/);
+    assert.match(pendingFlow,/尚未入池/);
+    assert.doesNotMatch(pendingFlow,/已确认分流/);
+
+    routeBreakingAnalysis({store,batchId:batch.id,tracks:['social_cards']});
+    const rows=store.listCandidateSummaries(batch.id,'social_cards');
+    assert.equal(rows.length,1);
+    const pooledCard=renderBreakingCardActionHtml({track:'social_cards',rows,analysis,canBreakingTool:false});
+    assert.match(pooledCard,/已入池 · 1 个候选/);
+    assert.doesNotMatch(pooledCard,/name="breakingRoute"/);
+    const pooledFlow=renderBreakingFlowHtml({analysis,candidates:{...empty,social_cards:rows}});
+    assert.match(pooledFlow,/<b>1<\/b> 条候选/);
+    assert.match(pooledFlow,/已确认分流/);
+    assert.match(pooledFlow,/已入池 · 1 条候选/);
+  }finally{store.close();fs.rmSync(root,{recursive:true,force:true});}
 });
 
 test('突发记录展开区结构化展示事实核验、专题素材与导入说明',()=>{

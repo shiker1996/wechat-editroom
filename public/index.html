@@ -616,6 +616,11 @@
 
       <div class="batch-ledger-controls">
         <label class="search-field"><span>⌕</span><input id="batch-search" type="search" placeholder="搜索记录标题或值班备注"></label>
+        <div class="batch-date-filter">
+          <label>开始日期 <input type="date" id="batch-date-from"></label>
+          <label>结束日期 <input type="date" id="batch-date-to"></label>
+          <button type="button" class="ghost-button" id="batch-date-clear">清除日期</button>
+        </div>
         <div class="scope-tabs workspace-tablist" id="batch-lifecycle-filter" role="tablist" aria-label="记录状态筛选">
           <button type="button" class="active" data-batch-filter="all" role="tab" aria-selected="true">全部</button>
           <button type="button" data-batch-filter="active" role="tab" aria-selected="false">进行中</button>
@@ -872,7 +877,7 @@
 
       <div class="source-register-summary" id="subscription-summary"></div>
       <div class="source-health-dots" id="subscription-health"></div>
-      <div class="source-register-layout">
+      <div class="source-register-layout"><details class="source-create-disclosure"><summary>＋ 新增采集源</summary>
         <form class="source-compose" id="subscription-form">
           <div class="compose-stamp">ADD<br>SOURCE</div>
           <span class="kicker">NEW SUBSCRIPTION</span>
@@ -908,7 +913,7 @@
           </div>
           <output id="subscription-test-result" class="subscription-test-result">尚未测试。直连 RSS 不调用大模型，也不产生模型费用。</output>
         </form>
-        <section class="source-ledger-panel">
+        </details><section class="source-ledger-panel">
           <div class="source-ledger-head">
             <div><span class="kicker">ACTIVE INTELLIGENCE DESK</span><h3>采集源列表</h3><p>统一管理订阅启停、雷达采集模式和来源角色。自动模式按来源产出调整采集间隔。</p><button type="button" class="text-button" data-source-settings-reload>刷新雷达状态</button><div id="radar-source-load-status" class="source-radar-load-status" hidden><span></span></div></div>
           </div>
@@ -934,7 +939,12 @@
         <span class="muted" id="cal-count"></span>
         <button class="ghost-button" id="cal-today-btn">今天</button>
       </div>
+      <div class="calendar-view-switch" role="group" aria-label="日历展示方式">
+        <button type="button" class="ghost-button" data-cal-view="grid" aria-pressed="true">月历</button>
+        <button type="button" class="ghost-button" data-cal-view="list" aria-pressed="false">列表</button>
+      </div>
       <div class="calendar-scroll"><div class="calendar-grid" id="cal-grid"></div></div>
+      <div id="cal-list" hidden></div>
     </section>
     <section class="view" id="view-logs">
 

@@ -73,6 +73,11 @@ function renderBatchRow(batch) {
 
 function renderBatchList() {
   const query = $("#batch-search")?.value.trim().toLocaleLowerCase("zh-CN") || "";
+  const from = $("#batch-date-from")?.value || "";
+  const to = $("#batch-date-to")?.value || "";
+  const validRange = !from || !to || from <= to;
+  const clear = $("#batch-date-clear");
+  if (clear) clear.disabled = !from && !to;
   const all = [...state.batches].sort((a, b) =>
     recordTime(b) - recordTime(a) ||
     String(b.batch_date || "").localeCompare(String(a.batch_date || "")) ||
@@ -82,11 +87,12 @@ function renderBatchList() {
     const matchesStatus = lifecycleFilter === "all" || lifecycle === lifecycleFilter;
     const kind = batch.batch_type === "daily" ? "每日早报" : "创作记录";
     const haystack = `${recordTitle(batch)} ${batch.note || ""} ${batch.user_creative_intent || ""} ${batch.selection_context || ""} ${batch.batch_date || ""} ${kind}`.toLocaleLowerCase("zh-CN");
-    return matchesStatus && (!query || haystack.includes(query));
+    const date = String(batch.batch_date || "").slice(0, 10);
+    return validRange && matchesStatus && (!from || date >= from) && (!to || date <= to) && (!query || haystack.includes(query));
   });
   $("#batch-list").innerHTML = filtered.length
     ? filtered.map(renderBatchRow).join("")
-    : `<div class="empty-state">没有符合条件的创作记录。</div>`;
+    : `<div class="empty-state">${validRange ? "没有符合条件的创作记录。" : "开始日期应早于或等于结束日期。"}</div>`;
   const count = $("#batch-result-count");
   if (count) count.textContent = `${filtered.length} / ${all.length} 条创作记录`;
 }
@@ -161,6 +167,22 @@ async function deleteLedgerBatch(batchId, button) {
 }
 
 function bindBatchFilters() {
+  for (const id of ["#batch-date-from", "#batch-date-to"]) {
+    const field = $(id);
+    if (field && !field.dataset.bound) {
+      field.dataset.bound = "true";
+      field.addEventListener("change", renderBatchList);
+    }
+  }
+  const clear = $("#batch-date-clear");
+  if (clear && !clear.dataset.bound) {
+    clear.dataset.bound = "true";
+    clear.addEventListener("click", () => {
+      $("#batch-date-from").value = "";
+      $("#batch-date-to").value = "";
+      renderBatchList();
+    });
+  }
   const search = $("#batch-search");
   if (search && !search.dataset.bound) {
     search.dataset.bound = "true";
@@ -201,7 +223,7 @@ function bindBatchActions() {
 }
 
 export default async function loadBatches() {
-  state.batches = await request("/api/batches?limit=100&includeDaily=1");
+  state.batches = await request("/api/batches?limit=500&includeDaily=1");
   bindBatchFilters();
   bindBatchActions();
   renderBatchList();
