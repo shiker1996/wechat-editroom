@@ -3,6 +3,8 @@ import { loadTopicPool, setActivePoolTrack, statusLabel } from "./topics.js";
 
 let sequence = 0;
 let selectedTrack = "article";
+// 空选题池默认折叠；用户手动展开后，同一轮查看中刷新数据仍保留其展开状态。
+const userExpandedEmptyPools = new Set();
 
 function hashTrack() {
   return location.hash === "#overview/micro" ? "micro_post" : ["#overview/social", "#overview/social_cards"].includes(location.hash) ? "social_cards" : "article";
@@ -42,7 +44,35 @@ function updateSummary(track, rows) {
   const summary = document.querySelector(`#pool-overview [data-pool-summary="${track}"]`);
   if (summary) summary.textContent = data.note;
   const panel = document.getElementById(`pool-panel-${track}`);
-  if (panel) panel.dataset.poolLoad = rows === null ? "error" : rows.length ? "ready" : "empty";
+  if (!panel) return;
+  const empty = rows !== null && rows.length === 0;
+  panel.dataset.poolLoad = rows === null ? "error" : rows.length ? "ready" : "empty";
+  const toggle = panel.querySelector("[data-pool-toggle]");
+  if (toggle) toggle.hidden = !empty;
+  const note = panel.querySelector("[data-pool-collapsed-note]");
+  if (note) note.textContent = empty ? (track === "micro_post" ? "暂无贴文候选" : track === "article" ? "暂无文章候选" : "暂无图文候选") : "";
+  if (!empty) userExpandedEmptyPools.delete(track);
+  setPoolCollapsed(track, empty && !userExpandedEmptyPools.has(track));
+}
+
+function setPoolCollapsed(track, collapsed) {
+  const panel = document.getElementById(`pool-panel-${track}`);
+  if (!panel) return;
+  panel.dataset.poolCollapsed = collapsed ? "true" : "false";
+  const toggle = panel.querySelector("[data-pool-toggle]");
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.textContent = collapsed ? "展开" : "收起";
+  }
+}
+
+function togglePool(track) {
+  const panel = document.getElementById(`pool-panel-${track}`);
+  if (!panel) return;
+  const collapsed = panel.dataset.poolCollapsed === "true";
+  if (collapsed) userExpandedEmptyPools.add(track);
+  else userExpandedEmptyPools.delete(track);
+  setPoolCollapsed(track, !collapsed);
 }
 
 function selectPool(track) {
@@ -55,42 +85,58 @@ function selectPool(track) {
   root.querySelectorAll("[data-pool-panel]").forEach(panel => {
     panel.classList.toggle("is-pool-target", selectedTrack !== "article" && panel.dataset.poolPanel === selectedTrack);
   });
-  if (selectedTrack !== "article" && window.matchMedia("(max-width: 1199px)").matches) {
+  // 上中下排列后，深链目标在桌面端也可能在首屏下方，始终滚动定位到目标池。
+  if (selectedTrack !== "article") {
     requestAnimationFrame(() => document.getElementById(`pool-panel-${selectedTrack}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 }
 
 function poolShell() {
   return `<div class="pool-toolbar">
-    <span class="pool-toolbar-note"><b>三池同屏</b> 文章、图文、贴文各自独立评审，移出本池不会删除其他池候选。</span>
+    <span class="pool-toolbar-note"><b>三池同屏</b> 文章、图文、贴文按上中下排列，各自独立评审；没有候选的选题池会自动折叠，可点「展开」查看，移出本池不会删除其他池候选。</span>
     <button type="button" class="ghost-button pool-refresh" data-pool-refresh>刷新选题</button>
   </div>
   <div class="pool-grid">
     <section class="candidate-board pool-board pool-column pool-column-article" id="pool-panel-article" aria-labelledby="pool-heading-article" data-pool-panel="article">
-      <div class="workspace-head pool-column-head"><div><span class="kicker">01 / ARTICLE SHORTLIST</span><h3 id="pool-heading-article">文章选题池</h3></div><span class="panel-count" id="candidate-count">0 条</span></div>
-      <p class="pool-column-summary" data-pool-summary="article">正在读取文章候选…</p>
-      <p class="topic-pool-hint">独立评审；移出仅影响文章池。补候选可从下方「AI 预选意见」加入，或从热点雷达／创作管理重新研判。</p>
-      <div id="candidate-list" class="candidate-list"><div class="empty-state">正在读取文章候选…</div></div>
-      <div class="ranking-panel" id="ranking-panel" hidden>
-        <div class="workspace-head"><div><span class="kicker">AI PRESELECT</span><h3>AI 预选意见</h3></div><button class="ghost-button" id="toggle-ranking">展开</button></div>
-        <div id="ranking-list" class="ranking-list"></div>
+      <div class="workspace-head pool-column-head">
+        <div><span class="kicker">01 / ARTICLE SHORTLIST</span><h3 id="pool-heading-article">文章选题池</h3></div>
+        <div class="pool-column-head-tools"><span class="pool-collapsed-note" data-pool-collapsed-note></span><span class="panel-count" id="candidate-count">0 条</span><button type="button" class="ghost-button pool-collapse-toggle" data-pool-toggle="article" aria-expanded="true" aria-controls="pool-body-article" hidden>收起</button></div>
+      </div>
+      <div class="pool-column-body" id="pool-body-article">
+        <p class="pool-column-summary" data-pool-summary="article">正在读取文章候选…</p>
+        <p class="topic-pool-hint">独立评审；移出仅影响文章池。补候选可从下方「AI 预选意见」加入，或从热点雷达／创作管理重新研判。</p>
+        <div id="candidate-list" class="candidate-list"><div class="empty-state">正在读取文章候选…</div></div>
+        <div class="ranking-panel" id="ranking-panel" hidden>
+          <div class="workspace-head"><div><span class="kicker">AI PRESELECT</span><h3>AI 预选意见</h3></div><button class="ghost-button" id="toggle-ranking">展开</button></div>
+          <div id="ranking-list" class="ranking-list"></div>
+        </div>
       </div>
     </section>
     <section class="candidate-board pool-board pool-column pool-column-social" id="pool-panel-social_cards" aria-labelledby="pool-heading-social_cards" data-pool-panel="social_cards">
-      <div class="workspace-head pool-column-head"><div><span class="kicker">02 / SOCIAL SHORTLIST</span><h3 id="pool-heading-social_cards">图文选题池</h3></div><span class="panel-count" id="social-candidate-count">0 条</span></div>
-      <p class="pool-column-summary" data-pool-summary="social_cards">正在读取图文候选…</p>
-      <p class="topic-pool-hint">独立 Social Fit 评审；移出仅影响图文池，不与文章池互转。补候选可从下方「AI 图文预选意见」加入。</p>
-      <div id="social-candidate-list" class="candidate-list"><div class="empty-state">正在读取图文候选…</div></div>
-      <div class="ranking-panel" id="social-ranking-panel" hidden>
-        <div class="workspace-head"><div><span class="kicker">AI SOCIAL PRESELECT</span><h3>AI 图文预选意见</h3></div><button class="ghost-button" id="toggle-social-ranking">展开</button></div>
-        <div id="social-ranking-list" class="ranking-list"></div>
+      <div class="workspace-head pool-column-head">
+        <div><span class="kicker">02 / SOCIAL SHORTLIST</span><h3 id="pool-heading-social_cards">图文选题池</h3></div>
+        <div class="pool-column-head-tools"><span class="pool-collapsed-note" data-pool-collapsed-note></span><span class="panel-count" id="social-candidate-count">0 条</span><button type="button" class="ghost-button pool-collapse-toggle" data-pool-toggle="social_cards" aria-expanded="true" aria-controls="pool-body-social_cards" hidden>收起</button></div>
+      </div>
+      <div class="pool-column-body" id="pool-body-social_cards">
+        <p class="pool-column-summary" data-pool-summary="social_cards">正在读取图文候选…</p>
+        <p class="topic-pool-hint">独立 Social Fit 评审；移出仅影响图文池，不与文章池互转。补候选可从下方「AI 图文预选意见」加入。</p>
+        <div id="social-candidate-list" class="candidate-list"><div class="empty-state">正在读取图文候选…</div></div>
+        <div class="ranking-panel" id="social-ranking-panel" hidden>
+          <div class="workspace-head"><div><span class="kicker">AI SOCIAL PRESELECT</span><h3>AI 图文预选意见</h3></div><button class="ghost-button" id="toggle-social-ranking">展开</button></div>
+          <div id="social-ranking-list" class="ranking-list"></div>
+        </div>
       </div>
     </section>
     <section class="candidate-board pool-board pool-column pool-column-micro" id="pool-panel-micro_post" aria-labelledby="pool-heading-micro_post" data-pool-panel="micro_post">
-      <div class="workspace-head pool-column-head"><div><span class="kicker">03 / MICRO POST</span><h3 id="pool-heading-micro_post">贴文选题池</h3></div><span class="panel-count" id="micro-candidate-count">0 条</span></div>
-      <p class="pool-column-summary" data-pool-summary="micro_post">正在读取贴文候选…</p>
-      <p class="topic-pool-hint">贴文候选按贴文分独立评审；可进入贴文编辑室继续修改，或只从贴文池移出。</p>
-      <div id="micro-candidate-list" class="candidate-list"><div class="empty-state">正在读取贴文候选…</div></div>
+      <div class="workspace-head pool-column-head">
+        <div><span class="kicker">03 / MICRO POST</span><h3 id="pool-heading-micro_post">贴文选题池</h3></div>
+        <div class="pool-column-head-tools"><span class="pool-collapsed-note" data-pool-collapsed-note></span><span class="panel-count" id="micro-candidate-count">0 条</span><button type="button" class="ghost-button pool-collapse-toggle" data-pool-toggle="micro_post" aria-expanded="true" aria-controls="pool-body-micro_post" hidden>收起</button></div>
+      </div>
+      <div class="pool-column-body" id="pool-body-micro_post">
+        <p class="pool-column-summary" data-pool-summary="micro_post">正在读取贴文候选…</p>
+        <p class="topic-pool-hint">贴文候选按贴文分独立评审；可进入贴文编辑室继续修改，或只从贴文池移出。</p>
+        <div id="micro-candidate-list" class="candidate-list"><div class="empty-state">正在读取贴文候选…</div></div>
+      </div>
     </section>
   </div>`;
 }
@@ -102,6 +148,8 @@ function bindOverviewEvents() {
   root.addEventListener("click", event => {
     const refresh = event.target.closest("[data-pool-refresh]");
     if (refresh) reloadPools(refresh);
+    const toggle = event.target.closest("[data-pool-toggle]");
+    if (toggle) togglePool(toggle.dataset.poolToggle);
   });
   if (!window.__topicOverviewPoolEventsBound) {
     window.__topicOverviewPoolEventsBound = true;
@@ -137,10 +185,15 @@ export default async function loadTopicOverview() {
   setActivePoolTrack(selectedTrack);
   bindOverviewEvents();
   root.innerHTML = poolShell(batch);
+  userExpandedEmptyPools.clear();
   selectPool(selectedTrack);
   const results = await Promise.allSettled([loadTopicPool("article"), loadTopicPool("social_cards"), loadTopicPool("micro_post")]);
   if (token !== sequence) return;
   updateSummary("article", results[0].status === "fulfilled" ? results[0].value : null);
   updateSummary("social_cards", results[1].status === "fulfilled" ? results[1].value : null);
   updateSummary("micro_post", results[2].status === "fulfilled" ? results[2].value : null);
+  if (token !== sequence) return;
+  if (selectedTrack !== "article") {
+    requestAnimationFrame(() => document.getElementById(`pool-panel-${selectedTrack}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
 }
