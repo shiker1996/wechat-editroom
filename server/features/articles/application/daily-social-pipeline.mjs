@@ -356,7 +356,7 @@ export async function runDailySocialPipeline({ gateway, store, batchId, provider
     copyChars: Array.from(copy).length, visibleChars: Array.from(copy).length,
     paradigmId: paradigm.id, storyboardPages: cardPlan.length, eventCount: events.length, focuses,
     source: 'radar', range: sourceRange, eventIds: events.map((event) => event.event_id),
-    outputKind: 'social', needsEditorialReview: false, publicationReady: beautify.status !== 'delivery-blocked',
+    outputKind: 'social', needsEditorialReview: beautify.status === 'delivery-blocked', publicationReady: beautify.status !== 'delivery-blocked',
     status: beautify.status,
   };
 }

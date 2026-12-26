@@ -469,6 +469,11 @@ function aiHtmlScaffold() {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=375, initial-scale=1"></head><body data-render-mode="ai-visual"></body></html>';
 }
 
+export function canPreviewRepairedSocialCards({enabled,deliveryValid,htmlValid,copyValid,screenshotsValid,auditComplete,imageCount,pageCount}) {
+  return Boolean(enabled && !deliveryValid && htmlValid && copyValid && screenshotsValid
+    && auditComplete && pageCount > 0 && imageCount === pageCount);
+}
+
 async function auditAndDeliverSocialCards({
   expectedParadigmId,
   gateway, stories,
@@ -609,17 +614,27 @@ async function auditAndDeliverSocialCards({
     stageExecutions: path.basename(stageRecorder.path),
   };
   writeFile(path.join(workdir, SOCIAL_CARD_BEAUTIFY_REPORT), JSON.stringify(report, null, 2));
+  // A complete rendered set remains available for editorial review after repair.
+  const previewAvailable = canPreviewRepairedSocialCards({
+    enabled:enableDeliveryGate,deliveryValid,htmlValid:htmlCheck.valid,copyValid:copyCheck.valid,
+    screenshotsValid:screenshotCheck.valid,auditComplete:visualAudit.complete,imageCount:imagePaths.length,pageCount,
+  });
   if (enableDeliveryGate && !deliveryValid) {
-    // Keep valid screenshots when the layout audit blocks delivery so authors
-    // can inspect the exact clipped page and decide how to reflow it.
-    const keepDiagnosticScreenshots = enableScreenshots && screenshotCheck.valid && !visualAudit.valid;
-    if (!keepDiagnosticScreenshots) fs.rmSync(outputDir, { recursive: true, force: true });
-    deliveryStage.finish({ status: 'blocked', gate: 'blocked', detail: '截图、视觉适配、HTML 或文案交付检查未通过，未登记正式交付', metadata: { registered: false } });
-    throw new Error(`AI 美化交付门禁未通过：${[...htmlCheck.issues, ...copyCheck.issues, ...(screenshotCheck.issues || []), ...(!visualAudit.valid ? visualAudit.issues.map((issue) => issue.message) : [])].join('；')}`);
+    if (!previewAvailable) {
+      fs.rmSync(outputDir, { recursive: true, force: true });
+      deliveryStage.finish({ status: 'blocked', gate: 'blocked', detail: 'HTML、文案或截图未就绪', metadata: { registered: false } });
+      throw new Error(`AI 美化交付门禁未通过：${[...htmlCheck.issues, ...copyCheck.issues, ...(screenshotCheck.issues || []), ...visualAudit.issues.map(issue => issue.message)].join('；')}`);
+    }
+    deliveryGate.previewAvailable = true;
+    report.previewAvailable = true;
+    writeFile(deliveryGatePath, JSON.stringify(deliveryGate, null, 2));
+    writeFile(path.join(workdir, SOCIAL_CARD_BEAUTIFY_REPORT), JSON.stringify(report, null, 2));
+    deliveryStage.finish({ status: 'blocked', gate: 'blocked', detail: '已保留修复后的预览，需人工审核', metadata: { registered: false, previewAvailable: true } });
+    onProgress('修复后的图文已保留为待审核预览');
   }
   if (!enableDeliveryGate) {
     deliveryStage.finish({ status: 'skipped', gate: 'skipped', detail: '交付门禁开关关闭，保留截图产物' });
-  } else {
+  } else if (deliveryValid) {
     deliveryGate.registered = true;
     writeFile(deliveryGatePath, JSON.stringify(deliveryGate, null, 2));
     report.deliveryGate = {
@@ -639,7 +654,7 @@ async function auditAndDeliverSocialCards({
   registerArtifact('图文配套文案', 'copy.txt', copyPath);
   for (const artifactPath of [skillManifest.path, stageRecorder.path, deliveryGatePath, path.join(workdir, SOCIAL_CARD_BEAUTIFY_PAGE_AUDITS)]) registerArtifact('AI 视觉运行记录', path.basename(artifactPath), artifactPath);
   for (const imagePath of imagePaths) registerArtifact('AI 视觉 PNG', path.join(SOCIAL_CARD_BEAUTIFY_OUTPUT, path.basename(imagePath)), imagePath);
-  return { html: SOCIAL_CARD_BEAUTIFY_HTML, outputDir: SOCIAL_CARD_BEAUTIFY_OUTPUT, images: imagePaths.map((item) => path.basename(item)), status: report.status };
+  return { html: SOCIAL_CARD_BEAUTIFY_HTML, outputDir: SOCIAL_CARD_BEAUTIFY_OUTPUT, images: imagePaths.map((item) => path.basename(item)), status: report.status, previewAvailable };
 }
 
 function aiVisualDocumentWriteCatalogItem(registry) {

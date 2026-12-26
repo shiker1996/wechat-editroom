@@ -16,8 +16,19 @@ function writeJson(filePath, value) {
   fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 }
 
+// Limit descriptive prose without changing factual or structural fields.
+export function compactVisualDirection(value, max = 220) {
+  if (typeof value !== 'string' || value.length <= max) return value;
+  const prefix = value.slice(0, max);
+  const boundary = Math.max(...['。','；','，',',',' '].map(mark => prefix.lastIndexOf(mark)));
+  return prefix.slice(0, boundary >= max * 0.6 ? boundary + 1 : max).trim();
+}
+
 function validateScheme(raw, pages, expectedParadigmId) {
   const scheme = raw?.designScheme;
+  if (scheme && typeof scheme.visualDirection === 'string') {
+    scheme.visualDirection = compactVisualDirection(scheme.visualDirection);
+  }
   const result = validateSocialCardDesignScheme({ designScheme: scheme, storyboardPages: pages, expectedParadigmId });
   return { issues: result.issues, warnings: result.warnings || [], scheme };
 }
