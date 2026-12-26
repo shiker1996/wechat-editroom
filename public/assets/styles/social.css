@@ -172,7 +172,7 @@
 .social-page-review{margin-top:16px;padding:14px 16px;border:1px solid var(--line);background:var(--surface-subtle)}
 .social-page-review h4{margin:0 0 8px;color:var(--ink);font-size:14px}
 .social-page-review-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.social-gallery-film button .social-film-warning{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);display:grid;place-items:center;width:34px;height:34px;padding:0;border:2px solid var(--red-dark);border-radius:50%;background:color-mix(in srgb,var(--white) 92%,transparent);color:var(--red-dark);font:800 24px/1 sans-serif;pointer-events:none}
+.social-gallery-film button .social-film-warning{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);display:grid;place-items:center;width:34px;height:34px;padding:0;border:2px solid var(--red-dark);border-radius:50%;background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--red-dark);font:800 24px/1 sans-serif;pointer-events:none}
 .social-gallery-film button{opacity:1}
 .social-gallery-film button:not(.active) img{opacity:.62}
 .social-gallery-film button.active img{opacity:1}
