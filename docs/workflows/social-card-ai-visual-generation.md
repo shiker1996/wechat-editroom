@@ -72,3 +72,7 @@
 ## 突发与工具图文事实输入
 
 突发图文从 `hotspot_materials` 和候选补充来源建立分析分组，复用突发事实基座。故事板生成时执行事件深度分析；配套文案和 AI 视觉生成检查来源指纹，缺失时补做分析并写入 `event-analysis.json`。普通事件继续使用稳定事件分组。工具图文使用已核验的仓库事实，生成阶段可从数据库恢复仓库 JSON 与 Markdown。
+
+## 装饰遮挡检查
+
+浏览器测量所有可见装饰与正文文字的交集，已规划装饰也参与检查。实际遮挡文字的装饰进入阻断项，背景相交保留为建议。程序优先使用测量坐标调整装饰位置，复用现有浏览器复测和集中修复流程。模型修复上限保持两轮。实现见 [视觉审计](../../server/features/social-cards/application/social-card-visual-audit.mjs) 和 [CSS 修复](../../server/features/social-cards/application/social-card-css-repair.mjs)。

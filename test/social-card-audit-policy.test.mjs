@@ -64,6 +64,11 @@ test('逐页与整组审计一致，实测装饰前后层、隐藏事实、字�
   assert.equal(group.pages[0].listMetrics.inferred,true);
   assert.ok(group.advisories.some(i=>i.page===1 && i.code==='DECORATION_TEXT_OVERLAP' && i.severity==='advisory'));
   assert.ok(group.blockingIssues.some(i=>i.page===2 && i.code==='DECORATION_TEXT_OVERLAP'));
+  const planned=await auditSocialCardHtmlFit({...options, page:2,
+    designScheme:{pages:[{}, {ornaments:[{kind:'dots',placement:'behind-focus'}]}]}});
+  assert.ok(planned.blockingIssues.some(i=>i.page===2 && i.code==='DECORATION_TEXT_OVERLAP'));
+  assert.ok(group.blockingIssues.find(i=>i.page===2 && i.code==='DECORATION_TEXT_OVERLAP').actual.ornament);
+
   assert.ok(single.blockingIssues.some(i=>i.code==='VISIBLE_FACT_MISSING'));
   assert.equal(single.advisories.find(i=>i.code==='BODY_TEXT_TOO_SMALL').count,2);
 });

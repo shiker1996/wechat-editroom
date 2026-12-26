@@ -185,10 +185,9 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
       if (pageStyle.innerDisplay !== 'flex') styleProblems.push(`页面内部布局应为 flex，实测 ${pageStyle.innerDisplay || '缺少 .page-inner'}`);
       pageReport.pageStyle = pageStyle;
       {
-        const planned = designScheme?.pages?.[item.page-1]?.ornaments || [];
+        // Planned ornaments can obscure text too. Use the measured paint order for every ornament.
         const overlappingOrnaments = (Array.isArray(pageStyle.ornaments) ? pageStyle.ornaments : [])
-          .filter(ornament => ornament.visible && ornament.textOverlaps?.length &&
-            !(Array.isArray(planned) && planned.some(o => o?.kind === ornament.kind && o?.placement === ornament.placement)));
+          .filter(ornament => ornament.visible && ornament.textOverlaps?.length);
         for (const ornament of overlappingOrnaments) {
           pageReport.valid = false;
           result.issues.push({
@@ -197,7 +196,10 @@ export async function auditSocialCardHtmlFit({ htmlPath, width = 375, height = 6
             severity: ornament.obscuresText ? 'blocking' : undefined,
             page: item.page,
             field: `ornaments.${ornament.kind}`,
-            actual: ornament.textOverlaps,
+            actual: {
+              ornament: {kind:ornament.kind,placement:ornament.placement,rect:ornament.rect,translate:ornament.translate},
+              overlaps: ornament.textOverlaps,
+            },
             message: `第 ${item.page} 页 ${ornament.kind} 装饰与可见文字相交；请移入留白或调整内容构图后复审`,
           });
         }
