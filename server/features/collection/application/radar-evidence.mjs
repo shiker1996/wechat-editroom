@@ -32,6 +32,7 @@ export function radarEvidenceOptions(config = {}) {
     autoEventLimit: Math.max(0, nonNegative(raw.autoEventLimit, RADAR_EVIDENCE_DEFAULTS.autoEventLimit)),
     perEventFetchLimit: Math.max(0, nonNegative(raw.perEventFetchLimit, RADAR_EVIDENCE_DEFAULTS.perEventFetchLimit)),
     maxConcurrentEvents: Math.max(1, nonNegative(raw.maxConcurrentEvents, RADAR_EVIDENCE_DEFAULTS.maxConcurrentEvents)),
+    preferAccountValue: raw.preferAccountValue === true,
   };
 }
 
@@ -247,10 +248,22 @@ export function attachRadarEvidence(db, events = []) {
   });
 }
 
-export function selectRadarEvidenceTargets(events = [], { limit = RADAR_EVIDENCE_DEFAULTS.autoEventLimit, followedIds = [] } = {}) {
+export function selectRadarEvidenceTargets(events = [], { limit = RADAR_EVIDENCE_DEFAULTS.autoEventLimit, followedIds = [], preferAccountValue = false } = {}) {
   const followed = new Set(followedIds.map(String));
   const hasRepository = (event) => list(event.items).some((item) => Boolean(repositoryFromUrl(item.url)));
   const ranked = [...events].sort((left, right) => {
+    if (preferAccountValue) {
+      const isFollowed = (event) => Number(followed.has(String(event.id)));
+      const priority = (event) => {
+        const value = !event.valueStale && event.value && Number.isFinite(Number(event.value.score))
+          ? Math.max(0, Math.min(100, Number(event.value.score))) : 0;
+        const heat = Math.max(0, Math.min(100, Number(event.score) || 0));
+        return value + heat * 0.5 + (hasRepository(event) ? 5 : 0)
+          - (event.evidence?.status === 'ready' ? 10 : 0);
+      };
+      return isFollowed(right) - isFollowed(left) || priority(right) - priority(left)
+        || Number(right.time || 0) - Number(left.time || 0);
+    }
     const priority = (event) => (followed.has(String(event.id)) ? 10000 : 0)
       + (event.evidence?.status === 'ready' ? 5000 : 0)
       + (hasRepository(event) ? 1000 : 0)

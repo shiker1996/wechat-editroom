@@ -43,6 +43,7 @@ flowchart LR
 
 - 新增阶段不调用模型：抓取、解析、仓库元数据核验均为确定性工作。每日联网尝试沿用 `radarEnrich.dailyFetchLimit`，失败冷却沿用 `radarEnrich.failureCooldownMs`。
 - 自动补证配置在 `config.radarEvidence`：`enabled`、`autoEventLimit`、`perEventFetchLimit`、`maxConcurrentEvents`；经 `loadConfig` 加载的默认值为开启，测试或调用方直接构造且未显式开启时保持关闭。
+- 可通过 `preferAccountValue` 启用账号评分优先。关注事件仍优先，其他事件综合有效账号评分、热度和仓库信号，已就绪证据适当降权。缺少有效评分的事件按热度等信号排序。默认关闭，配置在服务启动时加载。
 - 相同 `canonical_id` 的输入摘要、内容指纹不变且状态为 `ready` 时复用快照，不重复抓取。非 ready 结果在冷却期内不重复网络尝试，冷却结束或手动刷新可重试。
 - 下游模型调用只增加受控的仓库摘要输入（许可证、Release、安装、能力），不会把整篇 README 无上限塞进每个阶段；完整正文仍在 `radar_details`，事件卡按既有 1800/1400 字上限读取。
 

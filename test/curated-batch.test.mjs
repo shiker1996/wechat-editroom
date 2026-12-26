@@ -9,7 +9,7 @@ import { WORKBENCH_SCHEMA_VERSION } from '../server/platform/persistence/migrati
 
 function setup(t) {
   const store = new Store(':memory:');
-  const radar = new Radar(store, async () => []);
+  const radar = new Radar(store, async () => [], () => false, { clock: () => Date.parse('2026-12-21T12:00:00Z') });
   t.after(() => store.close());
   return { store, radar };
 }

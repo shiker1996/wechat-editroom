@@ -62,6 +62,31 @@ function mockModels({ calls = [], topics = true } = {}) {
   } };
 }
 
+test('RSSHub 按站点命名空间区分平台，同站不同路由不增加平台数', () => {
+  const now = 1_800_000_000_000;
+  const sources = [
+    'rsshub:/ithome/ranking/24h',
+    'rsshub:/ithome/it',
+    'rsshub:/tmtpost/new?limit=30',
+    'rsshub:/36kr/hot-list',
+    'rsshub:/juejin/aicoding',
+    'rsshub:/readhub/hot',
+  ];
+  const rows = sources.map((source, index) => ({
+    id: index + 1, published: now, origins: [{ source, role: 'heat' }],
+  }));
+  const group = [{ eventId: 'rsshub-sites', ids: rows.map(row => row.id) }];
+  const event = radarEvents(rows, now, true, group)[0];
+  assert.equal(event.platforms, 5);
+  assert.equal(event.heatPlatforms, 5);
+  assert.equal(event.score, 46); // Base 10 + capped platform and item breadth.
+  const sameSite = radarEvents(rows.slice(0, 2), now, true, [{ eventId: 'same', ids: [1, 2] }])[0];
+  assert.equal(sameSite.heatPlatforms, 1);
+  assert.equal(sameSite.score, 14);
+  const facts = rows.map(row => ({ ...row, origins: row.origins.map(origin => ({ ...origin, role: 'fact' })) }));
+  assert.equal(radarEvents(facts, now, true, group)[0].score, 10);
+});
+
 test('来源角色覆盖素材并参与角色感知的热度计算', t => {
   const now = 1_800_000_000_000;
   const base = { published: now, first_seen: now, last_seen: now };

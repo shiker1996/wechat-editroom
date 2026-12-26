@@ -303,9 +303,12 @@ export class Radar {
       let evidence=null;
       const evidenceOptions=radarEvidenceOptions(this.config);
       if(evidenceOptions.enabled){
-        const candidates=this._allEvents(at).events;
+        const rawCandidates=this._allEvents(at).events;
+        const candidates=evidenceOptions.preferAccountValue
+          ? this._decorateEvents(rawCandidates,{now:at}) : rawCandidates;
         const followedIds=candidates.filter(event=>this._followForEvent(event)).map(event=>String(event.id));
-        const targets=selectRadarEvidenceTargets(candidates,{limit:evidenceOptions.autoEventLimit,followedIds});
+        const targets=selectRadarEvidenceTargets(candidates,{limit:evidenceOptions.autoEventLimit,followedIds,
+          preferAccountValue:evidenceOptions.preferAccountValue});
         evidence=await enrichRadarEvidence({db:this.db,events:targets,now:at,root:this.root,config:this.config,
           options:{...radarEnrichOptions(this.config),perEventFetchLimit:evidenceOptions.perEventFetchLimit,
             maxConcurrentEvents:evidenceOptions.maxConcurrentEvents},

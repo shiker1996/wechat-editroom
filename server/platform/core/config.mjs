@@ -121,6 +121,7 @@ const defaults = {
   radarEvidence: {
     enabled: true,
     autoEventLimit: 12,       // 每轮优先补证的事件数，关注事件始终优先纳入
+    preferAccountValue: false, // 按账号价值优先补证，需显式启用
     perEventFetchLimit: 2,    // 自动补证每个事件最多尝试的链接数
     maxConcurrentEvents: 2,
   },

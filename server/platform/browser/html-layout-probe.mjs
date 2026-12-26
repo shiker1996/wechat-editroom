@@ -12,7 +12,8 @@ export async function probeHtmlLayout({ html, width = 375, height = 667, pageSel
   try {
     page = await browser.newPage();
     await page.setViewport({ width: Number(width) || 375, height: Number(height) || 667, deviceScaleFactor: capturePage ? 3 : 1 });
-    await page.setContent(String(html || ''), { waitUntil: 'networkidle0' });
+    // 布局测量需要文档和资源加载完成，无需等待所有网络连接空闲。
+    await page.setContent(String(html || ''), { waitUntil: 'load' });
     await page.evaluateHandle(() => document.fonts.ready);
 
     const measurements = await page.evaluate(({ pageSelector, selectors, selectedPage, includeDesignMetrics, includeReadability, listItems }) => {

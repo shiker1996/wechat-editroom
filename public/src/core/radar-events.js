@@ -2,6 +2,12 @@ const hour = 3600000;
 
 function platform(key) {
   if (key.startsWith('radar:hn')) return 'hn';
+  if (key.startsWith('rsshub:')) {
+    // Routes from different namespaces represent different sites. Parameters
+    // and subroutes within a namespace still belong to the same platform.
+    const namespace = key.slice(7).split(/[/?#]/).filter(Boolean)[0];
+    return namespace ? `rsshub:${namespace.toLowerCase()}` : 'rsshub';
+  }
   if (key.startsWith('direct:')) {
     try {
       const host = new URL(key.slice(7)).hostname;

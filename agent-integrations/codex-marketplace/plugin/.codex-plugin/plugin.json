@@ -1,0 +1,7 @@
+{
+  "name": "jianzi-workbench-setup",
+  "version": "0.1.1",
+  "description": "从空目录安装见字内容创作工作台，在 Codex 中配置账号画像与采集源，为文章、图文和贴文创作做好准备。",
+  "skills": "./skills/",
+  "onboardingSkill": "./skills/jianzi-project-onboarding/SKILL.md"
+}
