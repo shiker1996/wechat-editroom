@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>见字 · 公众号编辑工作台</title>
           <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261222-source-hierarchy-1">
+          <link rel="stylesheet" data-base-style="common" href="/assets/styles/common.css?v=20261226-social-review-4">
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主内容</a>
@@ -376,6 +376,10 @@
                   <a id="social-design-scheme-link" data-sd="scheme-link" class="text-button" target="_blank" rel="noreferrer" hidden>查看本篇设计方案</a>
                   <p id="social-beautify-status" data-sd="beautify-status" class="social-beautify-status" role="status" aria-live="polite" hidden></p>
                 </div>
+                <div class="social-approval-actions" data-sd="approval-actions" hidden>
+                  <button type="button" class="outline-button" data-sd="approve-audit">整组人工审计通过</button>
+                  <span data-sd="approval-status" role="status" aria-live="polite"></span>
+                </div>
               </div>
               <section class="social-publish-title" id="social-publish-title" data-sd="publish-title" hidden aria-label="发布标题">
                 <div><span class="kicker">PUBLISH TITLE</span><h4 id="social-publish-title-label" data-sd="publish-label">公众号发布标题</h4><p id="social-publish-title-value" data-sd="publish-value"></p></div>
@@ -403,6 +407,19 @@
                     <button type="button" data-social-proof="layout">布局审计</button>
                   </div>
                   <pre id="social-proof-content" data-sd="proof-content"></pre>
+                  <section class="social-page-review" data-sd="page-review" aria-label="当前页修复" hidden>
+                    <h4>当前页修复</h4>
+                    <p class="social-page-blockers" data-sd="page-blockers" role="status" hidden></p>
+                    <div class="social-page-review-actions">
+                      <button type="button" class="outline-button" data-sd="repair-page">修复当前页</button>
+                      <span data-sd="review-status" role="status" aria-live="polite"></span>
+                    </div>
+                    <details class="social-page-findings" data-sd="page-findings" hidden>
+                      <summary data-sd="findings-label">当前页审稿建议</summary>
+                      <ul data-sd="findings-list"></ul>
+                      <p data-sd="findings-note">修复当前页时将带上该页审稿建议。</p>
+                    </details>
+                  </section>
                 </div>
               </div>
             </section>
@@ -1058,6 +1075,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="/vendor/markdown-it.min.js"></script>
   <script src="/vendor/docx.iife.js"></script>
-  <script type="module" src="/src/main.js?v=20261223-micro-editor-1"></script>
+  <script type="module" src="/src/main.js?v=20261226-social-review-4"></script>
 </body>
 </html>

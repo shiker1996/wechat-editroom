@@ -721,6 +721,12 @@ AI 起草（单步）{ provider, instructions, existingDraft }
 ### GET /api/candidates/:id/social-cards
 读取图文交付状态、图片清单、公众号发布标题（`publishTitle`）、文案、事实清单和报告。标题与文案在同一次文案生成调用中产出；`copy.txt` 以“公众号发布标题：”首行保存标题，独立文件为 `publish-title.txt`。
 
+### POST /api/candidates/:id/social-cards/audit/approve
+人工确认已完成审计的视觉阻断结果。须具备有效 HTML、文案和完整 PNG，原始问题和确认时间保留在交付报告中。
+
+### POST /api/candidates/:id/social-cards/audit/repair-page
+请求体为 `{"page": 1}`。修复指定页时带上该页已有的 AI 审稿建议，结合程序布局修复并重新审计。复测接受后更新该页 HTML 和 PNG，其他页保留。修复失败时保留原产物。
+
 ### GET /api/candidates/:id/social-cards/files/:path
 返回图文工作区内的受控文件；`?download=1` 触发下载。
 

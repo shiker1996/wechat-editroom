@@ -86,8 +86,9 @@ test("office 主题的正文/操作色达到 4.5:1 的可读对比度", () => {
 });
 
 test("静态样式版本在页面、运行时和构建脚本间一致", () => {
-  const version = "20261222-source-hierarchy-1";
+  const build = read("scripts/build/build-styles.mjs");
+  const version = build.match(/const styleVersion = '([^']+)'/)?.[1];
+  assert.ok(version, "构建脚本应声明静态样式版本");
   assert.ok(html.includes(`common.css?v=${version}`));
   assert.ok(main.includes(`const styleVersion = "${version}"`));
-  assert.ok(read("scripts/build/build-styles.mjs").includes(`const styleVersion = '${version}'`));
 });

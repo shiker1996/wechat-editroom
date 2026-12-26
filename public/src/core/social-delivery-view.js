@@ -1,6 +1,43 @@
 import { request } from "./http.js";
 import { escapeHtml, toast as defaultToast } from "./ui.js";
 
+export function blockedSocialPages(gate) {
+  const pages = new Map();
+  if (gate?.status !== "blocked") return pages;
+  const audit = gate.checks?.visualAudit;
+  for (const issue of audit?.blockingIssues || audit?.issues || []) {
+    if (!Number.isSafeInteger(issue.page) || issue.page < 1 || !issue.message) continue;
+    const messages = pages.get(issue.page) || [];
+    if (!messages.includes(issue.message)) messages.push(issue.message);
+    pages.set(issue.page, messages);
+  }
+  return pages;
+}
+
+export function pendingPageFindings(delivery, page) {
+  const gate = delivery?.beautifyDeliveryGate;
+  if ((gate?.pageRepairs || []).some(item => item.page === page && item.reviewSuggestionsApplied)) return [];
+  const model = delivery?.beautifyReport?.visualAudit?.modelReview;
+  const recheck = model?.recheck;
+  return [
+    ...(model?.findings || []).filter(item => recheck?.visual !== "completed" || !recheck.pages?.includes(item.page)),
+    ...(recheck?.findings || [])
+  ].filter(item => item.page === page && item.message);
+}
+
+function compactVisualStatus(report, stages, gate) {
+  const pages = blockedSocialPages(gate);
+  const status = report?.status;
+  const summary = gate?.manualApproval ? "整组已人工通过"
+    : gate?.status === "blocked" ? `待审核${pages.size ? ` · ${pages.size} 页需处理` : ""}`
+    : status === "passed" || gate?.status === "passed" ? "交付检查已通过"
+    : status === "screenshots-failed" ? "截图生成失败"
+    : status === "delivery-blocked" ? "交付检查未通过"
+    : "图文处理状态已更新";
+  const details = aiVisualStatusHtml(report, stages);
+  return `<span>${escapeHtml(summary)}</span>${details ? `<details class="social-status-details"><summary>查看审计详情</summary>${details}</details>` : ""}`;
+}
+
 /**
  * 工具图文 / 事件图文 / 早报图文共用的「图文成片 social-delivery」组件。
  * root 内所有节点通过 data-sd 定位；social-editor 的原静态 DOM 与新挂载的早报图文 DOM
@@ -18,6 +55,10 @@ export function socialDeliveryMarkup() {
         <p data-sd="meta"></p>
         <a data-sd="scheme-link" class="text-button" target="_blank" rel="noreferrer" hidden>查看本篇设计方案</a>
         <p data-sd="beautify-status" class="social-beautify-status" role="status" aria-live="polite" hidden></p>
+      </div>
+      <div class="social-approval-actions" data-sd="approval-actions" hidden>
+        <button type="button" class="outline-button" data-sd="approve-audit">整组人工审计通过</button>
+        <span data-sd="approval-status" role="status" aria-live="polite"></span>
       </div>
     </div>
     <section class="social-publish-title" data-sd="publish-title" hidden aria-label="发布标题">
@@ -44,6 +85,19 @@ export function socialDeliveryMarkup() {
           <button type="button" data-social-proof="layout">布局审计</button>
         </div>
         <pre data-sd="proof-content"></pre>
+        <section class="social-page-review" data-sd="page-review" aria-label="当前页修复" hidden>
+          <h4>当前页修复</h4>
+          <p class="social-page-blockers" data-sd="page-blockers" role="status" hidden></p>
+          <div class="social-page-review-actions">
+            <button type="button" class="outline-button" data-sd="repair-page">修复当前页</button>
+            <span data-sd="review-status" role="status" aria-live="polite"></span>
+          </div>
+          <details class="social-page-findings" data-sd="page-findings" hidden>
+            <summary data-sd="findings-label">当前页审稿建议</summary>
+            <ul data-sd="findings-list"></ul>
+            <p data-sd="findings-note">修复当前页时将带上该页审稿建议。</p>
+          </details>
+        </section>
       </div>
     </div>
   </section>`;
@@ -66,7 +120,7 @@ function aiVisualStatusHtml(report, stages) {
     || (report?.visualAudit?.status === "completed-with-page-failures"
       ? (warningText(report?.visualAudit?.issues) || `第 ${(report?.visualAudit?.exhaustedPages || []).join("、") || "若干"} 页修复后仍未通过，审计结果已保存`)
       : "");
-  const statusText = status === "screenshots-failed" ? "AI 视觉页面已生成，PNG 截图失败" : status === "delivery-blocked" ? "AI 视觉交付门禁未通过" : pageWarning ? "AI 视觉已交付，部分页面审计未通过" : "";
+  const statusText = status === "screenshots-failed" ? "AI 视觉页面已生成，PNG 截图失败" : status === "delivery-blocked" ? (report?.previewAvailable ? "修复后预览 · 待人工审核，暂未通过交付检查" : "AI 视觉交付门禁未通过") : pageWarning ? "AI 视觉已交付，部分页面审计未通过" : "";
   const review = report?.visualAudit?.modelReview;
   const reviewState = { completed: "已完成", disabled: "未启用", failed: "未完成" };
   const reviewText = review ? "视觉审稿" + reviewState[review.visual] + (review.reviewedBeforeRepair ? "（修复前）" : "") + " · " + (review.findings?.length || 0) + " 条建议" : "";
@@ -89,7 +143,7 @@ function aiVisualStatusHtml(report, stages) {
     + findings.map((item) => "<small>" + escapeHtml((item.code === "AI_VISUAL_REVIEW" ? "视觉建议 · " : "语义建议 · ") + item.message) + "</small>").join("")
     + (diagnostics.length ? "<details><summary>技术诊断（" + diagnostics.length + "）</summary>" + [...new Set(diagnostics)].map((x) => "<small>" + escapeHtml(x) + "</small>").join("") + "</details>" : "");
   const detail = [reviewText, hintText ? "排版与设计 · " + hintText : "", report?.screenshots?.issues?.length ? report.screenshots.issues.slice(0, 4).join("；") : "", report?.deliveryGate?.reason || "", pageWarning].filter(Boolean).join("；");
-  return `${statusText ? `<span>${escapeHtml(statusText)}</span>` : ""}${stageText ? `<span>${escapeHtml(stageText)}</span>` : ""}${detail ? `<small>${escapeHtml(detail)}</small>` : ""}${reviewDetails}`;
+  return `${report?.manualApproval ? "<span>已人工审计通过，原始视觉问题已保留记录</span>" : ""}${statusText ? `<span>${escapeHtml(statusText)}</span>` : ""}${stageText ? `<span>${escapeHtml(stageText)}</span>` : ""}${detail ? `<small>${escapeHtml(detail)}</small>` : ""}${reviewDetails}`;
 }
 
 export function createSocialDeliveryView({ root, toast = defaultToast } = {}) {
@@ -99,6 +153,7 @@ export function createSocialDeliveryView({ root, toast = defaultToast } = {}) {
   let proofTab = "copy";
   let viewMode = "beautified";
   let loadSeq = 0;
+  let reviewing = false;
   const q = (name) => root.querySelector(`[data-sd="${name}"]`);
   const currentImages = () => viewMode === "beautified" && delivery?.beautifiedImages?.length ? delivery.beautifiedImages : (delivery?.images || []);
 
@@ -115,6 +170,45 @@ export function createSocialDeliveryView({ root, toast = defaultToast } = {}) {
 
   function renderImage() {
     const images = currentImages();
+    if (images.length) deliveryIndex = ((deliveryIndex % images.length) + images.length) % images.length;
+    const blockedPages = viewMode === "beautified" ? blockedSocialPages(delivery?.beautifyDeliveryGate) : new Map();
+    const blockers = blockedPages.get(deliveryIndex + 1) || [];
+    const blockerNote = q("page-blockers");
+    if (blockerNote) {
+      blockerNote.hidden = !blockers.length;
+      blockerNote.textContent = blockers.length ? `第 ${deliveryIndex + 1} 页未通过：${blockers.join("；")}` : "";
+    }
+    const review = q("page-review");
+    const canReview = viewMode === "beautified" && Boolean(delivery?.beautifiedImages?.length && delivery?.beautifyDeliveryGate?.checks?.visualAudit?.complete);
+    if (review) review.hidden = !canReview || !(blockers.length || pendingPageFindings(delivery, deliveryIndex + 1).length);
+    const approve = q("approve-audit");
+    const approvalActions = q("approval-actions");
+    if (approvalActions) approvalActions.hidden = !canReview || delivery?.beautifyDeliveryGate?.status !== "blocked";
+    if (approve) approve.hidden = Boolean(approvalActions?.hidden);
+    const repair = q("repair-page");
+    if (repair) {
+      const hasIssues = blockedPages.has(deliveryIndex + 1) || pendingPageFindings(delivery, deliveryIndex + 1).length > 0;
+      repair.hidden = !canReview || !hasIssues;
+      repair.textContent = `修复第 ${deliveryIndex + 1} 页`;
+    }
+    const findingsPanel = q("page-findings");
+    if (findingsPanel) {
+      const audit = delivery?.beautifyReport?.visualAudit;
+      const model = audit?.modelReview;
+      const findings = pendingPageFindings(delivery, deliveryIndex + 1);
+      const messages = [...new Set(findings.map(item => item.message))];
+      findingsPanel.hidden = !canReview || !messages.length;
+      const label = q("findings-label");
+      if (label) label.textContent = `第 ${deliveryIndex + 1} 页审稿建议（${messages.length}）`;
+      const note = q("findings-note");
+      if (note) note.textContent = (model?.reviewedBeforeRepair ? "建议来自此前审稿，请核对当前效果。" : "") + " 修复当前页时将带上该页审稿建议。";
+      const list = q("findings-list");
+      if (list) list.replaceChildren(...messages.map(message => {
+        const item = document.createElement("li");
+        item.textContent = message;
+        return item;
+      }));
+    }
     syncHtmlLink();
     const imageNode = q("gallery-image");
     const emptyNode = q("gallery-empty");
@@ -150,7 +244,12 @@ export function createSocialDeliveryView({ root, toast = defaultToast } = {}) {
     const film = q("gallery-film");
     if (!film) return;
     deliveryIndex = 0;
-    film.innerHTML = images.map((image, index) => `<button type="button" data-social-image="${index}" aria-label="查看第 ${index + 1} 张图文"><img src="${image.url}?s=${image.size}" alt="第 ${index + 1} 张缩略图"><span>${String(index + 1).padStart(2, "0")}</span></button>`).join("");
+    const blockedPages = viewMode === "beautified" ? blockedSocialPages(delivery?.beautifyDeliveryGate) : new Map();
+    film.innerHTML = images.map((image, index) => {
+      const issues = blockedPages.get(index + 1) || [];
+      const label = `查看第 ${index + 1} 张图文` + (issues.length ? "，审计未通过" : "");
+      return `<button type="button" data-social-image="${index}" aria-label="${escapeHtml(label)}"${issues.length ? ` title="${escapeHtml(issues.join("；"))}"` : ""}><img src="${image.url}?s=${image.size}" alt="第 ${index + 1} 张缩略图"><span>${String(index + 1).padStart(2, "0")}</span>${issues.length ? '<span class="social-film-warning" aria-hidden="true">!</span>' : ""}</button>`;
+    }).join("");
     renderImage();
   }
 
@@ -200,10 +299,13 @@ export function createSocialDeliveryView({ root, toast = defaultToast } = {}) {
     if (beautifyStatus) {
       beautifyStatus.hidden = !hasAiDiagnostics;
       beautifyStatus.classList.toggle("is-failed", Boolean(data.beautifyReport && data.beautifyReport.status !== "passed"));
-      beautifyStatus.innerHTML = aiVisualStatusHtml(data.beautifyReport, data.beautifyStages);
+      beautifyStatus.innerHTML = compactVisualStatus(data.beautifyReport, data.beautifyStages, data.beautifyDeliveryGate);
     }
     const downloadAll = q("download-all");
-    if (downloadAll) downloadAll.href = data.bundleUrl || "#";
+    if (downloadAll) {
+      downloadAll.href = data.bundleUrl || "#";
+      downloadAll.hidden = data.beautifyDeliveryGate?.status === "blocked" || !data.bundleUrl;
+    }
     renderFilm();
     renderProof();
     return data;
@@ -224,6 +326,35 @@ export function createSocialDeliveryView({ root, toast = defaultToast } = {}) {
   }
 
   root.addEventListener("click", (event) => {
+    const action = event.target.closest('[data-sd="repair-page"], [data-sd="approve-audit"]');
+    if (action && root.contains(action)) {
+      if (reviewing || !delivery?.candidateId) return;
+      const approve = action.dataset.sd === "approve-audit";
+      const candidateId = delivery.candidateId;
+      const page = deliveryIndex + 1;
+      if (approve && !window.confirm("确认已检查整组图文并接受当前视觉审计问题？通过后将允许下载整组。")) return;
+      reviewing = true;
+      const status = q(approve ? "approval-status" : "review-status");
+      if (status) status.textContent = approve ? "正在登记人工通过…" : "正在修复并复测当前页…";
+      const buttons = [q("repair-page"), q("approve-audit")].filter(Boolean);
+      buttons.forEach(button => { button.disabled = true; });
+      request(`/api/candidates/${encodeURIComponent(candidateId)}/social-cards/audit/${approve ? "approve" : "repair-page"}`, {
+        method: "POST", body: JSON.stringify({ page })
+      }).then(async result => {
+        if (delivery?.candidateId !== candidateId) return;
+        await load(candidateId);
+        deliveryIndex = Math.min(page - 1, Math.max(0, currentImages().length - 1));
+        renderImage();
+        toast(approve ? "人工审计已通过" : result.status === "passed" ? "单页修复完成，整组已通过" : "单页修复完成，其他问题仍需审核");
+      }).catch(error => {
+        toast(error.message, "error");
+      }).finally(() => {
+        reviewing = false;
+        buttons.forEach(button => { button.disabled = false; });
+        if (status) status.textContent = "";
+      });
+      return;
+    }
     const imageButton = event.target.closest("[data-social-image]");
     if (imageButton && root.contains(imageButton)) { deliveryIndex = Number(imageButton.dataset.socialImage); renderImage(); }
     const tab = event.target.closest("[data-social-proof]");
