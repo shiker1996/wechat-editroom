@@ -11,7 +11,7 @@
 | 入口 | 实现位置 | 说明 |
 | --- | --- | --- |
 | DSH 流程面板 | `agent-integrations/dsh-workbench/lib/client.js` | 使用官方 Client Slots 注册侧栏入口与整页面板；调用 DSH `uiWorkspace.startSession` 在原生会话填入未发送的任务草稿 |
-| DSH MCP 客户端 | `agent-integrations/dsh-workbench/cordis.patch.yml`、`package.json` | 通过官方 `@deepseek-ai/dsh-mcp-client` 启动本包 stdio 服务，服务名为 `jianzi_workbench` |
+| DSH MCP 客户端 | `agent-integrations/dsh-workbench/cordis.patch.yml`、`package.json` | 通过官方 `@deepseek-ai/dsh-mcp-client` 启动本包 stdio 服务，按 3 组短命名注册为 `jz_core`、`jz_research`、`jz_studio` |
 | MCP 服务入口 | `agent-integrations/dsh-workbench/mcp-server.mjs` | 使用打包进插件的共用 MCP server core、工具定义、执行器与 API 客户端 |
 | 见字 MCP 实现 | `scripts/agent-integration/mcp-server.mjs`、`scripts/agent-integration/tools.mjs`、`scripts/agent-integration/client.mjs` | 见字独立 MCP 服务与 DSH 包共用工具和业务 API 路径 |
 
@@ -38,7 +38,7 @@
 
 ## 数据流与实现边界
 
-面板按钮只负责生成任务提示并打开 DSH 原生会话。用户检查并发送草稿后，DSH Agent 使用 `mcp__jianzi_workbench__jianzi_*` 工具调用 MCP 服务。官方 MCP client 管理 stdio 子进程并将发现的工具注册给 DSH；本地 MCP 服务调用共用的 `executeJianziTool` 和 `JianziApiClient`，默认访问 `http://127.0.0.1:4317`（可由 `JIANZI_WORKBENCH_URL` 覆盖）。
+面板按钮只负责生成任务提示并打开 DSH 原生会话。用户检查并发送草稿后，DSH Agent 使用 `mcp__jz_<分组>__jianzi_*`（`core` / `research` / `studio`）工具调用对应 MCP 服务（短前缀确保全限定工具名不超过 64 字符）。官方 MCP client 管理三个分组 stdio 子进程并将发现的工具注册给 DSH；本地 MCP 服务调用共用的 `executeJianziTool` 和 `JianziApiClient`，默认访问 `http://127.0.0.1:4317`（可由 `JIANZI_WORKBENCH_URL` 覆盖）。
 
 DSH Agent 每次业务工具调用前检查工作台 `appVersion` 是否不低于已安装插件/MCP 包版本；版本不足或旧项目不支持该字段时返回 `WORKBENCH_VERSION_MISMATCH`，阻止业务读写，并指导用户在项目目录 `git pull`、按升级说明更新/构建、重启工作台和 MCP。状态卡会显示版本号及更新步骤，并隐藏“准备启动任务”，避免把代码过旧误报为服务未连接。当工作台服务未运行时，DSH Agent 可调用 `jianzi_workbench_start`；DSH 面板状态卡的「准备启动任务」按钮会把启动提示词放入 DSH 原生会话，由 Agent 在用户发送后调用该 MCP 工具。提示词要求 Agent 从当前会话选中的 DSH 工作空间取得本机绝对路径并作为 `projectRoot` 传入，用户不必在面板重复输入；若 Agent 无法获取工作空间路径，应先询问用户，不得把 DSH profile/插件目录当作项目路径。工具复用 `scripts/runtime/start-workbench.ps1` 或 `.sh`，无浏览器启动，并异步轮询 `/api/overview`；就绪接口返回有效 JSON 后立即执行核心健康检查和 `workspaceId` 指纹比对，最长等待 90 秒。DSH MCP 单次工具调用 timeout 为 120 秒。端口被占用、环境错误或 90 秒内未就绪时，Agent 应报告具体原因并停止重试；发现指纹不匹配或服务版本不支持指纹时，不得继续业务读写。
 

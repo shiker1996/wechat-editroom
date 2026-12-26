@@ -64,7 +64,7 @@ Windows 桌面版无需单独安装 Node.js。首次使用先接入一个 RSS/At
 **工作台模型** 负责热点雷达后台分析、雷达选题拆解、每日早报生成和贴文审稿工具。使用这些功能前，请在「设置与扩展 → 运行与配置」添加并测试模型。调用 `jianzi_settings_summary` 或 `jianzi_doctor` 可检查 `modelReadiness.hotspotRadar.ready`。如果值为 `false`，雷达无法生成事件卡和推荐，外部 Agent 仍可利用已有素材写稿。
 
 1. 安装并启动见字工作台，保持工作台和 Agent 客户端在同一台电脑上运行。
-2. 在项目根目录运行 `npm run jianzi -- install --agent codex` 或 `--agent workbuddy`；其他 MCP 客户端按其设置添加 `scripts/agent-integration/mcp-server.mjs`，命令为项目使用的 Node.js。
+2. 在项目根目录运行 `npm run jianzi -- install --agent codex`、`--agent workbuddy` 或 `--agent antigravity`；其他 MCP 客户端按其设置添加 `scripts/agent-integration/mcp-server.mjs`，命令为项目使用的 Node.js。
 3. 在客户端加载 `agent-integrations/skills/` 中的项目 Skills，刷新 MCP 连接，并调用 `jianzi_doctor` 确认连通与 `modelReadiness.hotspotRadar` 状态。
 4. 使用热点雷达时，先按 Agent 引导在工作台配置并测试工作台模型（`ready=false` 时 Agent 会提示）；随后让 Agent 配置账号画像、采集源并完成内容流程。
 

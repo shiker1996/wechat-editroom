@@ -3,7 +3,11 @@ import { createJianziClient } from './client.mjs';
 import { executeJianziTool, JIANZI_TOOLS } from './tools.mjs';
 import { startJianziMcpServer } from './mcp-server-core.mjs';
 import { agentIntegrationRoot } from './install.mjs';
+import { parseMcpGroupArg, selectJianziToolsForGroup } from './mcp-tool-groups.mjs';
 
+const group = parseMcpGroupArg();
+const tools = selectJianziToolsForGroup(JIANZI_TOOLS, group);
+const serverName = group ? `jianzi-workbench-${group}` : 'jianzi-workbench';
 const client = createJianziClient();
 const externalAgentInstructions = [
   '见字工作台面向外部 Agent 的工具用于完成连续的内容工作流。先按用户要求判断目标是否包含多个阶段；不要把中间工具调用结果当作最终完成。',
@@ -13,6 +17,7 @@ const externalAgentInstructions = [
 
 startJianziMcpServer({
   executeTool: (name, args) => executeJianziTool(client, name, args, { projectRoot: agentIntegrationRoot() }),
-  tools: JIANZI_TOOLS,
+  tools,
+  serverName,
   instructions: externalAgentInstructions,
 });

@@ -1,12 +1,38 @@
 - insert:
-    - id: jianzi-mcp-client
+    - id: jianzi-mcp-client-core
       name: '@deepseek-ai/dsh-mcp-client'
       config:
-        serverName: jianzi_workbench
+        serverName: jz_core
         transport: stdio
         command: node
         args:
           - !!js dshHomePath('profiles/desktop/node_modules/jianzi-content-workbench/mcp-server.mjs')
+          - --group
+          - core
+        cwd: !!js dshHomePath('profiles/desktop')
+        toolCallTimeoutMs: 120000
+    - id: jianzi-mcp-client-research
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: jz_research
+        transport: stdio
+        command: node
+        args:
+          - !!js dshHomePath('profiles/desktop/node_modules/jianzi-content-workbench/mcp-server.mjs')
+          - --group
+          - research
+        cwd: !!js dshHomePath('profiles/desktop')
+        toolCallTimeoutMs: 120000
+    - id: jianzi-mcp-client-studio
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: jz_studio
+        transport: stdio
+        command: node
+        args:
+          - !!js dshHomePath('profiles/desktop/node_modules/jianzi-content-workbench/mcp-server.mjs')
+          - --group
+          - studio
         cwd: !!js dshHomePath('profiles/desktop')
         toolCallTimeoutMs: 120000
     - id: jianzi-content-workbench

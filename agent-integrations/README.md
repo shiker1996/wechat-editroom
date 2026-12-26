@@ -24,14 +24,28 @@ codex plugin marketplace add shiker1996/jianzi-editroom --ref master --sparse .a
    npm run jianzi -- install --agent codex
    # 或
    npm run jianzi -- install --agent workbuddy
-   # 或同时写入两种客户端配置
+   # 或
+   npm run jianzi -- install --agent antigravity
+   # 或同时写入 Codex 与 WorkBuddy 配置
    npm run jianzi -- install --agent both
+   # 或同时写入 Codex、WorkBuddy 与 Antigravity 配置
+   npm run jianzi -- install --agent all
    ```
 
 4. 运行 `npm run jianzi -- doctor --json` 检查连接。
 5. Codex 信任新项目并重载 MCP；之后可用 `jianzi-project-onboarding` Skill 完成账号和采集源配置。
 
-WorkBuddy 安装会生成项目级 `.mcp.json` 并复制 Skills 到 `.codebuddy/skills/`。不支持项目级配置的客户端，需要在其 MCP 设置中添加 `node <项目路径>/scripts/agent-integration/mcp-server.mjs`；WorkBuddy 开放平台发行包见 `workbuddy/`。
+Antigravity 安装会生成项目级插件 `.agents/plugins/jz/`（包含 `plugin.json` 和 `mcp_config.json`，键名为 `core`/`research`/`studio`）并同步 Skills 到 `.agents/skills/`；完成后刷新插件/MCP 或新开会话以加载 `jianzi_*` 工具。
+
+Codex、WorkBuddy、Antigravity 与 DSH 安装配置默认拆分为 3 个短命名分组 MCP 服务（避免全限定工具名超过 64 字符上限而被客户端过滤）：
+
+- `jz_core`（`--group core`）：诊断、热点雷达、每日早报、账号画像、内容复盘、模型配置、日历与任务查询。
+- `jz_research`（`--group research`）：采集器与集成配置、采集源、创作记录、研判与候选池。
+- `jz_studio`（`--group studio`）：文章成稿、配图排版封面、贴文与图文卡片。
+
+不传 `--group` 直接启动 `scripts/agent-integration/mcp-server.mjs` 时仍返回全量工具，保持向后兼容。
+
+WorkBuddy 安装会生成项目级 `.mcp.json` 并复制 Skills 到 `.codebuddy/skills/`。不支持项目级配置的客户端，需要在其 MCP 设置中添加 `node <项目路径>/scripts/agent-integration/mcp-server.mjs`（可按需加 `--group core|research|studio`）；WorkBuddy 开放平台发行包见 `workbuddy/`。
 
 ## 常用 CLI
 
