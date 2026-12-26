@@ -16,7 +16,7 @@ const CREATION_ENTRY_CONTRACTS = Object.freeze({
   },
   'batch-daily': {
     outputContract:'wechat_markdown',
-    inputContracts:['article_fact_base'],
+    inputContracts:['event_fact_cards'],
   },
 });
 
@@ -136,6 +136,8 @@ export async function resolveEntryWriterSkill({
     const item=byId.get(skillId);
     if(item?.available)return {requestedSkill:'',selectedSkill:item.id,selectionSource:source,item};
   }
+  // The locked brief has its own drafting prompt. Never implicitly pick an installed writer.
+  if(entryPoint==='hotspot-article')return {requestedSkill:'',selectedSkill:'',selectionSource:'article-type'};
   const fallback=result.items.find((item)=>item.available&&!item.thirdParty) || result.items.find((item)=>item.available);
   if(!fallback)throw new Error('当前创作入口没有可用的主写技能');
   return {requestedSkill:'',selectedSkill:fallback.id,selectionSource:'builtin-fallback',item:fallback};
@@ -144,10 +146,7 @@ export async function resolveEntryWriterSkill({
 export async function listArticleStageSkillSlots({workspaceRoot,entryPoint='hotspot-article'}){
   const skills=new SkillRegistry({workspaceRoot}).list();
   const catalog=readSkillPackageCatalog(workspaceRoot);
-  const configuredSlots=entryPoint==='hotspot-article'
-    ?ARTICLE_STAGE_SKILL_SLOTS.filter((slot)=>!['humanizer','seo'].includes(slot.id))
-    :ARTICLE_STAGE_SKILL_SLOTS;
-  const slots=await Promise.all(configuredSlots.map(async(slot)=>{
+  const slots=await Promise.all(ARTICLE_STAGE_SKILL_SLOTS.map(async(slot)=>{
     const candidates=skills.filter((skill)=>skillServesEntryPoint(skill,entryPoint)&&skill.kind===slot.kind
       &&skill.inputContract===slot.inputContract&&skill.outputContract===slot.outputContract);
     const items=await Promise.all(candidates.map(async(skill)=>{
@@ -177,6 +176,10 @@ export async function resolveArticleStageSkills({workspaceRoot,entryPoint='hotsp
   const selections={};
   for(const slot of result.slots){
     const requestedSkill=String(requested?.[slot.id]||'').trim();
+    if(requestedSkill==='__skip__' && ['humanizer','seo'].includes(slot.id)){
+      selections[slot.id]={requestedSkill,selectedSkill:'',selectionSource:'skipped'};
+      continue;
+    }
     const preferred=slot.items.find((item)=>item.id===(requestedSkill||slot.defaultSkillId));
     if(requestedSkill&&!preferred)throw new Error(`${slot.name}技能不兼容当前阶段契约`);
     if(requestedSkill&&!preferred?.available)throw new Error(`${slot.name}技能不可用：${preferred?.unavailableReason||'缺少默认实现'}`);

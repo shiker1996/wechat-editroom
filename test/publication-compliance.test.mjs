@@ -55,6 +55,6 @@ test('成稿流水线保留事实登记与发布门禁，并从终稿生成标�
   const source = fs.readFileSync(new URL('../server/features/articles/application/article-pipeline.mjs', import.meta.url), 'utf8');
   assert.match(source, /publicationClaimRegister/);
   assert.match(source, /purpose: 'article-title-generation-final'/);
-  assert.doesNotMatch(source, /article-seo/);
+  assert.match(source, /article-seo[\s\S]*?reviewAndRepair\(optimized\)[\s\S]*?article-title-generation-final/);
   assert.match(source, /10-publication-compliance\.json/);
 });

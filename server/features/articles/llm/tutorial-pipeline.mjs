@@ -51,9 +51,9 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
   const skill=loadSkillBundle({workspaceRoot,skillName:historicalWriter||skillSelection?.selectedSkill||(articleMode==='experience'?'wechat-mp-personal-writing':'wechat-mp-tutorial')});
   const titleGenerator=loadSkillBundle({workspaceRoot,skillName:resolvedStages.title?.selectedSkill||'title-generator'});
   const reviewer=loadSkillBundle({workspaceRoot,skillName:resolvedStages.reviewer?.selectedSkill||'article-reviewer'});
-  const humanizer=loadSkillBundle({workspaceRoot,skillName:resolvedStages.humanizer?.selectedSkill||'humanizer-zh'});
-  const seoOptimizer=loadSkillBundle({workspaceRoot,skillName:resolvedStages.seo?.selectedSkill||'seo-content-optimizer'});
-  const runtime=await prepareSkillRun({gateway,store,batchId,candidateId,purpose:articleMode==='experience'?'personal-writing':'tutorial',bundles:[skill,titleGenerator,humanizer,reviewer,seoOptimizer],provider,snapshotId,
+  const humanizer=resolvedStages.humanizer?.selectionSource==='skipped'?null:loadSkillBundle({workspaceRoot,skillName:resolvedStages.humanizer?.selectedSkill||'humanizer-zh'});
+  const seoOptimizer=resolvedStages.seo?.selectionSource==='skipped'?null:loadSkillBundle({workspaceRoot,skillName:resolvedStages.seo?.selectedSkill||'seo-content-optimizer'});
+  const runtime=await prepareSkillRun({gateway,store,batchId,candidateId,purpose:articleMode==='experience'?'personal-writing':'tutorial',bundles:[skill,titleGenerator,humanizer,reviewer,seoOptimizer].filter(Boolean),provider,snapshotId,
     selection:{...(skillSelection||{requestedSkill:'',selectedSkill:skill.skillName,selectionSource:'builtin-recommendation'}),entryPoint:'independent-writing',contentType:articleMode,stages:resolvedStages}});
   gateway=bindGenerationSnapshot(gateway,runtime.snapshotId);
   gateway=bindPipelineHarnessGateway(gateway,{store,batchId,candidateId,provider,generationSnapshotId:runtime.snapshotId,
@@ -91,15 +91,15 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
   writeFile(titlePath,`# 标题候选\n\n${titleCandidates.map((item,index)=>`${index+1}. ${item}`).join('\n')}\n\nSELECTED_TITLE: ${selectedTitle}\n\ncore_keywords: ${coreKeywords.join('、')}`);
   const titleLintPath=path.join(workdir,'03-title-lint.json');
   writeFile(titleLintPath,JSON.stringify(titlePlan.titleLint,null,2));
-  onProgress(`${label} 3/7 去除模板腔并保持事实不变`);
-  const humanResult=await textCall(gateway,{provider,purpose:'tutorial-humanize',batchId,candidateId},`${humanizer.prompt}\n\n只改表达，不新增步骤、命令、版本、结果、来源或亲测经历。`,draft,maxTokens);
+  onProgress(humanizer?`${label} 3/7 去除模板腔并保持事实不变`:'跳过表达自然化');
+  const humanResult=!humanizer?{content:draft}:await textCall(gateway,{provider,purpose:'tutorial-humanize',batchId,candidateId},`${humanizer.prompt}\n\n只改表达，不新增步骤、命令、版本、结果、来源或亲测经历。`,draft,maxTokens);
   const human=applyTitle(clean(humanResult.content),selectedTitle),humanPath=path.join(workdir,'05-humanized.md');writeFile(humanPath,human);
   onProgress(`${label} 4/7 审阅并修订事实、逻辑与风险`);
   const reviewResult=await textCall(gateway,{provider,purpose:'tutorial-review',batchId,candidateId},`${reviewer.prompt}\n\n根据事实基座直接返回修订后的完整 Markdown，不要输出审阅报告、评分、result 标记或新增事实。保留来源链接与标题。`,
     `${articleMode==='experience'?'personal_writing_fact_base':'tutorial_fact_base'}:${JSON.stringify(fact)}\n\n待审文章:\n${human}`,maxTokens);
   const reviewed=applyTitle(clean(reviewResult.content),selectedTitle),reviewedPath=path.join(workdir,'06-reviewed.md');writeFile(reviewedPath,reviewed);
-  onProgress(`${label} 5/7 执行 SEO 优化并保持事实与作者立场`);
-  const seoResult=await textCall(gateway,{provider,purpose:'tutorial-seo',batchId,candidateId},`${seoOptimizer.prompt}\n\n${resolvePrompt('articles.tutorial-seo-output').text}`,
+  onProgress(seoOptimizer?`${label} 5/7 执行 SEO 优化并保持事实与作者立场`:'跳过 SEO 优化');
+  const seoResult=!seoOptimizer?{content:reviewed}:await textCall(gateway,{provider,purpose:'tutorial-seo',batchId,candidateId},`${seoOptimizer.prompt}\n\n${resolvePrompt('articles.tutorial-seo-output').text}`,
     `核心关键词:${coreKeywords.join('、')}\n\n待优化文章:\n${reviewed}`,maxTokens);
   let final=applyTitle(clean(seoResult.content),selectedTitle);
   const seoPath=path.join(workdir,'08-seo-optimized.md');writeFile(seoPath,final);
@@ -148,9 +148,9 @@ export async function runTutorialPipeline({gateway,store,batchId,candidateId,pro
   store.saveDocument({batchId,candidateId,kind:'final',title,content:final,filePath:finalPath,status:quality.pass?'finalized':'needs_review'});
   const trace={rootRunId,workflowRunId,stageId:'tutorial-pipeline'};
   artifact(store,batchId,candidateId,'自主写作初稿','04-draft.md',draftPath,trace);artifact(store,batchId,candidateId,'自主写作质量门禁','08-quality-gate.json',gatePath,trace);artifact(store,batchId,candidateId,'文章终稿','09-FINAL.md',finalPath,trace);
-  artifact(store,batchId,candidateId,'标题候选','03-titles.md',titlePath,trace);artifact(store,batchId,candidateId,'自然化稿','05-humanized.md',humanPath,trace);
+  artifact(store,batchId,candidateId,'标题候选','03-titles.md',titlePath,trace);artifact(store,batchId,candidateId,humanizer?'自然化稿':'自然化已跳过（透传）','05-humanized.md',humanPath,trace);
   artifact(store,batchId,candidateId,'标题策略校验','03-title-lint.json',titleLintPath,trace);
-  artifact(store,batchId,candidateId,'审阅修订稿','06-reviewed.md',reviewedPath,trace);artifact(store,batchId,candidateId,'SEO 优化稿','08-seo-optimized.md',seoPath,trace);
+  artifact(store,batchId,candidateId,'审阅修订稿','06-reviewed.md',reviewedPath,trace);artifact(store,batchId,candidateId,seoOptimizer?'SEO 优化稿':'SEO 已跳过（透传）','08-seo-optimized.md',seoPath,trace);
   store.updateBatch(batchId,{stage:'typeset',status:'review'});onProgress(`${label}成稿完成：${count} 个可见字符`);
   return {candidateId,workdir,finalPath,title,visibleChars:count,needsEditorialReview:!quality.pass,publicationReady:quality.pass};
 }

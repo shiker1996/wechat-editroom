@@ -3,7 +3,7 @@ import { poll as pollTask } from "../core/poll.js";
 import { JOB_POLL_INTERVAL_MS } from "../core/constants.js";
 import { state } from "../core/state.js";
 import { escapeHtml, providerOptions, toast, withLoading, confirmAction, formatTime } from "../core/ui.js";
-import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
+import { loadSkillSelect, loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { jobFailureMessage, jobRetryable } from "../core/job-recovery.js";
 
 // 素材中心的每日早报只负责“选择事件 + 生成”；早报结果、排版/图文编辑与历史生成记录在创作中心。
@@ -255,7 +255,7 @@ async function generateDaily() {
     method: "POST",
     body: JSON.stringify({
       provider, eventIds: selected.map((item) => item.id), from: currentRange.from, to: currentRange.to,
-      preset: currentRange.preset || undefined, date: localDateValue(), stageSkills, outputKind: kind,
+      preset: currentRange.preset || undefined, date: localDateValue(), stageSkills, ...(kind==="article"?{skillId:document.getElementById("daily-writer-skill").value,useLatestSkill:true}:{}), outputKind: kind,
     }),
   });
   dailyGenerating = true;
@@ -373,6 +373,7 @@ async function loadDaily(range = null, options = {}) {
   try {
     dailyData = await requestDaily(range);
     applyServerData(dailyData);
+    await loadSkillSelect(document.getElementById("daily-writer-skill"), "/api/creation-entry-points/batch-daily/skills?contentType=daily");
     await loadStageSkillControls(document.getElementById("daily-stage-skills"),
       "/api/creation-entry-points/batch-daily/stage-skills");
     setOutputKind(outputKind);
