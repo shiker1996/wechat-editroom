@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyWikiContent, buildWiki } from '../scripts/wiki/sync-wiki.mjs';
+import { applyWikiContent, buildWiki, TOP_LEVEL_DOCS } from '../scripts/wiki/sync-wiki.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = 'shiker1996/jianzi-editroom';
@@ -31,7 +31,13 @@ test('Wiki 构建器生成页面、索引、资源并重写相对链接', () => 
   const out = tempDir('jianzi-wiki-build-');
   try {
     const result = buildWiki({ repoRoot: root, outDir: out, repo });
-    assert.equal(result.pages, 43);
+    const workflowsDir = path.join(root, 'docs', 'workflows');
+    const workflows = fs.readdirSync(workflowsDir, { withFileTypes: true })
+      .filter(entry => entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'TEMPLATE.md');
+    assert.equal(result.pages, TOP_LEVEL_DOCS.length + workflows.length);
+    for (const workflow of workflows) {
+      assert.ok(fs.existsSync(path.join(out, workflow.name)), workflow.name);
+    }
     assert.ok(result.files >= 60);
     for (const name of ['Home.md', 'Workflows.md', '_Sidebar.md', '_Footer.md', 'architecture.md']) {
       assert.ok(fs.existsSync(path.join(out, name)), name);
@@ -50,9 +56,9 @@ test('Wiki 构建器生成页面、索引、资源并重写相对链接', () => 
     const guard = fs.readFileSync(path.join(out, 'user-guide.md'), 'utf8');
     assert.match(guard, /<img src="user-guide-banner\.svg"/);
 
-    const workflows = fs.readFileSync(path.join(out, 'Workflows.md'), 'utf8');
-    assert.match(workflows, /\| \[evidence-readiness\]\(evidence-readiness\) \| 雷达统一证据补证当前流程契约 \|/);
-    assert.doesNotMatch(workflows, /TEMPLATE/);
+    const workflowIndex = fs.readFileSync(path.join(out, 'Workflows.md'), 'utf8');
+    assert.match(workflowIndex, /\| \[evidence-readiness\]\(evidence-readiness\) \| 雷达统一证据补证当前流程契约 \|/);
+    assert.doesNotMatch(workflowIndex, /TEMPLATE/);
 
     const manifest = JSON.parse(fs.readFileSync(path.join(out, '_wiki-managed.json'), 'utf8'));
     assert.ok(manifest.files.includes('Home.md'));

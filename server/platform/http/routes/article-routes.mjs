@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { buildBreakingEditorialContext, ensureBreakingEditorialFacts, evaluateEditorialReadiness, normalizeRejectedAngles } from '../../../features/articles/index.mjs';
 import { evaluateDocumentTitleGate, titleLintArtifactName } from '../../../features/articles/application/article-title-gate.mjs';
 import { createRequestHarnessGateway, resolveSkillToolPolicy } from '../../skills/pipeline-runtime.mjs';
-import { listArticleStageSkillSlots, resolveArticleStageSkills } from '../../skills/entry-routing.mjs';
+import { listArticleStageSkillSlots, resolveArticleStageSkills, resolveEntryWriterSkill } from '../../skills/entry-routing.mjs';
 import { executeCapabilityWithPreference } from '../../tools/capability-slots.mjs';
 import { getToolRegistry } from '../../tools/index.mjs';
 import { runEditorialAgentTurn } from '../../../features/articles/application/agent/editorial-adapter.mjs';
@@ -393,12 +393,15 @@ export async function handleArticleRoutes(context) {
     // 成稿是用户主动发起的新运行，默认读取当前阶段模型与技能配置。
     // 只有显式要求复用时才恢复旧快照，避免切换阶段模型后仍被历史模型锁定。
     const reusePreviousSnapshot=input.reuseSnapshot===true||input.useLatestSkill===false;
-    const previousSnapshot=reusePreviousSnapshot?store.findLatestGenerationSnapshot({
+    const previousSnapshot=reusePreviousSnapshot&&!input.skillId&&!Object.values(requestedStages).some(Boolean)?store.findLatestGenerationSnapshot({
       batchId:candidate.batch_id,candidateId:candidate.id,purposes:['article'],
     }):null;
+    const skillSelection=previousSnapshot?null:await resolveEntryWriterSkill({
+      workspaceRoot:root,entryPoint:'hotspot-article',requestedSkillId:input.skillId,
+    });
     const stageSelections=previousSnapshot?null:await resolveArticleStageSkills({workspaceRoot:root,requested:requestedStages});
     return json(response, 202, aiJobs.start({ batchId: candidate.batch_id, candidateId: candidate.id,
-      provider:previousSnapshot?null:input.provider, type:'article', snapshotId:previousSnapshot?.id||null,stageSelections }));
+      provider:previousSnapshot?null:input.provider, type:'article', snapshotId:previousSnapshot?.id||null,skillSelection,stageSelections }));
   }
   return false;
 }

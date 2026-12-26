@@ -637,3 +637,5 @@ body.editor-focus #editor-focus-mode{border-color:var(--red);background:var(--re
 .drawer-section.legacy-flow-retired { border-left: 3px solid var(--line-strong); background: var(--surface-subtle); }
 .drawer-section.legacy-flow-retired p { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.75; }
 .drawer-section.legacy-flow-retired a { color: var(--blue); font-weight: 700; }
+
+.daily-category-filter{display:flex;align-items:center;gap:10px;margin:12px 0;color:var(--muted);font-size:13px}.daily-category-filter select{min-width:150px;padding:7px 10px}

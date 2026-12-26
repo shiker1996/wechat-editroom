@@ -3,13 +3,14 @@ import { poll as pollTask } from "../core/poll.js";
 import { JOB_POLL_INTERVAL_MS } from "../core/constants.js";
 import { state } from "../core/state.js";
 import { escapeHtml, providerOptions, toast, withLoading, confirmAction, formatTime } from "../core/ui.js";
-import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
+import { loadSkillSelect, loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { jobFailureMessage, jobRetryable } from "../core/job-recovery.js";
 
 // 素材中心的每日早报只负责“选择事件 + 生成”；早报结果、排版/图文编辑与历史生成记录在创作中心。
 let bound = false;
 let dailyData = null;
 let selectedEvents = new Map();
+let selectedCategory = "";
 let dailyGenerating = false;
 let dailyStage = 1;
 let rangeRequest = 0;
@@ -111,10 +112,22 @@ function renderRangeControls() {
   if (summary) summary.textContent = `当前范围：${range.label || ""} · 共 ${events.length} 个已生成事件卡的热点事件，按热度优先排列。事件时间取最近一条素材的发布时间 / 发现时间；雷达事件保留近 7 天。`;
 }
 
+function renderCategoryFilter() {
+  const select = document.getElementById("daily-category-filter");
+  if (!select) return;
+  const categories = [...new Set((dailyData?.events || []).map(item => item.category || "未分类"))]
+    .sort((a, b) => a.localeCompare(b, "zh-CN"));
+  if (!categories.includes(selectedCategory)) selectedCategory = "";
+  select.innerHTML = '<option value="">全部分类</option>' + categories.map(category =>
+    `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("");
+  select.value = selectedCategory;
+}
+
 function renderEvents() {
   const list = document.getElementById("daily-event-list");
   if (!list) return;
-  const events = dailyData?.events || [];
+  renderCategoryFilter();
+  const events = (dailyData?.events || []).filter(item => !selectedCategory || (item.category || "未分类") === selectedCategory);
   if (!events.length) {
     list.innerHTML = '<div class="empty-state">所选时间范围内没有已生成事件卡的热点事件。可以扩大时间范围；事件卡由热点雷达后台生成后即可用于早报。</div>';
     updateReadiness();
@@ -255,7 +268,7 @@ async function generateDaily() {
     method: "POST",
     body: JSON.stringify({
       provider, eventIds: selected.map((item) => item.id), from: currentRange.from, to: currentRange.to,
-      preset: currentRange.preset || undefined, date: localDateValue(), stageSkills, outputKind: kind,
+      preset: currentRange.preset || undefined, date: localDateValue(), stageSkills, ...(kind==="article"?{skillId:document.getElementById("daily-writer-skill").value,useLatestSkill:true}:{}), outputKind: kind,
     }),
   });
   dailyGenerating = true;
@@ -316,6 +329,10 @@ function bind() {
     if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return toast("时间范围无效：开始时间必须早于结束时间", "error");
     changeRange({ from, to, preset: "" });
   });
+  document.getElementById("daily-category-filter").addEventListener("change", (event) => {
+    selectedCategory = event.target.value;
+    renderEvents();
+  });
   document.getElementById("daily-event-list").addEventListener("click", (event) => {
     const button = event.target.closest("[data-daily-event]");
     if (!button) return;
@@ -373,6 +390,7 @@ async function loadDaily(range = null, options = {}) {
   try {
     dailyData = await requestDaily(range);
     applyServerData(dailyData);
+    await loadSkillSelect(document.getElementById("daily-writer-skill"), "/api/creation-entry-points/batch-daily/skills?contentType=daily");
     await loadStageSkillControls(document.getElementById("daily-stage-skills"),
       "/api/creation-entry-points/batch-daily/stage-skills");
     setOutputKind(outputKind);

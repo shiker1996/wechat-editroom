@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import { resolveArticleStageSkills, resolveEntryWriterSkill } from '../../../platform/skills/entry-routing.mjs';
 import { assertReviewVersion } from '../../../shared/domain/review-version.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -429,7 +431,7 @@ export function prepareArticlePipelineContext({ store, batchId, candidateId, wor
     citationPolicy, visualDecision, brief };
 }
 
-export async function runArticlePipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,snapshotId=null,stageSelections=null,articleLength=null,rootRunId=null,workflowRunId=null,onProgress=()=>{},attempts={}}) {
+export async function runArticlePipeline({gateway,store,batchId,candidateId,provider,workspaceRoot,snapshotId=null,skillSelection=null,stageSelections=null,articleLength=null,rootRunId=null,workflowRunId=null,onProgress=()=>{},attempts={}}) {
   const { candidate, classification, editorial, batch, workdir, articleType, stanceDecision, writingStance,
     citationPolicy, visualDecision, brief } = prepareArticlePipelineContext({ store, batchId, candidateId, workspaceRoot });
   fs.mkdirSync(workdir,{recursive:true});
@@ -437,15 +439,31 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   const historicalSnapshot=snapshotId?store.getGenerationSnapshot?.(snapshotId):null;
   const orchestratorSkill = loadSkillBundle({ workspaceRoot, skillName:'wechat-mp-topic-to-article' });
   const historicalStages=historicalSnapshot?.snapshot?.selection?.stages||{};
+  const frozen=historicalSnapshot?.snapshot?.selection;
+  const writer=historicalSnapshot?frozen:skillSelection||await resolveEntryWriterSkill({
+    workspaceRoot,entryPoint:'hotspot-article',
+  });
+  const writerId=writer?.selectionSource==='article-type'?'':writer?.selectedSkill;
+  stageSelections=historicalSnapshot?historicalStages:(stageSelections||await resolveArticleStageSkills({workspaceRoot}));
   const selectedStageIds={
-    title:historicalStages.title?.selectedSkill||stageSelections?.title?.selectedSkill||'title-generator',
-    reviewer:historicalStages.reviewer?.selectedSkill||stageSelections?.reviewer?.selectedSkill||'article-reviewer',
+    title:stageSelections?.title?.selectedSkill||'title-generator',
+    reviewer:stageSelections?.reviewer?.selectedSkill||'article-reviewer',
   };
   const stageSkills={
     'title-generator':loadSkillBundle({workspaceRoot,skillName:selectedStageIds.title}),
     'article-reviewer':loadSkillBundle({workspaceRoot,skillName:selectedStageIds.reviewer}),
     'article-visual-planner':loadSkillBundle({workspaceRoot,skillName:'article-visual-planner'}),
   };
+  if(writerId)stageSkills.writer=loadSkillBundle({workspaceRoot,skillName:writerId});
+  for(const slot of ['humanizer','seo']){
+    const skillName=stageSelections[slot]?.selectedSkill;
+    if(skillName)stageSkills[slot]=loadSkillBundle({workspaceRoot,skillName});
+  }
+  const stageContract=ARTICLE_STAGE_CONTRACT.flatMap(stage=>[
+    stage,
+    ...(stage.id==='drafting'&&stageSkills.humanizer?[{id:'humanize',skill:stageSkills.humanizer.skillName}]:[]),
+    ...(stage.id==='review'&&stageSkills.seo?[{id:'seo',skill:stageSkills.seo.skillName}]:[]),
+  ]);
   const writingSkillRoot=`${path.resolve(workspaceRoot,'writing-skills')}${path.sep}`.toLowerCase();
   const selectedTitleSkill=stageSkills['title-generator'];
   const hasUserTitleSkill=selectedStageIds.title!=='title-generator'||selectedTitleSkill.files.some((file)=>path.resolve(file).toLowerCase().startsWith(writingSkillRoot));
@@ -456,12 +474,12 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   const accountStrategyDrafting = formatPlaybookForStage(accountContext, { stage: 'drafting', articleType });
   const accountStrategyReview = formatPlaybookForStage(accountContext, { stage: 'review', articleType });
   const runtime=await prepareSkillRun({gateway,store,batchId,candidateId,purpose:'article',bundles:[orchestratorSkill,...Object.values(stageSkills)],provider,snapshotId,
-    selection:{entryPoint:'hotspot-article',articleType,stages:stageSelections||historicalStages}});
+    selection:{...writer,entryPoint:'hotspot-article',articleType,stages:stageSelections||historicalStages}});
   gateway=bindGenerationSnapshot(gateway,runtime.snapshotId);
   gateway=bindPipelineHarnessGateway(gateway,{store,batchId,candidateId,provider,
     generationSnapshotId:runtime.snapshotId,rootRunId:rootRunId||`batch:${batchId}`,workflowRunId:workflowRunId||`article:${batchId}:${candidateId??'batch'}`,entryPoint:'article-pipeline'});
   provider=runtime.provider;providerConfig=runtime.providerConfig;
-  // 文章类型只决定写作表达；字数、修订次数与发布门禁统一由成稿流程配置管理。
+  // 文章类型继续驱动蓝图。主写技能不能覆盖字数、修订次数或发布门禁。
   const resolvedArticleLength=resolveArticleLength({articleLength},'article');
   const articleLengthRange=resolvedArticleLength;
   const repairAttempts=Math.max(0, Math.min(2, configuredRepairAttempts(orchestratorSkill.config,1)));
@@ -474,7 +492,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   flushStages();
   artifact(store, batchId, '阶段执行清单', '00-stage-executions.json', stageManifestPath, { candidateId, rootRunId, workflowRunId, stageId: 'article-pipeline' });
   const recordStage=(stage,bundle,inputArtifacts,outputArtifact,gate='passed')=>{
-    const expected=ARTICLE_STAGE_CONTRACT[stageExecutions.length];
+    const expected=stageContract[stageExecutions.length];
     const actualSkill=bundle.skillName||bundle.writerSkill||'';
     const actualArticleType=bundle.articleType||'';
     const expectedSkill=expected?.articleType?articleType
@@ -482,7 +500,14 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
         : expected?.skill==='title-generator'?selectedStageIds.title:expected?.skill;
     const actualIdentity=expected?.articleType?actualArticleType:actualSkill;
     if(!expected||expected.id!==stage||expectedSkill!==actualIdentity)throw new Error(`成稿契约阶段不一致：期望 ${expected?.id||'结束'}/${expectedSkill||'-'}，实际 ${stage}/${actualIdentity||'-'}`);
-    stageExecutions.push({stage,...(expected.articleType?{articleType:actualArticleType,promptHash:bundle.promptHash}:{skill:actualSkill,skillHash:bundle.hash,skillFiles:bundle.files,fallback:bundle.fallback}),inputArtifacts,outputArtifact,gate,promptVersion:ARTICLE_PROMPT_VERSION,promptSource: "prompts/manifest.json"});
+    const activeSkill=stage==='drafting'?stageSkills.writer:expected.articleType?null:bundle;
+    stageExecutions.push({
+      stage,inputArtifacts,outputArtifact,gate,promptVersion:ARTICLE_PROMPT_VERSION,
+      promptSource:activeSkill?.manifest?.source?.type==='installed'?'installed-skill':'prompts/manifest.json',
+      ...(expected.articleType?{articleType:actualArticleType,promptHash:bundle.promptHash}:{}),
+      ...(activeSkill?{skill:activeSkill.skillName,skillHash:activeSkill.hash,skillFiles:activeSkill.files,
+        skillVersion:activeSkill.manifest?.version,fallback:activeSkill.fallback}:{}),
+    });
     activeArtifacts.push(...(Array.isArray(outputArtifact) ? outputArtifact : [outputArtifact]));
     flushStages();
   };
@@ -530,7 +555,14 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   if (!factGate.eligible) throw new Error(`文章事实门禁未通过：${factGate.reason}`);
   const promptManifestPath = path.join(workdir, '00-prompt-manifest.json');
   const promptManifest=articlePromptManifest(articleType);
-  writeFile(promptManifestPath, JSON.stringify(promptManifest, null, 2));
+  const draftingSystem=stageSkills.writer
+    ? [ARTICLE_PROMPTS.drafting,stageSkills.writer.prompt,'写作方法采用所选技能。必须遵守锁定简报、事实和引用限制、账号策略、文章蓝图及目标字数。仅返回完整 Markdown 正文。'].join('\n\n')
+    : draftSystemPrompt(articleType);
+  if(stageSkills.writer){
+    promptManifest.prompts.drafting={...promptManifest.prompts.drafting,components:[],prompt:draftingSystem,
+      hash:crypto.createHash('sha256').update(draftingSystem).digest('hex'),skill:writerId};
+  }
+  writeFile(promptManifestPath,JSON.stringify(promptManifest,null,2));
   const articleTypeStage={articleType,promptHash:promptManifest.prompts.drafting.hash};
   const paths = Object.fromEntries(['04-draft.md', '06-reviewed.md', '06-review-quality-gate.json', '02-search-fact-checks.json', '07-length-adjusted.md',
     '07-length-adjustment.json', '05-full-edited.md', '05-humanized.md',
@@ -584,7 +616,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
       onProgress('按审稿定位修订问题句段');
       const offBrief = issues.some((issue) => issue.type === 'brief');
       current = requireDraftContent(await textCall(gateway, { ...modelInput, webSearch: true, purpose: offBrief ? 'article-drafting-pipeline' : 'article-review-repair' },
-        offBrief ? draftSystemPrompt(articleType) : ARTICLE_PROMPTS.repair,
+        offBrief ? draftingSystem : ARTICLE_PROMPTS.repair,
         offBrief
           ? JSON.stringify({ task: JSON.parse(buildDraftUserPrompt(brief.topic, writingBrief, { readerContext, length: articleLengthRange, accountStrategy: accountStrategyDrafting, blueprint })), previous_article: current, issues })
           : buildReviewRepairPrompt({ factBase, article: current, review: decision }), maxTextTokens));
@@ -613,19 +645,48 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
 
   onProgress('Step 2 基于简报成稿并联网核验关键事实');
   const draft = requireDraftContent(await textCall(gateway, { ...modelInput, webSearch: true, purpose: 'article-drafting-pipeline' },
-    draftSystemPrompt(articleType), buildDraftUserPrompt(brief.topic, writingBrief, { readerContext, length: articleLengthRange, accountStrategy: accountStrategyDrafting, blueprint }), maxTextTokens));
+    draftingSystem, buildDraftUserPrompt(brief.topic, writingBrief, { readerContext, length: articleLengthRange, accountStrategy: accountStrategyDrafting, blueprint }), maxTextTokens));
   writeFile(paths['04-draft.md'], draft);
   recordStage('drafting', articleTypeStage, ['00-article-brief.md', '02-fact-base.json'], '04-draft.md');
   store.saveDocument({ batchId, candidateId, kind: 'draft', title: extractArticleTitle(draft), content: draft, filePath: paths['04-draft.md'], status: 'draft' });
 
-  onProgress('Step 3 事实与逻辑审稿');
-  const reviewed = await reviewAndRepair(draft);
+  onProgress('Step 3 正文加工与事实审稿');
+  const rewrite=async(bundle,purpose,article)=>{
+    onProgress('正在执行 '+bundle.skillName);
+    return requireDraftContent(await textCall(gateway,{...modelInput,purpose},
+      bundle.prompt+'\n\n只返回完整 Markdown 正文。保持锁定命题、账号策略、蓝图、立场、事实、数字、来源链接和引用边界。禁止补造经历和证据。',
+      JSON.stringify({article,brief:buildArticleBriefView(writingBrief),evidence:articleFactAuthorityView(searchAugmentedFactBase),
+        account_strategy:accountStrategyReview,blueprint,length:articleLengthRange}),maxTextTokens));
+  };
+  let reviewInput=draft;
+  if(stageSkills.humanizer){
+    reviewInput=await rewrite(stageSkills.humanizer,'article-humanize',draft);
+    writeFile(paths['05-humanized.md'],reviewInput);
+    recordStage('humanize',stageSkills.humanizer,['04-draft.md'],'05-humanized.md');
+  }
+  if(selectedStageIds.reviewer!=='article-reviewer'){
+    reviewInput=await rewrite(stageSkills['article-reviewer'],'article-review-rewrite',reviewInput);
+    paths['05-review-rewrite.md']=path.join(workdir,'05-review-rewrite.md');
+    writeFile(paths['05-review-rewrite.md'],reviewInput);
+  }
+  const reviewed = await reviewAndRepair(reviewInput);
   let reviewDecision = reviewed.decision;
   let final = reviewed.article;
   writeFile(paths['06-reviewed.md'], final);
-  recordStage('review', stageSkills['article-reviewer'], ['04-draft.md', '00-article-brief.md', '02-fact-base.json'],
+  recordStage('review', stageSkills['article-reviewer'], [stageSkills.humanizer?'05-humanized.md':'04-draft.md', '00-article-brief.md', '02-fact-base.json'],
     ['06-reviewed.md', '06-review-quality-gate.json'], articleGateNeedsEditorialReview(reviewDecision) ? 'needs_review' : 'passed');
 
+  if(stageSkills.seo){
+    const optimized=await rewrite(stageSkills.seo,'article-seo',final);
+    if(optimized!==final){
+      const rechecked=await reviewAndRepair(optimized);
+      reviewDecision=combineReviewDecisions(reviewDecision,rechecked.decision);
+      final=rechecked.article;
+    }
+    paths['06-seo-optimized.md']=path.join(workdir,'06-seo-optimized.md');
+    writeFile(paths['06-seo-optimized.md'],final);
+    recordStage('seo',stageSkills.seo,['06-reviewed.md'],'06-seo-optimized.md',articleGateNeedsEditorialReview(reviewDecision)?'needs_review':'passed');
+  }
   onProgress('Step 4 按目标字数扩缩写');
   const reviewedLength = articleLengthStatus(final, articleLengthRange);
   let lengthStageStatus = 'skipped_in_range';
@@ -694,12 +755,12 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
     policy: { structuralThreshold: ARTICLE_LENGTH_ADJUSTMENT_THRESHOLD, targetMargin: Math.min(50, Math.max(10, Math.round((articleLengthRange.max - articleLengthRange.min) * 0.05))) },
     attempts: lengthAdjustmentAttempts,
   }, null, 2));
-  recordStage('length-adjustment', articleTypeStage, ['06-reviewed.md'], ['07-length-adjusted.md', '07-length-adjustment.json'], lengthStageStatus);
+  recordStage('length-adjustment', articleTypeStage, [stageSkills.seo?'06-seo-optimized.md':'06-reviewed.md'], ['07-length-adjusted.md', '07-length-adjustment.json'], lengthStageStatus);
 
-  onProgress('保留直写正文，整理兼容产物');
-  // Keep legacy artifact names for consumers; these are copies, not model stages.
+  onProgress('整理正文和兼容产物');
+  // Preserve legacy filenames without overwriting actual humanizer output.
   writeFile(paths['05-full-edited.md'], final);
-  writeFile(paths['05-humanized.md'], final);
+  if(!stageSkills.humanizer)writeFile(paths['05-humanized.md'], final);
 
   onProgress('Step 5 根据完成的正文生成发布标题');
   const recentTitleWindow = selectRecentTitleWindow(typeof store.listAllDocuments === 'function' ? store.listAllDocuments() : [], {
@@ -805,7 +866,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
   writeFile(paths['09-growth-review.json'], JSON.stringify(growthReview, null, 2));
   store.saveDocument({ batchId, candidateId, kind: 'final', title: finalTitle, content: final, filePath: paths['09-FINAL.md'],
     status: needsEditorialReview ? 'needs_review' : 'finalized', reviewState: needsEditorialReview ? 'needs_review' : 'passed' });
-  if (stageExecutions.length !== ARTICLE_STAGE_CONTRACT.length) throw new Error('成稿契约未完整执行');
+  if (stageExecutions.length !== stageContract.length) throw new Error('成稿契约未完整执行');
   const outputs = [
     ['技能配置清单', '00-skill-manifest.json', skillManifestPath], ['提示词清单', '00-prompt-manifest.json', promptManifestPath],
     ['锁定简报', '00-article-brief.md', briefPath], ['写作输入', '00-writing-brief.json', writingBriefPath],
@@ -813,7 +874,7 @@ export async function runArticlePipeline({gateway,store,batchId,candidateId,prov
     ['事实基座', '02-fact-base.json', factBasePath], ['发布主张登记', '02-publication-claim-register.json', publicationClaimRegisterPath],
     ...Object.entries(paths).map(([name, file]) => [({
       '04-draft.md': '文章初稿', '06-reviewed.md': '审稿稿', '07-length-adjusted.md': '字数调整稿',
-      '07-length-adjustment.json': '字数调整记录', '05-full-edited.md': '审稿后兼容副本', '05-humanized.md': '直写成稿副本',
+      '07-length-adjustment.json': '字数调整记录', '05-full-edited.md': '审稿后兼容副本', '05-humanized.md': stageSkills.humanizer?'自然化稿':'直写成稿副本', '05-review-rewrite.md':'技能审稿修订稿','06-seo-optimized.md':'SEO 优化稿',
       '06-review-quality-gate.json': '事实与逻辑审稿', '03-titles.md': '标题候选',
       '02-search-fact-checks.json': '联网事实核验记录',
       '03-title-lock.json': '最终标题锁定', '03-title-lint.json': '标题策略校验', '03-title-risk.json': '标题检查',

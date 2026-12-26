@@ -5,7 +5,7 @@ import { streamChat } from "../core/stream-chat.js";
 import { escapeHtml, toast, providerOptions, withLoading, confirmAction, ensureModelOptions } from "../core/ui.js";
 import { state } from "../core/state.js";
 import { JOB_POLL_INTERVAL_MS } from "../core/constants.js";
-import { loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
+import { loadSkillSelect, loadStageSkillControls, selectedStageSkills } from "../core/skill-selection.js";
 import { distributionLane, distributionLaneClass, readerStakeText } from "../core/distribution-view.js";
 import { renderMarkdown } from "../core/markdown.js";
 import { evaluateEditorialReadiness } from "../core/editorial-readiness.js";
@@ -39,6 +39,7 @@ function bindEditorial() {
   });
   form.addEventListener("stage-skills-loaded", updateEditorialSkillSummary);
   document.getElementById("reset-editorial-skills")?.addEventListener("click",()=>{
+    document.getElementById("editorial-writer-skill").value="";
     document.querySelectorAll("#editorial-stage-skills [data-stage-skill]").forEach((select)=>{select.value="";});
     updateEditorialSkillSummary();
   });
@@ -93,7 +94,7 @@ function updateEditorialSkillSummary(){
   if(!summary)return;
   const stageSelects=[...document.querySelectorAll("#editorial-stage-skills [data-stage-skill]")];
   const overridden=stageSelects.filter((select)=>select.value).length;
-  summary.textContent=`写作类型直传 AI · ${overridden?`${overridden} 个阶段已调整`:`${stageSelects.length||2} 个阶段使用默认配置`}`;
+  summary.textContent=`${document.getElementById("editorial-writer-skill")?.selectedOptions[0]?.textContent||"系统主写"} · ${overridden?`${overridden} 个阶段已调整`:`${stageSelects.length||4} 个阶段使用默认配置`}`;
 }
 
 async function loadEditorialRoom(selectedId) {
@@ -277,6 +278,7 @@ async function openEditorial(id) {
   state.editorialCandidate = candidate;
   if (state.activeBatchId) setArticleTopicId(state.activeBatchId, candidate.id, { silent: true });
   await Promise.all([
+    loadSkillSelect(document.getElementById("editorial-writer-skill"), "/api/creation-entry-points/hotspot-article/skills"),
     loadStageSkillControls(document.getElementById("editorial-stage-skills"), `/api/candidates/${id}/stage-skills`),
   ]);
   updateEditorialSkillSummary();
@@ -704,6 +706,7 @@ async function startEditorialProduction() {
     }
     const result = await request(`/api/candidates/${candidateId}/ai/article`, { method: "POST", body: JSON.stringify({
       provider: document.getElementById("editorial-provider")?.value || "",
+      skillId: document.getElementById("editorial-writer-skill").value,
       stageSkills: selectedStageSkills(document.getElementById("editorial-stage-skills")),
       useLatestSkill: true,
     }) });

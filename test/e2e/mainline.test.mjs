@@ -86,7 +86,7 @@ test('主链路 E2E：采集、文章与图文产物均可从真实 HTTP 服务�
       method: 'POST',
       headers: { authorization: 'Bearer mainline-fixture-token', 'x-csrf-token': session.csrfToken, 'content-type': 'application/json' },
       body: JSON.stringify({ channel: 'wechat', sourceId: 'mainline-fixture', sourceName: '主链路夹具', role: 'fact',
-        items: collectedFixture.hotspots.map(item => ({ title: item.title, url: item.url, summary: '固定资料用于流程验证', publishedAt: fixturePublishedAt.toISOString() })) }),
+        items: collectedFixture.hotspots.map(item => ({ title: item.title, url: item.url, summary: item.summary || item.raw?.summary || JSON.parse(item.raw_json || '{}').summary, publishedAt: fixturePublishedAt.toISOString() })) }),
     });
     assert.equal(ingest.status, 202, await ingest.text());
     let radarItems = [];

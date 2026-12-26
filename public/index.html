@@ -101,6 +101,7 @@
             </div>
           </div>
           <div class="daily-range-summary" id="daily-range-summary">正在读取热点雷达事件…</div>
+          <label class="daily-category-filter">事件分类 <select id="daily-category-filter"><option value="">全部分类</option></select></label>
           <div class="daily-selection-basket"><div><b>本次早报事件</b><button type="button" class="text-button" id="clear-daily-selection" hidden>清空</button></div><div id="daily-selection-summary"><span class="daily-selection-empty">选择 2–12 个事件；AI 会按事件卡事实组织早报，不改写未核实内容。</span></div></div>
           <div id="daily-event-list" class="daily-event-list"><div class="empty-state">正在读取热点雷达事件…</div></div>
           <div class="daily-stage-actions"><span>选好后在下一步确认事件覆盖与成稿配置</span><button type="button" class="primary-button" id="daily-review-selection" disabled>下一步：确认生成 →</button></div>
@@ -109,7 +110,7 @@
           <header class="daily-production-head"><div><span class="kicker">PRODUCTION REVIEW</span><h3>确认事件覆盖与成稿设置</h3><small>AI 将依据所选热点事件的事实卡与来源归纳，不改写未核实信息</small></div><span class="daily-step-badge">STEP 02</span></header>
           <div class="daily-production-grid">
             <section class="daily-review-column"><div class="daily-column-label"><b>覆盖确认</b><span>01 / REVIEW</span></div><div id="daily-confirmation-summary" class="daily-confirmation-summary"></div><div id="daily-readiness" class="daily-readiness">请选择 2 个以上热点事件。</div></section>
-            <section class="daily-settings-column"><div class="daily-column-label"><b>成稿配置</b><span>02 / SETTINGS</span></div><fieldset class="daily-output-kinds"><legend>早报形式</legend><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="article" checked><span><b>早报文章</b><small>完整早报稿，可进入文章编辑器继续精修、排版与封面</small></span></label><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="social"><span><b>早报图文</b><small>每日速览卡片：早报故事板 + 固定视觉范式 + AI 生成图片与文案</small></span></label></fieldset><label class="daily-provider">成稿模型<select id="daily-provider"></select></label><details class="stage-skill-settings creation-stage-settings" id="daily-article-skills"><summary><span>标题、审阅、自然化与 SEO</span><b>加工阶段</b></summary><div id="daily-stage-skills" class="stage-skill-list" aria-busy="true"></div></details><p class="daily-social-note" id="daily-social-note" hidden>图文模式沿用现有图文链路：morning-brief-storyboard 故事板 → 固定 daily-brief 视觉范式 → AI 视觉图文生成（逐页图片 + 发布文案 + 设计/布局/交付记录）。不复用文章排版与封面流程，结果可在下方查看图片与文案，并进入图文编辑器继续调整。</p></section>
+            <section class="daily-settings-column"><div class="daily-column-label"><b>成稿配置</b><span>02 / SETTINGS</span></div><fieldset class="daily-output-kinds"><legend>早报形式</legend><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="article" checked><span><b>早报文章</b><small>完整早报稿，可进入文章编辑器继续精修、排版与封面</small></span></label><label class="daily-output-kind"><input type="radio" name="daily-output-kind" value="social"><span><b>早报图文</b><small>每日速览卡片：早报故事板 + 固定视觉范式 + AI 生成图片与文案</small></span></label></fieldset><label class="daily-provider">成稿模型<select id="daily-provider"></select></label><details class="stage-skill-settings creation-stage-settings" id="daily-article-skills"><summary><span>主写、标题、审阅、自然化与 SEO</span><b>写作技能</b></summary><label class="writer-skill-picker"><span>主写技能</span><select id="daily-writer-skill"><option value="">系统自动选择</option></select></label><div id="daily-stage-skills" class="stage-skill-list" aria-busy="true"></div></details><p class="daily-social-note" id="daily-social-note" hidden>图文模式沿用现有图文链路：morning-brief-storyboard 故事板 → 固定 daily-brief 视觉范式 → AI 视觉图文生成（逐页图片 + 发布文案 + 设计/布局/交付记录）。不复用文章排版与封面流程，结果可在下方查看图片与文案，并进入图文编辑器继续调整。</p></section>
           </div>
           <div class="daily-stage-actions"><button type="button" class="outline-button" id="daily-back-selection">← 返回调整</button><button type="button" class="primary-button daily-generate-button" id="generate-daily" disabled>确认并生成早报文章 →</button></div>
           <div id="daily-job-status" class="daily-job-status"></div>
@@ -457,10 +458,10 @@
                 <p id="editorial-production-hint" aria-live="polite">继续回答编辑问题，或展开决策底稿补齐缺失项。</p>
                 <div class="editorial-actions">
                   <details class="creation-skill-settings">
-                    <summary><span><b>本次创作配置</b><small id="editorial-skill-summary" aria-live="polite">写作类型直传 AI · 标题与审阅使用默认配置</small></span><em>调整</em></summary>
+                    <summary><span><b>本次创作配置</b><small id="editorial-skill-summary" aria-live="polite">主写与 4 个加工阶段使用默认配置</small></span><em>调整</em></summary>
                     <div class="creation-skill-popover">
-                      <div class="stage-skill-settings-head"><span>CREATION ROUTE</span><b>文章类型决定写法</b><small>锁定简报中的写作类型会直接提供给 AI；这里可单独调整标题和审阅技能。</small></div>
-                      <details class="stage-skill-settings"><summary><span>标题与审阅</span><b>可选配置</b></summary><div id="editorial-stage-skills" class="stage-skill-list" aria-busy="true"></div></details>
+                      <div class="stage-skill-settings-head"><span>CREATION ROUTE</span><b>写作配置</b><small>锁定简报中的写作类型会直接提供给 AI；所选技能沿用账号策略与写作蓝图。</small></div>
+                      <label class="writer-skill-picker"><span>主写技能</span><select id="editorial-writer-skill"><option value="">系统自动选择</option></select></label><details class="stage-skill-settings"><summary><span>标题、审阅、自然化与 SEO</span><b>可选配置</b></summary><div id="editorial-stage-skills" class="stage-skill-list" aria-busy="true"></div></details>
                       <div class="creation-skill-actions"><button type="button" class="text-button" id="reset-editorial-skills">恢复默认</button><button type="button" class="outline-button" id="close-editorial-skills">完成</button></div>
                     </div>
                   </details>

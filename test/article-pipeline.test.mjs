@@ -259,9 +259,10 @@ test('发布标题在精修之后常规只生成一次，硬约束失败时才�
   assert.match(runtime, /if \(!titlePlan\.titleLint\.pass && repairAttempts > 0\) \{[\s\S]*?await generateTitlePlan\(/);
   assert.match(runtime, /titleGateFailure/);
   assert.match(runtime, /evaluateFinalTitleGate\(\{ article: final, title: finalTitle, titlePlan, accountContext, recentTitles: recentTitleWindow \}\)/);
-  assert.doesNotMatch(runtime, /purpose: 'article-humanize'/);
+  assert.match(runtime, /rewrite\(stageSkills.humanizer,'article-humanize'/);
   assert.match(runtime, /replaceArticleTitle\(final, titlePlan.selectedTitle\)/);
-  assert.doesNotMatch(runtime, /article-seo|article-planning|aiQualityGate\(|aiVoiceQualityGate\(/);
+  assert.match(runtime, /rewrite\(stageSkills.seo,'article-seo'/);
+  assert.doesNotMatch(runtime, /article-planning|aiQualityGate\(|aiVoiceQualityGate\(/);
 });
 
 test('审稿修订有次数上限，精修改动按差异复核', () => {

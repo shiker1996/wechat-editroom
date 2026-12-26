@@ -9,12 +9,14 @@ const tutorial=fs.readFileSync(new URL('../public/src/views/tutorial.js',import.
 const daily=fs.readFileSync(new URL('../public/src/views/daily.js',import.meta.url),'utf8');
 const server=`${fs.readFileSync(new URL('../server/platform/http/routes/candidate-routes.mjs',import.meta.url),'utf8')}\n${fs.readFileSync(new URL('../server/platform/http/routes/task-routes.mjs',import.meta.url),'utf8')}`;
 
-test('热点文章把文章类型直接交给 AI，仅保留阶段技能配置',()=>{
-  assert.match(html,/文章类型决定写法/);
-  assert.doesNotMatch(html,/id="editorial-writer-skill"/);
+test('热点文章和早报支持主写及加工阶段选择',()=>{
+  assert.match(html,/账号策略与写作蓝图/);
+  assert.match(html,/id="editorial-writer-skill"/);
+  assert.match(html,/id="daily-writer-skill"/);
+  assert.match(daily,/skillId:document.getElementById\("daily-writer-skill"\).value/);
   assert.match(html,/id="tutorial-writer-skill"/);
   assert.doesNotMatch(editorial,/\/writer-skills/);
-  assert.doesNotMatch(editorial,/editorial-writer-skill/);
+  assert.match(editorial,/skillId: document.getElementById\("editorial-writer-skill"\).value/);
   assert.match(tutorial,/creation-entry-points\/independent-writing\/skills/);
   assert.match(html,/name="skillId"/);
   assert.match(html,/id="editorial-stage-skills"/);

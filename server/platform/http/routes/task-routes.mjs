@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { deriveEventKey, normalizeEventParts, tagBatch } from '../../../features/research/llm/tasks.mjs';
 import { advanceExternalResearch, ensureBatchEventCards, loadStableBatchEvents, resolveScoring } from '../../../features/research/index.mjs';
-import { resolveArticleStageSkills } from '../../skills/entry-routing.mjs';
+import { resolveArticleStageSkills, resolveEntryWriterSkill } from '../../skills/entry-routing.mjs';
 import { isFreshForBatch } from '../../../features/research/index.mjs';
 import { dailyFocusOptions } from '../../../features/articles/index.mjs';
 import { isResearchEligibleHotspot } from '../../../features/research/index.mjs';
@@ -319,12 +319,15 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
       const reportBatch = ensureDailyReportBatch(store, reportDate);
       const requestedStages = input.stageSkills && typeof input.stageSkills === 'object' ? input.stageSkills : {};
       const hasExplicitStages = Object.values(requestedStages).some((value) => String(value || '').trim());
-      const previousSnapshot = outputKind === 'article' && !(input.useLatestSkill === true || hasExplicitStages) ? store.findLatestGenerationSnapshot({ batchId: reportBatch.id, candidateId: null, purposes: ['daily'] }) : null;
+      const previousSnapshot = outputKind === 'article' && !(input.useLatestSkill === true || input.skillId || hasExplicitStages) ? store.findLatestGenerationSnapshot({ batchId: reportBatch.id, candidateId: null, purposes: ['daily'] }) : null;
+      const skillSelection = outputKind === 'article' && !previousSnapshot
+        ? await resolveEntryWriterSkill({workspaceRoot:root,entryPoint:'batch-daily',contentType:'daily',requestedSkillId:input.skillId,recommendedSkillId:'wechat-mp-daily'})
+        : null;
       const stageSelections = outputKind === 'article' ? (previousSnapshot ? null : await resolveArticleStageSkills({ workspaceRoot: root, entryPoint: 'batch-daily', requested: requestedStages })) : null;
       const retryFocuses = selected.map((event) => ({ dimension: 'event', key: String(event.id), label: event.title || '', from: range.from, to: range.to }));
       const job = aiJobs.start({
         batchId: reportBatch.id, provider: previousSnapshot ? null : input.provider, type: 'daily', snapshotId: previousSnapshot?.id || null,
-        stageSelections, focuses: retryFocuses, source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range, outputKind,
+        skillSelection, stageSelections, focuses: retryFocuses, source: 'radar', sourceEvents: newsItems, sourceFocus: focus, sourceRange: range, outputKind,
       });
       return respond(json, response, 202, { ...job, outputKind, batch: { id: reportBatch.id, title: reportBatch.title, batchDate: reportBatch.batch_date, batchType: reportBatch.batch_type }, range });
     } catch (error) { return respond(json, response, 400, { error: error.message }); }
@@ -356,9 +359,12 @@ export async function handleTaskRoutes({ request, response, pathname, searchPara
     if (!batch) return respond(json, response, 404, { error: '批次不存在' });
     const input = await body(request); const requestedStages = input.stageSkills && typeof input.stageSkills === 'object' ? input.stageSkills : {};
     const hasExplicitStages = Object.values(requestedStages).some((value) => String(value || '').trim());
-    const previousSnapshot = (input.useLatestSkill === true || hasExplicitStages) ? null : store.findLatestGenerationSnapshot({ batchId, candidateId: null, purposes: ['daily'] });
+    const previousSnapshot = (input.useLatestSkill === true || input.skillId || hasExplicitStages) ? null : store.findLatestGenerationSnapshot({ batchId, candidateId: null, purposes: ['daily'] });
+    const skillSelection = previousSnapshot ? null : await resolveEntryWriterSkill({
+      workspaceRoot:root,entryPoint:'batch-daily',contentType:'daily',requestedSkillId:input.skillId,recommendedSkillId:'wechat-mp-daily',
+    });
     const stageSelections = previousSnapshot ? null : await resolveArticleStageSkills({ workspaceRoot: root, entryPoint: 'batch-daily', requested: requestedStages });
-    return respond(json, response, 202, aiJobs.start({ batchId, provider: previousSnapshot ? null : input.provider, type: 'daily', snapshotId: previousSnapshot?.id || null, stageSelections, focuses: Array.isArray(input.focuses) ? input.focuses : [], focus: input.focus || null }));
+    return respond(json, response, 202, aiJobs.start({ batchId, provider: previousSnapshot ? null : input.provider, type: 'daily', snapshotId: previousSnapshot?.id || null, skillSelection, stageSelections, focuses: Array.isArray(input.focuses) ? input.focuses : [], focus: input.focus || null }));
   }
   if (request.method === 'GET' && pathname === '/api/jobs') return respond(json, response, 200, store.listRecentRuns(boundedLimit(searchParams,40,500)));
   const cancelJobMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/cancel$/);

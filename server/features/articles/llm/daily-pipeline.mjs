@@ -7,7 +7,7 @@ import { configuredRepairAttempts, evaluateConfiguredGates, mergeConfiguredGateI
 import { batchArticlesDir } from '../../../platform/core/workspace-paths.mjs';
 import { resolveArticleLength } from '../../../platform/core/config.mjs';
 import { markdownVisibleChars } from '../../../shared/domain/markdown-visible-chars.mjs';
-import { resolveArticleStageSkills } from '../../../platform/skills/entry-routing.mjs';
+import { resolveArticleStageSkills, resolveEntryWriterSkill } from '../../../platform/skills/entry-routing.mjs';
 import { parseModelJson } from '../../../platform/llm/model-json.mjs';
 import { resolvePrompt } from '../../../platform/llm/prompt-registry.mjs';
 import { callDecisionTool, DECISION_TITLE_PLAN_TOOL, decisionToolDefinition, normalizeDecisionTitlePlan } from '../../../platform/llm/decision-tools.mjs';
@@ -105,7 +105,7 @@ async function textCall(gateway, input, system, user, maxOutputTokens) {
   ] });
 }
 
-export async function runDailyPipeline({ gateway, store, batchId, provider, workspaceRoot, snapshotId=null, stageSelections=null, focuses = [], focus = null, articleLength=null, rootRunId=null, workflowRunId=null, onProgress = () => {}, attempts = {}, source = null, sourceEvents = null, sourceFocus = null, sourceRange = null }) {
+export async function runDailyPipeline({ gateway, store, batchId, provider, workspaceRoot, snapshotId=null, skillSelection=null, stageSelections=null, focuses = [], focus = null, articleLength=null, rootRunId=null, workflowRunId=null, onProgress = () => {}, attempts = {}, source = null, sourceEvents = null, sourceFocus = null, sourceRange = null }) {
   const batch = store.getBatch(batchId);
   if (!batch) throw new Error('批次不存在');
   if (batch.batch_type === 'breaking') throw new Error('突发专题不适合生成批次早报');
@@ -148,13 +148,16 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   const historicalSnapshot=snapshotId?store.getGenerationSnapshot?.(snapshotId):null;
   const historicalStages=historicalSnapshot?.snapshot?.selection?.stages||{};
   const resolvedStages=historicalSnapshot?historicalStages:(stageSelections||await resolveArticleStageSkills({workspaceRoot,entryPoint:'batch-daily'}));
-  const dailySkill = loadSkillBundle({ workspaceRoot, skillName: 'wechat-mp-daily' });
+  const writer=historicalSnapshot?historicalSnapshot.snapshot.selection:skillSelection||await resolveEntryWriterSkill({
+    workspaceRoot,entryPoint:'batch-daily',contentType:'daily',recommendedSkillId:'wechat-mp-daily',
+  });
+  const dailySkill = loadSkillBundle({ workspaceRoot, skillName: writer?.selectedSkill||'wechat-mp-daily' });
   const titleGenerator = loadSkillBundle({ workspaceRoot, skillName: resolvedStages.title?.selectedSkill||'title-generator' });
   const reviewer = loadSkillBundle({ workspaceRoot, skillName: resolvedStages.reviewer?.selectedSkill||'article-reviewer' });
-  const humanizer = loadSkillBundle({ workspaceRoot, skillName: resolvedStages.humanizer?.selectedSkill||'humanizer-zh' });
-  const seoOptimizer = loadSkillBundle({ workspaceRoot, skillName: resolvedStages.seo?.selectedSkill||'seo-content-optimizer' });
-  const runtime=await prepareSkillRun({gateway,store,batchId,purpose:'daily',bundles:[dailySkill,titleGenerator,humanizer,reviewer,seoOptimizer],provider,snapshotId,
-    selection:{requestedSkill:'',selectedSkill:'wechat-mp-daily',selectionSource:'builtin-default',entryPoint:'batch-daily',stages:resolvedStages}});
+  const humanizer=resolvedStages.humanizer?.selectionSource==='skipped'?null:loadSkillBundle({ workspaceRoot, skillName: resolvedStages.humanizer?.selectedSkill||'humanizer-zh' });
+  const seoOptimizer=resolvedStages.seo?.selectionSource==='skipped'?null:loadSkillBundle({ workspaceRoot, skillName: resolvedStages.seo?.selectedSkill||'seo-content-optimizer' });
+  const runtime=await prepareSkillRun({gateway,store,batchId,purpose:'daily',bundles:[dailySkill,titleGenerator,humanizer,reviewer,seoOptimizer].filter(Boolean),provider,snapshotId,
+    selection:{...writer,selectedSkill:dailySkill.skillName,entryPoint:'batch-daily',stages:resolvedStages}});
   gateway=bindGenerationSnapshot(gateway,runtime.snapshotId);
   gateway=bindPipelineHarnessGateway(gateway,{store,batchId,provider,generationSnapshotId:runtime.snapshotId,
     rootRunId:rootRunId||`batch:${batchId}`,workflowRunId:workflowRunId||`daily:${batchId}`,entryPoint:'daily-pipeline'});
@@ -200,19 +203,19 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   const titleLintPath=path.join(workdir,'02-title-lint.json');
   writeFile(titleLintPath,JSON.stringify(titlePlan.titleLint,null,2));
 
-  onProgress('早报 4/7 去除模板腔并保持事实不变');
-  const humanResult = await textCall(gateway, { provider, purpose: 'daily-humanize', batchId },
+  onProgress(humanizer?'早报 4/7 去除模板腔并保持事实不变':'跳过表达自然化');
+  const humanResult = !humanizer?{content:draft}:await textCall(gateway, { provider, purpose: 'daily-humanize', batchId },
     `${humanizer.prompt}\n\n只改表达，不新增、删改或推断任何事实、数字、来源与 URL；保留早报结构。`,
     draft, maxTokens);
   const human=applyTitle(cleanMarkdown(humanResult.content),selectedTitle),humanPath=path.join(workdir,'03-humanized.md');
   writeFile(humanPath,human);
 
-  onProgress('早报 5/7 审阅修订并执行 SEO 优化');
+  onProgress(seoOptimizer?'早报 5/7 审阅修订并执行 SEO 优化':'早报 5/7 审阅修订，跳过 SEO 优化');
   const reviewResult=await textCall(gateway,{provider,purpose:'daily-review',batchId},`${reviewer.prompt}\n\n${resolvePrompt('articles.daily-review-rewrite').text}`,
     `focus:${JSON.stringify(focusContext)}\nnews_items:${JSON.stringify(newsItems)}\n\n待审早报:\n${human}`,maxTokens);
   const reviewed=applyTitle(cleanMarkdown(reviewResult.content),selectedTitle),reviewedPath=path.join(workdir,'04-reviewed.md');
   writeFile(reviewedPath,reviewed);
-  const seoResult=await textCall(gateway,{provider,purpose:'daily-seo',batchId},`${seoOptimizer.prompt}\n\n${resolvePrompt('articles.daily-seo-output').text}`,
+  const seoResult=!seoOptimizer?{content:reviewed}:await textCall(gateway,{provider,purpose:'daily-seo',batchId},`${seoOptimizer.prompt}\n\n${resolvePrompt('articles.daily-seo-output').text}`,
     `核心关键词:${coreKeywords.join('、')}\n\n待优化早报:\n${reviewed}`,maxTokens);
   let final=applyTitle(cleanMarkdown(seoResult.content),selectedTitle),seoPath=path.join(workdir,'05-seo-optimized.md');
   writeFile(seoPath,final);
@@ -271,9 +274,9 @@ export async function runDailyPipeline({ gateway, store, batchId, provider, work
   artifact(store, batchId, '早报初稿', '02-draft.md', draftPath, trace);
   artifact(store, batchId, '标题候选', '02-titles.md', titlePath, trace);
   artifact(store, batchId, '标题策略校验', '02-title-lint.json', titleLintPath, trace);
-  artifact(store, batchId, '自然化稿', '03-humanized.md', humanPath, trace);
+  artifact(store, batchId, humanizer?'自然化稿':'自然化已跳过（透传）', '03-humanized.md', humanPath, trace);
   artifact(store, batchId, '审阅修订稿', '04-reviewed.md', reviewedPath, trace);
-  artifact(store, batchId, 'SEO 优化稿', '05-seo-optimized.md', seoPath, trace);
+  artifact(store, batchId, seoOptimizer?'SEO 优化稿':'SEO 已跳过（透传）', '05-seo-optimized.md', seoPath, trace);
   artifact(store, batchId, '早报质量门禁', '06-quality-gate.json', gatePath, trace);
   artifact(store, batchId, '早报终稿', '03-FINAL.md', finalPath, trace);
   onProgress(`${radarSource?'热点早报':'批次早报'}完成：${selectedFocuses.length} 个关系 · ${newsItems.length} 个关联事件 · ${count} 个可见字符`);
