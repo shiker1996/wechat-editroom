@@ -1,4 +1,5 @@
 import {radarEvents} from "../core/radar-events.js";
+import {radarEventSources,radarSourceMark} from "../core/radar-source-badges.js";
 import {request} from "../core/http.js";
 import {escapeHtml as esc,toast} from "../core/ui.js";
 import {state} from "../core/state.js";
@@ -284,7 +285,17 @@ function newsTagSummary(tag){
   return items.length?`<div class="radar-news-tags">${items.map(([label,value])=>`<span>${label} <b>${esc(value)}</b></span>`).join("")}</div>`:"";
 }
 
-function compactNewsEvent(event,index){
+function newsSourceBadges(event){
+  const sources=radarEventSources(event);
+  if(!sources.length)return "";
+  const names=sources.map(source=>source.label).join("、");
+  return `<span class="radar-source-badges" title="${esc(names)}" aria-label="${sources.length} 个来源：${esc(names)}">
+    <span class="radar-source-marks" aria-hidden="true">${sources.slice(0,3).map(source=>
+      `<span class="radar-source-mark" title="${esc(source.label)}">${esc(radarSourceMark(source.label))}</span>`).join("")}</span>
+    <span aria-hidden="true">${sources.length} 个来源</span></span>`;
+}
+
+function compactNewsEvent(event,index,{showSources=false}={}){
   const card=event.eventCard,tag=event.tags,value=event.value;
   const title=card?.conclusion||event.title;
   const newsCategory=tag?.category&&tag.category!=="未分类"?tag.category:(value?.category&&value.category!=="未分类"?value.category:"");
@@ -305,6 +316,7 @@ function compactNewsEvent(event,index){
         ${state}
       </div>
       <h3 class="radar-news-title">${esc(title)}</h3>
+      ${showSources?newsSourceBadges(event):""}
       ${newsTagSummary(tag)}
     </div>
     <div class="radar-news-scores">
@@ -321,7 +333,7 @@ function compactTimelineEvent(event,index){
   const trend=trendState(event);
   return `<article class="radar-timeline-event${event.newProgress?" has-progress":""}" role="button" tabindex="0" data-open-event="${esc(event.id)}" aria-label="查看事件详情：${esc(title)}">
     <span class="radar-timeline-time">${time(event.time)}</span>
-    <span class="radar-timeline-main"><span class="radar-timeline-title">${esc(title)}</span><span class="radar-timeline-sub">${tag?.category&&tag.category!=="未分类"?esc(tag.category):""}${tag?.subjects?.length?` · ${esc(tag.subjects.slice(0,2).join(" / "))}`:""}${event.newProgress?` · <b>${event.progressKind==="progress"?"新进展":"新素材"} ${event.newItems?.length||1}</b>`:""}${event.eventCard?.unverified?.length?` · <span class="radar-timeline-boundary">未核实 ${event.eventCard.unverified.length}</span>`:""}</span></span>
+    <span class="radar-timeline-main"><span class="radar-timeline-title">${esc(title)}</span><span class="radar-timeline-sub">${tag?.category&&tag.category!=="未分类"?esc(tag.category):""}${tag?.subjects?.length?` · ${esc(tag.subjects.slice(0,2).join(" / "))}`:""}${event.newProgress?` · <b>${event.progressKind==="progress"?"新进展":"新素材"} ${event.newItems?.length||1}</b>`:""}${event.eventCard?.unverified?.length?` · <span class="radar-timeline-boundary">未核实 ${event.eventCard.unverified.length}</span>`:""}</span>${newsSourceBadges(event)}</span>
     <span class="radar-timeline-meta">
       <span class="radar-timeline-trend ${trendClass(trend.kind)}" title="${esc(trend.title)}">${heatSpark(event,{width:30,height:12})}<b>${esc(trend.short)}</b></span>
       ${event.value?.score!=null?`<b>创作价值 ${event.value.score}</b>`:""}
@@ -740,7 +752,7 @@ export default async function renderRadar(externalRoute){
       <div class="radar-context-actions"><span>${legacy?"旧服务兼容":`最多读取最新 2,000 条${data.catalog?` · 近期标签 ${data.catalog.tagged||0} · 事件卡 ${data.catalog.cards||0}`:""}`}</span></div></section>
     </details>
       ${legacy?"":groupHeader(data,mode)}`:""}
-    <div class="radar-list ${groupedTimeline?"radar-grouped-list":grouped?"panel radar-news-list":"panel"}">${groupedTimeline?groupedTimelineHtml(data.grouped):(data.items.length?(grouped?data.items.map((item,index)=>compactNewsEvent(item,index)).join(""):data.items.map(i=>itemRow(i)).join("")):emptyState(data))}</div>
+    <div class="radar-list ${groupedTimeline?"radar-grouped-list":grouped?"panel radar-news-list":"panel"}">${groupedTimeline?groupedTimelineHtml(data.grouped):(data.items.length?(grouped?data.items.map((item,index)=>compactNewsEvent(item,index,{showSources:["hot","rising","recommend","events"].includes(mode)})).join(""):data.items.map(i=>itemRow(i)).join("")):emptyState(data))}</div>
     ${groupedTimeline?"":`<div class="radar-toolbar radar-pager">
       <button class="ghost-button" data-page="-1" ${page?"":"disabled"}>上一页</button><span>第 ${page+1} 页</span>
       <button class="ghost-button" data-page="1" ${data.more?"":"disabled"}>下一页</button>

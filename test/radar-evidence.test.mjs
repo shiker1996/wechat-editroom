@@ -58,6 +58,13 @@ test('证据阶段只补归组后的可核验来源，并规范化仓库地址',
     { id: 'repo', score: 1, items: [{ url: 'https://github.com/acme/tool' }] },
   ], { limit: 1 });
   assert.deepEqual(picked.map((item) => item.id), ['repo'], '自动补证优先仓库，避免把有限预算花在普通热闻上');
+  const candidates = [
+    { id: 'repo', score: 5, items: [{ url: 'https://github.com/acme/tool' }] },
+    { id: 'fit', score: 20, value: { score: 90 }, items: [] },
+    { id: 'stale', score: 30, value: { score: 99 }, valueStale: true, items: [] },
+  ];
+  assert.equal(selectRadarEvidenceTargets(candidates, { limit: 1, preferAccountValue: true })[0].id, 'fit');
+  assert.equal(selectRadarEvidenceTargets(candidates, { limit: 1, preferAccountValue: true, followedIds: ['repo'] })[0].id, 'repo');
 });
 
 test('统一补证生成仓库证据快照并供雷达、价值输入与创作导入复用', async t => {

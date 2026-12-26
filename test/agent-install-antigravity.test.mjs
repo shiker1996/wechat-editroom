@@ -52,7 +52,7 @@ test('MCP 3 分组完整切分全部工具、无重复且每组不超过 45 个'
   assert.deepEqual(Object.keys(counts), JIANZI_MCP_GROUP_IDS);
 });
 
-test('全部工具在 Antigravity / Codex / DSH 中的全限定名均不超过 64 字符', () => {
+test('全部 103 个工具在 Antigravity / Codex / DSH 中的全限定名均不超过 64 字符', () => {
   for (const tool of JIANZI_TOOLS) {
     const group = GROUPS_BY_ID.get(classifyJianziToolGroup(tool.name));
     assert.ok(group, `missing group for ${tool.name}`);

@@ -341,6 +341,12 @@
 :is(#view-radar, #radar-event-drawer) .radar-news-item:hover .radar-news-title { color: var(--blue); }
 :is(#view-radar, #radar-event-drawer) .radar-news-tags { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 5px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 :is(#view-radar, #radar-event-drawer) .radar-news-tags b { color: var(--ink); font-weight: 600; }
+:is(#view-radar, #radar-event-drawer) .radar-source-badges { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+:is(#view-radar, #radar-event-drawer) .radar-source-marks { display: inline-flex; align-items: center; padding-left: 1px; }
+:is(#view-radar, #radar-event-drawer) .radar-source-mark { display: inline-grid; place-items: center; width: 21px; height: 21px; border: 2px solid var(--surface); border-radius: 50%; background: color-mix(in srgb, var(--blue) 18%, var(--surface)); color: var(--ink-strong); font: 700 10px/1 var(--display); }
+:is(#view-radar, #radar-event-drawer) .radar-source-mark + .radar-source-mark { margin-left: -4px; }
+:is(#view-radar, #radar-event-drawer) .radar-source-mark:nth-child(2) { background: color-mix(in srgb, var(--green) 20%, var(--surface)); }
+:is(#view-radar, #radar-event-drawer) .radar-source-mark:nth-child(3) { background: color-mix(in srgb, var(--red) 15%, var(--surface)); }
 :is(#view-radar, #radar-event-drawer) .radar-news-scores { display: grid; grid-template-columns: repeat(2, minmax(48px, auto)); align-self: center; gap: 12px; }
 :is(#view-radar, #radar-event-drawer) .radar-news-score { display: grid; justify-items: end; gap: 1px; }
 :is(#view-radar, #radar-event-drawer) .radar-news-score span { color: var(--muted); font-size: 9px; line-height: 1.5; white-space: nowrap; }

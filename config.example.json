@@ -63,6 +63,7 @@
   "radarEvidence": {
     "enabled": true,
     "autoEventLimit": 12,
+    "preferAccountValue": false,
     "perEventFetchLimit": 2,
     "maxConcurrentEvents": 2
   },
