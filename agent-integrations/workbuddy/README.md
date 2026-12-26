@@ -10,4 +10,4 @@
 node scripts/agent-integration/cli.mjs install --agent workbuddy
 ```
 
-该命令生成项目级 `.mcp.json`，并复制技能到 `.codebuddy/skills/`。模板中的 `<JIANZI_PROJECT_ROOT>` 需要替换为实际项目路径。若使用 WorkBuddy 连接器市场，将目录作为基础包，并按开放平台要求补充图标、运行时声明与审核元数据；连接器市场发布需要平台侧审核。
+该命令生成项目级 `.mcp.json`（按 `jz_core`、`jz_research`、`jz_studio` 三组短命名注册，避免全限定工具名超过 64 字符上限被过滤），并复制技能到 `.codebuddy/skills/`。模板 `mcp.json` 同样采用 3 组配置，其中的 `<JIANZI_PROJECT_ROOT>` 需要替换为实际项目路径。若使用 WorkBuddy 连接器市场，将目录作为基础包，并按开放平台要求补充图标、运行时声明与审核元数据；连接器市场发布需要平台侧审核。

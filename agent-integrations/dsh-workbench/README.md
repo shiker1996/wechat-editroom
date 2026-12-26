@@ -63,7 +63,7 @@
 ## 实现
 
 - `lib/client.js`：官方 Client Slots（`sidebar.panellist` + `main`）注册侧栏入口和整页面板；点击按钮调用 `uiWorkspace.startSession` 写入任务草稿。
-- `cordis.patch.yml`：用官方 `@deepseek-ai/dsh-mcp-client` 以 stdio 启动包内 `mcp-server.mjs`，DSH 暴露 `mcp__jianzi_workbench__jianzi_*` 工具。
+- `cordis.patch.yml`：用官方 `@deepseek-ai/dsh-mcp-client` 以 stdio 启动包内 `mcp-server.mjs`，按 3 个短命名分组服务注册：`jz_core`（`--group core`）、`jz_research`（`--group research`）、`jz_studio`（`--group studio`），DSH 暴露 `mcp__jz_<分组>__jianzi_*` 工具（避免全限定工具名超过 64 字符上限）；不传 `--group` 时仍暴露全量工具。
 - `mcp-server.mjs` + `shared/`：复用 `scripts/agent-integration/` 的工具定义、执行器与本机 API 客户端，默认 `http://127.0.0.1:4317`（`JIANZI_WORKBENCH_URL` 可覆盖）。
 - DSH 中调用 `jianzi_workbench_start` 可启动已停止的本机项目并等待健康检查；通过 `projectRoot` 参数或 MCP 进程环境变量 `JIANZI_PROJECT_ROOT` 指定源码项目绝对路径。启动器复用项目内官方启动脚本，不会打开浏览器，并并行轮询就绪接口；服务有效响应后立即核对健康信息与项目指纹，避免启动器进程未退出造成误报。启动最多等待 90 秒，DSH MCP 单次调用上限为 120 秒。
 - DSH 插件/MCP 版本高于本地项目时，工具会停止业务调用并提示在项目根目录 `git pull`，按项目升级说明更新依赖并重建，再重启工作台和 MCP；工作台状态卡也会展示本地版本、所需版本和修复步骤。
@@ -124,7 +124,7 @@ DSH 通过 `mcp-server.mjs` 读取 `shared/tools.mjs`。修改根目录
 `jianzi_doctor` 的 `toolCatalog` 返回工具数量、目录指纹及审核工具是否存在。
 连接成功和版本相同并不能单独证明工具目录一致。
 
-若缺少雷达等新工具，先检查 DSH 是否需要通过 `mcp__jianzi_workbench__load_tools` 按需加载。随后比较项目根目录运行 `node scripts/agent-integration/cli.mjs doctor --json` 与 DSH 中 `jianzi_doctor` 返回的目录数量和 SHA-256。
+若缺少雷达等新工具，先检查 DSH 是否需要通过 `mcp__jz_<分组>__load_tools` 按需加载（如 `core`、`research`、`studio`）。随后比较项目根目录运行 `node scripts/agent-integration/cli.mjs doctor --json` 与 DSH 中 `jianzi_doctor` 返回的目录数量和 SHA-256。
 
 目录不一致时，确认安装的插件包含最新构建的 `shared/tools.mjs`。开发版先执行 `npm run build --prefix agent-integrations/dsh-workbench`，再打包安装；发布版安装包含所需工具的新版本。同版本 npm 包无法原地更新。
 

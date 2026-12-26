@@ -69,6 +69,16 @@ codex plugin marketplace add shiker1996/jianzi-editroom --ref master --sparse .a
 
 然后在 Codex 的 Plugins 目录中找到并安装 `jianzi-workbench-setup`。Codex 官方说明支持通过 `codex plugin marketplace add` 添加带 Git ref 和 sparse 路径的插件市场，插件本身通过 Plugins 目录安装。[Codex 插件市场说明](https://developers.openai.com/plugins/build/plugins)
 
+如果目录中没有显示插件，也可以在支持该命令的 Codex CLI 中安装并检查状态。
+
+```powershell
+codex plugin marketplace upgrade jianzi-workbench
+codex plugin add jianzi-workbench-setup@jianzi-workbench
+codex plugin list --json
+```
+
+首次添加市场后无需先执行 `upgrade`。如果旧版 CLI 不支持 `plugin add`，请更新 Codex 后再从 Plugins 目录安装。安装后重新打开 Codex 会话，输入 `$jianzi-project-onboarding` 检查引导 Skill 是否可用。
+
 安装后，新开一个 Codex 对话并提出类似请求：
 
 > 帮我在 `E:\Jianzi` 初始化一个新的见字工作台项目。先检查 Git、Node.js 和 npm，安装时逐项解释选项；RSSHub 是可选项，先问我再安装。启动工作台后，先检查并带我配置工作台模型（热点雷达后台分析需要；写作用 Codex 当前会话模型），再带我配置账号画像和我指定的采集源，并测试采集源。
@@ -99,7 +109,7 @@ npm run jianzi -- install --agent codex
 npm run jianzi -- doctor --json
 ```
 
-安装会创建项目级 `.codex/config.toml` 和 `.agents/skills/`。随后在 Codex 中信任该项目目录，并重载或重启 MCP 连接。确认 Codex 工具列表中出现 `jianzi_*` 工具，再调用 MCP 工具 `jianzi_doctor` 验证连通、项目版本兼容和 Skill 副本指纹；CLI `doctor` 只验证工作台 API，不代替客户端 MCP 握手。若返回 `skillCopies.status: "stale"`，调用 `jianzi_skills_sync` 更新副本，然后新开会话重新载入 Skill。若返回 `WORKBENCH_VERSION_MISMATCH`，先在项目根目录 `git pull`，按升级说明更新依赖并重新构建，再重启工作台和 MCP 后重试。MCP 子进程与工作台都运行在本机，连接默认 loopback 地址。
+安装会创建项目级 `.codex/config.toml`（注册 `jz_core`、`jz_research`、`jz_studio` 三个短命名分组 MCP 服务）和 `.agents/skills/`。随后在 Codex 中信任该项目目录，并重载或重启 MCP 连接。确认 Codex 工具列表中出现 `jianzi_*` 工具，再调用 MCP 工具 `jianzi_doctor` 验证连通、项目版本兼容和 Skill 副本指纹；CLI `doctor` 只验证工作台 API，不代替客户端 MCP 握手。若返回 `skillCopies.status: "stale"`，调用 `jianzi_skills_sync` 更新副本，然后新开会话重新载入 Skill。若返回 `WORKBENCH_VERSION_MISMATCH`，先在项目根目录 `git pull`，按升级说明更新依赖并重新构建，再重启工作台和 MCP 后重试。MCP 子进程与工作台都运行在本机，连接默认 loopback 地址。
 
 **配置工作台模型（使用热点雷达必需）**：外部 Agent 的研判、写稿、排版、封面与图文生成使用当前会话模型，不需要把会话凭据写入工作台；但热点雷达的后台打标、事实卡、事件关系与价值分析，以及雷达选题拆解、每日早报生成使用工作台模型。WorkBuddy / Codex 安装后先调用 `jianzi_settings_summary` 或 `jianzi_doctor`，查看 `modelReadiness.hotspotRadar.ready`；若为 false，Agent 应说明影响并询问是否现在配置，引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并设为默认，然后重新检查。API Key 不要发到对话里，也不要写入项目文件。用户暂缓时，热点雷达分析队列会报「模型服务尚未就绪」，不会生成事件卡和推荐；只使用外部 Agent 处理已有素材和写稿时可以不配置工作台模型。要调用 `jianzi_*_generate` 等见字内部 AI 工具时，同样需要配置并测试工作台模型。
 
@@ -135,7 +145,7 @@ npm run jianzi -- install --agent workbuddy
 npm run jianzi -- doctor --json
 ```
 
-安装命令会生成项目级 `.mcp.json`，并将业务 Skills 复制到 `.codebuddy/skills/`。在 WorkBuddy 中打开并信任该项目，启用项目 MCP 后刷新或重启连接，再让它调用 `jianzi_doctor` 确认工作台连通与项目版本兼容。若返回 `WORKBENCH_VERSION_MISMATCH`，先在项目根目录 `git pull`，按升级说明更新依赖并重新构建，再重启工作台和 MCP 后重试。
+安装命令会生成项目级 `.mcp.json`（注册 `jz_core`、`jz_research`、`jz_studio` 三个短命名分组 MCP 服务），并将业务 Skills 复制到 `.codebuddy/skills/`。在 WorkBuddy 中打开并信任该项目，启用项目 MCP 后刷新或重启连接，再让它调用 `jianzi_doctor` 确认工作台连通与项目版本兼容。若返回 `WORKBENCH_VERSION_MISMATCH`，先在项目根目录 `git pull`，按升级说明更新依赖并重新构建，再重启工作台和 MCP 后重试。
 
 `jianzi_doctor` 会同时返回 `modelReadiness.hotspotRadar`。若 `ready=false`，按上节先在工作台配置并测试模型；连接 MCP 后 Agent 应主动提示，不应等用户自己发现雷达没有事件。
 
@@ -154,9 +164,20 @@ npm run jianzi -- doctor --json
 
 > 先检查见字工作台是否连接。如果账号画像未配置，采访我并在确认后保存；然后列出采集器和当前采集源，说明每种来源的前置条件。先不要启动采集。
 
-### 3.3 其他 MCP 客户端：手动配置
+### 3.3 Antigravity：项目级插件接入
 
-DeepSeek Harness 桌面端建议使用上方介绍的专用见字插件。若使用其他能在本机启动 MCP `stdio` 服务的客户端，可按下方配置连接同一个工作台 MCP；无需申请平台 Runtime OAuth，也无需在见字中配置该 Agent 平台的模型。若使用热点雷达或每日早报生成，仍需要在见字工作台配置并测试工作台模型（见[热点雷达与每日早报](#热点雷达与每日早报)）。CLI 的 `install --agent` 目前为 Codex 与 WorkBuddy 生成项目级客户端配置；其余客户端在 MCP 设置中手动添加服务，并从 `agent-integrations/skills/` 安装其支持的项目 Skills。
+在项目根目录运行：
+
+```powershell
+npm run jianzi -- install --agent antigravity
+npm run jianzi -- doctor --json
+```
+
+安装会在 `.agents/plugins/jz/` 生成 `plugin.json`（`name: "jz"`）与 `mcp_config.json`（以短键名 `core`、`research`、`studio` 通过 stdio 启动本机 `scripts/agent-integration/mcp-server.mjs --group <分组>` 并注入 `JIANZI_PROJECT_ROOT`，暴露为 `jz_core`、`jz_research`、`jz_studio`，避免全限定工具名超过 64 字符上限被过滤），并将业务 Skills 同步到 `.agents/skills/`。完成后在 Antigravity 中刷新插件/MCP 或新开会话，确认 `jianzi_*` 工具可用，再调用 `jianzi_doctor` 检查连通性、项目版本兼容、`skillCopies` 与 `modelReadiness.hotspotRadar`。
+
+### 3.4 其他 MCP 客户端：手动配置
+
+DeepSeek Harness 桌面端建议使用上方介绍的专用见字插件。若使用其他能在本机启动 MCP `stdio` 服务的客户端，可按下方配置连接同一个工作台 MCP；无需申请平台 Runtime OAuth，也无需在见字中配置该 Agent 平台的模型。若使用热点雷达或每日早报生成，仍需要在见字工作台配置并测试工作台模型（见[热点雷达与每日早报](#热点雷达与每日早报)）。CLI 的 `install --agent` 目前为 Codex、WorkBuddy 与 Antigravity 生成项目级客户端配置；其余客户端在 MCP 设置中手动添加服务，并从 `agent-integrations/skills/` 安装其支持的项目 Skills。
 
 通用配置示例（各客户端的字段名和设置界面可能不同）：
 
@@ -315,7 +336,7 @@ npm run jianzi -- job get --job <任务ID>
 
 ### Codex 没看到见字工具或 Skill
 
-确认 Codex 打开的就是已安装项目级配置的项目目录；检查 `.codex/config.toml` 是否包含 `jianzi_workbench`；在 Codex 中信任项目并重载或重启 MCP。项目级 Skills 位于 `.agents/skills/`。
+确认 Codex 打开的就是已安装项目级配置的项目目录；检查 `.codex/config.toml` 是否包含 `jz_core`、`jz_research`、`jz_studio`；在 Codex 中信任项目并重载或重启 MCP。项目级 Skills 位于 `.agents/skills/`。
 
 ### `doctor` 显示未连接
 
@@ -323,7 +344,7 @@ npm run jianzi -- job get --job <任务ID>
 
 ### DSH 工具列表过旧或缺少新工具
 
-出现 `jianzi_doctor` 可用、但找不到 `jianzi_radar_items` 或 `jianzi_radar_curated_create` 时，先检查工具目录。部分 DSH 版本按需加载工具，可通过其提供的 `mcp__jianzi_workbench__load_tools` 加载相应工具。若 doctor 的目录仍旧，继续以下排查。
+出现 `jianzi_doctor` 可用、但找不到 `jianzi_radar_items` 或 `jianzi_radar_curated_create` 时，先检查工具目录。部分 DSH 版本按需加载工具，可通过其提供的 `mcp__jz_<分组>__load_tools`（如 `core`、`research`、`studio`）加载相应工具。若 doctor 的目录仍旧，继续以下排查。
 
 1. 在目标项目根目录运行 `node scripts/agent-integration/cli.mjs doctor --json`，记录 `toolCatalog.count` 和 `toolCatalog.sha256`。在 DSH 中调用 `jianzi_doctor`，比较同名字段。数量会随版本变化，以当前项目为准。
 2. 若两者不同，确认 DSH 使用的见字插件版本与安装目录。源码开发版还需运行 `npm run build --prefix agent-integrations/dsh-workbench`，将更新后的插件打包安装到 DSH。已安装插件的工具文件与项目一致时可直接执行下一步。

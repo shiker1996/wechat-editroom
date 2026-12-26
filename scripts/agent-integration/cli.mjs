@@ -58,9 +58,9 @@ function print(value, asJson = false) {
 }
 
 function help() {
-  process.stdout.write(`见字 Agent CLI（jianzi）\n\n用法：\n  node scripts/agent-integration/cli.mjs doctor [--json]\n  node scripts/agent-integration/cli.mjs install --agent codex|workbuddy|both\n  node scripts/agent-integration/cli.mjs workbench-setup [--yes]\n  node scripts/agent-integration/cli.mjs workbench-start [--json]\n  node scripts/agent-integration/cli.mjs batch list|create|collect|auto|ranking|trace|candidates ...\n  node scripts/agent-integration/cli.mjs candidate add|get|update|lock ...\n  node scripts/agent-integration/cli.mjs article generate|documents|typeset ...\n  node scripts/agent-integration/cli.mjs cover generate ...\n  node scripts/agent-integration/cli.mjs account profile|update --file <json>\n  node scripts/agent-integration/cli.mjs collectors list|config-list|config-get|config-set|config-test ...\n  node scripts/agent-integration/cli.mjs sources list|capabilities|add|update|test ...
+  process.stdout.write(`见字 Agent CLI（jianzi）\n\n用法：\n  node scripts/agent-integration/cli.mjs doctor [--json]\n  node scripts/agent-integration/cli.mjs install --agent codex|workbuddy|antigravity|both|all\n  node scripts/agent-integration/cli.mjs workbench-setup [--yes]\n  node scripts/agent-integration/cli.mjs workbench-start [--json]\n  node scripts/agent-integration/cli.mjs batch list|create|collect|auto|ranking|trace|candidates ...\n  node scripts/agent-integration/cli.mjs candidate add|get|update|lock ...\n  node scripts/agent-integration/cli.mjs article generate|documents|typeset ...\n  node scripts/agent-integration/cli.mjs cover generate ...\n  node scripts/agent-integration/cli.mjs account profile|update --file <json>\n  node scripts/agent-integration/cli.mjs collectors list|config-list|config-get|config-set|config-test ...\n  node scripts/agent-integration/cli.mjs sources list|capabilities|add|update|test ...
   node scripts/agent-integration/cli.mjs radar items|queue|sources|configure|refresh|curate ...
-  node scripts/agent-integration/cli.mjs daily get|generate ...\n  node scripts/agent-integration/cli.mjs card editorial|storyboard|update|lock|generate ...\n  node scripts/agent-integration/cli.mjs job get|wait ...\n  node scripts/agent-integration/cli.mjs mcp\n\n写操作和长任务返回 JSON；异步任务使用 job get/wait 查询。AI 成稿、排版、封面和图文命令会调用工作台内部模型。\n`);
+  node scripts/agent-integration/cli.mjs daily get|generate ...\n  node scripts/agent-integration/cli.mjs card editorial|storyboard|update|lock|generate ...\n  node scripts/agent-integration/cli.mjs job get|wait ...\n  node scripts/agent-integration/cli.mjs mcp [--group core|research|studio]\n\n写操作和长任务返回 JSON；异步任务使用 job get/wait 查询。AI 成稿、排版、封面和图文命令会调用工作台内部模型。\n`);
   process.stdout.write('\n外部 Agent 研判：research prepare --batch <ID>；research submit --batch <ID> --task <ID> --file <JSON或Markdown文件>\n');
   process.stdout.write('仓库工具图文：candidate repository-inspect --candidate <候选ID>\n');
 }
@@ -70,7 +70,9 @@ async function dispatch(positional, options) {
   const client = createJianziClient({ baseUrl: options.server === true ? undefined : options.server });
   if (!group || group === 'help' || options.help) return help();
   if (group === 'mcp') {
-    const result = spawnSync(process.execPath, [path.join(root, 'scripts', 'agent-integration', 'mcp-server.mjs')], { cwd: root, stdio: 'inherit' });
+    const mcpArgs = [path.join(root, 'scripts', 'agent-integration', 'mcp-server.mjs')];
+    if (options.group && options.group !== true) mcpArgs.push('--group', String(options.group));
+    const result = spawnSync(process.execPath, mcpArgs, { cwd: root, stdio: 'inherit' });
     process.exitCode = result.status ?? 1;
     return;
   }
@@ -88,6 +90,7 @@ async function dispatch(positional, options) {
     const integration = {
       codexConfig: path.join(root, '.codex', 'config.toml'),
       workbuddyConfig: path.join(root, '.mcp.json'),
+      antigravityConfig: path.join(root, '.agents', 'plugins', 'jz', 'mcp_config.json'),
       skillSource: path.join(root, 'agent-integrations', 'skills'),
     };
     return print({ ...health, integration, nodeSupported: Number(process.versions.node.split('.')[0]) >= 24 }, Boolean(options.json));

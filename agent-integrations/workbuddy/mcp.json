@@ -1,9 +1,31 @@
 {
   "mcpServers": {
-    "jianzi_workbench": {
+    "jz_core": {
       "type": "stdio",
       "command": "node",
-      "args": ["<JIANZI_PROJECT_ROOT>/scripts/agent-integration/mcp-server.mjs"],
+      "args": ["<JIANZI_PROJECT_ROOT>/scripts/agent-integration/mcp-server.mjs", "--group", "core"],
+      "cwd": "<JIANZI_PROJECT_ROOT>",
+      "runtime": {
+        "type": "node",
+        "version": "24"
+      },
+      "timeout": 120000
+    },
+    "jz_research": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["<JIANZI_PROJECT_ROOT>/scripts/agent-integration/mcp-server.mjs", "--group", "research"],
+      "cwd": "<JIANZI_PROJECT_ROOT>",
+      "runtime": {
+        "type": "node",
+        "version": "24"
+      },
+      "timeout": 120000
+    },
+    "jz_studio": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["<JIANZI_PROJECT_ROOT>/scripts/agent-integration/mcp-server.mjs", "--group", "studio"],
       "cwd": "<JIANZI_PROJECT_ROOT>",
       "runtime": {
         "type": "node",

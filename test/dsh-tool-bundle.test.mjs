@@ -24,4 +24,18 @@ test('DSH checked-in bundle and built MCP catalog match the source',t=>{
   assert.deepEqual(names,JIANZI_TOOLS.map(t=>t.name));
   assert.ok(names.includes('jianzi_article_review_issues'));
   assert.ok(names.includes('jianzi_article_review_confirm'));
+  const groupedNames=new Set();
+  for (const group of ['core','research','studio']) {
+    const grouped=spawnSync(process.execPath,[path.join(dir,'mcp-server.mjs'),'--group',group],{
+      input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})+'\n',encoding:'utf8',
+    });
+    assert.equal(grouped.status,0,grouped.stderr);
+    const list=JSON.parse(grouped.stdout.trim()).result.tools.map(t=>t.name);
+    assert.ok(list.length>0 && list.length<=45,`${group}: ${list.length}`);
+    for (const name of list) {
+      assert.equal(groupedNames.has(name),false,`duplicate ${name}`);
+      groupedNames.add(name);
+    }
+  }
+  assert.deepEqual([...groupedNames].sort(),JIANZI_TOOLS.map(t=>t.name).sort());
 });

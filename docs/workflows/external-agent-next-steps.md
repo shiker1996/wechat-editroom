@@ -10,7 +10,7 @@
 | 入口 | 实现位置 | 说明 |
 | --- | --- | --- |
 | 外部 MCP 初始化 | `scripts/agent-integration/mcp-server.mjs`、`scripts/agent-integration/mcp-server-core.mjs` | 外部 MCP 入口传入通用流程续接指引；共享核心按可选参数返回 |
-| Codex 项目 Skills | `agent-integrations/skills/` → `.agents/skills/` | 安装脚本复制四个工作流 Skill，补充中间结果续接和下一步表达规则 |
+| Codex / Antigravity 项目 Skills | `agent-integrations/skills/` → `.agents/skills/` | 安装脚本复制工作流 Skill，补充中间结果续接和下一步表达规则；Antigravity 另生成 `.agents/plugins/jz/` |
 | WorkBuddy 项目 Skills | `agent-integrations/skills/` → `.codebuddy/skills/` | 安装脚本复制同一组工作流 Skill |
 | Skill 副本新鲜度 | `scripts/agent-integration/skill-copies.mjs`、`scripts/agent-integration/tools.mjs` | 安装副本记录源目录 SHA-256；`jianzi_doctor` 检查，过期时业务工具阻断并引导 `jianzi_skills_sync` |
 | 手动接入说明 | `docs/agent-usage-guide.md` | 说明提示字段、确认门禁、宿主支持限制和客户端自定义指令补充方式 |
@@ -31,7 +31,7 @@ MCP 宿主是否将初始化 `instructions` 提供给模型由宿主决定。Cod
 
 ## 入口间差异
 
-- Codex 与 WorkBuddy 的安装入口不同，但均由 `scripts/agent-integration/install.mjs` 从同一 Skills 源复制规则；安装副本随同记录项目版本和源内容 SHA-256。后续 git pull 不自动改写本地副本，下一次 doctor 检查会发现差异，Agent 调用同步工具完成更新。
+- Codex、Antigravity 与 WorkBuddy 的安装入口不同，但均由 `scripts/agent-integration/install.mjs` 从同一 Skills 源复制规则，并统一注册 `jz_core`、`jz_research`、`jz_studio` 三个短命名分组 MCP 服务（避免全限定工具名超过 64 字符上限）；Antigravity 与 Codex 共享 `.agents/skills/` 并另生成 `.agents/plugins/jz/`。安装副本随同记录项目版本和源内容 SHA-256。后续 git pull 不自动改写本地副本，下一次 doctor 检查会发现差异，Agent 调用同步工具完成更新。
 - 其他 MCP Agent 若只连接 `stdio` server，可接收初始化指引，但其宿主可能忽略；若不加载 Skills，遵循程度由客户端自定义指令决定。
 - DSH 的首页面板与阶段任务草稿仍按自身流程运行；图文任务卡提示词位于 `agent-integrations/dsh-workbench/lib/client.js`，本次已加入 Skill 检查与同步指引。其独立打包的 MCP 入口不传 `instructions`，因此本次不会改变 DSH 的初始化响应。
 

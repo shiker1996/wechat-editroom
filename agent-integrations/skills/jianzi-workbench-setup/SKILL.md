@@ -19,9 +19,11 @@ description: 安装、诊断和配置见字工作台与 Codex/WorkBuddy 集成�
 
 1. 如工作台尚未安装依赖或缺少运行配置，说明将运行项目自带安装引导：Windows 执行 `setup-workbench.cmd`，macOS/Linux 执行 `./setup-workbench.sh`。这两个入口会先按项目现有规则选择或引导安装 Node，再启动 setup。首次运行时让用户决定是否安装 RSSHub；不要传 `--yes`，以便在用户选择 RSSHub 时先跳过通用安装，再按下一步固定版本。
 2. 对全新克隆且用户选择安装 RSSHub 的项目，先让通用向导跳过 RSSHub；从 `server/platform/integrations/rsshub-installer.mjs` 读取 `RSSHUB_INSTALL_MANIFEST.revision`，在 `config.local.json` 指定的 RSSHub 目录执行 `git init`、`git remote add origin https://github.com/DIYgod/RSSHub.git`、`git fetch --depth 1 origin <revision>`、`git checkout --detach FETCH_HEAD`，再运行上述向导安装依赖。不要为了这一步改动通用 setup，也不要替已有项目切换 RSSHub 版本。
-3. 配置当前 Agent：执行 `node scripts/agent-integration/cli.mjs install --agent codex`、`--agent workbuddy` 或 `--agent both`。
+3. 配置当前 Agent：执行 `node scripts/agent-integration/cli.mjs install --agent codex`、`--agent workbuddy`、`--agent antigravity`、`--agent both` 或 `--agent all`。
 4. Codex 使用项目级 `.codex/config.toml` 和 `.agents/skills/`；首次使用时需要信任该项目并重启/刷新 MCP。
 5. WorkBuddy 使用项目级 `.mcp.json` 与 `.codebuddy/skills/`。若该 WorkBuddy 客户端不加载项目配置，引导用户在连接器设置中导入 `agent-integrations/workbuddy` 并检查本机 MCP 进程权限。
+   Antigravity 使用项目级插件 `.agents/plugins/jz/`（`plugin.json` + `mcp_config.json`，键名为 `core`、`research`、`studio`，暴露 `jz_core`、`jz_research`、`jz_studio`）与 `.agents/skills/`；安装后刷新插件/MCP 或新开会话以加载 `jianzi_*` 工具。
+   Codex、WorkBuddy、Antigravity 与 DSH 均默认注册 3 个短命名分组 MCP 服务（`jz_core`、`jz_research`、`jz_studio`），避免全限定工具名超过 64 字符上限而被客户端过滤。手动或通过对话将 MCP 写入客户端自身配置（如 WorkBuddy 的 `mcp.json`）时，需同时注册 `jz_core`、`jz_research`、`jz_studio` 三组，不要仅因排查 `jianzi_doctor` 而只注册 `jz_core`。
 6. 连接 MCP 后先检查并配置工作台模型（热点雷达必需）：调用 `jianzi_settings_summary`（或看 `jianzi_doctor.modelReadiness.hotspotRadar`），确认 `ready`。若为 false，不要沉默跳过：先明确告诉用户，热点雷达的后台打标、事实卡、事件关系和价值分析，以及雷达选题拆解、每日早报生成依赖工作台模型；外部 Agent 的研判、写稿、排版、封面与图文生成仍使用当前会话模型。然后询问用户现在配置还是暂缓：要配置时引导用户自己打开工作台「首次使用 → 连接模型」或「设置与扩展 → 运行与配置」，添加供应商与模型、填入 API Key、测试连接并确认默认；不要替用户回传或索要对话中的 API Key，也不要编辑 `.env` / `config.local.json` 的密钥字段；用户完成后再检查一次。用户明确暂缓时，说明热点雷达分析队列会报「模型服务尚未就绪」、不会生成事件卡与推荐，不要声称雷达可用，仍可继续不依赖雷达的外部 Agent 流程。
 7. 再次调用 `jianzi_doctor`。若服务未运行，调用 `jianzi_workbench_start` 自动拉起并等待 ready；工具会核对 `workspaceId`，避免连到另一项目。若返回 `WORKBENCH_VERSION_MISMATCH`，停止后续业务工具调用，在目标项目根目录执行 `git pull`，按项目升级说明更新依赖并重新构建，然后重启工作台和 MCP 连接，再调用 doctor 确认兼容。若启动工具报端口占用、环境检查失败、项目指纹不匹配或超时，按返回信息排障，不要盲目重复启动。服务 ready 但 MCP 仍连不上时，再重启 MCP 连接。DSH/npm 包没有源码项目上下文，需给启动工具传本机绝对路径 `projectRoot`，或给 MCP 进程配置 `JIANZI_PROJECT_ROOT`。若 doctor 返回 `modelReadiness.hotspotRadar.ready=false`，按第 6 步询问并引导配置。
 

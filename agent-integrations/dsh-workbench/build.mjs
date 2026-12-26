@@ -19,4 +19,5 @@ if (designSchemeBundle === designSchemeSource) throw new Error('Could not rewrit
 await writeFile(path.join(output, 'social-card-design-scheme.mjs'), designSchemeBundle, 'utf8');
 await cp(path.join(repo, 'server/shared/domain/social-card-visual-paradigms.mjs'), path.join(output, 'social-card-visual-paradigms.mjs'));
 await cp(path.join(repo, 'scripts/agent-integration/mcp-server-core.mjs'), path.join(output, 'mcp-server-core.mjs'));
+await cp(path.join(repo, 'scripts/agent-integration/mcp-tool-groups.mjs'), path.join(output, 'mcp-tool-groups.mjs'));
 console.log('Built DSH workbench package from the shared Jianzi MCP tool implementation.');
